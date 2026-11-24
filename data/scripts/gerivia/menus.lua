@@ -44,6 +44,9 @@ function Menu.main(player)
 		{ "Hunts idle (offline)", Menu.idle },
 		{ "Bot de hunt (online)", Menu.bot },
 	}
+	if Gerivia.Missions and Gerivia.Missions.Config.enabled then
+		items[#items + 1] = { "Missões diárias e semanais", Menu.missions }
+	end
 	if Gerivia.Achievements and Gerivia.Achievements.Config.enabled then
 		items[#items + 1] = { "Conquistas", Menu.achievements }
 		items[#items + 1] = { "Ranking de hunts", Menu.ranking }
@@ -711,6 +714,96 @@ function Menu.ranking(player)
 	window(player, "Ranking de hunts", table.concat(lines, "\n"), {}, {
 		{ "Voltar", back },
 	})
+end
+
+-- Missões diárias e semanais ------------------------------------------------------------
+
+local function timeLeft(endsAt)
+	local secs = math.max(0, endsAt - os.time())
+	if secs >= 86400 then
+		return string.format("%d d %d h", math.floor(secs / 86400), math.floor((secs % 86400) / 3600))
+	end
+	return string.format("%d h %d min", math.floor(secs / 3600), math.floor((secs % 3600) / 60))
+end
+
+local function rewardText(e)
+	local parts = {}
+	if e.rewardGold > 0 then
+		parts[#parts + 1] = fmt(e.rewardGold) .. " gp"
+	end
+	if e.rewardXp > 0 then
+		parts[#parts + 1] = fmt(e.rewardXp) .. " XP"
+	end
+	return #parts > 0 and table.concat(parts, " + ") or "sem prêmio"
+end
+
+function Menu.missions(player)
+	local M = Gerivia.Missions
+	local views = M.refresh(player, true)
+	if not views then
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "Missões indisponíveis para este personagem.")
+		return
+	end
+	local entries, choices = {}, {}
+	local ready = 0
+	for _, scope in ipairs({ "daily", "weekly" }) do
+		for _, e in ipairs(views[scope].list) do
+			local tag = scope == "daily" and "Diária" or "Semanal"
+			local text
+			if e.claimedAt > 0 then
+				text = string.format("[ok] %s: %s", tag, e.def.name)
+			elseif e.done then
+				ready = ready + 1
+				text = string.format("[resgatar] %s: %s", tag, e.def.name)
+			else
+				text = string.format("[  ] %s: %s %s/%s", tag, e.def.name, fmt(e.cur), fmt(e.goal))
+			end
+			entries[#entries + 1] = e
+			choices[#choices + 1] = text
+		end
+	end
+	local msg = string.format("Diárias renovam em %s. Semanais renovam em %s.\n%s\nEscolha uma missão para ver o prêmio e resgatar.", timeLeft(views.daily.endsAt), timeLeft(views.weekly.endsAt), ready > 0 and string.format("%d prêmio(s) para resgatar.", ready) or "Cumpra as missões para ganhar ouro e XP.")
+	window(player, "Missões", msg, choices, {
+		{
+			"Ver",
+			function(p, idx)
+				if entries[idx] then
+					Menu.mission(p, entries[idx])
+				end
+			end,
+		},
+		{ "Voltar", back },
+	})
+end
+
+function Menu.mission(player, e)
+	local M = Gerivia.Missions
+	local lines = {
+		e.def.description,
+		"Tipo: " .. (M.ScopeNames[e.scope] or e.scope),
+		string.format("Progresso: %s de %s", fmt(e.cur), fmt(e.goal)),
+		"Prêmio: " .. rewardText(e),
+	}
+	local buttons = {}
+	if e.claimedAt > 0 then
+		lines[#lines + 1] = "Prêmio resgatado."
+	elseif e.done then
+		buttons[#buttons + 1] = {
+			"Resgatar",
+			function(p)
+				local ok, text = M.claim(p, e.scope, e.def.id)
+				p:sendTextMessage(ok and MESSAGE_EVENT_ADVANCE or MESSAGE_STATUS, text)
+				Menu.missions(p)
+			end,
+		}
+	end
+	buttons[#buttons + 1] = {
+		"Voltar",
+		function(p)
+			Menu.missions(p)
+		end,
+	}
+	window(player, e.def.name, table.concat(lines, "\n"), {}, buttons)
 end
 
 local talk = TalkAction("!menu")

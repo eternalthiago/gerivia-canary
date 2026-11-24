@@ -80,6 +80,50 @@ CREATE TABLE IF NOT EXISTS `gerivia_achievements` (
     CONSTRAINT `gerivia_achievements_players_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Missões diárias e semanais (catálogo copiado do Lua, contadores do jogo e progresso de cada personagem).
+CREATE TABLE IF NOT EXISTS `gerivia_mission_defs` (
+    `id` varchar(32) NOT NULL,
+    `scope` enum('daily','weekly') NOT NULL,
+    `name` varchar(64) NOT NULL,
+    `description` varchar(255) NOT NULL,
+    `stat` varchar(32) NOT NULL,
+    `goal` bigint(20) UNSIGNED NOT NULL,
+    `reward_gold` bigint(20) UNSIGNED NOT NULL DEFAULT 0,
+    `reward_xp_percent` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    `always` tinyint(1) NOT NULL DEFAULT 0,
+    `sort` int(11) NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_mission_defs_pk` PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `gerivia_mission_counters` (
+    `player_id` int(11) NOT NULL,
+    `scope` enum('daily','weekly') NOT NULL,
+    `period_key` int(11) NOT NULL,
+    `stat` varchar(32) NOT NULL,
+    `value` bigint(20) UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_mission_counters_pk` PRIMARY KEY (`player_id`, `scope`, `period_key`, `stat`),
+    CONSTRAINT `gerivia_mission_counters_players_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `gerivia_mission_status` (
+    `player_id` int(11) NOT NULL,
+    `scope` enum('daily','weekly') NOT NULL,
+    `period_key` int(11) NOT NULL,
+    `mission_id` varchar(32) NOT NULL,
+    `progress` bigint(20) UNSIGNED NOT NULL DEFAULT 0,
+    `goal` bigint(20) UNSIGNED NOT NULL,
+    `period_end` int(11) UNSIGNED NOT NULL,
+    `updated_at` int(11) UNSIGNED NOT NULL,
+    `claimed_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    `reward_gold` bigint(20) UNSIGNED NOT NULL DEFAULT 0,
+    `reward_xp` bigint(20) UNSIGNED NOT NULL DEFAULT 0,
+    `sort` int(11) NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_mission_status_pk` PRIMARY KEY (`player_id`, `scope`, `period_key`, `mission_id`),
+    INDEX `gerivia_mission_status_period` (`scope`, `period_key`),
+    INDEX `gerivia_mission_status_claimed` (`claimed_at`),
+    CONSTRAINT `gerivia_mission_status_players_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Visão para o painel de GM: XP e ouro gerados pelo idle por dia.
 CREATE OR REPLACE VIEW `idle_daily_economy` AS
 SELECT
