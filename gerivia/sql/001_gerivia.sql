@@ -56,6 +56,30 @@ CREATE TABLE IF NOT EXISTS `gerivia_bot_sessions` (
     CONSTRAINT `gerivia_bot_sessions_players_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- Conquistas (catálogo copiado do Lua na inicialização e conquistas de cada personagem).
+CREATE TABLE IF NOT EXISTS `gerivia_achievement_defs` (
+    `id` varchar(32) NOT NULL,
+    `category` varchar(16) NOT NULL,
+    `name` varchar(64) NOT NULL,
+    `description` varchar(255) NOT NULL,
+    `stat` varchar(32) NOT NULL,
+    `goal` bigint(20) UNSIGNED NOT NULL,
+    `points` int(11) UNSIGNED NOT NULL,
+    `reward_gold` bigint(20) UNSIGNED NOT NULL DEFAULT 0,
+    `sort` int(11) NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_achievement_defs_pk` PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `gerivia_achievements` (
+    `player_id` int(11) NOT NULL,
+    `achievement_id` varchar(32) NOT NULL,
+    `unlocked_at` int(11) UNSIGNED NOT NULL,
+    CONSTRAINT `gerivia_achievements_pk` PRIMARY KEY (`player_id`, `achievement_id`),
+    INDEX `gerivia_achievements_id` (`achievement_id`),
+    INDEX `gerivia_achievements_time` (`unlocked_at`),
+    CONSTRAINT `gerivia_achievements_players_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- Visão para o painel de GM: XP e ouro gerados pelo idle por dia.
 CREATE OR REPLACE VIEW `idle_daily_economy` AS
 SELECT

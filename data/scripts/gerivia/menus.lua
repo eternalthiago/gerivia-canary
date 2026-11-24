@@ -44,6 +44,10 @@ function Menu.main(player)
 		{ "Hunts idle (offline)", Menu.idle },
 		{ "Bot de hunt (online)", Menu.bot },
 	}
+	if Gerivia.Achievements and Gerivia.Achievements.Config.enabled then
+		items[#items + 1] = { "Conquistas", Menu.achievements }
+		items[#items + 1] = { "Ranking de hunts", Menu.ranking }
+	end
 	local choices = {}
 	for i, it in ipairs(items) do
 		choices[i] = it[1]
@@ -616,6 +620,96 @@ function Menu.botPrivate(player)
 			end,
 		},
 		{ "Voltar", Menu.bot },
+	})
+end
+
+-- Conquistas e ranking ---------------------------------------------------------------
+
+local function back(p)
+	Menu.main(p)
+end
+
+function Menu.achievements(player)
+	local A = Gerivia.Achievements
+	local guid = player:getGuid()
+	A.check(player)
+	local stats = A.loadStats(guid)
+	local unlocked = A.loadUnlocked(guid)
+	local done = 0
+	local choices = {}
+	for i, a in ipairs(A.List) do
+		local cur, goal, ok = A.progress(stats, a)
+		if unlocked[a.id] then
+			done = done + 1
+			choices[i] = string.format("[ok] %s (%d pts)", a.name, a.points)
+		else
+			choices[i] = string.format("[  ] %s: %s/%s", a.name, fmt(cur), fmt(goal))
+		end
+	end
+	local msg = string.format("Pontos: %d de %d. Conquistas: %d de %d.\nIdle: %s hunts, %d h. Bot: %d h, %s abates.\nEscolha uma para ver os detalhes.", A.totalPoints(unlocked), A.maxPoints(), done, #A.List, fmt(stats.idleHunts), stats.idleHours, stats.botHours, fmt(stats.botKills))
+	window(player, "Conquistas", msg, choices, {
+		{
+			"Ver",
+			function(p, idx)
+				local a = A.List[idx]
+				if a then
+					Menu.achievement(p, a, stats, unlocked)
+				end
+			end,
+		},
+		{ "Voltar", back },
+	})
+end
+
+function Menu.achievement(player, a, stats, unlocked)
+	local A = Gerivia.Achievements
+	local cur, goal = A.progress(stats, a)
+	local lines = {
+		a.description,
+		"Categoria: " .. (A.CategoryNames[a.category] or a.category),
+		string.format("Pontos: %d", a.points),
+	}
+	if A.Config.rewardsEnabled and (a.rewardGold or 0) > 0 then
+		lines[#lines + 1] = "Prêmio: " .. fmt(a.rewardGold) .. " gp no banco"
+	end
+	if unlocked[a.id] then
+		lines[#lines + 1] = "Desbloqueada em " .. os.date("%d/%m/%Y", unlocked[a.id]) .. "."
+	else
+		lines[#lines + 1] = string.format("Progresso: %s de %s (%d%%)", fmt(cur), fmt(goal), math.floor(cur * 100 / goal))
+	end
+	window(player, a.name, table.concat(lines, "\n"), {}, {
+		{
+			"Voltar",
+			function(p)
+				Menu.achievements(p)
+			end,
+		},
+	})
+end
+
+function Menu.ranking(player)
+	local A = Gerivia.Achievements
+	local lines = { "Pontos de conquista:" }
+	local top = A.topPoints(10)
+	if #top == 0 then
+		lines[#lines + 1] = "  ninguém ainda"
+	end
+	for i, r in ipairs(top) do
+		lines[#lines + 1] = string.format("  %d. %s: %d pts", i, r.name, r.value)
+	end
+	lines[#lines + 1] = ""
+	lines[#lines + 1] = "Horas de hunt nos últimos 7 dias (idle + bot):"
+	top = A.topHours(os.time() - 7 * 86400, 10)
+	if #top == 0 then
+		lines[#lines + 1] = "  ninguém ainda"
+	end
+	for i, r in ipairs(top) do
+		lines[#lines + 1] = string.format("  %d. %s: %d h", i, r.name, r.value)
+	end
+	lines[#lines + 1] = ""
+	lines[#lines + 1] = "Ranking completo no site, em Conquistas."
+	window(player, "Ranking de hunts", table.concat(lines, "\n"), {}, {
+		{ "Voltar", back },
 	})
 end
 

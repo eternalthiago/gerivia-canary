@@ -19,6 +19,7 @@ Mapa, cliente e gráficos não fazem parte deste repositório.
 | Sessões do bot no site | `online_bot.lua` + tabela `gerivia_bot_sessions` | Cada vez que o bot liga, grava uma sessão com as configurações em JSON; a cada minuto atualiza XP, abates, poções, venda e reposição; ao desligar grava o motivo. Sessões abertas quando o servidor cai são fechadas com motivo `restart` na inicialização. |
 | Alertas do bot | `online_bot.lua` + tabela `gerivia_alerts` | Vida baixa, poucas poções, capacidade, jogador por perto (pausa o ataque), morte e fim do bot. Aparecem no jogo e ficam no banco para o site. |
 | VIP: vender loot e repor supplies na hunt | `online_bot.lua` | Pelo menu: itens para vender e, para cada item de reposição, quantos manter. A cada 60 s vende (dinheiro no banco) e compra com o banco. Preços em `gerivia_bot_config.lua`. |
+| Conquistas e ranking de hunts | `data/scripts/gerivia/achievements.lua`, `data/scripts/lib/gerivia_achievements.lua` | 18 conquistas de hunt idle, bot e gerais, com pontos e prêmio em ouro no banco (desligável em `rewardsEnabled`). Conferidas no login, ao desligar o bot e a cada 10 min com o bot ligado; contam o histórico das tabelas `idle_hunts` e `gerivia_bot_sessions`. No `!menu` (ou `!conquistas` e `!ranking`): progresso de cada conquista, top 10 em pontos e em horas de hunt da semana. A lista é copiada para `gerivia_achievement_defs` na inicialização, e o site lê de lá. GMs (group_id > 1) ficam fora do ranking. |
 | VIP (+10% XP, idle até 16 h) | `config.lua.dist` (`vipSystemEnabled = true`, `vipBonusExp = 10`) + calculadora | VIP = dias de premium da conta. |
 
 Todos os números ficam em `data/scripts/lib/gerivia_config.lua` e `gerivia_idle_areas.lua`.
@@ -44,6 +45,7 @@ Todos os números ficam em `data/scripts/lib/gerivia_config.lua` e `gerivia_idle
 luajit gerivia/tests/run_tests.lua data/scripts/lib        # calculadora + relatório de balanceamento
 luajit gerivia/tests/integration_mock.lua data/scripts      # fluxo completo com API do Canary imitada
 luajit gerivia/tests/bot_mock.lua data/scripts              # bot online, alertas e venda/reposição VIP
+luajit gerivia/tests/achievements_db.lua data/scripts       # conquistas (regras); com GERIVIA_TEST_DB=<database> roda os SQLs num MariaDB
 ```
 
 ## Cliente web

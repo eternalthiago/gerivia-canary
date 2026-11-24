@@ -497,6 +497,9 @@ function Bot.stop(player, reason)
 		Gerivia.PrivateHunt.leave(player, state.privateRoom, reason ~= "morte")
 	end
 	Bot.dbUpdate(player, state, reason)
+	if Gerivia.Achievements and Gerivia.Achievements.check then
+		Gerivia.Achievements.check(player)
+	end
 	local xp = player:getExperience() - state.startXp
 	Bot.alert(player, "stop", string.format("Bot desligado: %s. Sessão: %s, +%d XP, %d poções usadas.", reason, Gerivia.formatDuration(now() - state.startedAt), xp, state.potionsUsed), false)
 end
@@ -532,6 +535,11 @@ function Bot.tick(playerId, session)
 		addUsage(player, now() - state.lastUsage)
 		state.lastUsage = now()
 		Bot.dbUpdate(player, state)
+		local ach = Gerivia.Achievements
+		if ach and ach.check and now() - (state.lastAchievementCheck or state.startedAt) >= ach.Config.botCheckMinutes * 60 then
+			state.lastAchievementCheck = now()
+			ach.check(player)
+		end
 		if Bot.minutesLeftToday(player) <= 0 then
 			Bot.stop(player, "limite diário atingido")
 			return
