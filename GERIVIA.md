@@ -19,6 +19,7 @@ Mapa, cliente e gráficos não fazem parte deste repositório.
 | Sessões do bot no site | `online_bot.lua` + tabela `gerivia_bot_sessions` | Cada vez que o bot liga, grava uma sessão com as configurações em JSON; a cada minuto atualiza XP, abates, poções, venda e reposição; ao desligar grava o motivo. Sessões abertas quando o servidor cai são fechadas com motivo `restart` na inicialização. |
 | Alertas do bot | `online_bot.lua` + tabela `gerivia_alerts` | Vida baixa, poucas poções, capacidade, jogador por perto (pausa o ataque), morte e fim do bot. Aparecem no jogo e ficam no banco para o site. |
 | VIP: vender loot e repor supplies na hunt | `online_bot.lua` | Pelo menu: itens para vender e, para cada item de reposição, quantos manter. A cada 60 s vende (dinheiro no banco) e compra com o banco. Preços em `gerivia_bot_config.lua`. |
+| Mercado de itens e personagens (gold) | `data/scripts/gerivia/market.lua`, `data/scripts/lib/gerivia_market.lua`, `data/scripts/lib/gerivia_market_sql.lua` | `!mercado` (ou `!menu` -> Mercado). Preço fixo e leilão, pagos com a carteira do mercado (gold da conta, depositado do banco). Itens saem da mochila (escrow) e chegam na caixa de entrada do depot; personagem anunciado não entra no jogo e, vendido, troca de conta. Taxa de 5%. Mesmas regras no site: ficam em procedures do MariaDB criadas na inicialização. Comandos: `!mercado <nome>`, `!preco <valor>`, `!lance <id> <valor>`, `!carteira depositar/sacar <valor>`. |
 | VIP (+10% XP, idle até 16 h) | `config.lua.dist` (`vipSystemEnabled = true`, `vipBonusExp = 10`) + calculadora | VIP = dias de premium da conta. |
 
 Todos os números ficam em `data/scripts/lib/gerivia_config.lua` e `gerivia_idle_areas.lua`.
@@ -45,6 +46,19 @@ luajit gerivia/tests/run_tests.lua data/scripts/lib        # calculadora + relat
 luajit gerivia/tests/integration_mock.lua data/scripts      # fluxo completo com API do Canary imitada
 luajit gerivia/tests/bot_mock.lua data/scripts              # bot online, alertas e venda/reposição VIP
 ```
+
+O mercado é testado contra um MariaDB de verdade (procedures, corrida entre duas compras, menus e comandos):
+
+```bash
+apt install mariadb-server lua-sql-mysql luajit
+mariadb -e "CREATE DATABASE gtest; CREATE USER 'gt'@'localhost' IDENTIFIED BY 'gt'; GRANT ALL ON gtest.* TO 'gt'@'localhost'"
+mariadb gtest < schema.sql
+luajit gerivia/tests/market_db_test.lua data/scripts
+```
+
+### Mercado: configuração
+
+Os números ficam na tabela `gerivia_market_config` (o jogo e o site leem dela): `fee_gold_bp` (500 = 5%), `fee_brl_bp`, `bid_step_bp` (lance mínimo 5% acima), `anti_snipe_sec` (lance no fim empurra 5 min), `max_active_per_account`, `min_char_level`, `min_price_gold`. Venda em reais fica desligada (`brl_enabled = 0`) até o pagamento real ser aprovado; quando ligada, só conta VIP anuncia em reais.
 
 ## Cliente web
 
