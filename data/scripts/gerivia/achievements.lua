@@ -184,6 +184,23 @@ function A.topHours(since, limit)
 	)
 end
 
+-- Guildas: horas de hunt (idle + bot) dos membros atuais desde `since`.
+function A.topGuildHours(since, limit)
+	return topQuery(
+		string.format(
+			"SELECT `g`.`name` AS `name`, FLOOR(SUM(`t`.`secs`) / 3600) AS `value` FROM ("
+				.. "SELECT `player_id`, %s AS `secs` FROM `idle_hunts` WHERE `status` = 'done' AND `finished_at` >= %d "
+				.. "UNION ALL SELECT `player_id`, CAST(IF(`ended_at` > 0, `ended_at`, `updated_at`) AS SIGNED) - CAST(`started_at` AS SIGNED) FROM `gerivia_bot_sessions` WHERE `started_at` >= %d"
+				.. ") `t` JOIN `players` `p` ON `p`.`id` = `t`.`player_id` JOIN `guild_membership` `gm` ON `gm`.`player_id` = `p`.`id` JOIN `guilds` `g` ON `g`.`id` = `gm`.`guild_id` WHERE `p`.`deletion` = 0 AND `p`.`group_id` <= %d GROUP BY `g`.`id`, `g`.`name` HAVING SUM(`t`.`secs`) >= 3600 ORDER BY SUM(`t`.`secs`) DESC LIMIT %d",
+			idleField("seconds"),
+			since,
+			since,
+			cfg().maxPublicGroupId,
+			limit or 10
+		)
+	)
+end
+
 -- Eventos ---------------------------------------------------------------------------
 
 local startup = GlobalEvent("GeriviaAchievementsSetup")

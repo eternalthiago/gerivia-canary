@@ -84,8 +84,9 @@ local function dropsFor(rng, kills, chance, exact)
 end
 
 -- Simula uma hunt idle.
--- p = { area, snapshot = {level, gear, stamina, vip, newbie}, elapsed, maxSeconds,
---       seed, config = Gerivia.Config, xpRate = 1 }
+-- p = { area, snapshot = {level, gear, stamina, vip, newbie, group}, elapsed, maxSeconds,
+--       seed, config = Gerivia.Config, xpRate = 1,
+--       startedAt, eventWindows (opcional: eventos de XP/loot, ver gerivia_events.lua) }
 -- Retorna uma tabela com o resultado completo (também salvo para auditoria).
 function Calc.simulate(p)
 	local cfg = p.config
@@ -115,6 +116,16 @@ function Calc.simulate(p)
 	if snap.vip then
 		xpMult = xpMult * (1 + cfg.vip.idleXpBonus)
 	end
+	-- Hunt em grupo (party ou guilda): bônus fixado no início, gravado no snapshot.
+	local groupXp = tonumber(snap.groupXp) or 0
+	local groupLoot = tonumber(snap.groupLoot) or 0
+	xpMult = xpMult * (1 + groupXp / 100)
+	-- Eventos: média do bônus no tempo da hunt que coincidiu com cada evento.
+	local eventXp, eventLoot, eventSeconds = 0, 0, 0
+	if p.eventWindows and p.startedAt and Gerivia.Events then
+		eventXp, eventLoot, eventSeconds = Gerivia.Events.overlapBonus(p.eventWindows, p.startedAt, p.startedAt + secs)
+	end
+	xpMult = xpMult * (1 + eventXp / 100)
 	local xp = math.floor(kills * area.xpPerKill * xpMult)
 
 	-- ouro
@@ -134,6 +145,7 @@ function Calc.simulate(p)
 	if snap.newbie and cfg.newbie.enabled then
 		lootMult = 1 + cfg.newbie.lootBonus
 	end
+	lootMult = lootMult * (1 + groupLoot / 100) * (1 + eventLoot / 100)
 	local items = {}
 	for _, entry in ipairs(area.loot) do
 		local chance = entry.chance * lootMult
@@ -182,7 +194,23 @@ function Calc.simulate(p)
 		suppliesCost = cost,
 		suppliesRefund = refund,
 		staminaUsed = math.ceil(secs / 60),
+		eventXpPercent = math.floor(eventXp + 0.5),
+		eventLootPercent = math.floor(eventLoot + 0.5),
+		eventSeconds = eventSeconds,
+		groupXpPercent = groupXp,
+		groupLootPercent = groupLoot,
 	}
+end
+
+-- Bônus da hunt em grupo para n membros (sameGuild = todos da mesma guilda).
+function Calc.groupBonus(cfg, n, sameGuild)
+	local c = cfg.idle.group
+	local extra = math.max(0, math.min(n, c.maxMembers) - 1)
+	local xp = extra * c.xpPerExtraMember
+	if sameGuild and n >= c.minMembers then
+		xp = xp + c.sameGuildXp
+	end
+	return xp, extra * c.lootPerExtraMember
 end
 
 -- Estimativa sem aleatoriedade, para o painel mostrar antes de iniciar.
@@ -196,7 +224,9 @@ function Calc.estimate(area, snapshot, hours, cfg, xpRate)
 	if snapshot.vip then
 		xpMult = xpMult * (1 + cfg.vip.idleXpBonus)
 	end
+	xpMult = xpMult * (1 + (tonumber(snapshot.groupXp) or 0) / 100)
 	local lootMult = (snapshot.newbie and cfg.newbie.enabled) and (1 + cfg.newbie.lootBonus) or 1
+	lootMult = lootMult * (1 + (tonumber(snapshot.groupLoot) or 0) / 100)
 	local itemsValue = 0
 	for _, entry in ipairs(area.loot) do
 		local chance = entry.chance * lootMult

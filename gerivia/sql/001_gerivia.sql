@@ -135,3 +135,46 @@ SELECT
 FROM `idle_hunts`
 WHERE `status` = 'done'
 GROUP BY `day`;
+
+-- Eventos de hunt: semanais (gravados pelo servidor) e avulsos (criados no site).
+CREATE TABLE IF NOT EXISTS `gerivia_events` (
+    `id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+    `source` enum('weekly','admin') NOT NULL DEFAULT 'admin',
+    `event_key` varchar(32) NOT NULL DEFAULT '',
+    `name` varchar(80) NOT NULL,
+    `starts_at` int(11) UNSIGNED NOT NULL,
+    `ends_at` int(11) UNSIGNED NOT NULL,
+    `xp_percent` smallint(5) UNSIGNED NOT NULL DEFAULT 0,
+    `loot_percent` smallint(5) UNSIGNED NOT NULL DEFAULT 0,
+    `cancelled` tinyint(1) NOT NULL DEFAULT 0,
+    `created_by` varchar(64) NULL,
+    `created_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_events_pk` PRIMARY KEY (`id`),
+    UNIQUE INDEX `gerivia_events_occurrence` (`source`, `event_key`, `starts_at`),
+    INDEX `gerivia_events_time` (`ends_at`, `starts_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Hunt idle em grupo.
+CREATE TABLE IF NOT EXISTS `gerivia_group_hunts` (
+    `id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+    `leader_id` int(11) NOT NULL,
+    `guild_id` int(11) NOT NULL DEFAULT 0,
+    `area_id` varchar(32) NOT NULL,
+    `hours` tinyint(3) UNSIGNED NOT NULL,
+    `members` tinyint(3) UNSIGNED NOT NULL,
+    `xp_percent` smallint(5) UNSIGNED NOT NULL DEFAULT 0,
+    `loot_percent` smallint(5) UNSIGNED NOT NULL DEFAULT 0,
+    `started_at` int(11) UNSIGNED NOT NULL,
+    CONSTRAINT `gerivia_group_hunts_pk` PRIMARY KEY (`id`),
+    INDEX `gerivia_group_hunts_guild` (`guild_id`, `started_at`),
+    INDEX `gerivia_group_hunts_started` (`started_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `gerivia_group_hunt_members` (
+    `group_id` int(11) UNSIGNED NOT NULL,
+    `player_id` int(11) NOT NULL,
+    CONSTRAINT `gerivia_group_hunt_members_pk` PRIMARY KEY (`group_id`, `player_id`),
+    INDEX `gerivia_group_hunt_members_player` (`player_id`),
+    CONSTRAINT `gerivia_group_hunt_members_group_fk` FOREIGN KEY (`group_id`) REFERENCES `gerivia_group_hunts` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `gerivia_group_hunt_members_player_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
