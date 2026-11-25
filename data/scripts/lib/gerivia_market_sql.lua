@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS `gerivia_market_config` (
     `key` varchar(32) NOT NULL,
     `value` bigint(20) NOT NULL,
     CONSTRAINT `gerivia_market_config_pk` PRIMARY KEY (`key`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4]]
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]]
 
 -- Valores padrão. Para mudar, altere no banco (o site e o jogo leem daqui).
 -- bp = pontos-base: 500 = 5%.
@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS `gerivia_wallets` (
     `updated_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
     CONSTRAINT `gerivia_wallets_pk` PRIMARY KEY (`account_id`),
     CONSTRAINT `gerivia_wallets_accounts_fk` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4]]
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]]
 
 T[#T + 1] = [[
 CREATE TABLE IF NOT EXISTS `gerivia_wallet_ledger` (
@@ -60,7 +60,7 @@ CREATE TABLE IF NOT EXISTS `gerivia_wallet_ledger` (
     `created_at` int(11) UNSIGNED NOT NULL,
     CONSTRAINT `gerivia_wallet_ledger_pk` PRIMARY KEY (`id`),
     INDEX `gerivia_wallet_ledger_account` (`account_id`, `id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4]]
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]]
 
 T[#T + 1] = [[
 CREATE TABLE IF NOT EXISTS `gerivia_market_listings` (
@@ -95,7 +95,7 @@ CREATE TABLE IF NOT EXISTS `gerivia_market_listings` (
     INDEX `gerivia_market_listings_seller` (`seller_account_id`, `status`),
     INDEX `gerivia_market_listings_player` (`seller_player_id`, `kind`, `status`),
     INDEX `gerivia_market_listings_item` (`item_id`, `status`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4]]
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]]
 
 T[#T + 1] = [[
 CREATE TABLE IF NOT EXISTS `gerivia_market_bids` (
@@ -107,7 +107,7 @@ CREATE TABLE IF NOT EXISTS `gerivia_market_bids` (
     `created_at` int(11) UNSIGNED NOT NULL,
     CONSTRAINT `gerivia_market_bids_pk` PRIMARY KEY (`id`),
     INDEX `gerivia_market_bids_listing` (`listing_id`, `id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4]]
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]]
 
 -- Fila de entregas que só o jogo executa: item comprado, item devolvido e gold sacado
 -- pelo site para o banco de um personagem.
@@ -126,7 +126,7 @@ CREATE TABLE IF NOT EXISTS `gerivia_market_deliveries` (
     `delivered_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
     CONSTRAINT `gerivia_market_deliveries_pk` PRIMARY KEY (`id`),
     INDEX `gerivia_market_deliveries_status` (`status`, `player_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4]]
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]]
 
 -- Histórico de transferências de personagem (suporte e reclamações).
 T[#T + 1] = [[
@@ -139,7 +139,7 @@ CREATE TABLE IF NOT EXISTS `gerivia_market_transfers` (
     `created_at` int(11) UNSIGNED NOT NULL,
     CONSTRAINT `gerivia_market_transfers_pk` PRIMARY KEY (`id`),
     CONSTRAINT `gerivia_market_transfers_listing` UNIQUE (`listing_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4]]
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]]
 
 -- Quem está online agora (gravado no login e apagado no logout pelo jogo). A tabela
 -- `players_online` do Canary só é atualizada a cada 10 minutos.
@@ -148,7 +148,7 @@ CREATE TABLE IF NOT EXISTS `gerivia_online` (
     `player_id` int(11) NOT NULL,
     `since` int(11) UNSIGNED NOT NULL,
     CONSTRAINT `gerivia_online_pk` PRIMARY KEY (`player_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4]]
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]]
 
 T[#T + 1] = [[
 CREATE TABLE IF NOT EXISTS `gerivia_market_ops` (
@@ -159,7 +159,7 @@ CREATE TABLE IF NOT EXISTS `gerivia_market_ops` (
     `created_at` int(11) UNSIGNED NOT NULL,
     CONSTRAINT `gerivia_market_ops_pk` PRIMARY KEY (`token`),
     INDEX `gerivia_market_ops_time` (`created_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4]]
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]]
 
 -- Procedures -----------------------------------------------------------------------------
 -- Cada entrada: { nome, corpo }. O setup faz DROP + CREATE para sempre ter a versão atual.

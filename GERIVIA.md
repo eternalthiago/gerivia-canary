@@ -55,7 +55,7 @@ O mercado é testado contra um MariaDB de verdade (procedures, corrida entre dua
 
 ```bash
 apt install mariadb-server lua-sql-mysql luajit
-mariadb -e "CREATE DATABASE gtest; CREATE USER 'gt'@'localhost' IDENTIFIED BY 'gt'; GRANT ALL ON gtest.* TO 'gt'@'localhost'"
+mariadb -e "CREATE DATABASE gtest CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci; CREATE USER 'gt'@'localhost' IDENTIFIED BY 'gt'; GRANT ALL ON gtest.* TO 'gt'@'localhost'"
 mariadb gtest < schema.sql
 luajit gerivia/tests/market_db_test.lua data/scripts
 ```
