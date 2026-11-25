@@ -37,12 +37,21 @@ end
 
 local function close() end
 
+Menu.window = window
+Menu.fmt = fmt
+
 -- Menu principal ---------------------------------------------------------------
 
 function Menu.main(player)
 	local items = {
 		{ "Hunts idle (offline)", Menu.idle },
 		{ "Bot de hunt (online)", Menu.bot },
+		{
+			"Mercado (itens e personagens)",
+			function(p)
+				Menu.market(p)
+			end,
+		},
 	}
 	if Gerivia.Missions and Gerivia.Missions.Config.enabled then
 		items[#items + 1] = { "Missões diárias e semanais", Menu.missions }

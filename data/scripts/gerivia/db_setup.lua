@@ -69,6 +69,15 @@ CREATE TABLE IF NOT EXISTS `gerivia_bot_sessions` (
 	end
 	-- LGPD: o IP da hunt idle só serve para o limite por conexão; some 6 meses depois do fim.
 	db.query(string.format("UPDATE `idle_hunts` SET `ip` = 0 WHERE `ip` <> 0 AND `status` <> 'active' AND `finished_at` < %d", os.time() - 180 * 86400))
+	-- Mercado (bazar): tabelas e procedures usadas pelo jogo e pelo site.
+	if not Gerivia.MarketSQL.install(db.query, function(m)
+		logger.error(m)
+	end) then
+		logger.error("[Gerivia] Mercado: instalação incompleta; veja os erros acima")
+	end
+	-- Ninguém está online logo depois de ligar o servidor.
+	db.query("DELETE FROM `gerivia_online`")
+
 	-- Sessões que ficaram abertas quando o servidor caiu ou reiniciou.
 	db.query(string.format("UPDATE `gerivia_bot_sessions` SET `status` = 'stopped', `ended_at` = `updated_at`, `stop_reason` = 'restart' WHERE `status` = 'running' AND `updated_at` <= %d", os.time()))
 	return true
