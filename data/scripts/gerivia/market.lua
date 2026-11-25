@@ -7,6 +7,7 @@
 
 Gerivia = Gerivia or {}
 local M = Gerivia.Market
+Gerivia.Menu = Gerivia.Menu or {} -- market.lua pode carregar antes de menus.lua (ordem do diretório)
 local Menu = Gerivia.Menu
 
 local MODES = {
