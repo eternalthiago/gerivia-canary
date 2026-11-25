@@ -21,8 +21,69 @@
 #include "enums/account_type.hpp"
 #include "enums/account_errors.hpp"
 
+namespace {
+	constexpr std::string_view WEB_TICKET_DESCRIPTOR = "@ingresso";
+	// Depois do 1o uso (lista de personagens), a entrada no mundo ainda aceita o ingresso por este tempo.
+	constexpr int64_t WEB_TICKET_GAME_SECONDS = 120;
+
+	bool isValidWebTicketCode(const std::string &code) {
+		if (code.size() < 32 || code.size() > 128) {
+			return false;
+		}
+		return std::ranges::all_of(code, [](unsigned char c) { return std::isalnum(c) || c == '-' || c == '_'; });
+	}
+}
+
+bool IOLoginData::isWebTicketDescriptor(const std::string &accountDescriptor) {
+	return accountDescriptor == WEB_TICKET_DESCRIPTOR && g_configManager().getString(AUTH_TYPE) == "password";
+}
+
+uint32_t IOLoginData::resolveWebTicket(const std::string &code, bool loginStage) {
+	if (!isValidWebTicketCode(code)) {
+		return 0;
+	}
+
+	const std::string hash = transformToSHA256(code);
+	if (hash.empty()) {
+		return 0;
+	}
+	const std::string escapedHash = g_database().escapeString(hash);
+	const int64_t now = getTimeNow();
+
+	if (loginStage) {
+		// Uso unico: so um UPDATE consegue marcar o ingresso (used_at IS NULL); o claim aleatorio
+		// identifica quem marcou.
+		const uint32_t claim = uniform_random(1, std::numeric_limits<int32_t>::max());
+		const bool updated = g_database().executeQuery(fmt::format(
+			"UPDATE `gerivia_web_tickets` SET `used_at` = {}, `expires` = {}, `claim` = {} "
+			"WHERE `id` = {} AND `used_at` IS NULL AND `expires` >= {}",
+			now, now + WEB_TICKET_GAME_SECONDS, claim, escapedHash, now
+		));
+		if (!updated) {
+			return 0;
+		}
+		const DBResult_ptr result = g_database().storeQuery(fmt::format(
+			"SELECT `account_id` FROM `gerivia_web_tickets` WHERE `id` = {} AND `claim` = {}", escapedHash, claim
+		));
+		return result ? result->getNumber<uint32_t>("account_id") : 0;
+	}
+
+	const DBResult_ptr result = g_database().storeQuery(fmt::format(
+		"SELECT `account_id` FROM `gerivia_web_tickets` WHERE `id` = {} AND `used_at` IS NOT NULL AND `expires` >= {}",
+		escapedHash, now
+	));
+	return result ? result->getNumber<uint32_t>("account_id") : 0;
+}
+
 bool IOLoginData::gameWorldAuthentication(const std::string &accountDescriptor, const std::string &password, std::string &characterName, uint32_t &accountId, bool oldProtocol, const uint32_t ip) {
-	Account account(accountDescriptor);
+	const bool webTicket = isWebTicketDescriptor(accountDescriptor);
+	const uint32_t webTicketAccountId = webTicket ? resolveWebTicket(password, false) : 0;
+	if (webTicket && webTicketAccountId == 0) {
+		g_logger().warn("IP [{}] usou um ingresso do site invalido ou vencido na entrada do mundo", convertIPToString(ip));
+		return false;
+	}
+
+	Account account = webTicket ? Account(webTicketAccountId) : Account(accountDescriptor);
 	account.setProtocolCompat(oldProtocol);
 
 	if (AccountErrors_t::Ok != account.load()) {
@@ -30,7 +91,9 @@ bool IOLoginData::gameWorldAuthentication(const std::string &accountDescriptor, 
 		return false;
 	}
 
-	if (g_configManager().getString(AUTH_TYPE) == "session") {
+	if (webTicket) {
+		// ja autenticado pelo ingresso
+	} else if (g_configManager().getString(AUTH_TYPE) == "session") {
 		if (!account.authenticate()) {
 			return false;
 		}
