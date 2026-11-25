@@ -126,6 +126,7 @@ local function kvStore()
 			return scoped(prefix .. n .. ".")
 		end
 		function s:get(k)
+			kvReads = (kvReads or 0) + 1
 			return data[prefix .. k]
 		end
 		function s:set(k, v)
@@ -741,6 +742,21 @@ check(row.xp == 500 and row.kills == 1, "atualiza XP e abates a cada minuto")
 check(row.loot_value == 280 and row.supplies_spent == 10 * 190, "registra venda e reposição")
 Gerivia.Bot.stop(sp, "desligado pelo jogador")
 check(row.status == "stopped" and row.stop_reason == "desligado pelo jogador", "fecha a sessão ao desligar")
+
+-- configurações em memória: não relê o KV a cada tick, mas vê mudanças na hora
+local cp = newPlayer({ id = 30 })
+Gerivia.Bot.forgetSettings(cp)
+Gerivia.Bot.getSettings(cp)
+local before = kvReads
+for _ = 1, 10 do
+	Gerivia.Bot.getSettings(cp)
+end
+check(kvReads == before, "não relê o KV a cada leitura das configurações")
+Gerivia.Bot.set(cp, "healAt", 55)
+check(Gerivia.Bot.getSettings(cp).healAt == 55, "vê a mudança logo depois de salvar")
+local copy = Gerivia.Bot.getSettings(cp)
+copy.healAt = 1
+check(Gerivia.Bot.getSettings(cp).healAt == 55, "mudar a cópia não altera o cache")
 
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

@@ -52,7 +52,12 @@ local defaults = {
 	refillList = "", -- "nome=quantidade;nome=quantidade" (VIP)
 }
 
-function Bot.getSettings(player)
+-- O KV do Canary não guarda em cache chave inexistente: cada opção nunca configurada virava
+-- uma consulta ao banco no thread do jogo a cada tick. As opções ficam em memória por
+-- personagem e só são relidas depois de uma mudança (setSetting) ou de um novo login.
+Bot.settingsCache = Bot.settingsCache or {}
+
+local function loadSettings(player)
 	local store = kv(player)
 	local s = {}
 	for k, v in pairs(defaults) do
@@ -65,8 +70,27 @@ function Bot.getSettings(player)
 	return s
 end
 
+function Bot.getSettings(player)
+	local guid = player:getGuid()
+	local cached = Bot.settingsCache[guid]
+	if not cached then
+		cached = loadSettings(player)
+		Bot.settingsCache[guid] = cached
+	end
+	local s = {}
+	for k, v in pairs(cached) do
+		s[k] = v
+	end
+	return s
+end
+
+function Bot.forgetSettings(player)
+	Bot.settingsCache[player:getGuid()] = nil
+end
+
 local function setSetting(player, key, value)
 	kv(player):set(key, value)
+	Bot.forgetSettings(player)
 end
 Bot.set = setSetting
 
@@ -837,6 +861,7 @@ function logout.onLogout(player)
 	if Bot.active[player:getId()] then
 		Bot.stop(player, "logout")
 	end
+	Bot.forgetSettings(player)
 	return true
 end
 logout:register()
@@ -865,6 +890,7 @@ local login = CreatureEvent("GeriviaBotLogin")
 function login.onLogin(player)
 	player:registerEvent("GeriviaBotDeath")
 	player:registerEvent("GeriviaBotKill")
+	Bot.forgetSettings(player)
 	return true
 end
 login:register()
