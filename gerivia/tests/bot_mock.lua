@@ -45,6 +45,18 @@ function CreatureEvent(n)
 	return e
 end
 
+function EventCallback(n)
+	local e = { n = n }
+	function e:register()
+		handlers.ev[self.n] = self
+	end
+	return e
+end
+local function corpseOf(player)
+	return { getCorpseOwner = function()
+		return player:getId()
+	end }
+end
 local alerts = {}
 db = {
 	escapeString = function(s)
@@ -540,6 +552,22 @@ other.pos = Position(105, 100, 7)
 tick()
 check(p.target == nil, "larga a criatura que está mais perto de outro jogador")
 check(#alerts >= 1 and alerts[#alerts]:find("player%-near"), "alerta salvo no banco")
+local function nearSaved()
+	local n = 0
+	for _, q in ipairs(alerts) do
+		if q:find("player%-near") then
+			n = n + 1
+		end
+	end
+	return n
+end
+local nearBefore = nearSaved()
+now = now + 31
+tick()
+check(nearSaved() == nearBefore, "mesmo alerta não é gravado de novo no banco antes de 10 min")
+now = now + 600
+tick()
+check(nearSaved() == nearBefore + 1, "grava de novo depois de 10 min")
 other.pos = Position(90, 100, 7)
 tick()
 check(p.target == wolf, "volta a atacar quando a criatura está mais perto de nós")
@@ -733,7 +761,7 @@ Gerivia.Bot.start(sp)
 local row = sessions[#sessions]
 check(row and row.player_id == 20 and row.status == "running", "sessão gravada ao ligar")
 check(row.inserted:find('"healPotion":"great health potion"', 1, true) and row.inserted:find('"refillList":[{"amount":60,"item":"great health potion"}]', 1, true), "configurações em JSON")
-handlers.ev.GeriviaBotKill.onKill(sp, newMonster("Rat", 1, 1))
+handlers.ev.GeriviaBotKill.monsterPostDropLoot(newMonster("Rat", 1, 1), corpseOf(sp))
 sp.xp = sp.xp + 500
 tick()
 now = now + 61

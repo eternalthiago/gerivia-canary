@@ -293,7 +293,6 @@ function login.onLogin(player)
 	if not cfg().enabled then
 		return true
 	end
-	player:registerEvent("GeriviaMissionsKill")
 	player:registerEvent("GeriviaMissionsLogout")
 	local pid = player:getId()
 	addEvent(function()
@@ -306,17 +305,18 @@ function login.onLogin(player)
 end
 login:register()
 
-local kill = CreatureEvent("GeriviaMissionsKill")
-function kill.onKill(player, target)
-	if target and target:isMonster() and player and player:isPlayer() then
-		-- invocações de jogadores não contam
-		local master = target:getMaster()
-		if not master then
-			local guid = player:getGuid()
-			M.pendingKills[guid] = (M.pendingKills[guid] or 0) + 1
-		end
+-- Abates contam para o dono do corpo (quem fez mais dano), no callback de loot.
+-- O onKill do Canary é obsoleto e grava um aviso no log a cada abate.
+local kill = EventCallback("GeriviaMissionsKill")
+function kill.monsterPostDropLoot(monster, corpse)
+	if not monster or not corpse or monster:getMaster() then
+		return -- invocações não contam
 	end
-	return true
+	local player = Player(corpse:getCorpseOwner())
+	if player then
+		local guid = player:getGuid()
+		M.pendingKills[guid] = (M.pendingKills[guid] or 0) + 1
+	end
 end
 kill:register()
 
