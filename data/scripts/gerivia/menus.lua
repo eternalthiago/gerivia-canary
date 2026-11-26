@@ -68,7 +68,7 @@ function Menu.main(player)
 	if Gerivia.Achievements and Gerivia.Achievements.Config.enabled then
 		items[#items + 1] = { "Conquistas", Menu.achievements }
 		items[#items + 1] = { "Ranking de hunts", Menu.ranking }
-		items[#items + 1] = { "Ranking de guildas", Menu.guildRanking }
+		items[#items + 1] = { "Torneio de guildas (ranking da semana)", Menu.guildRanking }
 	end
 	local choices = {}
 	for i, it in ipairs(items) do
@@ -855,25 +855,6 @@ function Menu.ranking(player)
 	})
 end
 
-function Menu.guildRanking(player)
-	local A = Gerivia.Achievements
-	local lines = { "Horas de hunt nos últimos 7 dias (idle + bot, membros atuais):" }
-	local top = A.topGuildHours(os.time() - 7 * 86400, 10)
-	if #top == 0 then
-		lines[#lines + 1] = "  nenhuma guilda ainda"
-	end
-	for i, r in ipairs(top) do
-		lines[#lines + 1] = string.format("  %d. %s: %d h", i, r.name, r.value)
-	end
-	lines[#lines + 1] = ""
-	lines[#lines + 1] = "Crie ou entre numa guilda pelo site, em Guildas. Hunt idle em grupo da mesma guilda ganha XP extra."
-	window(player, "Ranking de guildas", table.concat(lines, "\n"), {}, {
-		{ "Voltar", back },
-	})
-end
-
--- Missões diárias e semanais ------------------------------------------------------------
-
 local function timeLeft(endsAt)
 	local secs = math.max(0, endsAt - os.time())
 	if secs >= 86400 then
@@ -881,6 +862,65 @@ local function timeLeft(endsAt)
 	end
 	return string.format("%d h %d min", math.floor(secs / 3600), math.floor((secs % 3600) / 60))
 end
+
+function Menu.guildRanking(player)
+	local G = Gerivia.Tournament
+	local lines = {}
+	if G and G.Config.enabled then
+		local M = Gerivia.Missions
+		local t = os.time()
+		local week, _, weekEnd = M.period("weekly", t)
+		G.update(player)
+		lines[#lines + 1] = string.format("Torneio de guildas da semana (termina em %s):", timeLeft(weekEnd))
+		local top = G.standings(week, 10)
+		if #top == 0 then
+			lines[#lines + 1] = "  nenhuma guilda pontuou ainda"
+		end
+		for _, r in ipairs(top) do
+			lines[#lines + 1] = string.format("  %d. %s: %s pts (%d membros)", r.rank, r.name, fmt(r.points), r.members)
+		end
+		local gid = G.guildOf(player:getGuid())
+		if gid > 0 then
+			lines[#lines + 1] = string.format("Você fez %s pts para a sua guilda nesta semana.", fmt(G.myPoints(player:getGuid(), gid, week)))
+		else
+			lines[#lines + 1] = "Você não está numa guilda. Pontos feitos fora de guilda não contam."
+		end
+		lines[#lines + 1] = ""
+		lines[#lines + 1] = string.format("Pontos: 10 por hora de hunt (idle + bot), %d por task de caça, %d por missão diária.", G.Config.pointsPerTask, G.Config.pointsPerMission)
+		local prizes = {}
+		for _, pz in ipairs(G.Prizes) do
+			local prod = Gerivia.Boosts and Gerivia.Boosts.product(pz.boost)
+			prizes[#prizes + 1] = string.format("%dº %s", pz.place, prod and prod.name or pz.boost)
+		end
+		lines[#lines + 1] = string.format("Prêmio para cada membro com %d+ pts: %s.", G.Config.minPointsForPrize, table.concat(prizes, "; "))
+		local last = G.results(week - 1)
+		if #last > 0 and last[1].place > 0 then
+			local names = {}
+			for _, r in ipairs(last) do
+				names[#names + 1] = string.format("%dº %s", r.place, r.name)
+			end
+			lines[#lines + 1] = "Semana passada: " .. table.concat(names, ", ") .. "."
+		end
+	else
+		local A = Gerivia.Achievements
+		lines[#lines + 1] = "Horas de hunt nos últimos 7 dias (idle + bot, membros atuais):"
+		local top = A.topGuildHours(os.time() - 7 * 86400, 10)
+		if #top == 0 then
+			lines[#lines + 1] = "  nenhuma guilda ainda"
+		end
+		for i, r in ipairs(top) do
+			lines[#lines + 1] = string.format("  %d. %s: %d h", i, r.name, r.value)
+		end
+	end
+	lines[#lines + 1] = ""
+	lines[#lines + 1] = "Crie ou entre numa guilda pelo site, em Guildas. Hunt idle em grupo da mesma guilda ganha XP extra."
+	window(player, "Torneio de guildas", table.concat(lines, "\n"), {}, {
+		{ "Voltar", back },
+	})
+end
+
+-- Missões diárias e semanais ------------------------------------------------------------
+
 
 local function rewardText(e)
 	local parts = {}
