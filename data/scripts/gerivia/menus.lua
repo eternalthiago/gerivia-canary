@@ -56,6 +56,9 @@ function Menu.main(player)
 	if Gerivia.Missions and Gerivia.Missions.Config.enabled then
 		items[#items + 1] = { "Missões diárias e semanais", Menu.missions }
 	end
+	if Gerivia.Tasks and Gerivia.Tasks.Config.enabled then
+		items[#items + 1] = { "Tasks de caça do dia", Menu.tasks }
+	end
 	if Gerivia.Boosts and Gerivia.Boosts.Config.enabled then
 		items[#items + 1] = { "Boosts (XP, loot, idle, bot)", Menu.boosts }
 	end
@@ -957,6 +960,118 @@ function Menu.mission(player, e)
 		end,
 	}
 	window(player, e.def.name, table.concat(lines, "\n"), {}, buttons)
+end
+
+-- Tasks de caça diárias ------------------------------------------------------------------
+
+local function taskReward(task)
+	local parts = { fmt(task.rewardGold) .. " gp" }
+	if task.rewardXp > 0 then
+		parts[#parts + 1] = fmt(task.rewardXp) .. " XP"
+	end
+	return table.concat(parts, " + ")
+end
+
+local function chestText(streak)
+	local T = Gerivia.Tasks
+	local r = T.streakReward(streak)
+	local parts = {}
+	if r.gold and r.gold > 0 then
+		parts[#parts + 1] = fmt(r.gold) .. " gp"
+	end
+	if r.boost and Gerivia.Boosts and Gerivia.Boosts.product(r.boost) then
+		parts[#parts + 1] = Gerivia.Boosts.product(r.boost).name
+	end
+	return table.concat(parts, " + ")
+end
+
+function Menu.tasks(player)
+	local T = Gerivia.Tasks
+	local view = T.refresh(player, true)
+	if not view then
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "Tasks indisponíveis para este personagem.")
+		return
+	end
+	local choices, ready, claimed = {}, 0, 0
+	for i, task in ipairs(view.tasks) do
+		if task.claimedAt > 0 then
+			claimed = claimed + 1
+			choices[i] = string.format("[ok] %s: %d %s", task.tierName, task.goal, task.creature)
+		elseif task.done then
+			ready = ready + 1
+			choices[i] = string.format("[resgatar] %s: %d %s", task.tierName, task.goal, task.creature)
+		else
+			choices[i] = string.format("[  ] %s: %s %s/%s", task.tierName, task.creature, fmt(task.progress), fmt(task.goal))
+		end
+	end
+	local lines = {
+		string.format("Renovam em %s. Trocas restantes hoje: %d.", timeLeft(view.dayEnd), view.rerollsLeft),
+		"Abates online (com ou sem bot) contam inteiros; na hunt idle da mesma área, metade.",
+	}
+	if view.chestOpenedToday then
+		lines[#lines + 1] = string.format("Baú do caçador de hoje aberto. Sequência: %d dia%s.", view.streak, view.streak == 1 and "" or "s")
+	else
+		local nextStreak = view.streak + 1
+		lines[#lines + 1] = string.format("Resgate as 3 para abrir o Baú do caçador (dia %d seguido: %s).", nextStreak, chestText(nextStreak))
+	end
+	if ready > 0 then
+		lines[#lines + 1] = string.format("%d prêmio(s) para resgatar.", ready)
+	end
+	window(player, "Tasks de caça", table.concat(lines, "\n"), choices, {
+		{
+			"Ver",
+			function(p, idx)
+				local task = view.tasks[idx]
+				if task then
+					Menu.task(p, task, view)
+				end
+			end,
+		},
+		{ "Voltar", back },
+	})
+end
+
+function Menu.task(player, task, view)
+	local T = Gerivia.Tasks
+	local lines = {
+		T.description(task),
+		"Dificuldade: " .. task.tierName,
+		string.format("Progresso: %s de %s (online %s, idle %s)", fmt(task.progress), fmt(task.goal), fmt(task.onlineKills), fmt(task.idleKills)),
+		"Prêmio: " .. taskReward(task),
+	}
+	local buttons = {}
+	if task.claimedAt > 0 then
+		lines[#lines + 1] = "Prêmio resgatado."
+	elseif task.done then
+		buttons[#buttons + 1] = {
+			"Resgatar",
+			function(p)
+				local ok, text = T.claim(p, task.slot)
+				p:sendTextMessage(ok and MESSAGE_EVENT_ADVANCE or MESSAGE_STATUS, text)
+				Menu.tasks(p)
+			end,
+		}
+	else
+		lines[#lines + 1] = string.format("Dica: a hunt idle em %s também conta.", task.areaName)
+		if view.rerollsLeft > 0 then
+			lines[#lines + 1] = "Trocar sorteia outra criatura da mesma dificuldade e zera o progresso."
+			buttons[#buttons + 1] = {
+				"Trocar",
+				function(p)
+					local ok, text = T.reroll(p, task.slot)
+					p:sendTextMessage(ok and MESSAGE_EVENT_ADVANCE or MESSAGE_STATUS, text)
+					Menu.tasks(p)
+				end,
+			}
+		end
+	end
+	buttons[#buttons + 1] = {
+		"Voltar",
+		function(p)
+			Menu.tasks(p)
+		end,
+	}
+	window(player, "Task " .. task.tierName, table.concat(lines, "\n"), {}, buttons)
 end
 
 -- Boosts ---------------------------------------------------------------------------------
