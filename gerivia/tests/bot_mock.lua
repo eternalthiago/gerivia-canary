@@ -914,6 +914,11 @@ end
 local cut = Gerivia.Bot.safeSteps(Position(300, 300, 7), { 1, 1, 1, 1, 1 }, 12)
 check(#cut == 2, "corta o caminho antes do buraco")
 check(#Gerivia.Bot.safeSteps(Position(302, 300, 7), { 1 }, 12) == 0, "não dá nenhum passo para dentro do buraco")
+local fw = Gerivia.Bot.forwardPath({ 3, 2, 1 })
+check(fw[1] == 1 and fw[3] == 3, "getPathTo (último passo primeiro) vira ordem natural")
+-- caminho real do Canary vem invertido: leste, leste, norte(buraco) chega como {0, 1, 1}
+holes["302,299,7"] = true
+check(#Gerivia.Bot.safeSteps(Position(300, 300, 7), Gerivia.Bot.forwardPath({ 0, 1, 1 }), 12) == 2, "corta no buraco olhando o caminho na ordem certa")
 local hz = newPlayer({ id = 50, items = { [239] = 50 }, level = 50 })
 hz.orders, hz.walkLeft = {}, 0
 hz.autoWalk, hz.getAutoWalkSize = w.autoWalk, w.getAutoWalkSize

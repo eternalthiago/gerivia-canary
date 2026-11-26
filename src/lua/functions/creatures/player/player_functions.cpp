@@ -4131,8 +4131,9 @@ int PlayerFunctions::luaPlayerCastSpellByWords(lua_State* L) {
 
 /***
  * @function Player:autoWalk
- * Walks the player along a list of directions (as returned by getPathTo), the same
- * way a map click does: normal step speed, so clients see a smooth walk.
+ * Walks the player along a list of directions in natural order (first step first;
+ * note that getPathTo returns them last step first), the same way a map click does:
+ * normal step speed, so clients see a smooth walk.
  * An empty list stops the current walk.
  * @param directions table
  * @return boolean
@@ -4157,8 +4158,8 @@ int PlayerFunctions::luaPlayerAutoWalk(lua_State* L) {
 		dirs.push_back(static_cast<Direction>(dir));
 	}
 
-	// Creature::getNextStep consome a lista pelo fim (como parseAutoWalk, que a inverte):
-	// o primeiro passo do Lua precisa ficar por último.
+	// Creature::getNextStep consome a lista pelo fim: o primeiro passo (dirs[1] no Lua)
+	// precisa ficar por último.
 	std::reverse(dirs.begin(), dirs.end());
 	g_game().playerAutoWalk(player->getID(), dirs);
 	Lua::pushBoolean(L, true);

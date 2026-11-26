@@ -364,6 +364,16 @@ function Bot.isUnsafeTile(pos)
 	return tile:hasFlag(TILESTATE_FLOORCHANGE) or (TILESTATE_TELEPORT and tile:hasFlag(TILESTATE_TELEPORT)) or false
 end
 
+-- getPathTo devolve os passos na ordem em que o C++ os consome (o 1º passo fica no
+-- FIM da lista). Aqui fica na ordem natural: path[1] = primeiro passo.
+function Bot.forwardPath(path)
+	local out, n = {}, #path
+	for i = 1, n do
+		out[i] = path[n - i + 1]
+	end
+	return out
+end
+
 -- O caminho do Canary passa por cima de buracos e escadas: corta o trecho antes deles.
 function Bot.safeSteps(from, path, max)
 	local out = {}
@@ -393,7 +403,7 @@ local function walkTowards(player, state, pos)
 	if not path or not path[1] then
 		return false
 	end
-	path = Bot.safeSteps(player:getPosition(), path, cfg().walk.stepsPerOrder)
+	path = Bot.safeSteps(player:getPosition(), Bot.forwardPath(path), cfg().walk.stepsPerOrder)
 	if not path[1] then
 		return false -- o caminho começa num buraco/escada: escolhe outro destino
 	end
