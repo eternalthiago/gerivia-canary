@@ -32,6 +32,7 @@ services:
       CANARY_LEGACY_860_GAME_PORT: "7175"
       CANARY_TEST_ACCOUNTS: "false"
       CANARY_DATA_PACK: data-otservbr-global
+      CARGA_PREFILL: "${CARGA_PREFILL:-0}" # 1 = grava os padrões do bot no KV (só para comparar com versões antigas; ver carga.lua)
     volumes:
       - ../../../gerivia/loadtest/carga.lua:/canary/data/scripts/gerivia_carga/carga.lua:ro
     ports:

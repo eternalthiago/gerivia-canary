@@ -13,6 +13,10 @@ local CARGA = {
 	spotSpacing = 6,
 	searchRadius = 120,
 	potions = 300,
+	-- true: grava os valores padrão do bot no KV ao entrar. Servia para simular a correção do
+	-- Bot.getSettings antes do cache em memória (online_bot.lua); hoje não muda o resultado e
+	-- fica só para comparar com versões antigas do servidor.
+	prefillBotDefaults = os.getenv("CARGA_PREFILL") == "1",
 }
 
 Gerivia.BotConfig.dailyMinutes = 100000 -- sem limite diário durante o teste
@@ -92,23 +96,35 @@ local function spawnAround(guid)
 end
 
 local function setup(player)
-	local bp = ItemType("backpack"):getId()
+	-- ids fixos: ItemType("sword") resolve para a espada decorativa 5857, que não vai para a mão
+	local bp = 2854 -- backpack
 	if bp > 0 and not player:getSlotItem(CONST_SLOT_BACKPACK) then
 		player:addItem(bp, 1, false, 1, CONST_SLOT_BACKPACK)
 	end
-	local weapon = ItemType("sword"):getId()
+	local weapon = 3264 -- sword
 	if weapon > 0 and not player:getSlotItem(CONST_SLOT_LEFT) then
 		player:addItem(weapon, 1, false, 1, CONST_SLOT_LEFT)
 	end
-	local pot = ItemType("health potion"):getId()
+	local pot = 266 -- health potion
 	if pot > 0 and player:getItemCount(pot) < 50 then
 		player:addItem(pot, CARGA.potions)
 	end
+	-- capacidade alta: sem isso o bot para com "capacidade cheia" e a carga cai durante o teste
+	player:setCapacity(1000000)
+	player:registerEvent("GeriviaCargaPrepareDeath")
 	local store = player:kv():scoped("gerivia-bot")
 	store:set("healAt", 60)
 	store:set("healPotion", "health potion")
 	store:set("targets", "")
 	store:set("route", "")
+	if CARGA.prefillBotDefaults then
+		local defaults = { manaAt = 0, manaPotion = "", healSpellAt = 0, healSpell = "", attackSpells = "", sellList = "", refillAmount = 0, refillList = "" }
+		for k, v in pairs(defaults) do
+			if store:get(k) == nil then
+				store:set(k, v)
+			end
+		end
+	end
 	if #spots == 0 then
 		return
 	end
@@ -138,8 +154,23 @@ function login.onLogin(player)
 end
 login:register()
 
+-- Bots não morrem no teste (valkyries e bears passeiam pelos pontos): a morte cancelaria o bot e
+-- tiraria o jogador do jogo. Contamos quantas mortes teriam acontecido.
+local saved = 0
+local prepareDeath = CreatureEvent("GeriviaCargaPrepareDeath")
+function prepareDeath.onPrepareDeath(creature, killer, realDamage)
+	if creature:isPlayer() and creature:getName():find("^Carga ") then
+		saved = saved + 1
+		creature:addHealth(creature:getMaxHealth())
+		return false
+	end
+	return true
+end
+prepareDeath:register()
+
 local startup = GlobalEvent("GeriviaCargaStartup")
 function startup.onStartup()
+	logger.info("[Carga] prefillBotDefaults={}", tostring(CARGA.prefillBotDefaults))
 	buildSpots()
 	return true
 end
@@ -176,6 +207,11 @@ function report.onThink()
 	end
 	logger.info("[Carga] jogadores={} bots={} monstros={} atraso_medio_ms={} atraso_max_ms={}", Game.getPlayerCount(), bots, Game.getMonsterCount(), lag.n > 0 and math.floor(lag.sum / lag.n) or 0, lag.max)
 	lag.n, lag.sum, lag.max = 0, 0, 0
+	local kills = 0
+	for _, st in pairs(Gerivia.Bot and Gerivia.Bot.active or {}) do
+		kills = kills + (st.kills or 0)
+	end
+	logger.info("[CargaAbates] abates_total={} mortes_evitadas={}", kills, saved)
 	return true
 end
 report:interval(10000)

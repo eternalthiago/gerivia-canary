@@ -103,6 +103,7 @@ class Stats:
         self.dropped = 0
         self.bytes_in = 0
         self.errors = {}
+        self.retries = 0
 
     def error(self, msg):
         self.errors[msg] = self.errors.get(msg, 0) + 1
@@ -114,16 +115,44 @@ async def read_frame(reader):
     return await reader.readexactly(size)
 
 
-async def bot(host, port, n, stats, stop):
+async def bot(host, port, n, stats, stop, tentativas=6):
+    """Com um IP só, o Ban::acceptConnection do Canary fecha a conexão quando duas chegam a menos de
+    500 ms uma da outra (e bloqueia 3 s). Jogadores reais vêm de IPs diferentes, então tentamos de novo."""
+    for i in range(tentativas):
+        ok = await bot_once(host, port, n, stats, stop, last=(i == tentativas - 1))
+        if ok or stop.is_set():
+            return
+        stats.retries += 1
+        await asyncio.sleep(4 + random.random() * 4)  # o bloqueio dura 3 s
+
+
+_pacer = {"lock": None, "last": 0.0, "gap": 0.75}
+
+
+async def paced_connect(host, port):
+    """Todas as conexões (inclusive re-tentativas) passam por aqui, com um intervalo mínimo entre elas,
+    para não disparar o bloqueio por IP do Canary (6ª conexão a menos de 500 ms da anterior)."""
+    if _pacer["lock"] is None:
+        _pacer["lock"] = asyncio.Lock()
+    async with _pacer["lock"]:
+        wait = _pacer["last"] + _pacer["gap"] - time.monotonic()
+        if wait > 0:
+            await asyncio.sleep(wait)
+        _pacer["last"] = time.monotonic()
+        return await asyncio.wait_for(asyncio.open_connection(host, port), 10)
+
+
+async def bot_once(host, port, n, stats, stop, last=True):
     name = "Carga %04d" % n
     account = "carga%04d" % n
     key = [random.getrandbits(32) for _ in range(4)]
     try:
-        reader, writer = await asyncio.wait_for(asyncio.open_connection(host, port), 10)
+        reader, writer = await paced_connect(host, port)
     except Exception as e:  # noqa: BLE001
-        stats.failed += 1
-        stats.error("conexão: %s" % type(e).__name__)
-        return
+        if last:
+            stats.failed += 1
+            stats.error("conexão: %s" % type(e).__name__)
+        return False
     logged = False
     try:
         data = await asyncio.wait_for(read_frame(reader), 10)
@@ -159,16 +188,18 @@ async def bot(host, port, n, stats, stop):
                 await writer.drain()
                 last_pong = now
     except asyncio.IncompleteReadError:
-        stats.error("servidor fechou a conexão")
         if logged:
+            stats.error("servidor fechou a conexão")
             stats.dropped += 1
-        else:
+        elif last:
+            stats.error("servidor fechou a conexão no login")
             stats.failed += 1
     except Exception as e:  # noqa: BLE001
-        stats.error(str(e)[:80] or type(e).__name__)
         if logged:
+            stats.error(str(e)[:80] or type(e).__name__)
             stats.dropped += 1
-        else:
+        elif last:
+            stats.error(str(e)[:80] or type(e).__name__)
             stats.failed += 1
     finally:
         if logged:
@@ -178,6 +209,7 @@ async def bot(host, port, n, stats, stop):
             writer.close()
         except Exception:  # noqa: BLE001
             pass
+    return logged
 
 
 # Contas ----------------------------------------------------------------------------------------
@@ -238,11 +270,17 @@ async def run(args):
     started = 0
     print("etapa | conectados | falhas | quedas | CPU média | CPU máx | RAM MiB | atraso médio | atraso máx | jogadores no servidor")
     for target in stages:
-        since = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
+        _pacer["gap"] = args.intervalo
         while started < target:
             started += 1
             tasks.append(asyncio.create_task(bot(args.host, args.porta, started, stats, stop)))
             await asyncio.sleep(args.intervalo)
+        # espera os logins (e re-tentativas) da etapa terminarem antes de medir
+        t_wait = time.monotonic() + 60
+        while stats.online + stats.failed < started and time.monotonic() < t_wait:
+            await asyncio.sleep(1)
+        # mede só depois dos logins da etapa (Z: o docker leria a hora como local)
+        since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         t_end = time.monotonic() + args.segundos
         cpu, mem = [], []
         while time.monotonic() < t_end:
@@ -251,7 +289,7 @@ async def run(args):
                 cpu.append(s[0])
                 mem.append(s[1])
             await asyncio.sleep(5)
-        reps = server_reports(args.container, since)[2:]  # ignora o começo da etapa (logins)
+        reps = server_reports(args.container, since)[1:]  # ignora o 1º relatório (ainda pega o fim dos logins)
         lag_avg = statistics.mean(r[3] for r in reps) if reps else -1
         lag_max = max((r[4] for r in reps), default=-1)
         players = reps[-1][0] if reps else -1
@@ -259,10 +297,10 @@ async def run(args):
             "etapa": target, "conectados": stats.online, "falhas": stats.failed, "quedas": stats.dropped,
             "cpu_media": round(statistics.mean(cpu), 1) if cpu else -1, "cpu_max": round(max(cpu), 1) if cpu else -1,
             "ram_mib": round(max(mem)) if mem else -1, "atraso_medio_ms": round(lag_avg, 1), "atraso_max_ms": lag_max,
-            "jogadores_servidor": players, "bots_servidor": reps[-1][1] if reps else -1, "monstros": reps[-1][2] if reps else -1,
+            "jogadores_servidor": players, "relogins": stats.retries, "bots_servidor": reps[-1][1] if reps else -1, "monstros": reps[-1][2] if reps else -1,
         }
         results.append(row)
-        print("{etapa:5} | {conectados:10} | {falhas:6} | {quedas:6} | {cpu_media:8}% | {cpu_max:6}% | {ram_mib:7} | {atraso_medio_ms:10} ms | {atraso_max_ms:8} ms | {jogadores_servidor}".format(**row), flush=True)
+        print("{etapa:5} | {conectados:10} | {falhas:6} | {quedas:6} | {cpu_media:8}% | {cpu_max:6}% | {ram_mib:7} | {atraso_medio_ms:10} ms | {atraso_max_ms:8} ms | {jogadores_servidor} (relogins {relogins})".format(**row), flush=True)
         if stats.errors:
             print("   erros: %s" % stats.errors, flush=True)
         if row["atraso_medio_ms"] > args.limite_atraso or (row["cpu_media"] >= 0 and row["cpu_media"] > args.limite_cpu):
@@ -275,7 +313,16 @@ async def run(args):
         f.write(",".join(keys) + "\n")
         for r in results:
             f.write(",".join(str(r[k]) for k in keys) + "\n")
-    print("Resultado salvo em %s.csv" % args.saida)
+    with open(args.saida + ".md", "w") as f:
+        f.write("# Teste de carga do Gerivia (%s)\n\n" % time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()))
+        f.write("Limites: atraso médio > %d ms ou CPU > %d%% (2 CPUs = 200%%). %d s por etapa.\n\n" % (args.limite_atraso, args.limite_cpu, args.segundos))
+        f.write("| etapa | conectados | falhas | quedas | CPU média | CPU máx | RAM MiB | atraso médio ms | atraso máx ms | jogadores no servidor | bots | monstros | relogins |\n")
+        f.write("|---|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+        for r in results:
+            f.write("| {etapa} | {conectados} | {falhas} | {quedas} | {cpu_media}% | {cpu_max}% | {ram_mib} | {atraso_medio_ms} | {atraso_max_ms} | {jogadores_servidor} | {bots_servidor} | {monstros} | {relogins} |\n".format(**r))
+        if stats.errors:
+            f.write("\nErros dos clientes: %s\n" % stats.errors)
+    print("Resultado salvo em %s.csv e %s.md" % (args.saida, args.saida))
 
 
 def main():
@@ -290,7 +337,7 @@ def main():
     r.add_argument("--container", default="gerivia-carga-server-1")
     r.add_argument("--etapas", default="50,100,200,300,400,500")
     r.add_argument("--segundos", type=int, default=180, help="tempo em cada etapa")
-    r.add_argument("--intervalo", type=float, default=0.6, help="segundos entre logins (o Canary bloqueia mais de 5 conexões em 0,5 s por IP)")
+    r.add_argument("--intervalo", type=float, default=0.75, help="segundos mínimos entre conexões (o Canary bloqueia o IP por 3 s se a 6ª conexão seguida chega a menos de 0,5 s da anterior)")
     r.add_argument("--limite-atraso", type=int, default=100)
     r.add_argument("--limite-cpu", type=int, default=190, help="%% de CPU do container (2 CPUs = 200%%)")
     r.add_argument("--saida", default="carga-resultado")
