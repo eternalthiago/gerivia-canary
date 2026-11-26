@@ -66,6 +66,7 @@ CREATE TABLE IF NOT EXISTS `gerivia_achievement_defs` (
     `goal` bigint(20) UNSIGNED NOT NULL,
     `points` int(11) UNSIGNED NOT NULL,
     `reward_gold` bigint(20) UNSIGNED NOT NULL DEFAULT 0,
+    `reward` varchar(255) NOT NULL DEFAULT '',
     `sort` int(11) NOT NULL DEFAULT 0,
     CONSTRAINT `gerivia_achievement_defs_pk` PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
@@ -123,6 +124,31 @@ CREATE TABLE IF NOT EXISTS `gerivia_mission_status` (
     INDEX `gerivia_mission_status_claimed` (`claimed_at`),
     CONSTRAINT `gerivia_mission_status_players_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Boosts (loja e conquistas): catálogo copiado do Lua e boosts guardados por conta.
+CREATE TABLE IF NOT EXISTS `gerivia_boost_products` (
+    `id` varchar(32) NOT NULL,
+    `kind` varchar(16) NOT NULL,
+    `name` varchar(64) NOT NULL,
+    `description` varchar(255) NOT NULL,
+    `sort` int(11) NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_boost_products_pk` PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `gerivia_boosts` (
+    `id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `product_id` varchar(32) NOT NULL,
+    `source` varchar(16) NOT NULL,
+    `ref` varchar(64) NOT NULL DEFAULT '',
+    `created_at` int(11) UNSIGNED NOT NULL,
+    `used_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    `used_by` int(11) NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_boosts_pk` PRIMARY KEY (`id`),
+    INDEX `gerivia_boosts_account` (`account_id`, `used_at`),
+    INDEX `gerivia_boosts_ref` (`source`, `ref`),
+    CONSTRAINT `gerivia_boosts_accounts_fk` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Visão para o painel de GM: XP e ouro gerados pelo idle por dia.
 CREATE OR REPLACE VIEW `idle_daily_economy` AS

@@ -115,6 +115,9 @@ function Calc.simulate(p)
 	if snap.vip then
 		xpMult = xpMult * (1 + cfg.vip.idleXpBonus)
 	end
+	-- boost "Hunt idle turbinada": +boost% de XP, ouro e itens
+	local boostMult = 1 + (tonumber(snap.boost) or 0) / 100
+	xpMult = xpMult * boostMult
 	local xp = math.floor(kills * area.xpPerKill * xpMult)
 
 	-- ouro
@@ -128,11 +131,12 @@ function Calc.simulate(p)
 		local sd = (area.goldMax - area.goldMin) / math.sqrt(12)
 		gold = math.max(0, math.floor(kills * mean + math.sqrt(kills) * sd * rng.gauss() + 0.5))
 	end
+	gold = math.floor(gold * boostMult)
 
 	-- itens
-	local lootMult = 1
+	local lootMult = boostMult
 	if snap.newbie and cfg.newbie.enabled then
-		lootMult = 1 + cfg.newbie.lootBonus
+		lootMult = lootMult * (1 + cfg.newbie.lootBonus)
 	end
 	local items = {}
 	for _, entry in ipairs(area.loot) do
@@ -182,6 +186,7 @@ function Calc.simulate(p)
 		suppliesCost = cost,
 		suppliesRefund = refund,
 		staminaUsed = math.ceil(secs / 60),
+		boost = tonumber(snap.boost) or 0,
 	}
 end
 
@@ -196,7 +201,9 @@ function Calc.estimate(area, snapshot, hours, cfg, xpRate)
 	if snapshot.vip then
 		xpMult = xpMult * (1 + cfg.vip.idleXpBonus)
 	end
-	local lootMult = (snapshot.newbie and cfg.newbie.enabled) and (1 + cfg.newbie.lootBonus) or 1
+	local boostMult = 1 + (tonumber(snapshot.boost) or 0) / 100
+	xpMult = xpMult * boostMult
+	local lootMult = ((snapshot.newbie and cfg.newbie.enabled) and (1 + cfg.newbie.lootBonus) or 1) * boostMult
 	local itemsValue = 0
 	for _, entry in ipairs(area.loot) do
 		local chance = entry.chance * lootMult
@@ -210,7 +217,7 @@ function Calc.estimate(area, snapshot, hours, cfg, xpRate)
 		kills = kills,
 		itemsValue = math.floor(itemsValue),
 		xp = math.floor(kills * area.xpPerKill * xpMult),
-		gold = math.floor(kills * (area.goldMin + area.goldMax) / 2),
+		gold = math.floor(kills * (area.goldMin + area.goldMax) / 2 * boostMult),
 		suppliesCost = math.floor(area.suppliesPerHour * hours),
 		risky = E < cfg.idle.retreatEfficiency,
 	}

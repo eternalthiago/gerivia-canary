@@ -19,6 +19,7 @@ end
 Gerivia = {}
 dofile(root .. "/lib/gerivia_json.lua")
 dofile(root .. "/lib/gerivia_achievements.lua")
+dofile(root .. "/lib/gerivia_boosts.lua")
 local A = Gerivia.Achievements
 
 -- Parte 1: lista ------------------------------------------------------------------
@@ -31,6 +32,10 @@ for _, a in ipairs(A.List) do
 	check(statKeys[a.stat] ~= nil, "estatística existe: " .. a.stat)
 	check(A.CategoryNames[a.category] ~= nil, "categoria existe: " .. a.category)
 	check(a.goal > 0 and a.points > 0, "meta e pontos positivos: " .. a.id)
+	check(a.rewards and #a.rewards > 0, "tem prêmio: " .. a.id)
+	for _, r in ipairs(a.rewards or {}) do
+		check(Gerivia.Boosts.product(r[1]) ~= nil and r[2] >= 1, "prêmio é um boost que existe: " .. a.id .. " -> " .. tostring(r[1]))
+	end
 end
 
 local s = A.derive({ idleHunts = 1, idleSeconds = 13 * 3600, idleLongestSeconds = 12 * 3600, idleKills = 0, idleXp = 600000, botSessions = 0, botSeconds = 0, botKills = 0, botXp = 500000, botLoot = 0, idleAreas = 1 })
@@ -45,6 +50,7 @@ check(#A.newlyUnlocked(s, got) == 0, "não repete conquista já ganha")
 local cur, goal, ok = A.progress(s, A.byId("idle_25"))
 check(cur == 1 and goal == 25 and not ok, "progresso parcial 1/25")
 check(A.totalPoints(got) == 5 + 10 + 10, "soma de pontos")
+check(A.rewardText(A.byId("idle_100")) == "2x Combo XP +50% e loot +30% (1h30)", "texto do prêmio: " .. A.rewardText(A.byId("idle_100")))
 
 -- Parte 2: banco de verdade ----------------------------------------------------------
 local dbName = os.getenv("GERIVIA_TEST_DB")
@@ -157,9 +163,15 @@ function CreatureEvent(n)
 end
 function GlobalEvent(n)
 	local e = { n = n }
+	function e:interval() end
 	function e:register()
 		handlers.global[self.n] = self
 	end
+	return e
+end
+function EventCallback(n)
+	local e = { n = n }
+	function e:register() end
 	return e
 end
 local pending = {}
@@ -193,6 +205,9 @@ local function makePlayer(id, guid, name)
 	function p:getGuid()
 		return self.guid
 	end
+	function p:getAccountId()
+		return 1
+	end
 	function p:getName()
 		return self.name
 	end
@@ -219,7 +234,7 @@ function Player(id)
 end
 
 -- dados de teste
-for _, t in ipairs({ "gerivia_achievements", "gerivia_achievement_defs", "gerivia_bot_sessions", "idle_hunts", "players", "accounts" }) do
+for _, t in ipairs({ "gerivia_boosts", "gerivia_achievements", "gerivia_achievement_defs", "gerivia_bot_sessions", "idle_hunts", "players", "accounts" }) do
 	run("DELETE FROM `" .. t .. "`")
 end
 db.query("INSERT INTO `accounts` (`id`, `name`, `password`, `email`, `creation`) VALUES (1, 'ta', 'x', 'a@a', 1)")
@@ -247,7 +262,11 @@ addBot(11, now - 3 * 86400, now - 3 * 86400 + 4 * 3600, now - 3 * 86400 + 4 * 36
 check(sqlErrors == 0, "dados de teste gravados")
 
 dofile(root .. "/gerivia/achievements.lua")
+dofile(root .. "/gerivia/boosts.lua")
+handlers.global.GeriviaBoostsSetup.onStartup()
 handlers.global.GeriviaAchievementsSetup.onStartup()
+local rw = db.storeQuery("SELECT `reward` FROM `gerivia_achievement_defs` WHERE `id` = 'kills_50k'")
+check(Result.getString(rw, "reward") == "2x Boost de XP +50% (3 h) + Boost de loot +30% (3 h)", "texto do prêmio no banco para o site")
 local defs = db.storeQuery("SELECT COUNT(*) AS `c`, SUM(`points`) AS `p` FROM `gerivia_achievement_defs`")
 check(Result.getNumber(defs, "c") == #A.List, "catálogo copiado para o banco")
 check(Result.getNumber(defs, "p") == A.maxPoints(), "pontos do catálogo batem")
@@ -274,14 +293,17 @@ pending = {}
 local unlocked = A.loadUnlocked(10)
 check(unlocked.idle_first and unlocked.idle_long and unlocked.bot_first and unlocked.bot_k1000 and unlocked.xp_1m, "login desbloqueia as conquistas atingidas")
 check(not unlocked.idle_25 and not unlocked.bot_h10, "não desbloqueia o que falta")
-local expectedGold = 0
-for id in pairs(unlocked) do
-	expectedGold = expectedGold + A.byId(id).rewardGold
+local function boostRows()
+	local r = db.storeQuery("SELECT COUNT(*) AS `c`, GROUP_CONCAT(`product_id` ORDER BY `product_id`) AS `ids` FROM `gerivia_boosts` WHERE `account_id` = 1 AND `source` = 'conquista'")
+	return Result.getNumber(r, "c"), Result.getString(r, "ids")
 end
-check(p.bank == expectedGold, "prêmio em ouro no banco: " .. p.bank .. " de " .. expectedGold)
-check(#p.msgs == 5, "uma mensagem por conquista: " .. #p.msgs)
+local nBoosts, ids = boostRows()
+check(nBoosts == 5 and ids == "idle_25,loot_30,stamina_120,xp_30,xp_30", "prêmios viram boosts guardados na conta: " .. ids)
+check(p.bank == 0, "conquistas não pagam mais ouro")
+check(#p.msgs == 10, "mensagem da conquista e do prêmio guardado: " .. #p.msgs)
+check(p.msgs[1]:find("Prêmio: ", 1, true) ~= nil, "mensagem mostra o prêmio: " .. p.msgs[1])
 local again = A.check(p)
-check(#again == 0 and p.bank == expectedGold, "segunda checagem não paga de novo")
+check(#again == 0 and boostRows() == 5, "segunda checagem não paga de novo")
 
 -- conquista desconhecida no banco (removida da lista) não quebra nada
 db.query("INSERT INTO `gerivia_achievements` VALUES (10, 'antiga', 1)")
