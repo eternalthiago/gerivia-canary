@@ -4157,6 +4157,9 @@ int PlayerFunctions::luaPlayerAutoWalk(lua_State* L) {
 		dirs.push_back(static_cast<Direction>(dir));
 	}
 
+	// Creature::getNextStep consome a lista pelo fim (como parseAutoWalk, que a inverte):
+	// o primeiro passo do Lua precisa ficar por último.
+	std::reverse(dirs.begin(), dirs.end());
 	g_game().playerAutoWalk(player->getID(), dirs);
 	Lua::pushBoolean(L, true);
 	return 1;
