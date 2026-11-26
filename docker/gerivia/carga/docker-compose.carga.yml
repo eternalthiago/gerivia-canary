@@ -1,0 +1,44 @@
+# Gerivia: cópia LOCAL para o teste de carga. Nunca aponte para a produção.
+# Servidor compilado desta branch, limitado a 2 CPUs e 10 GB (igual à Oracle ARM).
+#   docker compose -p gerivia-carga -f docker/gerivia/carga/docker-compose.carga.yml up -d --build
+# Ver gerivia/loadtest/LEIA-ME.md.
+---
+services:
+  db:
+    image: mariadb:11.4
+    environment:
+      MARIADB_DATABASE: canary
+      MARIADB_USER: canary
+      MARIADB_PASSWORD: canary
+      MARIADB_ROOT_PASSWORD: root
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  server:
+    image: gerivia-canary:build
+    build:
+      context: ../../..
+      dockerfile: docker/gerivia/build/Dockerfile
+    environment:
+      CANARY_DB_HOST: db
+      CANARY_DB_NAME: canary
+      CANARY_DB_USER: canary
+      CANARY_DB_PASSWORD: canary
+      CANARY_SERVER_NAME: Gerivia Carga
+      CANARY_SERVER_IP: 127.0.0.1
+      CANARY_LEGACY_860_GAME_PORT: "7175"
+      CANARY_TEST_ACCOUNTS: "false"
+      CANARY_DATA_PACK: data-otservbr-global
+      CARGA_PREFILL: "${CARGA_PREFILL:-0}" # 1 = grava os padrões do bot no KV (só para comparar com versões antigas; ver carga.lua)
+    volumes:
+      - ../../../gerivia/loadtest/carga.lua:/canary/data/scripts/gerivia_carga/carga.lua:ro
+    ports:
+      - "17175:7175"
+    cpus: 2
+    mem_limit: 10g
+    depends_on:
+      db:
+        condition: service_healthy

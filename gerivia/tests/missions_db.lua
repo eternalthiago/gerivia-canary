@@ -188,6 +188,18 @@ function CreatureEvent(n)
 	end
 	return e
 end
+function EventCallback(n)
+	local e = { n = n }
+	function e:register()
+		handlers.ev[self.n] = self
+	end
+	return e
+end
+local function corpseOf(player)
+	return { getCorpseOwner = function()
+		return player:getId()
+	end }
+end
 function GlobalEvent(n)
 	local e = { n = n }
 	function e:interval() end
@@ -355,9 +367,9 @@ check(count("SELECT `value` AS `c` FROM `gerivia_mission_counters` WHERE `player
 
 -- abates online (invocação de jogador não conta)
 for _ = 1, 160 do
-	handlers.ev.GeriviaMissionsKill.onKill(p, monster)
+	handlers.ev.GeriviaMissionsKill.monsterPostDropLoot(monster, corpseOf(p))
 end
-handlers.ev.GeriviaMissionsKill.onKill(p, summon)
+handlers.ev.GeriviaMissionsKill.monsterPostDropLoot(summon, corpseOf(p))
 local views = M.refresh(p, true)
 check(views.daily.stats.kills == 160, "160 abates gravados: " .. views.daily.stats.kills)
 check(views.weekly.stats.kills == 160, "abates também na semana")
@@ -405,7 +417,7 @@ check(M.refresh(gm) == nil, "GM fica sem missões")
 
 -- logout grava abates pendentes
 for _ = 1, 5 do
-	handlers.ev.GeriviaMissionsKill.onKill(p, monster)
+	handlers.ev.GeriviaMissionsKill.monsterPostDropLoot(monster, corpseOf(p))
 end
 handlers.ev.GeriviaMissionsLogout.onLogout(p)
 check(M.loadStats(10, "daily", now).kills == 165, "logout grava os abates pendentes")

@@ -91,3 +91,11 @@ docker compose -f docker-compose.yml -f gerivia/test/docker-compose.test.yml up 
 ```
 
 Testado assim em 24/11/2026: carga dos scripts, criação da tabela, VIP de boas-vindas, bônus de iniciante (XP e loot), loot automático com ouro no banco, `!idle` com validações, entrega no relog, cancelamento com reembolso e teto de 12 h sem VIP.
+
+## Raids desligadas
+
+As 8 raids do datapack que soltam 100 ou mais monstros de uma vez (Badger, WarWolf, Nomad,
+OrcWoods, Undead Darashia, Barbarian, OrcsThais, Undead Army) estão comentadas em
+`data-otservbr-global/raids/raids.xml` (marcadas com "Gerivia: desligada"). No teste de carga de
+25/11, raids grandes com centenas de bots online davam travadas de segundos. Para religar uma,
+basta tirar o comentário da linha.
