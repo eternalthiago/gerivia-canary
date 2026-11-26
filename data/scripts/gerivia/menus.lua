@@ -43,6 +43,10 @@ Menu.fmt = fmt
 -- Menu principal ---------------------------------------------------------------
 
 function Menu.main(player)
+	local Tu = Gerivia.Tutorial
+	if Tu and Tu.mark then
+		Tu.mark(player, "menu")
+	end
 	local items = {
 		{ "Hunts idle (offline)", Menu.idle },
 		{ "Bot de hunt (online)", Menu.bot },
@@ -69,6 +73,9 @@ function Menu.main(player)
 		items[#items + 1] = { "Conquistas", Menu.achievements }
 		items[#items + 1] = { "Ranking de hunts", Menu.ranking }
 		items[#items + 1] = { "Torneio de guildas (ranking da semana)", Menu.guildRanking }
+	end
+	if Tu and Tu.isActive and Tu.isActive(player) then
+		table.insert(items, 1, { "Primeiros passos (tutorial " .. Tu.progressText(Tu.doneMap(player)) .. ")", Tu.show })
 	end
 	local choices = {}
 	for i, it in ipairs(items) do
