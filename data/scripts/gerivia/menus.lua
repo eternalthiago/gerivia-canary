@@ -56,9 +56,13 @@ function Menu.main(player)
 	if Gerivia.Missions and Gerivia.Missions.Config.enabled then
 		items[#items + 1] = { "Missões diárias e semanais", Menu.missions }
 	end
+	if Gerivia.Events and Gerivia.Events.Config.enabled then
+		items[#items + 1] = { "Eventos de hunt (XP e loot em dobro)", Menu.events }
+	end
 	if Gerivia.Achievements and Gerivia.Achievements.Config.enabled then
 		items[#items + 1] = { "Conquistas", Menu.achievements }
 		items[#items + 1] = { "Ranking de hunts", Menu.ranking }
+		items[#items + 1] = { "Ranking de guildas", Menu.guildRanking }
 	end
 	local choices = {}
 	for i, it in ipairs(items) do
@@ -70,6 +74,10 @@ function Menu.main(player)
 	end
 	if Gerivia.isNewbie and Gerivia.isNewbie(player) then
 		lines[#lines + 1] = "Bônus de iniciante ativo por mais " .. Gerivia.formatDuration(Gerivia.newbieSecondsLeft(player)) .. "."
+	end
+	local ev = Gerivia.Events and Gerivia.Events.current
+	if ev and (ev.xp > 0 or ev.loot > 0) and ev.active[1] then
+		lines[#lines + 1] = string.format("Evento agora: %s até %s.", Gerivia.Events.bonusText(ev.xp, ev.loot), Gerivia.Events.localTime(ev.active[1].endsAt))
 	end
 	window(player, "Gerivia", table.concat(lines, "\n"), choices, {
 		{
@@ -165,7 +173,7 @@ function Menu.idleArea(player, area)
 	for h = 1, maxHours do
 		choices[h] = string.format("%d hora%s (supplies %s gp)", h, h > 1 and "s" or "", fmt(area.suppliesPerHour * h))
 	end
-	window(player, area.name, table.concat(lines, "\n"), choices, {
+	local buttons = {
 		{
 			"Iniciar",
 			function(p, idx)
@@ -176,10 +184,80 @@ function Menu.idleArea(player, area)
 				Gerivia.Idle.start(p, area.id, idx)
 			end,
 		},
+	}
+	local party = player:getParty()
+	if Gerivia.GroupHunt and c.group.enabled and party and party:getLeader():getGuid() == player:getGuid() then
+		local n = math.min(#(Gerivia.GroupHunt.partyMembers(player) or {}), c.group.maxMembers)
+		local gx, gl = Gerivia.GroupHunt.bonus(n, false)
+		lines[#lines + 1] = string.format("Em grupo com sua party (%d): +%d%% de XP e +%d%% de loot para todos.", n, gx, gl)
+		buttons[#buttons + 1] = {
+			"Em grupo",
+			function(p, idx)
+				if not idx then
+					p:sendCancelMessage("Escolha por quanto tempo.")
+					return Menu.idleArea(p, area)
+				end
+				Gerivia.GroupHunt.invite(p, area.id, idx)
+			end,
+		}
+	elseif c.group.enabled then
+		lines[#lines + 1] = string.format("Dica: em party, o líder pode chamar uma hunt em grupo (até +%d%% de XP).", (c.group.maxMembers - 1) * c.group.xpPerExtraMember + c.group.sameGuildXp)
+	end
+	buttons[#buttons + 1] = {
+		"Voltar",
+		function(p)
+			Menu.idle(p)
+		end,
+	}
+	window(player, area.name, table.concat(lines, "\n"), choices, buttons)
+end
+
+-- Convite para hunt idle em grupo (aparece para cada membro da party).
+function Menu.groupInvite(player, leaderName, leaderGuid, area, hours)
+	local c = Gerivia.Config.idle
+	local lines = {
+		string.format("%s chamou a party para uma hunt idle em grupo.", leaderName),
+		string.format("Área: %s, por até %d h.", area.name, hours),
+		string.format("Supplies: %s gp do seu banco (horas não usadas voltam).", fmt(area.suppliesPerHour * hours)),
+		"Ao aceitar você sai do jogo junto com o grupo e recebe o resultado no próximo login.",
+		string.format("Responda em até %d segundos.", c.group.inviteSeconds),
+	}
+	window(player, "Hunt em grupo", table.concat(lines, "\n"), {}, {
+		{
+			"Aceitar",
+			function(p)
+				Gerivia.GroupHunt.answer(p, leaderGuid, true)
+			end,
+		},
+		{
+			"Recusar",
+			function(p)
+				Gerivia.GroupHunt.answer(p, leaderGuid, false)
+			end,
+		},
+	})
+end
+
+-- Eventos de hunt ------------------------------------------------------------------------
+
+function Menu.events(player)
+	local E = Gerivia.Events
+	local lines = {}
+	local list = E.upcoming(8)
+	if #list == 0 then
+		lines[#lines + 1] = "Nenhum evento marcado nos próximos dias."
+	end
+	local now = os.time()
+	for _, w in ipairs(list) do
+		lines[#lines + 1] = E.describe(w, now)
+	end
+	lines[#lines + 1] = ""
+	lines[#lines + 1] = "Horários de Brasília. O bônus vale na hunt ativa, no bot e na parte da hunt idle que coincidir com o evento. Eventos ao mesmo tempo não somam: vale o maior."
+	window(player, "Eventos de hunt", table.concat(lines, "\n"), {}, {
 		{
 			"Voltar",
 			function(p)
-				Menu.idle(p)
+				Menu.main(p)
 			end,
 		},
 	})
@@ -766,6 +844,23 @@ function Menu.ranking(player)
 	lines[#lines + 1] = ""
 	lines[#lines + 1] = "Ranking completo no site, em Conquistas."
 	window(player, "Ranking de hunts", table.concat(lines, "\n"), {}, {
+		{ "Voltar", back },
+	})
+end
+
+function Menu.guildRanking(player)
+	local A = Gerivia.Achievements
+	local lines = { "Horas de hunt nos últimos 7 dias (idle + bot, membros atuais):" }
+	local top = A.topGuildHours(os.time() - 7 * 86400, 10)
+	if #top == 0 then
+		lines[#lines + 1] = "  nenhuma guilda ainda"
+	end
+	for i, r in ipairs(top) do
+		lines[#lines + 1] = string.format("  %d. %s: %d h", i, r.name, r.value)
+	end
+	lines[#lines + 1] = ""
+	lines[#lines + 1] = "Crie ou entre numa guilda pelo site, em Guildas. Hunt idle em grupo da mesma guilda ganha XP extra."
+	window(player, "Ranking de guildas", table.concat(lines, "\n"), {}, {
 		{ "Voltar", back },
 	})
 end

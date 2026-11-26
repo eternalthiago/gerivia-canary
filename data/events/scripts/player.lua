@@ -598,6 +598,11 @@ function Player:onGainExperience(target, exp, rawExp)
 	if newbieUntil > os.time() then
 		exp = exp * (1 + (geriviaKv:get("newbie-xp-bonus") or 0) / 100)
 	end
+	-- Gerivia: evento de XP (gravado no kv global pelo data/scripts/gerivia/events.lua)
+	local geriviaEvent = kv:scoped("gerivia-event")
+	if (geriviaEvent:get("until") or 0) > os.time() then
+		exp = exp * (1 + (geriviaEvent:get("xp-percent") or 0) / 100)
+	end
 
 	-- Final Adjustments: Low Level Bonus and Base Rate
 	local lowLevelBonusExp = self:getFinalLowLevelBonus()

@@ -54,7 +54,12 @@ local defaults = {
 	exploreRadius = 0, -- 0 = padrão da config (exploreRadius)
 }
 
-function Bot.getSettings(player)
+-- O KV do Canary não guarda em cache chave inexistente: cada opção nunca configurada virava
+-- uma consulta ao banco no thread do jogo a cada tick. As opções ficam em memória por
+-- personagem e só são relidas depois de uma mudança (setSetting) ou de um novo login.
+Bot.settingsCache = Bot.settingsCache or {}
+
+local function loadSettings(player)
 	local store = kv(player)
 	local s = {}
 	for k, v in pairs(defaults) do
@@ -67,8 +72,27 @@ function Bot.getSettings(player)
 	return s
 end
 
+function Bot.getSettings(player)
+	local guid = player:getGuid()
+	local cached = Bot.settingsCache[guid]
+	if not cached then
+		cached = loadSettings(player)
+		Bot.settingsCache[guid] = cached
+	end
+	local s = {}
+	for k, v in pairs(cached) do
+		s[k] = v
+	end
+	return s
+end
+
+function Bot.forgetSettings(player)
+	Bot.settingsCache[player:getGuid()] = nil
+end
+
 local function setSetting(player, key, value)
 	kv(player):set(key, value)
+	Bot.forgetSettings(player)
 end
 Bot.set = setSetting
 
@@ -154,6 +178,16 @@ function Bot.alert(player, kind, text, state)
 	player:sendTextMessage(MESSAGE_GAME_HIGHLIGHT, "[Bot] " .. text)
 	if Bot.onAlert then
 		Bot.onAlert(player, kind, text)
+	end
+	if a.saveToDatabase and state and (a.saveRepeatSeconds or 0) > 0 then
+		-- no banco, o mesmo aviso só é gravado de tempos em tempos (com 500 bots, "player-near"
+		-- a cada 30 s davam ~20 INSERT/s). Morte e parada (state == false) sempre são gravadas.
+		state.lastAlertSaved = state.lastAlertSaved or {}
+		local lastSaved = state.lastAlertSaved[kind] or 0
+		if now() - lastSaved < a.saveRepeatSeconds then
+			return
+		end
+		state.lastAlertSaved[kind] = now()
 	end
 	if a.saveToDatabase then
 		db.query(string.format("INSERT INTO `gerivia_alerts` (`player_id`, `created_at`, `kind`, `message`) VALUES (%d, %d, %s, %s)", player:getGuid(), now(), db.escapeString(kind), db.escapeString(text)))
@@ -1040,6 +1074,7 @@ function logout.onLogout(player)
 	if Bot.active[player:getId()] then
 		Bot.stop(player, "logout")
 	end
+	Bot.forgetSettings(player)
 	return true
 end
 logout:register()
@@ -1054,20 +1089,28 @@ function death.onDeath(player)
 end
 death:register()
 
-local kill = CreatureEvent("GeriviaBotKill")
-function kill.onKill(player, target)
-	local state = Bot.active[player:getId()]
-	if state and target and target:isMonster() then
+-- Abates do bot: conta pelo dono do corpo (quem fez mais dano), no callback de loot.
+-- O onKill do Canary é obsoleto e grava um aviso no log a cada abate.
+local kill = EventCallback("GeriviaBotKill")
+function kill.monsterPostDropLoot(monster, corpse)
+	if not corpse then
+		return
+	end
+	local owner = corpse:getCorpseOwner()
+	if not owner or owner == 0 then
+		return
+	end
+	local state = Bot.active[owner]
+	if state then
 		state.kills = (state.kills or 0) + 1
 	end
-	return true
 end
 kill:register()
 
 local login = CreatureEvent("GeriviaBotLogin")
 function login.onLogin(player)
 	player:registerEvent("GeriviaBotDeath")
-	player:registerEvent("GeriviaBotKill")
+	Bot.forgetSettings(player)
 	return true
 end
 login:register()

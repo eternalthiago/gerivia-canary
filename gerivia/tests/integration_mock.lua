@@ -243,6 +243,12 @@ local function newPlayer(o)
 	function p:getBankBalance()
 		return self.bank
 	end
+	function p:getMoney()
+		return 0
+	end
+	function p:getParty()
+		return nil
+	end
 	function p:setBankBalance(v)
 		self.bank = v
 	end

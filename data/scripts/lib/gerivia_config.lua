@@ -19,6 +19,16 @@ Gerivia.Config = {
 		retreatSlope = 1.6, -- chance de recuo = (retreatEfficiency - E) * retreatSlope
 		maxActiveHuntsPerIp = 2, -- contas com hunt idle ativa por IP
 		minLevel = 8, -- nível mínimo para usar o idle
+		-- Hunt idle em grupo: o líder da party chama, cada membro aceita no próprio menu.
+		group = {
+			enabled = true,
+			minMembers = 2,
+			maxMembers = 4,
+			xpPerExtraMember = 10, -- +10% de XP por membro além do líder (4 pessoas = +30%)
+			lootPerExtraMember = 5, -- +5% na chance de loot por membro além do líder
+			sameGuildXp = 5, -- +5% de XP a mais se todos forem da mesma guilda
+			inviteSeconds = 60, -- tempo para os membros aceitarem
+		},
 	},
 
 	-- Bônus de boas-vindas. Leitura atual: vale para os primeiros 7 dias de cada CONTA nova.

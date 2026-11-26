@@ -52,7 +52,8 @@ Gerivia.BotConfig = {
 		lowHealthPercent = 30, -- alerta de vida baixa
 		lowSupplyCount = 10, -- alerta quando sobram poucas poções
 		lowCapacity = 50, -- alerta de capacidade (oz)
-		repeatSeconds = 30, -- intervalo mínimo entre alertas iguais
+		repeatSeconds = 30, -- intervalo mínimo entre alertas iguais na tela
+		saveRepeatSeconds = 600, -- intervalo mínimo entre alertas iguais gravados no banco (0 = sem limite)
 		saveToDatabase = true, -- grava em gerivia_alerts para o site mostrar/notificar
 	},
 
