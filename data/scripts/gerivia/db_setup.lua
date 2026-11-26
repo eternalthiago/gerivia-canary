@@ -67,6 +67,24 @@ CREATE TABLE IF NOT EXISTS `gerivia_bot_sessions` (
 	if not ok then
 		logger.error("[Gerivia] Falha ao criar a tabela gerivia_bot_sessions")
 	end
+	-- Ingressos do site para entrar no cliente web já logado (o site também cria a tabela).
+	ok = db.query([[
+CREATE TABLE IF NOT EXISTS `gerivia_web_tickets` (
+    `id` char(64) NOT NULL,
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `created_at` int(11) UNSIGNED NOT NULL,
+    `expires` int(11) UNSIGNED NOT NULL,
+    `used_at` int(11) UNSIGNED NULL DEFAULT NULL,
+    `claim` int(11) UNSIGNED NULL DEFAULT NULL,
+    CONSTRAINT `gerivia_web_tickets_pk` PRIMARY KEY (`id`),
+    INDEX `gerivia_web_tickets_account` (`account_id`),
+    INDEX `gerivia_web_tickets_expires` (`expires`),
+    CONSTRAINT `gerivia_web_tickets_account_fk` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
+	if not ok then
+		logger.error("[Gerivia] Falha ao criar a tabela gerivia_web_tickets")
+	end
+	db.query(string.format("DELETE FROM `gerivia_web_tickets` WHERE `expires` < %d", os.time() - 86400))
 	-- LGPD: o IP da hunt idle só serve para o limite por conexão; some 6 meses depois do fim.
 	db.query(string.format("UPDATE `idle_hunts` SET `ip` = 0 WHERE `ip` <> 0 AND `status` <> 'active' AND `finished_at` < %d", os.time() - 180 * 86400))
 	-- Mercado (bazar): tabelas e procedures usadas pelo jogo e pelo site.

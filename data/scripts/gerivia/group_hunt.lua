@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS `gerivia_group_hunts` (
     CONSTRAINT `gerivia_group_hunts_pk` PRIMARY KEY (`id`),
     INDEX `gerivia_group_hunts_guild` (`guild_id`, `started_at`),
     INDEX `gerivia_group_hunts_started` (`started_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4]])
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
 	db.query([[
 CREATE TABLE IF NOT EXISTS `gerivia_group_hunt_members` (
     `group_id` int(11) UNSIGNED NOT NULL,
@@ -39,7 +39,7 @@ CREATE TABLE IF NOT EXISTS `gerivia_group_hunt_members` (
     INDEX `gerivia_group_hunt_members_player` (`player_id`),
     CONSTRAINT `gerivia_group_hunt_members_group_fk` FOREIGN KEY (`group_id`) REFERENCES `gerivia_group_hunts` (`id`) ON DELETE CASCADE,
     CONSTRAINT `gerivia_group_hunt_members_player_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4]])
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
 end
 
 -- Bônus para n membros; guildId > 0 quando todos são da mesma guilda.

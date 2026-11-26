@@ -31,7 +31,7 @@ CREATE TABLE IF NOT EXISTS `gerivia_events` (
     CONSTRAINT `gerivia_events_pk` PRIMARY KEY (`id`),
     UNIQUE INDEX `gerivia_events_occurrence` (`source`, `event_key`, `starts_at`),
     INDEX `gerivia_events_time` (`ends_at`, `starts_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4]])
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
 end
 
 -- Regrava a agenda semanal: apaga as ocorrências que ainda não começaram (a lista pode ter

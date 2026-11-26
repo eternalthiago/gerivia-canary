@@ -152,7 +152,7 @@ CREATE TABLE IF NOT EXISTS `gerivia_events` (
     CONSTRAINT `gerivia_events_pk` PRIMARY KEY (`id`),
     UNIQUE INDEX `gerivia_events_occurrence` (`source`, `event_key`, `starts_at`),
     INDEX `gerivia_events_time` (`ends_at`, `starts_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Hunt idle em grupo.
 CREATE TABLE IF NOT EXISTS `gerivia_group_hunts` (
@@ -168,7 +168,7 @@ CREATE TABLE IF NOT EXISTS `gerivia_group_hunts` (
     CONSTRAINT `gerivia_group_hunts_pk` PRIMARY KEY (`id`),
     INDEX `gerivia_group_hunts_guild` (`guild_id`, `started_at`),
     INDEX `gerivia_group_hunts_started` (`started_at`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE IF NOT EXISTS `gerivia_group_hunt_members` (
     `group_id` int(11) UNSIGNED NOT NULL,
@@ -177,4 +177,19 @@ CREATE TABLE IF NOT EXISTS `gerivia_group_hunt_members` (
     INDEX `gerivia_group_hunt_members_player` (`player_id`),
     CONSTRAINT `gerivia_group_hunt_members_group_fk` FOREIGN KEY (`group_id`) REFERENCES `gerivia_group_hunts` (`id`) ON DELETE CASCADE,
     CONSTRAINT `gerivia_group_hunt_members_player_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Ingressos de uso unico do site para entrar no cliente web ja logado.
+-- id = sha256 (hex) do codigo; o codigo em si nunca fica no banco.
+CREATE TABLE IF NOT EXISTS `gerivia_web_tickets` (
+    `id` char(64) NOT NULL,
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `created_at` int(11) UNSIGNED NOT NULL,
+    `expires` int(11) UNSIGNED NOT NULL,
+    `used_at` int(11) UNSIGNED NULL DEFAULT NULL,
+    `claim` int(11) UNSIGNED NULL DEFAULT NULL,
+    CONSTRAINT `gerivia_web_tickets_pk` PRIMARY KEY (`id`),
+    INDEX `gerivia_web_tickets_account` (`account_id`),
+    INDEX `gerivia_web_tickets_expires` (`expires`),
+    CONSTRAINT `gerivia_web_tickets_account_fk` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

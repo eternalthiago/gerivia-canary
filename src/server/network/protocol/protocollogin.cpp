@@ -39,7 +39,15 @@ void ProtocolLogin::disconnectClient(const std::string &message) const {
 }
 
 void ProtocolLogin::getCharacterList(const std::string &accountDescriptor, const std::string &password) const {
-	Account account(accountDescriptor);
+	// Gerivia: ingresso de uso unico do site (cliente web ja logado)
+	const bool webTicket = IOLoginData::isWebTicketDescriptor(accountDescriptor);
+	const uint32_t webTicketAccountId = webTicket ? IOLoginData::resolveWebTicket(password, true) : 0;
+	if (webTicket && webTicketAccountId == 0) {
+		disconnectClient("Seu acesso pelo site expirou ou ja foi usado. Entre com e-mail e senha.");
+		return;
+	}
+
+	Account account = webTicket ? Account(webTicketAccountId) : Account(accountDescriptor);
 	account.setProtocolCompat(oldProtocol);
 
 	if (oldProtocol && !g_configManager().getBoolean(OLD_PROTOCOL)) {
@@ -47,7 +55,7 @@ void ProtocolLogin::getCharacterList(const std::string &accountDescriptor, const
 		return;
 	}
 
-	if (account.load() != AccountErrors_t::Ok || !account.authenticate(password)) {
+	if (account.load() != AccountErrors_t::Ok || (!webTicket && !account.authenticate(password))) {
 		std::ostringstream ss;
 		ss << (oldProtocol ? "Username" : "Email") << " or password is not correct.";
 		disconnectClient(ss.str());
