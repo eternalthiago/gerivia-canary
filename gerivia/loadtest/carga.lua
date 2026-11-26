@@ -216,3 +216,25 @@ function report.onThink()
 end
 report:interval(10000)
 report:register()
+
+-- Raids forçadas durante o teste (CARGA_RAIDS="Nomad,Undead Darashia,..."), uma a cada
+-- CARGA_RAID_EVERY segundos (padrão 90), em rodízio. Serve para medir o pico das raids grandes.
+local raidList = {}
+for name in string.gmatch(os.getenv("CARGA_RAIDS") or "", "[^,]+") do
+	raidList[#raidList + 1] = name:gsub("^%s+", ""):gsub("%s+$", "")
+end
+if #raidList > 0 then
+	local raidIndex = 0
+	local raidTick = GlobalEvent("GeriviaCargaRaids")
+	function raidTick.onThink()
+		if Game.getPlayerCount() < 10 then
+			return true
+		end
+		raidIndex = raidIndex % #raidList + 1
+		local ok = Game.startRaid(raidList[raidIndex])
+		logger.info("[CargaRaid] raid={} iniciada={} monstros={}", raidList[raidIndex], tostring(ok), Game.getMonsterCount())
+		return true
+	end
+	raidTick:interval((tonumber(os.getenv("CARGA_RAID_EVERY")) or 90) * 1000)
+	raidTick:register()
+end

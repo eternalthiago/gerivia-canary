@@ -32,12 +32,17 @@ services:
       CANARY_LEGACY_860_GAME_PORT: "7175"
       CANARY_TEST_ACCOUNTS: "false"
       CANARY_DATA_PACK: data-otservbr-global
+      CARGA_RAIDS: "${CARGA_RAIDS:-}" # ex.: "Nomad,Undead Darashia,WarWolf" (raids forçadas no teste)
+      CARGA_RAID_EVERY: "${CARGA_RAID_EVERY:-90}"
+      CANARY_MONSTER_COMPUTE_THREADS: "${CARGA_MONSTER_THREADS:-1}" # 0 = como era antes na Oracle (inline)
       CARGA_PREFILL: "${CARGA_PREFILL:-0}" # 1 = grava os padrões do bot no KV (só para comparar com versões antigas; ver carga.lua)
     volumes:
       - ../../../gerivia/loadtest/carga.lua:/canary/data/scripts/gerivia_carga/carga.lua:ro
     ports:
       - "17175:7175"
     cpus: 2
+    # 2 núcleos de verdade (o Canary vê 2, como na Oracle); só "cpus: 2" ele ainda via 4
+    cpuset: "${CARGA_CPUSET:-0,1}"
     mem_limit: 10g
     depends_on:
       db:
