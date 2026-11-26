@@ -900,5 +900,41 @@ check(Gerivia.Bot.getSettings(mw).walkMode == "explore", "menu troca o modo de a
 press(mw, "Escolher", "Raio do explorar")
 check(Gerivia.Bot.getSettings(mw).exploreRadius == 12, "menu troca o raio do explorar (8 -> 12)")
 
+
+-- ---------- buracos e escadas: o bot não muda de andar ----------
+TILESTATE_FLOORCHANGE, TILESTATE_TELEPORT = 64, 2048
+local holes = { ["303,300,7"] = true }
+Tile = function(pos)
+	return {
+		hasFlag = function(_, f)
+			return f == TILESTATE_FLOORCHANGE and holes[pos.x .. "," .. pos.y .. "," .. pos.z] or false
+		end,
+	}
+end
+local cut = Gerivia.Bot.safeSteps(Position(300, 300, 7), { 1, 1, 1, 1, 1 }, 12)
+check(#cut == 2, "corta o caminho antes do buraco")
+check(#Gerivia.Bot.safeSteps(Position(302, 300, 7), { 1 }, 12) == 0, "não dá nenhum passo para dentro do buraco")
+local hz = newPlayer({ id = 50, items = { [239] = 50 }, level = 50 })
+hz.orders, hz.walkLeft = {}, 0
+hz.autoWalk, hz.getAutoWalkSize = w.autoWalk, w.getAutoWalkSize
+function hz:getPathTo(pos)
+	local d = {}
+	for i = 1, math.max(1, math.abs(pos.x - self.pos.x)) do
+		d[i] = 1 -- leste
+	end
+	return d
+end
+Gerivia.Bot.set(hz, "healPotion", "great health potion")
+Gerivia.Bot.set(hz, "healAt", 50)
+Gerivia.Bot.set(hz, "route", "310,300,7")
+hz.pos = Position(300, 300, 7)
+Gerivia.Bot.start(hz)
+tick()
+check(hz.orders[1] == 2, "rota anda só até antes do buraco")
+hz.pos = Position(302, 300, 8) -- caiu mesmo assim
+tick()
+check(not Gerivia.Bot.active[50] and Gerivia.Bot.lastStop[50] == "o personagem mudou de andar", "para o bot se mudar de andar")
+Tile = nil
+
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

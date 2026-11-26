@@ -59,7 +59,7 @@ Se a ação foi recusada, antes vem um `error` com o motivo.
 
 | `k` | `v` | Regras |
 |---|---|---|
-| `healAt` | número | % de vida para usar a poção de vida. 0 a 95. |
+| `healAt` | número | % de vida para usar a poção de vida. 0 a 95 (acima disso é cortado para 95 sem erro; o `state` seguinte mostra o valor gravado). |
 | `healPotion` | texto | Nome de `options.healthPotions`, ou `""` para nenhuma. |
 | `manaAt` | número | % de mana para usar a poção de mana. 0 a 95. |
 | `manaPotion` | texto | Nome de `options.manaPotions`, ou `""`. |
@@ -156,3 +156,8 @@ personagem andar como num clique no mapa, na velocidade normal dele, então o cl
 mostra a caminhada suave sem nada especial no HUD. Quando acha alvo, para de andar e
 segue a criatura. Se o boneco fica 4 s sem sair do lugar (porta, criatura no caminho),
 troca de destino.
+
+O bot **nunca muda de andar**: o caminho é cortado antes de buraco, escada, rampa ou
+teleporte, o explorar não escolhe destino em cima deles e pontos da rota em outro andar
+são pulados. Se o personagem mudar de andar mesmo assim (empurrado, por exemplo), o bot
+desliga com o motivo "o personagem mudou de andar".

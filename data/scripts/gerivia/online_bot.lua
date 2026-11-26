@@ -340,20 +340,65 @@ end
 -- na velocidade normal dele, e o cliente mostra a caminhada suave. Sem o C++,
 -- cai no modo antigo (um passo por ciclo).
 
+-- Deslocamento de cada direção (DIRECTION_NORTH = 0 ... DIRECTION_NORTHEAST = 7).
+local DIR_OFFSET = {
+	[0] = { 0, -1 },
+	[1] = { 1, 0 },
+	[2] = { 0, 1 },
+	[3] = { -1, 0 },
+	[4] = { -1, 1 },
+	[5] = { 1, 1 },
+	[6] = { -1, -1 },
+	[7] = { 1, -1 },
+}
+
+-- Buraco, escada, rampa ou teleporte: o bot nunca pisa (mudaria de andar ou de lugar).
+function Bot.isUnsafeTile(pos)
+	if not Tile then
+		return false
+	end
+	local tile = Tile(pos)
+	if not tile then
+		return false
+	end
+	return tile:hasFlag(TILESTATE_FLOORCHANGE) or (TILESTATE_TELEPORT and tile:hasFlag(TILESTATE_TELEPORT)) or false
+end
+
+-- O caminho do Canary passa por cima de buracos e escadas: corta o trecho antes deles.
+function Bot.safeSteps(from, path, max)
+	local out = {}
+	local x, y = from.x, from.y
+	for i = 1, math.min(#path, max) do
+		local o = DIR_OFFSET[path[i]]
+		if not o then
+			break
+		end
+		x, y = x + o[1], y + o[2]
+		if Bot.isUnsafeTile(Position(x, y, from.z)) then
+			break
+		end
+		out[#out + 1] = path[i]
+	end
+	return out
+end
+
 local function walkTowards(player, state, pos)
 	if player.getAutoWalkSize and player:getAutoWalkSize() > 0 then
 		return true -- ainda andando o trecho anterior
+	end
+	if pos.z ~= player:getPosition().z then
+		return false -- o bot não troca de andar
 	end
 	local path = player:getPathTo(pos, 0, 1, true, false, cfg().walk.maxSearchDist)
 	if not path or not path[1] then
 		return false
 	end
+	path = Bot.safeSteps(player:getPosition(), path, cfg().walk.stepsPerOrder)
+	if not path[1] then
+		return false -- o caminho começa num buraco/escada: escolhe outro destino
+	end
 	if player.autoWalk then
-		local chunk = {}
-		for i = 1, math.min(#path, cfg().walk.stepsPerOrder) do
-			chunk[i] = path[i]
-		end
-		player:autoWalk(chunk)
+		player:autoWalk(path)
 	else
 		player:move(path[1])
 	end
@@ -419,7 +464,7 @@ local function explore(player, state, s)
 		tries = tries + 1
 		local r = Bot.exploreRadius(s)
 		local cand = Position(home.x + math.random(-r, r), home.y + math.random(-r, r), home.z)
-		if pos:getDistance(cand) >= 3 and player:getPathTo(cand, 0, 0, true, false, cfg().walk.maxSearchDist) then
+		if pos:getDistance(cand) >= 3 and not Bot.isUnsafeTile(cand) and player:getPathTo(cand, 0, 0, true, false, cfg().walk.maxSearchDist) then
 			goal = cand
 			state.lastMoveAt = nowMs()
 		end
@@ -691,6 +736,12 @@ function Bot.tick(playerId, session)
 	end
 	if cap < c.stop.minCapacity then
 		Bot.stop(player, "capacidade cheia")
+		return
+	end
+
+	-- mudou de andar (caiu num buraco, foi empurrado para escada): para com aviso
+	if state.home and player:getPosition().z ~= state.home.z then
+		Bot.stop(player, "o personagem mudou de andar")
 		return
 	end
 
