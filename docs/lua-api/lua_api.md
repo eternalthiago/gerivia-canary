@@ -3955,6 +3955,11 @@ C++ Lua binding handlers and registration lines can override inferred signatures
 - Returns: `boolean`
 - Source: `src/lua/functions/creatures/player/player_functions.cpp`
 
+#### `Player:autoWalk(directions: table)`
+
+- Returns: `boolean`
+- Source: `src/lua/functions/creatures/player/player_functions.cpp`
+
 #### `Player:avatarTimer(value?: number)`
 
 - Returns: `boolean|number|nil`
@@ -4051,6 +4056,11 @@ C++ Lua binding handlers and registration lines can override inferred signatures
 - Source: `src/lua/functions/creatures/player/player_functions.cpp`
 
 #### `Player:getAchievementPoints()`
+
+- Returns: `number`
+- Source: `src/lua/functions/creatures/player/player_functions.cpp`
+
+#### `Player:getAutoWalkSize()`
 
 - Returns: `number`
 - Source: `src/lua/functions/creatures/player/player_functions.cpp`

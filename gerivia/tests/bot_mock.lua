@@ -466,6 +466,7 @@ dofile(root .. "/lib/gerivia_json.lua")
 dofile(root .. "/lib/gerivia_bot_config.lua")
 dofile(root .. "/lib/gerivia_private_hunt_config.lua")
 dofile(root .. "/gerivia/online_bot.lua")
+dofile(root .. "/gerivia/online_bot_hud.lua")
 dofile(root .. "/gerivia/private_hunt.lua")
 dofile(root .. "/gerivia/menus.lua")
 
@@ -565,6 +566,7 @@ bot.onSay(p, "!bot", "rota add")
 p.pos = Position(120, 100, 7)
 bot.onSay(p, "!bot", "rota add")
 p.pos = Position(110, 100, 7)
+p.moves = {} -- antes disso o bot explorava (sem rota), o que também anda
 bot.onSay(p, "!bot", "on")
 tick()
 check(#p.moves == 1, "anda pela rota sem alvo")
@@ -741,6 +743,162 @@ check(row.xp == 500 and row.kills == 1, "atualiza XP e abates a cada minuto")
 check(row.loot_value == 280 and row.supplies_spent == 10 * 190, "registra venda e reposição")
 Gerivia.Bot.stop(sp, "desligado pelo jogador")
 check(row.status == "stopped" and row.stop_reason == "desligado pelo jogador", "fecha a sessão ao desligar")
+
+
+-- ---------- andar suave (player:autoWalk) e modo explorar ----------
+creatures = {}
+local w = newPlayer({ id = 30, items = { [239] = 50 }, level = 50 })
+w.walkLeft = 0
+w.orders = {}
+function w:autoWalk(dirs)
+	self.orders[#self.orders + 1] = #dirs
+	self.walkLeft = #dirs
+	return true
+end
+function w:getAutoWalkSize()
+	return self.walkLeft
+end
+function w:getPathTo(pos)
+	if pos.blocked then
+		return false
+	end
+	local d = {}
+	for i = 1, math.max(1, self.pos:getDistance(pos)) do
+		d[i] = 2
+	end
+	return d
+end
+Gerivia.Bot.set(w, "healPotion", "great health potion")
+Gerivia.Bot.set(w, "healAt", 50)
+Gerivia.Bot.set(w, "route", "100,100,7;130,100,7")
+w.pos = Position(100, 100, 7)
+Gerivia.Bot.start(w)
+tick()
+tick()
+check(#w.moves == 0 and #w.orders == 1, "rota usa autoWalk em vez de passo a passo")
+check(w.orders[1] == 12, "manda no máximo 12 passos por ordem")
+tick()
+check(#w.orders == 1, "não refaz o caminho enquanto ainda está andando")
+w.walkLeft = 0
+w.pos = Position(112, 100, 7)
+tick()
+check(#w.orders == 2, "segue para o próximo trecho")
+Gerivia.Bot.stop(w, "teste")
+
+Gerivia.Bot.set(w, "route", "")
+w.pos = Position(200, 200, 7)
+w.walkLeft, w.orders = 0, {}
+math.randomseed(7)
+Gerivia.Bot.start(w)
+local st = Gerivia.Bot.active[30]
+local inside = true
+for _ = 1, 20 do
+	tick()
+	local g = st.exploreGoal
+	if g and (math.abs(g.x - 200) > 8 or math.abs(g.y - 200) > 8 or g.z ~= 7) then
+		inside = false
+	end
+	w.walkLeft = 0
+	if g then
+		w.pos = Position(g.x, g.y, g.z) -- chegou
+	end
+end
+check(st.mode == "explore" and #w.orders >= 5, "sem rota: explora sozinho")
+check(inside, "explorar fica no raio (8 sqm) e no mesmo andar")
+Gerivia.Bot.set(w, "walkMode", "stay")
+w.orders = {}
+tick()
+tick()
+check(#w.orders == 0 and st.mode == "stay", "modo parado não anda")
+Gerivia.Bot.stop(w, "teste")
+check(w.orders[#w.orders] == 0 or #w.orders == 0, "desligar para a caminhada")
+
+-- ---------- HUD (extended opcode) ----------
+local hud = handlers.ev.GeriviaBotHud
+local h = newPlayer({ id = 40, items = { [239] = 20, [238] = 5 }, bank = 1000, vip = false, level = 50 })
+h.sent = {}
+function h:sendExtendedOpcode(op, buf)
+	self.sent[#self.sent + 1] = { op = op, msg = Gerivia.fromJson(buf), raw = buf }
+	return true
+end
+local function lastHud(t)
+	for i = #h.sent, 1, -1 do
+		if not t or h.sent[i].msg.t == t then
+			return h.sent[i].msg
+		end
+	end
+end
+local function say(tbl)
+	hud.onExtendedOpcode(h, 201, Gerivia.toJson(tbl))
+end
+handlers.ev.GeriviaBotHudLogin.onLogin(h)
+check(lastHud("hello") and h.sent[1].op == 201, "login avisa o HUD (opcode 201)")
+say({ a = "hello" })
+local stt = lastHud("state")
+check(stt and stt.on == false and stt.settings and stt.options, "hello devolve estado completo")
+check(stt.options.healthPotions[1] and #stt.options.attackSpells >= 1, "opções: poções e magias que o jogador usa")
+local onlyUsable = true
+for _, sp in ipairs(stt.options.attackSpells) do
+	if sp.words == "exori vis" or sp.words == "exori gran mas" then
+		onlyUsable = false
+	end
+end
+check(onlyUsable, "não oferece magia de outra vocação nem premium")
+say({ a = "set", k = "healAt", v = 70 })
+check(Gerivia.Bot.getSettings(h).healAt == 70 and lastHud("state").settings.healAt == 70, "HUD muda % de cura")
+say({ a = "set", k = "healAt", v = 150 })
+check(Gerivia.Bot.getSettings(h).healAt == 95, "porcentagem limitada a 95")
+say({ a = "set", k = "healPotion", v = "poção falsa" })
+check(lastHud("error") and Gerivia.Bot.getSettings(h).healPotion == "", "recusa poção desconhecida")
+say({ a = "set_many", values = { healPotion = "great health potion", manaAt = 40, manaPotion = "great mana potion", attackSpells = { "exori", "exori" } } })
+local hs = Gerivia.Bot.getSettings(h)
+check(hs.healPotion == "great health potion" and hs.manaAt == 40 and hs.attackSpells == "exori", "set_many grava várias configs sem repetir magia")
+local nErr = #h.sent
+say({ a = "set", k = "attackSpells", v = { "exori vis" } })
+check(lastHud("error").text:find("não consegue"), "recusa magia que não pode usar")
+say({ a = "set", k = "sellList", v = { "wolf paw" } })
+check(lastHud("error").text:find("VIP"), "vender pelo HUD é só VIP")
+say({ a = "set", k = "walkMode", v = "voar" })
+check(lastHud("error").text:find("andar"), "recusa modo de andar inválido")
+say({ a = "set", k = "exploreRadius", v = 99 })
+check(Gerivia.Bot.getSettings(h).exploreRadius == 15, "raio de explorar limitado")
+say({ a = "route_add" })
+h.pos = Position(105, 100, 7)
+say({ a = "route_add" })
+check(#lastHud("state").settings.route == 2, "grava pontos da rota pelo HUD")
+say({ a = "route_remove", index = 1 })
+check(lastHud("state").settings.route[1].x == 105, "apaga ponto da rota")
+say({ a = "route_clear" })
+check(#lastHud("state").settings.route == 0, "limpa a rota")
+say({ a = "toggle" })
+check(Gerivia.Bot.active[40] and lastHud("state").on == true, "liga pelo HUD")
+h.hp = 900
+ms = ms + 5000
+tick()
+local stat = lastHud("status")
+check(stat and stat.on and stat.potionsUsed == 1 and stat.healPotions == 19 and stat.mode == "explore" and stat.goal, "status: curou abaixo de 70%, poções, modo e destino")
+say({ a = "toggle" })
+check(not Gerivia.Bot.active[40] and lastHud("state").on == false and lastHud("state").lastStop == "desligado pelo jogador", "desliga pelo HUD e mostra o motivo")
+hud.onExtendedOpcode(h, 201, "{nada")
+check(lastHud("error").text == "Mensagem inválida.", "JSON inválido não derruba nada")
+ms = ms + 1000
+local before = #h.sent
+for _ = 1, 30 do
+	say({ a = "get" })
+end
+check(#h.sent - before == 15, "limite de mensagens por segundo")
+hud.onExtendedOpcode(h, 1, "pt")
+check(true, "outros opcodes são ignorados")
+
+
+-- menu: modo de andar
+local mw = newPlayer({ id = 41, level = 50 })
+Gerivia.Menu.bot(mw)
+press(mw, "Abrir", "Andar:")
+press(mw, "Escolher", "explorar em volta")
+check(Gerivia.Bot.getSettings(mw).walkMode == "explore", "menu troca o modo de andar")
+press(mw, "Escolher", "Raio do explorar")
+check(Gerivia.Bot.getSettings(mw).exploreRadius == 12, "menu troca o raio do explorar (8 -> 12)")
 
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

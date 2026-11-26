@@ -5932,6 +5932,14 @@
         "source": "src/lua/functions/creatures/player/player_functions.cpp"
       },
       {
+        "name": "autoWalk",
+        "params": [
+          "directions: table"
+        ],
+        "return": "boolean",
+        "source": "src/lua/functions/creatures/player/player_functions.cpp"
+      },
+      {
         "name": "avatarTimer",
         "params": [
           "value?: number"
@@ -6077,6 +6085,12 @@
       },
       {
         "name": "getAchievementPoints",
+        "params": [],
+        "return": "number",
+        "source": "src/lua/functions/creatures/player/player_functions.cpp"
+      },
+      {
+        "name": "getAutoWalkSize",
         "params": [],
         "return": "number",
         "source": "src/lua/functions/creatures/player/player_functions.cpp"
