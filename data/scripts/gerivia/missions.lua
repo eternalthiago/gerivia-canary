@@ -337,12 +337,10 @@ function tick.onThink()
 	if not cfg().enabled then
 		return true
 	end
-	for _, p in ipairs(Game.getPlayers()) do
-		M.refresh(p)
-	end
+	Gerivia.Spread.run("missions", M.refresh)
 	return true
 end
-tick:interval(M.Config.refreshMinutes * 60 * 1000)
+tick:interval(Gerivia.Spread.tickMs(M.Config.refreshMinutes * 60 * 1000))
 tick:register()
 
 local talk = TalkAction("!missoes")

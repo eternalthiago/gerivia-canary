@@ -17,6 +17,7 @@ end
 
 Gerivia = {}
 dofile(root .. "/lib/gerivia_json.lua")
+dofile(root .. "/lib/gerivia_spread.lua")
 dofile(root .. "/lib/gerivia_idle_areas.lua")
 dofile(root .. "/lib/gerivia_missions.lua")
 dofile(root .. "/lib/gerivia_boosts.lua")

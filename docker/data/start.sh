@@ -249,6 +249,11 @@ set_lua_number "statusProtocolPort" "$CANARY_STATUS_PORT"
 set_lua_number "statusTimeout" "$CANARY_STATUS_TIMEOUT"
 set_lua_string "dataPackDirectory" "$CANARY_DATA_PACK"
 set_lua_string "mapDownloadUrl" "$CANARY_MAP_URL"
+# Gerivia: threads de cálculo dos monstros (0 = automático; em 2 núcleos o automático é inline)
+if [ -n "${CANARY_MONSTER_COMPUTE_THREADS:-}" ]; then
+	require_uint "CANARY_MONSTER_COMPUTE_THREADS" "$CANARY_MONSTER_COMPUTE_THREADS"
+	set_lua_number "monsterComputeThreads" "$CANARY_MONSTER_COMPUTE_THREADS"
+fi
 
 echo "config.lua updated"
 

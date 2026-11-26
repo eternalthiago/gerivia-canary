@@ -104,6 +104,24 @@ local function split(str)
 	return out
 end
 
+-- O bot divide as mesmas listas (alvos, magias) a cada tick: guarda o resultado por texto.
+-- Quem recebe a lista não pode alterá-la.
+local splitCache, splitCacheSize = {}, 0
+local function splitCached(str)
+	str = str or ""
+	local cached = splitCache[str]
+	if cached then
+		return cached
+	end
+	if splitCacheSize >= 2000 then
+		splitCache, splitCacheSize = {}, 0
+	end
+	cached = split(str)
+	splitCache[str] = cached
+	splitCacheSize = splitCacheSize + 1
+	return cached
+end
+
 local parseRoute
 Bot.healthPercent = function(c)
 	return c:getHealth() * 100 / math.max(1, c:getMaxHealth())
@@ -293,21 +311,21 @@ local function isWanted(monster, targets)
 	end
 	local name = monster:getName():lower()
 	for _, t in ipairs(targets) do
-		if t:lower() == name then
+		if t == name or t:lower() == name then
 			return true
 		end
 	end
 	return false
 end
 
-local function otherPlayerNear(player)
-	local party = player:getParty()
-	for _, spec in ipairs(Game.getSpectators(player:getPosition(), false, true, cfg().targetRangeX, cfg().targetRangeX, cfg().targetRangeY, cfg().targetRangeY)) do
-		if spec:getId() ~= player:getId() and not spec:isInGhostMode() then
-			local sameParty = party and spec:getParty() and spec:getParty() == party
-			if not sameParty then
-				return spec
-			end
+-- Primeiro jogador de `others` (lista de otherPlayers, raio +2) dentro do raio de alvo.
+local function otherPlayerNear(player, others)
+	local pos = player:getPosition()
+	local rx, ry = cfg().targetRangeX, cfg().targetRangeY
+	for _, spec in ipairs(others) do
+		local sp = spec:getPosition()
+		if sp.z == pos.z and math.abs(sp.x - pos.x) <= rx and math.abs(sp.y - pos.y) <= ry then
+			return spec
 		end
 	end
 	return nil
@@ -350,19 +368,29 @@ local function otherPlayers(player)
 	return out
 end
 
-local function pickTarget(player, targets)
+-- Criatura mais perto que dá para alcançar. Ordena por distância e só calcula o caminho
+-- até achar a primeira alcançável (antes calculava para quase todas as candidatas).
+local function pickTarget(player, targets, others)
 	local pos = player:getPosition()
-	local best, bestDist
-	local others = cfg().shareRespawn and otherPlayers(player) or {}
+	local candidates = {}
+	others = others or {}
 	for _, spec in ipairs(Game.getSpectators(pos, false, false, cfg().targetRangeX, cfg().targetRangeX, cfg().targetRangeY, cfg().targetRangeY)) do
 		if spec:isMonster() and not spec:getMaster() and spec:getHealth() > 0 and isWanted(spec, targets) and not Bot.isTakenByOther(player, spec, others) then
-			local d = pos:getDistance(spec:getPosition())
-			if (not bestDist or d < bestDist) and player:getPathTo(spec:getPosition(), 0, 1, true, true, 12) then
-				best, bestDist = spec, d
-			end
+			candidates[#candidates + 1] = { spec = spec, d = pos:getDistance(spec:getPosition()), i = #candidates }
 		end
 	end
-	return best
+	table.sort(candidates, function(a, b)
+		if a.d ~= b.d then
+			return a.d < b.d
+		end
+		return a.i < b.i
+	end)
+	for _, c in ipairs(candidates) do
+		if player:getPathTo(c.spec:getPosition(), 0, 1, true, true, 12) then
+			return c.spec
+		end
+	end
+	return nil
 end
 
 local function castAttack(player, state, s)
@@ -370,7 +398,7 @@ local function castAttack(player, state, s)
 		return
 	end
 	state.nextAttackSpell = nowMs() + cfg().spellAttemptMs
-	for _, words in ipairs(split(s.attackSpells)) do
+	for _, words in ipairs(splitCached(s.attackSpells)) do
 		if player:castSpellByWords(words) then
 			return
 		end
@@ -713,12 +741,17 @@ function Bot.stop(player, reason)
 	end
 end
 
+local supplyIds = {}
 local function supplyCount(player, name)
 	if name == "" then
 		return nil
 	end
-	local itemType = ItemType(name)
-	local id = itemType and itemType:getId() or 0
+	local id = supplyIds[name]
+	if not id then
+		local itemType = ItemType(name)
+		id = itemType and itemType:getId() or 0
+		supplyIds[name] = id
+	end
 	return id ~= 0 and player:getItemCount(id) or 0
 end
 
@@ -807,8 +840,11 @@ function Bot.tick(playerId, session)
 		return
 	end
 
+	-- jogadores por perto: uma busca só por tick (antes eram até 3)
+	local others = (c.pauseWhenPlayerNear or c.shareRespawn) and otherPlayers(player) or {}
+
 	if c.pauseWhenPlayerNear then
-		local other = otherPlayerNear(player)
+		local other = otherPlayerNear(player, others)
 		if other then
 			player:setTarget(nil)
 			Bot.alert(player, "player-near", "Jogador por perto (" .. other:getName() .. "). Ataque pausado.", state)
@@ -821,17 +857,20 @@ function Bot.tick(playerId, session)
 		end
 	end
 
-	if c.shareRespawn and not state.privateRoom and #otherPlayers(player) > 0 then
+	if not c.shareRespawn then
+		others = {}
+	end
+	if c.shareRespawn and not state.privateRoom and #others > 0 then
 		Bot.alert(player, "player-near", "Outro jogador no respawn. O bot divide as criaturas com ele.", state)
 	end
 
 	local target = player:getTarget()
-	if target and target:isMonster() and c.shareRespawn and Bot.isTakenByOther(player, target, otherPlayers(player)) then
+	if target and target:isMonster() and c.shareRespawn and Bot.isTakenByOther(player, target, others) then
 		player:setTarget(nil)
 		target = nil
 	end
 	if not target or not target:isMonster() or target:getHealth() <= 0 then
-		target = pickTarget(player, split(s.targets))
+		target = pickTarget(player, splitCached(s.targets), others)
 		if target then
 			Bot.stopWalking(player)
 			player:setTarget(target)

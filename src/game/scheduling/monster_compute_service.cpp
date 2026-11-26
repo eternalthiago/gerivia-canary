@@ -38,7 +38,9 @@ void MonsterComputeService::setCompletionNotifier(CompletionNotifier notifier) {
 
 size_t MonsterComputeService::resolveWorkerCount(uint32_t configuredThreads, uint32_t hardwareConcurrency) {
 	if (hardwareConcurrency <= 2) {
-		return 0;
+		// Gerivia: com 2 núcleos (Oracle ARM) o padrão continua inline, mas um valor explícito em
+		// monsterComputeThreads libera 1 worker para tirar caminho/alvo dos monstros do dispatcher.
+		return configuredThreads != 0 ? 1 : 0;
 	}
 	if (configuredThreads != 0) {
 		return std::clamp<size_t>(configuredThreads, 1, MAX_MONSTER_COMPUTE_WORKERS);

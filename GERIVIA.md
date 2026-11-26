@@ -93,10 +93,16 @@ docker compose -f docker-compose.yml -f gerivia/test/docker-compose.test.yml up 
 
 Testado assim em 24/11/2026: carga dos scripts, criação da tabela, VIP de boas-vindas, bônus de iniciante (XP e loot), loot automático com ouro no banco, `!idle` com validações, entrega no relog, cancelamento com reembolso e teto de 12 h sem VIP.
 
-## Raids desligadas
+## Raids grandes em lotes
 
-As 8 raids do datapack que soltam 100 ou mais monstros de uma vez (Badger, WarWolf, Nomad,
-OrcWoods, Undead Darashia, Barbarian, OrcsThais, Undead Army) estão comentadas em
-`data-otservbr-global/raids/raids.xml` (marcadas com "Gerivia: desligada"). No teste de carga de
-25/11, raids grandes com centenas de bots online davam travadas de segundos. Para religar uma,
-basta tirar o comentário da linha.
+As raids de área (`<areaspawn>`) criam os monstros em lotes de 8 a cada 100 ms
+(`src/lua/creature/raids.cpp`), em vez de todos no mesmo ciclo. Assim as 8 raids grandes do datapack
+(Badger, WarWolf, Nomad, OrcWoods, Undead Darashia, Barbarian, OrcsThais, Undead Army, de 100 a 320
+monstros), que davam travadas de segundos no teste de carga de 25/11 e ficaram desligadas, voltaram
+a valer em `data-otservbr-global/raids/raids.xml` (marcadas com "Gerivia: religada").
+
+## Desempenho
+
+- `monsterComputeThreads = 1` no config: na Oracle de 2 núcleos o Canary rodaria o cálculo dos
+  monstros (caminho, alvo, magias) no mesmo núcleo do jogo; com 1 o cálculo vai para um worker.
+  A variável `CANARY_MONSTER_COMPUTE_THREADS` do start.sh troca o valor (0 = automático).

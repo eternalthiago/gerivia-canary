@@ -17,6 +17,7 @@ end
 
 Gerivia = {}
 dofile(root .. "/lib/gerivia_json.lua")
+dofile(root .. "/lib/gerivia_spread.lua")
 dofile(root .. "/lib/gerivia_missions.lua")
 local M = Gerivia.Missions
 
@@ -426,7 +427,7 @@ check(M.loadStats(10, "daily", now).kills == 165, "logout grava os abates penden
 now = now + 86400
 handlers.ev.GeriviaMissionsLogin.onLogin(p)
 runPending()
-handlers.global.GeriviaMissionsRefresh.onThink()
+for _ = 1, Gerivia.Spread.DEFAULT_SLICES do handlers.global.GeriviaMissionsRefresh.onThink() end
 check(count("SELECT `value` AS `c` FROM `gerivia_mission_counters` WHERE `player_id` = 10 AND `scope` = 'weekly' AND `stat` = 'loginDays'") == (M.weekIndex(now) == M.weekIndex(now - 86400) and 2 or 1), "dia novo conta mais um dia na semana")
 
 -- menus

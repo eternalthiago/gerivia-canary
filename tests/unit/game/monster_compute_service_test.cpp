@@ -15,7 +15,9 @@ using namespace std::chrono_literals;
 
 TEST(MonsterComputeServiceTest, ResolvesHardwareAwareWorkerCounts) {
 	EXPECT_EQ(MonsterComputeService::resolveWorkerCount(0, 2), 0);
-	EXPECT_EQ(MonsterComputeService::resolveWorkerCount(4, 2), 0);
+	EXPECT_EQ(MonsterComputeService::resolveWorkerCount(4, 2), 1);
+	EXPECT_EQ(MonsterComputeService::resolveWorkerCount(1, 2), 1);
+	EXPECT_EQ(MonsterComputeService::resolveWorkerCount(1, 1), 1);
 	EXPECT_EQ(MonsterComputeService::resolveWorkerCount(0, 4), 1);
 	EXPECT_EQ(MonsterComputeService::resolveWorkerCount(0, 8), 3);
 	EXPECT_EQ(MonsterComputeService::resolveWorkerCount(0, 16), 4);

@@ -15,6 +15,7 @@ end
 
 Gerivia = {}
 dofile(root .. "/lib/gerivia_json.lua")
+dofile(root .. "/lib/gerivia_spread.lua")
 dofile(root .. "/lib/gerivia_idle_areas.lua")
 dofile(root .. "/lib/gerivia_missions.lua")
 dofile(root .. "/lib/gerivia_boosts.lua")
@@ -301,12 +302,12 @@ local st = G.standings(week)
 check(#st == 2 and st[1].name == "Corvos" and st[1].points == 80 and st[2].name == "Lobos" and st[2].points == 60, "Corvos 80, Lobos 60")
 check(count(string.format("SELECT `total_points` AS `c` FROM `gerivia_tourney_players` WHERE `week_key` = %d AND `player_id` = 30", week)) == 80, "Caio sem guilda também fica registrado")
 -- ler de novo não soma outra vez
-handlers.global.GeriviaTournamentRefresh.onThink()
+for _ = 1, Gerivia.Spread.DEFAULT_SLICES do handlers.global.GeriviaTournamentRefresh.onThink() end
 check(G.standings(week)[1].points == 80, "atualizar de novo não duplica")
 
 -- Caio entra nos Lobos: os 80 pts de antes não vão junto; o que fizer depois vai
 db.query("INSERT INTO `guild_membership` (`player_id`, `guild_id`, `rank_id`) VALUES (30, 1, 1)")
-handlers.global.GeriviaTournamentRefresh.onThink()
+for _ = 1, Gerivia.Spread.DEFAULT_SLICES do handlers.global.GeriviaTournamentRefresh.onThink() end
 check(G.standings(week)[2].points == 60, "entrar na guilda não leva os pontos antigos")
 addHunt(30, 3 * 3600, now - 60)
 -- task resgatada também pontua
@@ -326,7 +327,7 @@ check(w and w.title == "Torneio de guildas" and w.message:find("1. Lobos: 95 pts
 
 -- virada da semana: fecha, paga 1 boost por conta com 30+ pts e não paga duas vezes
 now = now + 7 * 86400
-handlers.global.GeriviaTournamentRefresh.onThink()
+for _ = 1, Gerivia.Spread.DEFAULT_SLICES do handlers.global.GeriviaTournamentRefresh.onThink() end
 check(count(string.format("SELECT COUNT(*) AS `c` FROM `gerivia_tourney_results` WHERE `week_key` = %d", week)) == 2, "pódio gravado")
 check(count(string.format("SELECT `guild_id` AS `c` FROM `gerivia_tourney_results` WHERE `week_key` = %d AND `place` = 1", week)) == 1, "Lobos campeões")
 -- Lobos: Ana 50 (conta 1), Alt 10 (conta 1, abaixo do mínimo), Caio 35 (conta 3) -> contas 1 e 3
@@ -334,7 +335,7 @@ check(count("SELECT COUNT(*) AS `c` FROM `gerivia_boosts` WHERE `source` = 'torn
 check(count("SELECT COUNT(*) AS `c` FROM `gerivia_boosts` WHERE `source` = 'torneio' AND `product_id` = 'xp_90' AND `account_id` = 2") == 1, "vice: Bruno ganha XP")
 check(count(string.format("SELECT `rewarded` AS `c` FROM `gerivia_tourney_results` WHERE `week_key` = %d AND `place` = 1", week)) == 2, "2 contas premiadas")
 check(Game.lastBroadcast and Game.lastBroadcast:find("Lobos", 1, true), "anuncia no jogo")
-handlers.global.GeriviaTournamentRefresh.onThink()
+for _ = 1, Gerivia.Spread.DEFAULT_SLICES do handlers.global.GeriviaTournamentRefresh.onThink() end
 handlers.global.GeriviaTournamentSetup.onStartup()
 check(count("SELECT COUNT(*) AS `c` FROM `gerivia_boosts` WHERE `source` = 'torneio'") == 3, "não paga duas vezes")
 windows = {}

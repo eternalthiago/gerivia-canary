@@ -301,12 +301,17 @@ function tick.onThink()
 	if not cfg().enabled then
 		return true
 	end
-	local t = os.time()
-	G.closePrevious(t)
+	local S = Gerivia.Spread
+	local slice, first = S.nextSlice("tournament")
+	if first then
+		G.closePrevious(os.time())
+	end
 	for _, p in ipairs(Game.getPlayers()) do
-		G.update(p)
+		if S.inSlice(p:getGuid(), slice) then
+			G.update(p)
+		end
 	end
 	return true
 end
-tick:interval(G.Config.refreshMinutes * 60 * 1000)
+tick:interval(Gerivia.Spread.tickMs(G.Config.refreshMinutes * 60 * 1000))
 tick:register()

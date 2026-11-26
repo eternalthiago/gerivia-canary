@@ -439,14 +439,16 @@ function tick.onThink()
 	if not cfg().enabled then
 		return true
 	end
-	for _, p in ipairs(Game.getPlayers()) do
-		if T.pending[p:getGuid()] or (T.cache[p:getGuid()] and T.cache[p:getGuid()].day ~= T.dayIndex(os.time())) then
+	local today = T.dayIndex(os.time())
+	Gerivia.Spread.run("tasks", function(p)
+		local guid = p:getGuid()
+		if T.pending[guid] or (T.cache[guid] and T.cache[guid].day ~= today) then
 			T.refresh(p)
 		end
-	end
+	end)
 	return true
 end
-tick:interval(T.Config.refreshMinutes * 60 * 1000)
+tick:interval(Gerivia.Spread.tickMs(T.Config.refreshMinutes * 60 * 1000))
 tick:register()
 
 for _, words in ipairs({ "!tasks", "!task" }) do

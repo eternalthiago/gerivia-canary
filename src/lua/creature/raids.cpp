@@ -11,6 +11,7 @@
 
 #include "config/configmanager.hpp"
 #include "creatures/monsters/monster.hpp"
+#include "creatures/monsters/monsters.hpp"
 #include "game/game.hpp"
 #include "game/scheduling/dispatcher.hpp"
 #include "server/network/webhook/webhook.hpp"
@@ -553,14 +554,20 @@ bool AreaSpawnEvent::configureRaidEvent(const pugi::xml_node &eventNode) {
 	return true;
 }
 
-bool AreaSpawnEvent::executeEvent() {
-	for (const MonsterSpawn &spawn : spawnMonsterList) {
-		const uint32_t amount = uniform_random(spawn.minAmount, spawn.maxAmount);
-		for (uint32_t i = 0; i < amount; ++i) {
-			const std::shared_ptr<Monster> &monster = Monster::createMonster(spawn.name);
+namespace {
+	// Gerivia: raids grandes (100 a 320 monstros) travavam o jogo por segundos porque todos os
+	// monstros eram criados no mesmo ciclo do dispatcher. Agora saem em lotes pequenos, um lote
+	// a cada RAID_SPAWN_BATCH_INTERVAL_MS. Raids pequenas (até um lote) continuam instantâneas.
+	constexpr size_t RAID_SPAWN_BATCH_SIZE = 8;
+	constexpr uint32_t RAID_SPAWN_BATCH_INTERVAL_MS = 100;
+
+	void spawnRaidMonsterBatch(const std::shared_ptr<std::vector<std::string>> &names, size_t start, const Position &fromPos, const Position &toPos) {
+		const size_t end = std::min(names->size(), start + RAID_SPAWN_BATCH_SIZE);
+		for (size_t index = start; index < end; ++index) {
+			const auto &monster = Monster::createMonster((*names)[index]);
 			if (!monster) {
-				g_logger().error("{} - Can't create monster {}", __FUNCTION__, spawn.name);
-				return false;
+				g_logger().error("AreaSpawnEvent::executeEvent - Can't create monster {}", (*names)[index]);
+				continue;
 			}
 
 			for (int32_t tries = 0; tries < MAXIMUM_TRIES_PER_MONSTER; tries++) {
@@ -576,6 +583,29 @@ bool AreaSpawnEvent::executeEvent() {
 				}
 			}
 		}
+
+		if (end < names->size()) {
+			g_dispatcher().scheduleEvent(
+				RAID_SPAWN_BATCH_INTERVAL_MS, [names, end, fromPos, toPos] { spawnRaidMonsterBatch(names, end, fromPos, toPos); }, "AreaSpawnEvent::spawnBatch", DispatcherLane::Maintenance
+			);
+		}
+	}
+}
+
+bool AreaSpawnEvent::executeEvent() {
+	auto names = std::make_shared<std::vector<std::string>>();
+	for (const MonsterSpawn &spawn : spawnMonsterList) {
+		if (!g_monsters().getMonsterType(spawn.name)) {
+			g_logger().error("{} - Can't create monster {}", __FUNCTION__, spawn.name);
+			return false;
+		}
+		const uint32_t amount = uniform_random(spawn.minAmount, spawn.maxAmount);
+		for (uint32_t i = 0; i < amount; ++i) {
+			names->emplace_back(spawn.name);
+		}
+	}
+	if (!names->empty()) {
+		spawnRaidMonsterBatch(names, 0, fromPos, toPos);
 	}
 	return true;
 }
