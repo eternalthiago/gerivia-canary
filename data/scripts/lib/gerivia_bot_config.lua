@@ -17,6 +17,24 @@ Gerivia.BotConfig = {
 	pauseWhenPlayerNear = false, -- true: pausa o ataque se outro jogador (fora da party) aparecer na tela
 	shareRespawn = true, -- divide o respawn: não ataca criatura que outro jogador está caçando
 
+	-- Andar: rota gravada ou "explorar" (anda sozinho em volta de onde foi ligado)
+	walk = {
+		stepsPerOrder = 12, -- passos por ordem de caminhada (o boneco anda na velocidade normal)
+		maxSearchDist = 40, -- distância máxima do cálculo de caminho
+		exploreRadius = 8, -- raio padrão do modo explorar (sqm)
+		maxExploreRadius = 15, -- maior raio que o jogador pode escolher
+		stuckMs = 4000, -- parado esse tempo sem chegar: troca o destino
+	},
+
+	-- HUD do cliente web (canal "extended opcode", ver gerivia/docs/bot-hud-protocolo.md)
+	hud = {
+		enabled = true,
+		opcode = 201,
+		statusEveryMs = 1000, -- envio do status com o bot ligado
+		maxMessagesPerSecond = 15, -- mensagens do cliente acima disso são ignoradas
+		maxTargets = 30,
+	},
+
 	healthPotions = {
 		["health potion"] = { 125, 175 },
 		["strong health potion"] = { 250, 350 },

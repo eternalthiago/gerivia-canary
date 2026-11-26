@@ -50,6 +50,8 @@ local defaults = {
 	sellList = "", -- itens separados por ;
 	refillAmount = 0, -- formato antigo: mesma quantidade para as poções de cura e mana
 	refillList = "", -- "nome=quantidade;nome=quantidade" (VIP)
+	walkMode = "auto", -- auto (rota se tiver, senão explorar) | route | explore | stay
+	exploreRadius = 0, -- 0 = padrão da config (exploreRadius)
 }
 
 -- O KV do Canary não guarda em cache chave inexistente: cada opção nunca configurada virava
@@ -103,6 +105,18 @@ local function split(str)
 end
 
 local parseRoute
+Bot.healthPercent = function(c)
+	return c:getHealth() * 100 / math.max(1, c:getMaxHealth())
+end
+Bot.supplyCount = function(player, name)
+	if name == "" then
+		return nil
+	end
+	local itemType = ItemType(name)
+	local id = itemType and itemType:getId() or 0
+	return id ~= 0 and player:getItemCount(id) or 0
+end
+
 function Bot.split(str)
 	return split(str)
 end
@@ -162,6 +176,9 @@ function Bot.alert(player, kind, text, state)
 		state.lastAlert[kind] = now()
 	end
 	player:sendTextMessage(MESSAGE_GAME_HIGHLIGHT, "[Bot] " .. text)
+	if Bot.onAlert then
+		Bot.onAlert(player, kind, text)
+	end
 	if a.saveToDatabase and state and (a.saveRepeatSeconds or 0) > 0 then
 		-- no banco, o mesmo aviso só é gravado de tempos em tempos (com 500 bots, "player-near"
 		-- a cada 30 s davam ~20 INSERT/s). Morte e parada (state == false) sempre são gravadas.
@@ -360,23 +377,167 @@ local function castAttack(player, state, s)
 	end
 end
 
--- Rota (cavebot) -----------------------------------------------------------
+-- Andar (rota e explorar) ---------------------------------------------------
+-- Com player:autoWalk (C++ do Gerivia) o boneco anda como num clique no mapa:
+-- na velocidade normal dele, e o cliente mostra a caminhada suave. Sem o C++,
+-- cai no modo antigo (um passo por ciclo).
+
+-- Deslocamento de cada direção (DIRECTION_NORTH = 0 ... DIRECTION_NORTHEAST = 7).
+local DIR_OFFSET = {
+	[0] = { 0, -1 },
+	[1] = { 1, 0 },
+	[2] = { 0, 1 },
+	[3] = { -1, 0 },
+	[4] = { -1, 1 },
+	[5] = { 1, 1 },
+	[6] = { -1, -1 },
+	[7] = { 1, -1 },
+}
+
+-- Buraco, escada, rampa ou teleporte: o bot nunca pisa (mudaria de andar ou de lugar).
+function Bot.isUnsafeTile(pos)
+	if not Tile then
+		return false
+	end
+	local tile = Tile(pos)
+	if not tile then
+		return false
+	end
+	return tile:hasFlag(TILESTATE_FLOORCHANGE) or (TILESTATE_TELEPORT and tile:hasFlag(TILESTATE_TELEPORT)) or false
+end
+
+-- getPathTo devolve os passos na ordem em que o C++ os consome (o 1º passo fica no
+-- FIM da lista). Aqui fica na ordem natural: path[1] = primeiro passo.
+function Bot.forwardPath(path)
+	local out, n = {}, #path
+	for i = 1, n do
+		out[i] = path[n - i + 1]
+	end
+	return out
+end
+
+-- O caminho do Canary passa por cima de buracos e escadas: corta o trecho antes deles.
+function Bot.safeSteps(from, path, max)
+	local out = {}
+	local x, y = from.x, from.y
+	for i = 1, math.min(#path, max) do
+		local o = DIR_OFFSET[path[i]]
+		if not o then
+			break
+		end
+		x, y = x + o[1], y + o[2]
+		if Bot.isUnsafeTile(Position(x, y, from.z)) then
+			break
+		end
+		out[#out + 1] = path[i]
+	end
+	return out
+end
+
+local function walkTowards(player, state, pos)
+	if player.getAutoWalkSize and player:getAutoWalkSize() > 0 then
+		return true -- ainda andando o trecho anterior
+	end
+	if pos.z ~= player:getPosition().z then
+		return false -- o bot não troca de andar
+	end
+	local path = player:getPathTo(pos, 0, 1, true, false, cfg().walk.maxSearchDist)
+	if not path or not path[1] then
+		return false
+	end
+	path = Bot.safeSteps(player:getPosition(), Bot.forwardPath(path), cfg().walk.stepsPerOrder)
+	if not path[1] then
+		return false -- o caminho começa num buraco/escada: escolhe outro destino
+	end
+	if player.autoWalk then
+		player:autoWalk(path)
+	else
+		player:move(path[1])
+	end
+	return true
+end
+
+function Bot.stopWalking(player)
+	if player.autoWalk and player.getAutoWalkSize and player:getAutoWalkSize() > 0 then
+		player:autoWalk({})
+	end
+end
+
+-- Detecta boneco parado (porta fechada, criatura no caminho): troca o destino.
+local function stuck(player, state)
+	local p = player:getPosition()
+	local key = p.x .. "," .. p.y .. "," .. p.z
+	if state.lastPosKey ~= key then
+		state.lastPosKey = key
+		state.lastMoveAt = nowMs()
+		return false
+	end
+	return nowMs() - (state.lastMoveAt or nowMs()) >= cfg().walk.stuckMs
+end
 
 local function walkRoute(player, state, route)
 	if #route == 0 then
-		return
+		return false
 	end
 	local wp = route[state.waypoint] or route[1]
-	if player:getPosition():getDistance(wp) <= 1 then
+	if player:getPosition():getDistance(wp) <= 1 or stuck(player, state) then
 		state.waypoint = state.waypoint % #route + 1
-		return
+		state.lastMoveAt = nowMs()
+		return true
 	end
-	local path = player:getPathTo(wp, 0, 1, true, false, 40)
-	if path and path[1] then
-		player:move(path[1])
-	else
+	if not walkTowards(player, state, wp) then
 		state.waypoint = state.waypoint % #route + 1 -- ponto inalcançável, pula
 	end
+	return true
+end
+
+function Bot.exploreRadius(s)
+	local r = tonumber(s.exploreRadius) or 0
+	if r <= 0 then
+		r = cfg().walk.exploreRadius
+	end
+	return math.max(3, math.min(cfg().walk.maxExploreRadius, r))
+end
+
+-- Explorar: anda por pontos sorteados em volta de onde o bot foi ligado,
+-- procurando criaturas. Não sai do andar nem do raio escolhido.
+local function explore(player, state, s)
+	local home = state.home
+	if not home then
+		return false
+	end
+	local pos = player:getPosition()
+	local goal = state.exploreGoal
+	if goal and (pos:getDistance(goal) <= 1 or stuck(player, state)) then
+		goal = nil
+	end
+	local tries = 0
+	while not goal and tries < 6 do
+		tries = tries + 1
+		local r = Bot.exploreRadius(s)
+		local cand = Position(home.x + math.random(-r, r), home.y + math.random(-r, r), home.z)
+		if pos:getDistance(cand) >= 3 and not Bot.isUnsafeTile(cand) and player:getPathTo(cand, 0, 0, true, false, cfg().walk.maxSearchDist) then
+			goal = cand
+			state.lastMoveAt = nowMs()
+		end
+	end
+	state.exploreGoal = goal
+	if goal and not walkTowards(player, state, goal) then
+		state.exploreGoal = nil
+	end
+	return goal ~= nil
+end
+
+-- Qual modo de andar vale agora: route, explore ou stay.
+function Bot.walkModeNow(s, routeSize)
+	local m = s.walkMode
+	if m == "route" or m == "explore" or m == "stay" then
+		if m == "route" and routeSize == 0 then
+			return "stay"
+		end
+		return m
+	end
+	return routeSize > 0 and "route" or "explore"
 end
 
 -- VIP: vender e repor -------------------------------------------------------
@@ -535,6 +696,9 @@ function Bot.stop(player, reason)
 	addUsage(player, now() - state.lastUsage)
 	player:setTarget(nil)
 	player:setFollowCreature(nil)
+	Bot.stopWalking(player)
+	Bot.lastStop = Bot.lastStop or {}
+	Bot.lastStop[player:getId()] = reason
 	if state.privateRoom and Gerivia.PrivateHunt then
 		Gerivia.PrivateHunt.leave(player, state.privateRoom, reason ~= "morte")
 	end
@@ -544,6 +708,9 @@ function Bot.stop(player, reason)
 	end
 	local xp = player:getExperience() - state.startXp
 	Bot.alert(player, "stop", string.format("Bot desligado: %s. Sessão: %s, +%d XP, %d poções usadas.", reason, Gerivia.formatDuration(now() - state.startedAt), xp, state.potionsUsed), false)
+	if Bot.onChange then
+		Bot.onChange(player)
+	end
 end
 
 local function supplyCount(player, name)
@@ -624,8 +791,18 @@ function Bot.tick(playerId, session)
 		return
 	end
 
+	-- mudou de andar (caiu num buraco, foi empurrado para escada): para com aviso
+	if state.home and player:getPosition().z ~= state.home.z then
+		Bot.stop(player, "o personagem mudou de andar")
+		return
+	end
+
 	-- não ataca em zona protegida
 	if player:getTile():hasFlag(TILESTATE_PROTECTIONZONE) then
+		state.mode = "protection-zone"
+		if Bot.onTick then
+			Bot.onTick(player, state)
+		end
 		addEvent(Bot.tick, c.tickMs, playerId, session)
 		return
 	end
@@ -635,6 +812,10 @@ function Bot.tick(playerId, session)
 		if other then
 			player:setTarget(nil)
 			Bot.alert(player, "player-near", "Jogador por perto (" .. other:getName() .. "). Ataque pausado.", state)
+			state.mode = "paused"
+			if Bot.onTick then
+				Bot.onTick(player, state)
+			end
 			addEvent(Bot.tick, c.tickMs, playerId, session)
 			return
 		end
@@ -652,18 +833,32 @@ function Bot.tick(playerId, session)
 	if not target or not target:isMonster() or target:getHealth() <= 0 then
 		target = pickTarget(player, split(s.targets))
 		if target then
+			Bot.stopWalking(player)
 			player:setTarget(target)
 			player:setFollowCreature(target)
 		end
 	end
 
 	if target then
+		state.mode = "attack"
+		state.exploreGoal = nil
 		castAttack(player, state, s)
 	else
 		local route = state.privateRoom and state.privateRoom.route or parseRoute(s.route)
-		walkRoute(player, state, route)
+		local mode = Bot.walkModeNow(s, #route)
+		if mode == "route" then
+			walkRoute(player, state, route)
+		elseif mode == "explore" then
+			if not explore(player, state, s) then
+				mode = "stay"
+			end
+		end
+		state.mode = mode
 	end
 
+	if Bot.onTick then
+		Bot.onTick(player, state)
+	end
 	addEvent(Bot.tick, c.tickMs, playerId, session)
 end
 
@@ -691,6 +886,8 @@ function Bot.start(player)
 		nextService = 0,
 		waypoint = 1,
 		lastAlert = {},
+		home = player:getPosition(),
+		mode = "starting",
 	}
 	local state = Bot.active[player:getId()]
 	if player:isVip() and Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player) then
@@ -702,8 +899,14 @@ function Bot.start(player)
 		end
 	end
 	state.kills, state.lootValue, state.suppliesSpent = 0, 0, 0
+	if state.privateRoom then
+		state.home = player:getPosition() -- explora dentro da sala
+	end
 	Bot.dbStart(player, state)
 	addEvent(Bot.tick, cfg().tickMs, player:getId(), Bot.sessionCounter)
+	if Bot.onChange then
+		Bot.onChange(player)
+	end
 	return true
 end
 

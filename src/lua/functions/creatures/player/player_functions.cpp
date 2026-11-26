@@ -391,6 +391,8 @@ void PlayerFunctions::init(lua_State* L) {
 	Lua::registerMethod(L, "Player", "getIdleTime", PlayerFunctions::luaPlayerGetIdleTime);
 	Lua::registerMethod(L, "Player", "resetIdleTime", PlayerFunctions::luaPlayerResetIdleTime);
 	Lua::registerMethod(L, "Player", "castSpellByWords", PlayerFunctions::luaPlayerCastSpellByWords);
+	Lua::registerMethod(L, "Player", "autoWalk", PlayerFunctions::luaPlayerAutoWalk);
+	Lua::registerMethod(L, "Player", "getAutoWalkSize", PlayerFunctions::luaPlayerGetAutoWalkSize);
 	Lua::registerMethod(L, "Player", "getFreeBackpackSlots", PlayerFunctions::luaPlayerGetFreeBackpackSlots);
 
 	Lua::registerMethod(L, "Player", "isOffline", PlayerFunctions::luaPlayerIsOffline);
@@ -4124,6 +4126,60 @@ int PlayerFunctions::luaPlayerCastSpellByWords(lua_State* L) {
 
 	const TalkActionResult_t result = g_spells().playerSaySpell(player, words);
 	Lua::pushBoolean(L, result == TALKACTION_BREAK);
+	return 1;
+}
+
+/***
+ * @function Player:autoWalk
+ * Walks the player along a list of directions in natural order (first step first;
+ * note that getPathTo returns them last step first), the same way a map click does:
+ * normal step speed, so clients see a smooth walk.
+ * An empty list stops the current walk.
+ * @param directions table
+ * @return boolean
+ */
+int PlayerFunctions::luaPlayerAutoWalk(lua_State* L) {
+	// player:autoWalk(directions)
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	if (!player || !lua_istable(L, 2)) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	std::vector<Direction> dirs;
+	const auto size = static_cast<int>(lua_objlen(L, 2));
+	for (int i = 1; i <= size && i <= 64; ++i) {
+		lua_rawgeti(L, 2, i);
+		const auto dir = static_cast<int>(lua_tonumber(L, -1));
+		lua_pop(L, 1);
+		if (dir < DIRECTION_NORTH || dir > DIRECTION_NORTHEAST) {
+			break;
+		}
+		dirs.push_back(static_cast<Direction>(dir));
+	}
+
+	// Creature::getNextStep consome a lista pelo fim: o primeiro passo (dirs[1] no Lua)
+	// precisa ficar por último.
+	std::reverse(dirs.begin(), dirs.end());
+	g_game().playerAutoWalk(player->getID(), dirs);
+	Lua::pushBoolean(L, true);
+	return 1;
+}
+
+/***
+ * @function Player:getAutoWalkSize
+ * Steps left in the current auto walk (0 when standing still).
+ * @return number
+ */
+int PlayerFunctions::luaPlayerGetAutoWalkSize(lua_State* L) {
+	// player:getAutoWalkSize()
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	if (!player) {
+		lua_pushnumber(L, 0);
+		return 1;
+	}
+
+	lua_pushnumber(L, player->getWalkSize());
 	return 1;
 }
 

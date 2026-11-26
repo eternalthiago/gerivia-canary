@@ -1,0 +1,163 @@
+# Bot do Gerivia: canal com o HUD do cliente (versão 1)
+
+O bot roda **no servidor** (`data/scripts/gerivia/online_bot.lua`). O HUD do cliente web
+só mostra o estado e manda pedidos; o servidor valida tudo e guarda as configurações
+(kv `gerivia-bot` do personagem). Se o HUD não existir, nada muda: `!menu` e `!bot`
+continuam funcionando.
+
+Código do servidor: `data/scripts/gerivia/online_bot_hud.lua`.
+Configuração: `Gerivia.BotConfig.hud` e `Gerivia.BotConfig.walk` em
+`data/scripts/lib/gerivia_bot_config.lua`.
+
+## Transporte
+
+- *Extended opcode* do OTClient, **opcode 201** (`BotConfig.hud.opcode`).
+- Cada mensagem é **um objeto JSON** (texto). Cliente → servidor tem o campo `a` (ação);
+  servidor → cliente tem o campo `t` (tipo).
+- Limite: 15 mensagens por segundo por personagem (as que passam disso são ignoradas)
+  e 8 KB por mensagem.
+- Acentos: o servidor manda UTF-8; o cliente do Gerivia (patch 0006) já converte para
+  Latin-1 ao ler qualquer string do protocolo, então o texto chega pronto para a tela.
+
+No OTClient:
+
+```lua
+local OPCODE = 201
+ProtocolGame.registerExtendedOpcode(OPCODE, function(protocol, opcode, buffer)
+  local msg = json.decode(buffer)
+  -- msg.t: "hello" | "state" | "status" | "alert" | "error"
+end)
+
+local function send(msg)
+  local proto = g_game.getProtocolGame()
+  if proto then proto:sendExtendedOpcode(OPCODE, json.encode(msg)) end
+end
+
+-- ao entrar no jogo (onGameStart) e ao abrir o HUD:
+send({ a = "hello" })
+```
+
+## Cliente → servidor
+
+| Ação | Campos | O que faz |
+|---|---|---|
+| `hello` | | Registra o HUD e recebe um `state` completo. Mande ao entrar no jogo. |
+| `get` | | Pede um `state` completo de novo. |
+| `bye` | | Para de receber `status` (HUD fechado). |
+| `toggle` | | Liga se estiver desligado, desliga se estiver ligado. |
+| `on` / `off` | | Liga / desliga. |
+| `set` | `k`, `v` | Muda uma configuração (tabela abaixo). |
+| `set_many` | `values` (objeto `{k: v}`) | Várias de uma vez; para no primeiro erro. |
+| `route_add` | | Grava a posição atual do personagem como ponto da rota. |
+| `route_remove` | `index` (1 = primeiro) | Apaga um ponto. |
+| `route_clear` | | Apaga a rota. |
+
+Depois de toda ação (menos `bye` e `off`), o servidor responde com um `state`.
+Se a ação foi recusada, antes vem um `error` com o motivo.
+
+### Configurações (`set`)
+
+| `k` | `v` | Regras |
+|---|---|---|
+| `healAt` | número | % de vida para usar a poção de vida. 0 a 95 (acima disso é cortado para 95 sem erro; o `state` seguinte mostra o valor gravado). |
+| `healPotion` | texto | Nome de `options.healthPotions`, ou `""` para nenhuma. |
+| `manaAt` | número | % de mana para usar a poção de mana. 0 a 95. |
+| `manaPotion` | texto | Nome de `options.manaPotions`, ou `""`. |
+| `healSpellAt` | número | % de vida para a magia de cura. 0 a 95. |
+| `healSpell` | texto | `words` de `options.healSpells`, ou `""`. |
+| `attackSpells` | lista de textos | `words` de `options.attackSpells`; até `options.maxAttackSpells`, na ordem de prioridade. |
+| `targets` | lista de textos | Nomes das criaturas; lista vazia = ataca todas. Até `options.maxTargets`. Dica: o HUD pode oferecer as criaturas que estão na tela. |
+| `walkMode` | texto | `auto` (rota se tiver pontos, senão explora), `route`, `explore` (anda sozinho em volta de onde ligou), `stay` (parado). |
+| `exploreRadius` | número | Raio do explorar, de `options.exploreRadius.min` a `.max`. |
+| `sellList` | lista de textos | **VIP**. Itens de `options.sellable`. |
+| `refillList` | lista de `{item, amount}` | **VIP**. Itens de `options.supplies`, quantidade até `options.maxRefillPerItem`. |
+
+Para ligar, o personagem precisa ter cura configurada (poção de vida ou magia de cura);
+senão vem `error` com "Configure a cura antes...".
+
+## Servidor → cliente
+
+### `hello`
+Mandado no login: `{"t":"hello","v":1}`. Serve para o HUD saber que o servidor tem o
+bot; responda com `{"a":"hello"}`.
+
+### `state` (completo)
+Tudo do `status` (abaixo) mais:
+
+```json
+{
+  "t": "state", "v": 1,
+  "settings": {
+    "healAt": 60, "healPotion": "great health potion",
+    "manaAt": 40, "manaPotion": "great mana potion",
+    "healSpellAt": 70, "healSpell": "exura med ico",
+    "attackSpells": ["exori", "exori gran"],
+    "targets": ["wolf"],
+    "sellList": [], "refillList": [{"item": "great health potion", "amount": 60}],
+    "route": [{"x": 100, "y": 100, "z": 7}],
+    "walkMode": "auto", "exploreRadius": 8
+  },
+  "options": {
+    "healthPotions": ["great health potion", "..."],
+    "manaPotions": ["..."],
+    "attackSpells": [{"name": "Brutal Strike", "words": "exori", "level": 16}],
+    "healSpells": [{"name": "Wound Cleansing", "words": "exura med ico", "level": 8}],
+    "maxAttackSpells": 3, "maxWaypoints": 30, "maxTargets": 30, "maxPercent": 95,
+    "walkModes": ["auto", "route", "explore", "stay"],
+    "exploreRadius": {"min": 3, "max": 15, "default": 8},
+    "vip": true,
+    "sellable": [{"item": "wolf paw", "price": 70}],
+    "supplies": [{"item": "great health potion", "price": 190}],
+    "maxRefillPerItem": 500
+  }
+}
+```
+
+Campos de texto vazios (`""`) significam "nenhum". Listas vazias vêm como `[]`.
+`options.attackSpells` e `healSpells` trazem **só** as magias que o personagem consegue
+usar (aprendidas, da vocação, premium só com VIP).
+
+### `status` (a cada 1 s com o bot ligado)
+
+```json
+{
+  "t": "status", "on": true, "vip": false, "minutesLeft": 172,
+  "hp": 88, "mana": 61, "cap": 420, "healPotions": 19, "manaPotions": 5,
+  "mode": "attack",
+  "target": {"id": 1073741900, "name": "Wolf", "hp": 40},
+  "elapsed": 600, "xp": 4200, "xpPerHour": 25200, "kills": 12,
+  "lootValue": 0, "suppliesSpent": 0, "potionsUsed": 3, "privateRoom": false,
+  "waypoint": {"index": 2, "total": 5},
+  "goal": {"x": 105, "y": 98, "z": 7}
+}
+```
+
+- `mode`: `starting`, `attack`, `route`, `explore`, `stay`, `paused` (jogador por perto)
+  ou `protection-zone`.
+- `target` só aparece com alvo; `waypoint` só no modo `route`; `goal` (para onde está
+  andando) só no modo `explore`. Dá para desenhar `goal` e `settings.route` no minimapa.
+- Com o bot desligado o `status`/`state` traz `on: false`, vida, mana, poções,
+  `minutesLeft` e `lastStop` (motivo da última parada: "desligado pelo jogador",
+  "limite diário atingido", "acabaram as poções de vida", "morte"...).
+- `healPotions` / `manaPotions` ficam ausentes se não houver poção configurada.
+
+### `alert`
+`{"t":"alert","kind":"low-health","text":"Vida baixa: 25%."}`. `kind`: `low-health`,
+`low-supply`, `low-capacity`, `player-near`, `death`, `stop`. Os mesmos alertas também
+saem como mensagem no jogo e vão para a tabela `gerivia_alerts`.
+
+### `error`
+`{"t":"error","text":"Você não consegue usar essa magia.","action":"set"}`.
+
+## Andar
+
+O bot anda com `player:autoWalk(direções)` (C++ do Gerivia): o servidor manda o
+personagem andar como num clique no mapa, na velocidade normal dele, então o cliente
+mostra a caminhada suave sem nada especial no HUD. Quando acha alvo, para de andar e
+segue a criatura. Se o boneco fica 4 s sem sair do lugar (porta, criatura no caminho),
+troca de destino.
+
+O bot **nunca muda de andar**: o caminho é cortado antes de buraco, escada, rampa ou
+teleporte, o explorar não escolhe destino em cima deles e pontos da rota em outro andar
+são pulados. Se o personagem mudar de andar mesmo assim (empurrado, por exemplo), o bot
+desliga com o motivo "o personagem mudou de andar".

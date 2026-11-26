@@ -1,0 +1,458 @@
+-- Gerivia: canal entre o bot do servidor e o HUD do cliente web.
+-- O servidor continua sendo o dono do bot e das configurações (kv "gerivia-bot");
+-- o HUD só mostra o estado e manda pedidos. Tudo que chega é validado aqui.
+-- Formato das mensagens: gerivia/docs/bot-hud-protocolo.md
+
+Gerivia = Gerivia or {}
+Gerivia.Bot = Gerivia.Bot or { active = {} }
+Gerivia.BotHud = Gerivia.BotHud or { clients = {}, rate = {} }
+local Hud = Gerivia.BotHud
+local Bot = Gerivia.Bot
+
+local PROTOCOL_VERSION = 1
+
+local function cfg()
+	return Gerivia.BotConfig
+end
+
+local function hudCfg()
+	return cfg().hud
+end
+
+local function nowMs()
+	return systemTime()
+end
+
+function Hud.send(player, msg)
+	if not hudCfg().enabled or not player.sendExtendedOpcode then
+		return false
+	end
+	return player:sendExtendedOpcode(hudCfg().opcode, Gerivia.toJson(msg))
+end
+
+local function sendError(player, text, action)
+	Hud.send(player, { t = "error", text = text, action = action })
+end
+
+-- Opções que o HUD pode oferecer (só o que o jogador consegue usar) ---------------
+
+local function knownSpells(player, group)
+	local out = {}
+	for _, sp in ipairs(player:getInstantSpells() or {}) do
+		local spell = sp.words and sp.words ~= "" and Spell(sp.words)
+		local primary = spell and spell:group()
+		if primary == group and Bot.canUseSpell(player, sp.words) then
+			out[#out + 1] = { name = sp.name, words = sp.words, level = sp.level or 0 }
+		end
+	end
+	table.sort(out, function(a, b)
+		return a.level < b.level
+	end)
+	return out
+end
+
+local function sortedKeys(t)
+	local out = {}
+	for k in pairs(t) do
+		out[#out + 1] = k
+	end
+	table.sort(out)
+	return out
+end
+
+local function priced(t)
+	local out = {}
+	for _, name in ipairs(sortedKeys(t)) do
+		out[#out + 1] = { item = name, price = t[name] }
+	end
+	return out
+end
+
+local function options(player)
+	local vip = player:isVip()
+	return {
+		healthPotions = sortedKeys(cfg().healthPotions),
+		manaPotions = sortedKeys(cfg().manaPotions),
+		attackSpells = knownSpells(player, 1),
+		healSpells = knownSpells(player, 2),
+		maxAttackSpells = cfg().maxAttackSpells,
+		maxWaypoints = cfg().maxWaypoints,
+		maxTargets = hudCfg().maxTargets,
+		walkModes = { "auto", "route", "explore", "stay" },
+		exploreRadius = { min = 3, max = cfg().walk.maxExploreRadius, default = cfg().walk.exploreRadius },
+		maxPercent = 95,
+		vip = vip,
+		sellable = vip and priced(cfg().vip.sellPrices) or {},
+		supplies = vip and priced(cfg().vip.supplyPrices) or {},
+		maxRefillPerItem = cfg().vip.maxRefillPerItem,
+	}
+end
+
+local function settings(player)
+	local s = Bot.getSettings(player)
+	local refill = {}
+	for name, qty in pairs(Bot.refillTargets(s)) do
+		refill[#refill + 1] = { item = name, amount = qty }
+	end
+	table.sort(refill, function(a, b)
+		return a.item < b.item
+	end)
+	local route = {}
+	for i, p in ipairs(Bot.parseRoute(s.route)) do
+		route[i] = { x = p.x, y = p.y, z = p.z }
+	end
+	return {
+		healAt = s.healAt,
+		healPotion = s.healPotion,
+		manaAt = s.manaAt,
+		manaPotion = s.manaPotion,
+		healSpellAt = s.healSpellAt,
+		healSpell = s.healSpell,
+		attackSpells = Bot.split(s.attackSpells),
+		targets = Bot.split(s.targets),
+		sellList = Bot.split(s.sellList),
+		refillList = refill,
+		route = route,
+		walkMode = s.walkMode,
+		exploreRadius = Bot.exploreRadius(s),
+	}
+end
+
+local function round(n)
+	return math.floor(n + 0.5)
+end
+
+function Hud.status(player)
+	local state = Bot.active[player:getId()]
+	local s = Bot.getSettings(player)
+	local out = {
+		t = "status",
+		on = state ~= nil,
+		minutesLeft = math.floor(Bot.minutesLeftToday(player)),
+		vip = player:isVip(),
+		hp = round(Bot.healthPercent(player)),
+		mana = round(player:getMana() * 100 / math.max(1, player:getMaxMana())),
+		cap = math.floor(player:getFreeCapacity() / 100),
+		healPotions = Bot.supplyCount(player, s.healPotion),
+		manaPotions = Bot.supplyCount(player, s.manaPotion),
+	}
+	if not state then
+		out.lastStop = Bot.lastStop and Bot.lastStop[player:getId()] or nil
+		return out
+	end
+	local elapsed = math.max(1, os.time() - state.startedAt)
+	local xp = math.max(0, player:getExperience() - state.startXp)
+	out.mode = state.mode
+	out.elapsed = elapsed
+	out.xp = xp
+	out.xpPerHour = math.floor(xp * 3600 / elapsed)
+	out.kills = state.kills or 0
+	out.lootValue = state.lootValue or 0
+	out.suppliesSpent = state.suppliesSpent or 0
+	out.potionsUsed = state.potionsUsed or 0
+	out.privateRoom = state.privateRoom ~= nil
+	local target = player:getTarget()
+	if target and target:isMonster() then
+		out.target = { id = target:getId(), name = target:getName(), hp = round(Bot.healthPercent(target)) }
+	end
+	if state.mode == "route" then
+		local route = state.privateRoom and state.privateRoom.route or Bot.parseRoute(s.route)
+		out.waypoint = { index = state.waypoint, total = #route }
+	elseif state.mode == "explore" and state.exploreGoal then
+		local g = state.exploreGoal
+		out.goal = { x = g.x, y = g.y, z = g.z }
+	end
+	return out
+end
+
+function Hud.sendState(player)
+	local msg = Hud.status(player)
+	msg.t = "state"
+	msg.v = PROTOCOL_VERSION
+	msg.settings = settings(player)
+	msg.options = options(player)
+	return Hud.send(player, msg)
+end
+
+-- Ganchos chamados pelo online_bot.lua ------------------------------------------
+
+function Bot.onTick(player, state)
+	if not Hud.clients[player:getId()] then
+		return
+	end
+	if nowMs() < (state.nextHudStatus or 0) then
+		return
+	end
+	state.nextHudStatus = nowMs() + hudCfg().statusEveryMs
+	Hud.send(player, Hud.status(player))
+end
+
+function Bot.onChange(player)
+	if Hud.clients[player:getId()] then
+		Hud.sendState(player)
+	end
+end
+
+function Bot.onAlert(player, kind, text)
+	if Hud.clients[player:getId()] then
+		Hud.send(player, { t = "alert", kind = kind, text = text })
+	end
+end
+
+-- Validação das configurações --------------------------------------------------
+
+local function percent(v)
+	v = tonumber(v)
+	if not v or v ~= v then
+		return nil
+	end
+	return math.max(0, math.min(95, math.floor(v)))
+end
+
+local function stringList(v, max)
+	if type(v) ~= "table" then
+		return nil
+	end
+	local out, seen = {}, {}
+	for _, x in ipairs(v) do
+		if type(x) ~= "string" then
+			return nil
+		end
+		x = x:lower():gsub("^%s+", ""):gsub("%s+$", ""):gsub(";", "")
+		if x ~= "" and not seen[x] then
+			seen[x] = true
+			out[#out + 1] = x
+		end
+		if #out > max then
+			return nil
+		end
+	end
+	return out
+end
+
+local function monsterExists(name)
+	if not MonsterType then
+		return true
+	end
+	return MonsterType(name) ~= nil
+end
+
+-- Devolve true ou false, "motivo". Usado pelo HUD; o !bot continua com as regras dele.
+function Hud.apply(player, key, value)
+	local c = cfg()
+	if key == "healAt" or key == "manaAt" or key == "healSpellAt" then
+		local pct = percent(value)
+		if not pct then
+			return false, "Porcentagem inválida."
+		end
+		Bot.set(player, key, pct)
+	elseif key == "healPotion" or key == "manaPotion" then
+		local list = key == "healPotion" and c.healthPotions or c.manaPotions
+		value = type(value) == "string" and value:lower() or nil
+		if value == nil or (value ~= "" and not list[value]) then
+			return false, "Poção desconhecida."
+		end
+		Bot.set(player, key, value)
+	elseif key == "healSpell" then
+		value = type(value) == "string" and value:lower() or nil
+		if value == nil or (value ~= "" and not Bot.canUseSpell(player, value)) then
+			return false, "Você não consegue usar essa magia."
+		end
+		Bot.set(player, key, value)
+	elseif key == "attackSpells" then
+		local list = stringList(value, c.maxAttackSpells)
+		if not list then
+			return false, "Máximo de " .. c.maxAttackSpells .. " magias de ataque."
+		end
+		for _, w in ipairs(list) do
+			if not Bot.canUseSpell(player, w) then
+				return false, "Você não consegue usar a magia " .. w .. "."
+			end
+		end
+		Bot.set(player, key, table.concat(list, ";"))
+	elseif key == "targets" then
+		local list = stringList(value, hudCfg().maxTargets)
+		if not list then
+			return false, "Lista de alvos inválida (máximo " .. hudCfg().maxTargets .. ")."
+		end
+		for _, n in ipairs(list) do
+			if not monsterExists(n) then
+				return false, "Criatura desconhecida: " .. n .. "."
+			end
+		end
+		Bot.set(player, key, table.concat(list, ";"))
+	elseif key == "sellList" then
+		if not player:isVip() then
+			return false, "Vender loot na hunt é benefício VIP."
+		end
+		local list = stringList(value, 200)
+		if not list then
+			return false, "Lista inválida."
+		end
+		for _, n in ipairs(list) do
+			if not c.vip.sellPrices[n] then
+				return false, "O bot não vende " .. n .. "."
+			end
+		end
+		Bot.set(player, key, table.concat(list, ";"))
+	elseif key == "refillList" then
+		if not player:isVip() then
+			return false, "Repor supplies na hunt é benefício VIP."
+		end
+		if type(value) ~= "table" then
+			return false, "Lista inválida."
+		end
+		local targets = {}
+		for _, e in ipairs(value) do
+			local name = type(e) == "table" and type(e.item) == "string" and e.item:lower()
+			local amount = type(e) == "table" and tonumber(e.amount)
+			if not name or not amount or not c.vip.supplyPrices[name] then
+				return false, "Item de reposição inválido."
+			end
+			targets[name] = math.max(0, math.min(c.vip.maxRefillPerItem, math.floor(amount)))
+		end
+		Bot.set(player, key, Bot.encodeRefill(targets))
+		Bot.set(player, "refillAmount", 0)
+	elseif key == "walkMode" then
+		if value ~= "auto" and value ~= "route" and value ~= "explore" and value ~= "stay" then
+			return false, "Modo de andar inválido."
+		end
+		Bot.set(player, key, value)
+	elseif key == "exploreRadius" then
+		local r = tonumber(value)
+		if not r then
+			return false, "Raio inválido."
+		end
+		Bot.set(player, key, math.max(3, math.min(c.walk.maxExploreRadius, math.floor(r))))
+	else
+		return false, "Configuração desconhecida."
+	end
+	return true
+end
+
+-- Rota ----------------------------------------------------------------------
+
+local function setRoute(player, points)
+	local parts = {}
+	for i, p in ipairs(points) do
+		parts[i] = string.format("%d,%d,%d", p.x, p.y, p.z)
+	end
+	Bot.set(player, "route", table.concat(parts, ";"))
+end
+
+local function routeAction(player, msg)
+	local route = Bot.parseRoute(Bot.getSettings(player).route)
+	if msg.a == "route_add" then
+		if #route >= cfg().maxWaypoints then
+			return false, "Máximo de " .. cfg().maxWaypoints .. " pontos na rota."
+		end
+		local p = player:getPosition()
+		route[#route + 1] = Position(p.x, p.y, p.z)
+	elseif msg.a == "route_remove" then
+		local i = tonumber(msg.index)
+		if not i or not route[i] then
+			return false, "Ponto inexistente."
+		end
+		table.remove(route, i)
+	elseif msg.a == "route_clear" then
+		route = {}
+	end
+	setRoute(player, route)
+	return true
+end
+
+-- Mensagens do cliente -----------------------------------------------------------
+
+local function allowed(player)
+	local id = player:getId()
+	local second = math.floor(nowMs() / 1000)
+	local r = Hud.rate[id]
+	if not r or r.second ~= second then
+		r = { second = second, count = 0 }
+		Hud.rate[id] = r
+	end
+	r.count = r.count + 1
+	return r.count <= hudCfg().maxMessagesPerSecond
+end
+
+function Hud.handle(player, buffer)
+	if not hudCfg().enabled or not cfg().enabled then
+		return
+	end
+	if not allowed(player) then
+		return
+	end
+	local msg = Gerivia.fromJson(buffer)
+	if type(msg) ~= "table" or type(msg.a) ~= "string" then
+		return sendError(player, "Mensagem inválida.")
+	end
+	local a = msg.a
+	if a == "hello" or a == "get" then
+		Hud.clients[player:getId()] = true
+		return Hud.sendState(player)
+	elseif a == "bye" then
+		Hud.clients[player:getId()] = nil
+		return
+	end
+	Hud.clients[player:getId()] = true
+
+	local ok, err = true, nil
+	if a == "on" or (a == "toggle" and not Bot.active[player:getId()]) then
+		ok, err = Bot.start(player)
+	elseif a == "off" or a == "toggle" then
+		if Bot.active[player:getId()] then
+			Bot.stop(player, "desligado pelo jogador")
+		end
+		return -- Bot.stop já manda o estado
+	elseif a == "set" then
+		if type(msg.k) ~= "string" then
+			ok, err = false, "Configuração desconhecida."
+		else
+			ok, err = Hud.apply(player, msg.k, msg.v)
+		end
+	elseif a == "set_many" then
+		if type(msg.values) ~= "table" then
+			ok, err = false, "Mensagem inválida."
+		else
+			for k, v in pairs(msg.values) do
+				ok, err = Hud.apply(player, k, v)
+				if not ok then
+					break
+				end
+			end
+		end
+	elseif a == "route_add" or a == "route_remove" or a == "route_clear" then
+		ok, err = routeAction(player, msg)
+	else
+		ok, err = false, "Ação desconhecida."
+	end
+	if not ok then
+		sendError(player, err, a)
+	end
+	Hud.sendState(player)
+end
+
+local opcodeEvent = CreatureEvent("GeriviaBotHud")
+function opcodeEvent.onExtendedOpcode(player, opcode, buffer)
+	if opcode == hudCfg().opcode then
+		Hud.handle(player, buffer)
+	end
+end
+opcodeEvent:register()
+
+local login = CreatureEvent("GeriviaBotHudLogin")
+function login.onLogin(player)
+	player:registerEvent("GeriviaBotHud")
+	-- avisa o cliente que o servidor tem o bot; o HUD responde com "hello"
+	Hud.send(player, { t = "hello", v = PROTOCOL_VERSION })
+	return true
+end
+login:register()
+
+local logout = CreatureEvent("GeriviaBotHudLogout")
+function logout.onLogout(player)
+	Hud.clients[player:getId()] = nil
+	Hud.rate[player:getId()] = nil
+	return true
+end
+logout:register()

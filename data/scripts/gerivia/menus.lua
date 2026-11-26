@@ -319,6 +319,47 @@ local function checked(current, value)
 	return "[ ] "
 end
 
+local WALK_LABELS = {
+	auto = "automático (rota se tiver, senão explora)",
+	route = "só pela rota gravada",
+	explore = "explorar em volta",
+	stay = "parado (só ataca o que chegar)",
+}
+local WALK_ORDER = { "auto", "route", "explore", "stay" }
+
+function Menu.botWalk(player)
+	local B = Bot()
+	local s = B.getSettings(player)
+	local choices = {}
+	for i, m in ipairs(WALK_ORDER) do
+		choices[i] = (s.walkMode == m and "[x] " or "[ ] ") .. WALK_LABELS[m]
+	end
+	local radius = B.exploreRadius(s)
+	choices[#choices + 1] = "Raio do explorar: " .. radius .. " sqm (trocar)"
+	window(player, "Como o bot anda", "Explorar anda sozinho em volta de onde o bot foi ligado, procurando criaturas.", choices, {
+		{
+			"Escolher",
+			function(p, idx)
+				if WALK_ORDER[idx] then
+					B.set(p, "walkMode", WALK_ORDER[idx])
+				elseif idx == #WALK_ORDER + 1 then
+					local steps = { 5, 8, 12, Gerivia.BotConfig.walk.maxExploreRadius }
+					local nextR = steps[1]
+					for _, r in ipairs(steps) do
+						if r > radius then
+							nextR = r
+							break
+						end
+					end
+					B.set(p, "exploreRadius", nextR)
+				end
+				Menu.botWalk(p)
+			end,
+		},
+		{ "Voltar", Menu.bot },
+	})
+end
+
 function Menu.bot(player)
 	local B = Bot()
 	local s = B.getSettings(player)
@@ -342,6 +383,7 @@ function Menu.bot(player)
 		items[#items + 1] = { "Respawn privado: " .. (Gerivia.PrivateHunt.chosenName(player) or "nenhum"), "private" }
 	end
 	items[#items + 1] = { "Rota: " .. #B.parseRoute(s.route) .. " pontos", "route" }
+	items[#items + 1] = { "Andar: " .. (WALK_LABELS[s.walkMode] or WALK_LABELS.auto), "walk" }
 	if vip then
 		items[#items + 1] = { "Vender loot (VIP): " .. #B.split(s.sellList) .. " itens", "sell" }
 		local nRefill = 0
@@ -390,6 +432,9 @@ function Menu.bot(player)
 		end,
 		route = function(p)
 			Menu.botRoute(p)
+		end,
+		walk = function(p)
+			Menu.botWalk(p)
 		end,
 		sell = function(p)
 			Menu.botSell(p)

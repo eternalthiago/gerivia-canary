@@ -3156,6 +3156,10 @@ function Player:addWeaponExperience(experience, itemId) end
 ---@return boolean
 function Player:applyImbuementScroll(item, scrollItem) end
 
+---@param directions table
+---@return boolean
+function Player:autoWalk(directions) end
+
 ---@param value? number
 ---@return boolean|number|nil
 function Player:avatarTimer(value) end
@@ -3233,6 +3237,9 @@ function Player:getAccountType() end
 
 ---@return number
 function Player:getAchievementPoints() end
+
+---@return number
+function Player:getAutoWalkSize() end
 
 ---@return nil|Container
 function Player:getBackpack() end
