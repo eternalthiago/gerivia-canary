@@ -28,6 +28,9 @@ public:
 	// loginStage=true: lista de personagens (consome o ingresso); false: entrada no mundo.
 	// Retorna o id da conta ou 0.
 	static uint32_t resolveWebTicket(const std::string &code, bool loginStage);
+	// Gerivia: limite de senha errada por conta (contra adivinhar senha). Chave = e-mail/nome da conta.
+	static bool isLoginThrottled(const std::string &accountDescriptor);
+	static void registerLoginResult(const std::string &accountDescriptor, bool success);
 	static bool loadPlayerById(const std::shared_ptr<Player> &player, uint32_t id, bool disableIrrelevantInfo = true);
 	static bool loadPlayerByName(const std::shared_ptr<Player> &player, const std::string &name, bool disableIrrelevantInfo = true);
 	static bool loadPlayer(const std::shared_ptr<Player> &player, const std::shared_ptr<DBResult> &result, bool disableIrrelevantInfo = false);

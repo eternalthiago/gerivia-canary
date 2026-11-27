@@ -254,6 +254,14 @@ if [ -n "${CANARY_MONSTER_COMPUTE_THREADS:-}" ]; then
 	require_uint "CANARY_MONSTER_COMPUTE_THREADS" "$CANARY_MONSTER_COMPUTE_THREADS"
 	set_lua_number "monsterComputeThreads" "$CANARY_MONSTER_COMPUTE_THREADS"
 fi
+# Gerivia: proxies internos (websockify) que nao passam pelo limite de conexoes por IP
+if [ -n "${CANARY_TRUSTED_PROXIES+x}" ]; then
+	if [[ ! "$CANARY_TRUSTED_PROXIES" =~ ^[0-9./,\ ]*$ ]]; then
+		echo "Invalid CANARY_TRUSTED_PROXIES: use only IPv4 CIDRs separated by commas." >&2
+		exit 1
+	fi
+	set_lua_string "geriviaTrustedProxies" "$CANARY_TRUSTED_PROXIES"
+fi
 
 echo "config.lua updated"
 

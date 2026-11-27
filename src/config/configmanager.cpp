@@ -65,6 +65,8 @@ bool ConfigManager::load() {
 		loadIntConfig(L, STATUS_PORT, "statusProtocolPort", 7171);
 
 		loadStringConfig(L, AUTH_TYPE, "authType", "password");
+		// Gerivia: IPs de proxies internos (websockify do cliente web) que nao passam pelo limite de conexoes por IP
+		loadStringConfig(L, GERIVIA_TRUSTED_PROXIES, "geriviaTrustedProxies", "");
 		loadStringConfig(L, HOUSE_RENT_PERIOD, "houseRentPeriod", "never");
 		loadStringConfig(L, IP, "ip", "127.0.0.1");
 		loadStringConfig(L, MAINTAIN_MODE_MESSAGE, "maintainModeMessage", "");
@@ -314,6 +316,10 @@ bool ConfigManager::load() {
 	loadIntConfig(L, MAX_MARKET_OFFERS_AT_A_TIME_PER_PLAYER, "maxMarketOffersAtATimePerPlayer", 100);
 	loadIntConfig(L, MAX_MESSAGEBUFFER, "maxMessageBuffer", 4);
 	loadIntConfig(L, MAX_PACKETS_PER_SECOND, "maxPacketsPerSecond", 25);
+	// Gerivia: senha errada repetida na mesma conta bloqueia novas tentativas por um tempo
+	loadIntConfig(L, GERIVIA_LOGIN_MAX_FAILURES, "geriviaLoginMaxFailures", 8);
+	loadIntConfig(L, GERIVIA_LOGIN_FAIL_WINDOW, "geriviaLoginFailWindow", 15 * 60);
+	loadIntConfig(L, GERIVIA_LOGIN_BLOCK_SECONDS, "geriviaLoginBlockSeconds", 10 * 60);
 	loadIntConfig(L, MAX_PLAYERS_OUTSIDE_PZ_PER_ACCOUNT, "maxPlayersOutsidePZPerAccount", 1);
 	loadIntConfig(L, MAX_PLAYERS_PER_ACCOUNT, "maxPlayersOnlinePerAccount", 1);
 	loadIntConfig(L, MAX_PLAYERS, "maxPlayers", 0);

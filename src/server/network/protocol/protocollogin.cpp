@@ -55,7 +55,18 @@ void ProtocolLogin::getCharacterList(const std::string &accountDescriptor, const
 		return;
 	}
 
-	if (account.load() != AccountErrors_t::Ok || (!webTicket && !account.authenticate(password))) {
+	if (!webTicket && IOLoginData::isLoginThrottled(accountDescriptor)) {
+		disconnectClient("Muitas senhas erradas nesta conta. Espere alguns minutos ou troque a senha pelo site.");
+		return;
+	}
+
+	const bool loaded = account.load() == AccountErrors_t::Ok;
+	const bool authenticated = loaded && (webTicket || account.authenticate(password));
+	if (!webTicket) {
+		// conta inexistente tambem conta, para nao dar para descobrir quais e-mails existem pelo bloqueio
+		IOLoginData::registerLoginResult(accountDescriptor, authenticated);
+	}
+	if (!authenticated) {
 		std::ostringstream ss;
 		ss << (oldProtocol ? "Username" : "Email") << " or password is not correct.";
 		disconnectClient(ss.str());

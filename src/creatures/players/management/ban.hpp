@@ -29,6 +29,8 @@ using IpConnectMap = std::map<uint32_t, ConnectBlock>;
 class Ban {
 public:
 	bool acceptConnection(uint32_t clientIP);
+	// Gerivia: o IP vem de um proxy interno listado em geriviaTrustedProxies (ex.: websockify)?
+	static bool isTrustedProxy(uint32_t clientIP);
 
 private:
 	// Upper bound on the entries one acceptConnection() examines while pruning.
