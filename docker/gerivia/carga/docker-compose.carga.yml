@@ -34,10 +34,12 @@ services:
       CANARY_DATA_PACK: data-otservbr-global
       CARGA_RAIDS: "${CARGA_RAIDS:-}" # ex.: "Nomad,Undead Darashia,WarWolf" (raids forçadas no teste)
       CARGA_RAID_EVERY: "${CARGA_RAID_EVERY:-90}"
-      CANARY_MONSTER_COMPUTE_THREADS: "${CARGA_MONSTER_THREADS:-1}" # 0 = como era antes na Oracle (inline)
+      CANARY_MONSTER_COMPUTE_THREADS: "${CARGA_MONSTER_THREADS:-0}" # 0 = como era antes na Oracle (inline)
       CARGA_PREFILL: "${CARGA_PREFILL:-0}" # 1 = grava os padrões do bot no KV (só para comparar com versões antigas; ver carga.lua)
     volumes:
       - ../../../gerivia/loadtest/carga.lua:/canary/data/scripts/gerivia_carga/carga.lua:ro
+      # o Canary lê os núcleos de /sys (ignora o cpuset): sem isto ele veria os 4 do PC
+      - ./cpu-online:/sys/devices/system/cpu/online:ro
     ports:
       - "17175:7175"
     cpus: 2

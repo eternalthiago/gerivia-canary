@@ -104,6 +104,9 @@ a valer em `data-otservbr-global/raids/raids.xml` (marcadas com "Gerivia: religa
 
 ## Desempenho
 
-- `monsterComputeThreads = 1` no config: na Oracle de 2 núcleos o Canary rodaria o cálculo dos
-  monstros (caminho, alvo, magias) no mesmo núcleo do jogo; com 1 o cálculo vai para um worker.
-  A variável `CANARY_MONSTER_COMPUTE_THREADS` do start.sh troca o valor (0 = automático).
+- Na Oracle de 2 núcleos o Canary roda o cálculo dos monstros (caminho, alvo, magias) no mesmo
+  núcleo do jogo (inline). Com `monsterComputeThreads = 1` (ou `CANARY_MONSTER_COMPUTE_THREADS=1`
+  no start.sh) ele passa a usar 1 worker. Fica em 0 até o teste de carga com worker confirmar.
+- Teste de carga de 26/11 (2 núcleos de verdade, raids grandes forçadas): antes, 500 jogadores com
+  atraso médio de 492 ms e picos de 5 a 12 s nas raids; depois (lotes + refresh espalhado + bot),
+  500 jogadores com 12,5 ms de média e pico máximo de 541 ms.

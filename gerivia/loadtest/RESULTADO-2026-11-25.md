@@ -69,3 +69,21 @@ entre 1 e 36 ms com 500 jogadores. Banco em 8 SELECT/s.
 - Achado 3: abates do bot e das missões contados pelo callback `monsterPostDropLoot`
   (dono do corpo), sem o onKill obsoleto.
 - Correções do kit (correcoes.diff) entraram no repositório.
+
+## Rodada de 26/11/2026: desempenho (branch claude/project-thread-sj4zgp)
+
+Mesmo kit, agora com 2 núcleos de verdade (cpuset 0,1 + `/sys/devices/system/cpu/online` = "0-1",
+senão o Canary via 4 e ligava 1 worker de monstros, o que a Oracle não faz) e raids grandes
+forçadas a cada 150 s (Nomad, Undead Darashia, WarWolf, Barbarian, OrcWoods). Worker inline nas duas.
+
+| etapa | A: antes (6138eaf9d) | B: depois (43bdf95d9) |
+|---|---|---|
+| 100 | 3,8 / 138 ms | 2,3 / 166 ms |
+| 200 | 2,6 / 303 ms | 2,9 / 262 ms |
+| 300 | 5,8 / 253 ms | 8,4 / 377 ms |
+| 400 | 57,7 / 540 ms | 11,4 / 541 ms |
+| 500 | **492 / 11.950 ms** | **12,5 / 497 ms** |
+
+(atraso médio / máximo do dispatcher). Picos nas raids: A teve 4,9 s (Barbarian, 300), 2,6 s
+(Undead Darashia, ~410) e 11,9 s (WarWolf, 500); B nunca passou de 541 ms. Sem erros de Lua/C++.
+PC ocupado nas duas (14% e 19,5% de CPU livre). A rodada com 1 worker ficou inválida (PC sem CPU).
