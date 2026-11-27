@@ -872,7 +872,8 @@ local function settingsJson(player)
 end
 
 function Bot.dbStart(player, state)
-	db.query(string.format("INSERT INTO `gerivia_bot_sessions` (`player_id`, `started_at`, `updated_at`, `private_room`, `settings`) VALUES (%d, %d, %d, %d, %s)", player:getGuid(), state.startedAt, state.startedAt, state.privateRoom and 1 or 0, db.escapeString(settingsJson(player))))
+	state.savedSettingsJson = settingsJson(player)
+	db.query(string.format("INSERT INTO `gerivia_bot_sessions` (`player_id`, `started_at`, `updated_at`, `private_room`, `settings`) VALUES (%d, %d, %d, %d, %s)", player:getGuid(), state.startedAt, state.startedAt, state.privateRoom and 1 or 0, db.escapeString(state.savedSettingsJson)))
 	local resultId = db.storeQuery(string.format("SELECT MAX(`id`) AS `id` FROM `gerivia_bot_sessions` WHERE `player_id` = %d AND `started_at` = %d", player:getGuid(), state.startedAt))
 	if resultId then
 		state.dbId = Result.getNumber(resultId, "id")
@@ -888,8 +889,15 @@ function Bot.dbUpdate(player, state, stopReason)
 	if stopReason then
 		final = string.format(", `status` = 'stopped', `ended_at` = %d, `stop_reason` = %s", now(), db.escapeString(stopReason))
 	end
+	-- as configurações só são regravadas quando mudam (antes iam inteiras a cada minuto)
+	local settings = ""
+	local js = settingsJson(player)
+	if js ~= state.savedSettingsJson then
+		settings = ", `settings` = " .. db.escapeString(js)
+		state.savedSettingsJson = js
+	end
 	db.query(
-		string.format("UPDATE `gerivia_bot_sessions` SET `updated_at` = %d, `xp` = %d, `potions_used` = %d, `kills` = %d, `loot_value` = %d, `supplies_spent` = %d, `settings` = %s%s WHERE `id` = %d", now(), math.max(0, player:getExperience() - state.startXp), state.potionsUsed, state.kills or 0, state.lootValue or 0, state.suppliesSpent or 0, db.escapeString(settingsJson(player)), final, state.dbId)
+		string.format("UPDATE `gerivia_bot_sessions` SET `updated_at` = %d, `xp` = %d, `potions_used` = %d, `kills` = %d, `loot_value` = %d, `supplies_spent` = %d%s%s WHERE `id` = %d", now(), math.max(0, player:getExperience() - state.startXp), state.potionsUsed, state.kills or 0, state.lootValue or 0, state.suppliesSpent or 0, settings, final, state.dbId)
 	)
 end
 
@@ -1023,7 +1031,7 @@ function Bot.tick(playerId, session)
 	if state.paused then
 		state.phase, state.mode = "paused", "paused"
 		if Bot.onTick then Bot.onTick(player, state) end
-		addEvent(Bot.tick, c.tickMs, playerId, session)
+		addEvent(Bot.tick, c.idleTickMs or c.tickMs, playerId, session)
 		return
 	end
 
@@ -1034,7 +1042,7 @@ function Bot.tick(playerId, session)
 			Bot.onTick(player, state)
 		end
 		state.phase = "protected"
-		addEvent(Bot.tick, c.tickMs, playerId, session)
+		addEvent(Bot.tick, c.idleTickMs or c.tickMs, playerId, session) -- nada ataca na zona protegida
 		return
 	end
 
@@ -1102,7 +1110,26 @@ function Bot.tick(playerId, session)
 	if Bot.onTick then
 		Bot.onTick(player, state)
 	end
-	addEvent(Bot.tick, c.tickMs, playerId, session)
+	addEvent(Bot.tick, Bot.nextTickMs(player, state, target, c), playerId, session)
+end
+
+-- Parado sem alvo, sem criatura por perto e com a vida acima da cura, o bot pensa mais devagar
+-- (idleTickMs). Qualquer alvo, caminhada ou vida baixa volta ao ritmo normal (tickMs).
+function Bot.nextTickMs(player, state, target, c)
+	c = c or cfg()
+	if not c.idleTickMs or c.idleTickMs <= c.tickMs or target or state.mode ~= "stay" then
+		return c.tickMs
+	end
+	local s = Bot.getSettings(player)
+	if healthPercent(player) <= (s.healAt or 0) + 10 then
+		return c.tickMs
+	end
+	for _, spec in ipairs(Game.getSpectators(player:getPosition(), false, false, c.targetRangeX, c.targetRangeX, c.targetRangeY, c.targetRangeY)) do
+		if spec:isMonster() then
+			return c.tickMs
+		end
+	end
+	return c.idleTickMs
 end
 
 function Bot.start(player, options)

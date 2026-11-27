@@ -6,6 +6,7 @@ Gerivia = Gerivia or {}
 Gerivia.BotConfig = {
 	enabled = true,
 	tickMs = 500, -- frequência do "cérebro" do bot
+	idleTickMs = 1000, -- parado (zona protegida, pausado ou sem criatura por perto): pensa mais devagar
 	dailyMinutes = 180, -- limite diário para conta grátis
 	vipDailyMinutes = 480, -- limite diário para VIP
 	targetRangeX = 7,
