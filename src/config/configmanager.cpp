@@ -70,7 +70,6 @@ bool ConfigManager::load() {
 		loadStringConfig(L, MAINTAIN_MODE_MESSAGE, "maintainModeMessage", "");
 		loadStringConfig(L, MAP_AUTHOR, "mapAuthor", "Eduardo Dantas");
 		loadStringConfig(L, MAP_DOWNLOAD_URL, "mapDownloadUrl", "");
-		loadStringConfig(L, GERIVIA_CONNECTION_BURST_EXEMPT, "geriviaConnectionBurstExemptIps", "");
 		loadStringConfig(L, MAP_NAME, "mapName", "canary");
 		loadStringConfig(L, MYSQL_DB, "mysqlDatabase", "canary");
 		loadBoolConfig(L, MYSQL_DB_BACKUP, "mysqlDatabaseBackup", false);

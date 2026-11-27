@@ -92,97 +92,6 @@ void ServicePort::accept() {
 	acceptor->async_accept(connection->getSocket(), [self = shared_from_this(), connection](const std::error_code &error) { self->onAccept(connection, error); });
 }
 
-namespace {
-	// Gerivia: o cliente web chega pelo websockify, então todos os jogadores da web aparecem com o
-	// mesmo IP. O bloqueio de rajada de conexões (Ban::acceptConnection: 6 conexões seguidas em
-	// menos de 0,5 s = 3 s bloqueado) derrubava logins e travava a reconexão em massa depois de um
-	// reinício. IPs/redes em geriviaConnectionBurstExemptIps (ex.: "127.0.0.1,172.16.0.0/12")
-	// pulam esse bloqueio; o limite por IP real fica no nginx, na frente do websockify.
-	struct ExemptNet {
-		uint32_t base;
-		uint32_t mask;
-	};
-
-	uint32_t ipToHostOrder(uint32_t ip) {
-		return ((ip & 0xFF) << 24) | (((ip >> 8) & 0xFF) << 16) | (((ip >> 16) & 0xFF) << 8) | ((ip >> 24) & 0xFF);
-	}
-
-	std::optional<ExemptNet> parseExemptNet(std::string item) {
-		item.erase(0, item.find_first_not_of(" \t"));
-		item.erase(item.find_last_not_of(" \t") + 1);
-		if (item.empty()) {
-			return std::nullopt;
-		}
-		uint32_t bits = 32;
-		const auto slash = item.find('/');
-		if (slash != std::string::npos) {
-			try {
-				bits = static_cast<uint32_t>(std::stoul(item.substr(slash + 1)));
-			} catch (...) {
-				return std::nullopt;
-			}
-			item = item.substr(0, slash);
-			if (bits > 32) {
-				return std::nullopt;
-			}
-		}
-		uint32_t value = 0;
-		int parts = 0;
-		size_t start = 0;
-		while (parts < 4) {
-			const auto dot = item.find('.', start);
-			const auto piece = item.substr(start, dot == std::string::npos ? std::string::npos : dot - start);
-			try {
-				const auto octet = std::stoul(piece);
-				if (octet > 255) {
-					return std::nullopt;
-				}
-				value = (value << 8) | static_cast<uint32_t>(octet);
-			} catch (...) {
-				return std::nullopt;
-			}
-			++parts;
-			if (dot == std::string::npos) {
-				break;
-			}
-			start = dot + 1;
-		}
-		if (parts != 4) {
-			return std::nullopt;
-		}
-		const uint32_t mask = bits == 0 ? 0 : (0xFFFFFFFFu << (32 - bits));
-		return ExemptNet { value & mask, mask };
-	}
-
-	bool isBurstExempt(uint32_t remoteIp) {
-		static std::mutex cacheMutex;
-		static std::string cachedConfig;
-		static std::vector<ExemptNet> nets;
-		const std::string config = g_configManager().getString(GERIVIA_CONNECTION_BURST_EXEMPT);
-		if (config.empty()) {
-			return false;
-		}
-		std::scoped_lock lock(cacheMutex);
-		if (config != cachedConfig) {
-			cachedConfig = config;
-			nets.clear();
-			size_t start = 0;
-			while (start <= config.size()) {
-				const auto comma = config.find(',', start);
-				if (auto net = parseExemptNet(config.substr(start, comma == std::string::npos ? std::string::npos : comma - start))) {
-					nets.push_back(*net);
-				}
-				if (comma == std::string::npos) {
-					break;
-				}
-				start = comma + 1;
-			}
-		}
-		const uint32_t ip = ipToHostOrder(remoteIp);
-		return std::ranges::any_of(nets, [ip](const ExemptNet &net) { return (ip & net.mask) == net.base; });
-	}
-}
-
 void ServicePort::onAccept(const Connection_ptr &connection, const std::error_code &error) {
 	if (!error) {
 		if (services.empty()) {
@@ -190,7 +99,7 @@ void ServicePort::onAccept(const Connection_ptr &connection, const std::error_co
 		}
 
 		const auto remote_ip = connection->getIP();
-		if (remote_ip != 0 && (isBurstExempt(remote_ip) || inject<Ban>().acceptConnection(remote_ip))) {
+		if (remote_ip != 0 && inject<Ban>().acceptConnection(remote_ip)) {
 			const Service_ptr service = services.front();
 			if (service->is_single_socket()) {
 				connection->accept(service->make_protocol(connection));

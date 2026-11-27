@@ -249,14 +249,6 @@ set_lua_number "statusProtocolPort" "$CANARY_STATUS_PORT"
 set_lua_number "statusTimeout" "$CANARY_STATUS_TIMEOUT"
 set_lua_string "dataPackDirectory" "$CANARY_DATA_PACK"
 set_lua_string "mapDownloadUrl" "$CANARY_MAP_URL"
-# Gerivia: IPs do websockify fora do bloqueio de rajada de conexões (ver config.lua.dist)
-if [ -n "${CANARY_CONNECTION_BURST_EXEMPT:-}" ]; then
-	if [[ ! "$CANARY_CONNECTION_BURST_EXEMPT" =~ ^[0-9./,\ ]+$ ]]; then
-		echo "Invalid CANARY_CONNECTION_BURST_EXEMPT: use IPs/CIDRs separados por vírgula." >&2
-		exit 1
-	fi
-	set_lua_string "geriviaConnectionBurstExemptIps" "$CANARY_CONNECTION_BURST_EXEMPT"
-fi
 # Gerivia: threads de cálculo dos monstros (0 = automático; em 2 núcleos o automático é inline)
 if [ -n "${CANARY_MONSTER_COMPUTE_THREADS:-}" ]; then
 	require_uint "CANARY_MONSTER_COMPUTE_THREADS" "$CANARY_MONSTER_COMPUTE_THREADS"

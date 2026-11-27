@@ -76,10 +76,6 @@ serverMotd = "Welcome to the OTServBR-Global!"
 statusTimeout = 5 * 1000
 replaceKickOnLogin = true
 maxPacketsPerSecond = 25
--- Gerivia: IPs/redes que não sofrem o bloqueio de rajada de conexões (6 seguidas em < 0,5 s).
--- Use para o IP do websockify (todos os jogadores da web chegam por ele), ex.: "172.16.0.0/12".
--- Só ligue com limite por IP real no nginx do /ws/. Vazio = comportamento original.
-geriviaConnectionBurstExemptIps = ""
 maxPlayersOnlinePerAccount = 1
 maxPlayersOutsidePZPerAccount = 1
 
