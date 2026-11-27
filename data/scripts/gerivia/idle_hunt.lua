@@ -55,6 +55,8 @@ local function snapshotOf(player)
 		stamina = player:getStamina(),
 		vip = player:isVip(),
 		newbie = Gerivia.isNewbie(player),
+		-- boost "Hunt idle turbinada" ativado no !menu > Boosts (0 = nenhum)
+		boost = Gerivia.Boosts and Gerivia.Boosts.idlePending(player) or 0,
 	}
 end
 
@@ -129,6 +131,10 @@ local function startHunt(player, areaId, hours, group)
 	local seed = math.random(1, 2147483646)
 	db.query(string.format("INSERT INTO `idle_hunts` (`player_id`, `account_id`, `area_id`, `started_at`, `max_seconds`, `supplies_cost`, `rng_seed`, `ip`, `snapshot`) VALUES (%d, %d, %s, %d, %d, %d, %d, %d, %s)", player:getGuid(), player:getAccountId(), db.escapeString(area.id), os.time(), hours * 3600, cost, seed, player:getIp(), db.escapeString(Gerivia.encodeSnapshot(snap))))
 	logger.info("[GeriviaIdle] {} iniciou {} por {}h (custo {}){}", player:getName(), area.id, hours, cost, group and (" em grupo " .. group.id) or "")
+	if (snap.boost or 0) > 0 then
+		Gerivia.Boosts.setIdlePending(player, 0) -- o boost vai junto com esta hunt
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Hunt idle turbinada: +%d%% de XP, ouro e itens nesta hunt.", snap.boost))
+	end
 
 	if group then
 		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Seu grupo parte para %s por até %d h, com +%d%% de XP e +%d%% de loot. Até logo!", area.name, hours, group.xp, group.loot))
@@ -240,6 +246,10 @@ function loginEvent.onLogin(player)
 		player:setBankBalance(player:getBankBalance() + row.suppliesCost)
 		finish(row, "cancelled", { reason = area and "too_short" or "unknown_area", refund = row.suppliesCost })
 		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "Hunt idle cancelada (menos de " .. c.minMinutes .. " minutos). Supplies devolvidos ao banco.")
+		local boost = tonumber(Gerivia.decodeSnapshot(row.snapshot).boost) or 0
+		if boost > 0 and Gerivia.Boosts then
+			Gerivia.Boosts.setIdlePending(player, boost) -- devolve o boost para a próxima hunt
+		end
 		return true
 	end
 
@@ -276,6 +286,9 @@ function loginEvent.onLogin(player)
 	finish(row, "done", res)
 
 	local msg = string.format("Hunt idle em %s: %s caçando%s, %d criaturas, +%d XP, +%d gp no banco, %d gp de supplies devolvidos.", area.name, Gerivia.formatDuration(res.seconds), res.retreated and " (recuou cedo)" or "", res.kills, res.xp, res.gold + goldFromMissing, res.suppliesRefund)
+	if (res.boost or 0) > 0 then
+		msg = msg .. string.format(" Hunt turbinada: +%d%% incluído.", res.boost)
+	end
 	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, msg)
 	local extras = {}
 	if (res.groupXpPercent or 0) > 0 then

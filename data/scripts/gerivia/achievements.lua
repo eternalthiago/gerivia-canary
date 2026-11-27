@@ -28,12 +28,15 @@ CREATE TABLE IF NOT EXISTS `gerivia_achievement_defs` (
     `goal` bigint(20) UNSIGNED NOT NULL,
     `points` int(11) UNSIGNED NOT NULL,
     `reward_gold` bigint(20) UNSIGNED NOT NULL DEFAULT 0,
+    `reward` varchar(255) NOT NULL DEFAULT '',
     `sort` int(11) NOT NULL DEFAULT 0,
     CONSTRAINT `gerivia_achievement_defs_pk` PRIMARY KEY (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4]])
 	if not ok then
 		logger.error("[Gerivia] Falha ao criar a tabela gerivia_achievement_defs")
 	end
+	-- coluna nova (prêmios em boosts); bancos criados antes dela ganham a coluna aqui
+	db.query("ALTER TABLE `gerivia_achievement_defs` ADD COLUMN IF NOT EXISTS `reward` varchar(255) NOT NULL DEFAULT '' AFTER `reward_gold`")
 	ok = db.query([[
 CREATE TABLE IF NOT EXISTS `gerivia_achievements` (
     `player_id` int(11) NOT NULL,
@@ -53,7 +56,21 @@ end
 function A.syncDefinitions()
 	db.query("DELETE FROM `gerivia_achievement_defs`")
 	for i, a in ipairs(A.List) do
-		db.query(string.format("INSERT INTO `gerivia_achievement_defs` (`id`, `category`, `name`, `description`, `stat`, `goal`, `points`, `reward_gold`, `sort`) VALUES (%s, %s, %s, %s, %s, %d, %d, %d, %d)", db.escapeString(a.id), db.escapeString(a.category), db.escapeString(a.name), db.escapeString(a.description), db.escapeString(a.stat), a.goal, a.points, a.rewardGold or 0, i))
+		db.query(
+			string.format(
+				"INSERT INTO `gerivia_achievement_defs` (`id`, `category`, `name`, `description`, `stat`, `goal`, `points`, `reward_gold`, `reward`, `sort`) VALUES (%s, %s, %s, %s, %s, %d, %d, %d, %s, %d)",
+				db.escapeString(a.id),
+				db.escapeString(a.category),
+				db.escapeString(a.name),
+				db.escapeString(a.description),
+				db.escapeString(a.stat),
+				a.goal,
+				a.points,
+				a.rewardGold or 0,
+				db.escapeString(A.rewardText(a)),
+				i
+			)
+		)
 	end
 end
 
@@ -130,8 +147,20 @@ function A.check(player)
 		unlocked[a.id] = t
 		local reward = cfg().rewardsEnabled and (a.rewardGold or 0) or 0
 		gold = gold + reward
-		local msg = string.format("Conquista desbloqueada: %s (+%d pontos)%s", a.name, a.points, reward > 0 and string.format(", +%d gp no banco.", reward) or ".")
+		local prize = ""
+		if cfg().rewardsEnabled and Gerivia.Boosts and a.rewards and #a.rewards > 0 then
+			for _, r in ipairs(a.rewards) do
+				Gerivia.Boosts.grant(player:getAccountId(), r[1], r[2] or 1, "conquista", a.id)
+			end
+			prize = A.rewardText(a)
+		elseif reward > 0 then
+			prize = string.format("%d gp no banco", reward)
+		end
+		local msg = string.format("Conquista desbloqueada: %s (+%d pontos)%s", a.name, a.points, prize ~= "" and (". Prêmio: " .. prize .. ".") or ".")
 		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, msg)
+		if prize ~= "" and a.rewards and #a.rewards > 0 then
+			player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "O prêmio ficou guardado na conta. Use no !menu > Boosts.")
+		end
 		logger.info("[GeriviaConquistas] {} desbloqueou {}", player:getName(), a.id)
 	end
 	if gold > 0 then

@@ -207,7 +207,8 @@ function Bot.minutesLeftToday(player)
 		used = store:get("usedSeconds") or 0
 	end
 	local limit = player:isVip() and cfg().vipDailyMinutes or cfg().dailyMinutes
-	return math.max(0, limit * 60 - used) / 60
+	local extra = Gerivia.Boosts and Gerivia.Boosts.botExtraSeconds(player) or 0
+	return math.max(0, limit * 60 - used) / 60 + extra / 60
 end
 
 local function addUsage(player, seconds)
@@ -216,7 +217,14 @@ local function addUsage(player, seconds)
 		store:set("day", today())
 		store:set("usedSeconds", 0)
 	end
-	store:set("usedSeconds", (store:get("usedSeconds") or 0) + seconds)
+	local used = store:get("usedSeconds") or 0
+	-- O que passar do limite diário sai das horas extras de bot (boost "Bot +2 h").
+	local GB = Gerivia.Boosts
+	if GB and GB.botExtraSeconds(player) > 0 then
+		local limit = player:isVip() and cfg().vipDailyMinutes or cfg().dailyMinutes
+		GB.setBotExtraSeconds(player, GB.consumeBotExtra(limit, used, seconds, GB.botExtraSeconds(player)))
+	end
+	store:set("usedSeconds", used + seconds)
 end
 
 -- Cura ---------------------------------------------------------------------

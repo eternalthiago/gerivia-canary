@@ -56,6 +56,9 @@ function Menu.main(player)
 	if Gerivia.Missions and Gerivia.Missions.Config.enabled then
 		items[#items + 1] = { "Missões diárias e semanais", Menu.missions }
 	end
+	if Gerivia.Boosts and Gerivia.Boosts.Config.enabled then
+		items[#items + 1] = { "Boosts (XP, loot, idle, bot)", Menu.boosts }
+	end
 	if Gerivia.Events and Gerivia.Events.Config.enabled then
 		items[#items + 1] = { "Eventos de hunt (XP e loot em dobro)", Menu.events }
 	end
@@ -804,8 +807,9 @@ function Menu.achievement(player, a, stats, unlocked)
 		"Categoria: " .. (A.CategoryNames[a.category] or a.category),
 		string.format("Pontos: %d", a.points),
 	}
-	if A.Config.rewardsEnabled and (a.rewardGold or 0) > 0 then
-		lines[#lines + 1] = "Prêmio: " .. fmt(a.rewardGold) .. " gp no banco"
+	local prize = A.rewardText and A.rewardText(a) or ""
+	if A.Config.rewardsEnabled and prize ~= "" then
+		lines[#lines + 1] = "Prêmio: " .. prize
 	end
 	if unlocked[a.id] then
 		lines[#lines + 1] = "Desbloqueada em " .. os.date("%d/%m/%Y", unlocked[a.id]) .. "."
@@ -953,6 +957,74 @@ function Menu.mission(player, e)
 		end,
 	}
 	window(player, e.def.name, table.concat(lines, "\n"), {}, buttons)
+end
+
+-- Boosts ---------------------------------------------------------------------------------
+
+function Menu.boosts(player)
+	local GB = Gerivia.Boosts
+	local inv = GB.inventory(player:getAccountId())
+	local choices = {}
+	for i, it in ipairs(inv) do
+		choices[i] = string.format("%dx %s", it.count, it.product.name)
+	end
+	local lines = {}
+	local active = GB.statusLines(player)
+	if #active > 0 then
+		lines[#lines + 1] = "Ativos agora:"
+		for _, l in ipairs(active) do
+			lines[#lines + 1] = "  " .. l
+		end
+	else
+		lines[#lines + 1] = "Nenhum boost ativo."
+	end
+	lines[#lines + 1] = ""
+	if #inv > 0 then
+		lines[#lines + 1] = "Guardados na conta (servem em qualquer personagem). Escolha um para ver e usar."
+		lines[#lines + 1] = "O tempo de XP e loot só corre com o personagem online."
+	else
+		lines[#lines + 1] = "Você não tem boosts guardados. Ganhe nas conquistas ou compre na Loja do site."
+	end
+	window(player, "Boosts", table.concat(lines, "\n"), choices, {
+		{
+			"Ver",
+			function(p, idx)
+				local it = inv[idx]
+				if it then
+					Menu.boost(p, it.product, it.count)
+				end
+			end,
+		},
+		{ "Voltar", back },
+	})
+end
+
+function Menu.boost(player, product, count)
+	local GB = Gerivia.Boosts
+	local lines = { GB.describe(product), string.format("Guardados: %d", count) }
+	local why = GB.cannotUse(player, product)
+	if why then
+		lines[#lines + 1] = ""
+		lines[#lines + 1] = why
+	end
+	window(player, product.name, table.concat(lines, "\n"), {}, {
+		{
+			"Usar",
+			function(p)
+				local ok, err = GB.use(p, product.id)
+				if not ok then
+					p:sendCancelMessage(err)
+				end
+				Menu.boosts(p)
+			end,
+		},
+		{
+			"Voltar",
+			function(p)
+				Menu.boosts(p)
+			end,
+		},
+	})
 end
 
 local talk = TalkAction("!menu")
