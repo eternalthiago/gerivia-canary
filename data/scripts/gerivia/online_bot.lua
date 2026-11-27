@@ -305,15 +305,18 @@ local function usePotion(player, state, name, isMana)
 	if id == 0 or player:getItemCount(id) < 1 then
 		return false
 	end
-	local amount = potionAmount(name, isMana and cfg().manaPotions or cfg().healthPotions)
-	if not amount then
+	-- spirit potions estão nas duas listas e curam vida e mana, como na mão
+	local hpAmount = potionAmount(name, cfg().healthPotions)
+	local mpAmount = potionAmount(name, cfg().manaPotions)
+	if not (isMana and mpAmount or (not isMana and hpAmount)) then
 		return false
 	end
 	player:removeItem(id, 1)
-	if isMana then
-		player:addMana(amount)
-	else
-		player:addHealth(amount)
+	if hpAmount then
+		player:addHealth(hpAmount)
+	end
+	if mpAmount then
+		player:addMana(mpAmount)
 	end
 	player:getPosition():sendMagicEffect(CONST_ME_MAGIC_BLUE)
 	state.nextPotion = nowMs() + cfg().potionCooldownMs
@@ -726,37 +729,117 @@ function Bot.encodeRefill(targets)
 	return table.concat(out, ";")
 end
 
-function Bot.refill(player, s)
-	local targets = Bot.refillTargets(s)
-	local names = {}
-	for name in pairs(targets) do
-		names[#names + 1] = name
+-- Compra automática (VIP) -----------------------------------------------------
+
+local function catalogEntry(name)
+	for _, e in ipairs(cfg().vip.supplyCatalog or {}) do
+		if e.item == name then
+			return e
+		end
 	end
-	table.sort(names)
-	local spent = 0
-	for _, name in ipairs(names) do
-		local target = targets[name]
-		local price = cfg().vip.supplyPrices[name]
-		local itemType = ItemType(name)
+	return nil
+end
+Bot.catalogEntry = catalogEntry
+
+-- Motivo para o personagem não poder usar o item da compra automática, ou nil.
+function Bot.supplyProblem(player, name)
+	local e = catalogEntry(name)
+	if not e then
+		return name .. " não está à venda no bot."
+	end
+	if e.category == "potion" then
+		return Bot.potionProblem(player, name)
+	end
+	if e.level and player:getLevel() < e.level then
+		return string.format("%s exige nível %d.", name, e.level)
+	end
+	if e.magLevel and player:getMagicLevel() < e.magLevel then
+		return string.format("%s exige magic level %d.", name, e.magLevel)
+	end
+	if e.vocations and #e.vocations > 0 then
+		local voc = player:getVocation()
+		local base = voc and voc.getBaseId and voc:getBaseId() or 0
+		for _, id in ipairs(e.vocations) do
+			if id == base then
+				return nil
+			end
+		end
+		return string.format("%s não é para a sua vocação.", name)
+	end
+	return nil
+end
+
+-- Itens do catálogo que o personagem consegue usar agora (na ordem do menu).
+-- category opcional: "potion", "rune" ou "ammo".
+function Bot.usableSupplies(player, category)
+	local out = {}
+	for _, e in ipairs(cfg().vip.supplyCatalog or {}) do
+		if (not category or e.category == category) and not Bot.supplyProblem(player, e.item) then
+			out[#out + 1] = e
+		end
+	end
+	return out
+end
+
+-- Põe count unidades na mochila (ou na pilha do slot de munição) sem jogar no
+-- chão; devolve quantas couberam.
+local function giveSupply(player, itemType, count)
+	local id = itemType:getId()
+	if not (Game and Game.createItem and player.addItemEx) then
+		player:addItem(id, count)
+		return count
+	end
+	local stack = itemType.getStackSize and itemType:getStackSize() or 100
+	if stack < 1 then
+		stack = 1
+	end
+	local given = 0
+	while given < count do
+		local n = math.min(stack, count - given)
+		local item = Game.createItem(id, n)
+		if not item or player:addItemEx(item, false) ~= RETURNVALUE_NOERROR then
+			break
+		end
+		given = given + n
+	end
+	return given
+end
+
+function Bot.refill(player, s, state)
+	local targets = Bot.refillTargets(s)
+	local spent, bought, skipped = 0, {}, {}
+	for _, e in ipairs(cfg().vip.supplyCatalog or {}) do
+		local name, target = e.item, targets[e.item] or 0
+		local itemType = target > 0 and ItemType(name)
 		local id = itemType and itemType:getId() or 0
-		if price and id ~= 0 and target > 0 then
+		if id ~= 0 then
 			local missing = target - player:getItemCount(id)
-			if missing > 0 then
-				local affordable = math.min(missing, math.floor(player:getBankBalance() / price))
+			local problem = missing > 0 and Bot.supplyProblem(player, name)
+			if problem then
+				skipped[#skipped + 1] = problem
+			elseif missing > 0 then
+				local affordable = math.min(missing, math.floor(player:getBankBalance() / e.price))
 				local weight = itemType:getWeight() / 100
 				if weight > 0 then
 					affordable = math.min(affordable, math.floor((player:getFreeCapacity() / 100 - cfg().stop.minCapacity) / weight))
 				end
 				if affordable > 0 then
-					player:setBankBalance(player:getBankBalance() - affordable * price)
-					player:addItem(id, affordable)
-					spent = spent + affordable * price
+					-- cobra só o que entrou de fato (mochila cheia não perde dinheiro)
+					local given = giveSupply(player, itemType, affordable)
+					if given > 0 then
+						player:setBankBalance(player:getBankBalance() - given * e.price)
+						spent = spent + given * e.price
+						bought[#bought + 1] = string.format("%d %s", given, name)
+					end
 				end
 			end
 		end
 	end
 	if spent > 0 then
-		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Repôs supplies por %d gp (banco).", spent))
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Comprou %s por %d gp (banco).", table.concat(bought, ", "), spent))
+	end
+	if #skipped > 0 then
+		Bot.alert(player, "supply-rule", "Não comprou: " .. table.concat(skipped, " "), state)
 	end
 	return spent
 end
@@ -923,7 +1006,7 @@ function Bot.tick(playerId, session)
 			state.lootValue = (state.lootValue or 0) + Bot.sellLoot(player, s)
 		end
 		if c.vip.autoRefill then
-			state.suppliesSpent = (state.suppliesSpent or 0) + Bot.refill(player, s)
+			state.suppliesSpent = (state.suppliesSpent or 0) + Bot.refill(player, s, state)
 		end
 	end
 	-- Full capacity is an inventory warning, never a reason to abandon combat

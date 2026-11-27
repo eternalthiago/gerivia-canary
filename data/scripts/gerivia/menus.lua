@@ -400,9 +400,9 @@ function Menu.bot(player)
 		for _ in pairs(B.refillTargets(s)) do
 			nRefill = nRefill + 1
 		end
-		items[#items + 1] = { "Repor itens (VIP): " .. (nRefill > 0 and (nRefill .. " itens") or "desligado"), "refill" }
+		items[#items + 1] = { "Comprar supplies (VIP): " .. (nRefill > 0 and (nRefill .. " itens") or "desligado"), "refill" }
 	else
-		items[#items + 1] = { "Vender loot e repor poções: só VIP", "vipinfo" }
+		items[#items + 1] = { "Vender loot e comprar supplies: só VIP", "vipinfo" }
 	end
 
 	local choices = {}
@@ -453,7 +453,7 @@ function Menu.bot(player)
 			Menu.botRefill(p)
 		end,
 		vipinfo = function(p)
-			p:sendTextMessage(MESSAGE_EVENT_ADVANCE, "Com VIP o bot vende o loot escolhido e repõe poções sem sair da hunt, e caça em respawn privado.")
+			p:sendTextMessage(MESSAGE_EVENT_ADVANCE, "Com VIP o bot vende o loot escolhido e compra poções, runas e munição sem sair da hunt, e caça em respawn privado.")
 			Menu.bot(p)
 		end,
 	}
@@ -691,30 +691,39 @@ function Menu.botSell(player)
 	})
 end
 
+local REFILL_CATEGORIES = {
+	{ id = "potion", label = "Poções" },
+	{ id = "rune", label = "Runas" },
+	{ id = "ammo", label = "Munição" },
+}
+
 function Menu.botRefill(player)
 	if not player:isVip() then
 		return Menu.bot(player)
 	end
 	local B = Bot()
-	local prices = Gerivia.BotConfig.vip.supplyPrices
 	local targets = B.refillTargets(B.getSettings(player))
-	local names = {}
-	for name in pairs(prices) do
-		names[#names + 1] = name
+	local cats, choices = {}, {}
+	for _, cat in ipairs(REFILL_CATEGORIES) do
+		local usable = B.usableSupplies(player, cat.id)
+		if #usable > 0 then
+			local on = 0
+			for _, e in ipairs(usable) do
+				if (targets[e.item] or 0) > 0 then
+					on = on + 1
+				end
+			end
+			cats[#cats + 1] = cat
+			choices[#choices + 1] = string.format("%s: %s", cat.label, on > 0 and (on .. " marcados") or "nenhum")
+		end
 	end
-	table.sort(names)
-	local choices = {}
-	for i, n in ipairs(names) do
-		local qty = targets[n] or 0
-		choices[i] = string.format("%s (%s gp): %s", n, fmt(prices[n]), qty > 0 and ("manter " .. qty) or "não repor")
-	end
-	local msg = "Escolha o item e a quantidade que o bot mantém na mochila.\nEle compra com o dinheiro do banco a cada minuto, sem sair da hunt."
-	window(player, "Repor itens (VIP)", msg, choices, {
+	local msg = "Compra automática: escolha o item e quantos o bot mantém na mochila.\nQuando ficar abaixo disso ele compra com o dinheiro do banco, sem sair da hunt (confere a cada minuto).\nSó aparecem itens que o seu personagem já consegue usar."
+	window(player, "Comprar supplies (VIP)", msg, choices, {
 		{
-			"Quantidade",
+			"Abrir",
 			function(p, idx)
-				if names[idx or 0] then
-					Menu.botRefillAmount(p, names[idx])
+				if cats[idx or 0] then
+					Menu.botRefillCategory(p, cats[idx].id)
 				else
 					Menu.botRefill(p)
 				end
@@ -724,10 +733,42 @@ function Menu.botRefill(player)
 	})
 end
 
-function Menu.botRefillAmount(player, name)
+function Menu.botRefillCategory(player, category)
+	if not player:isVip() then
+		return Menu.bot(player)
+	end
+	local B = Bot()
+	local targets = B.refillTargets(B.getSettings(player))
+	local entries = B.usableSupplies(player, category)
+	local choices, label = {}, category
+	for _, cat in ipairs(REFILL_CATEGORIES) do
+		if cat.id == category then
+			label = cat.label
+		end
+	end
+	for i, e in ipairs(entries) do
+		local qty = targets[e.item] or 0
+		choices[i] = string.format("%s (%s gp): %s", e.item, fmt(e.price), qty > 0 and ("manter " .. qty) or "não comprar")
+	end
+	window(player, label .. " (VIP)", "Escolha o item e depois a quantidade.", choices, {
+		{
+			"Quantidade",
+			function(p, idx)
+				if entries[idx or 0] then
+					Menu.botRefillAmount(p, entries[idx].item, category)
+				else
+					Menu.botRefillCategory(p, category)
+				end
+			end,
+		},
+		{ "Voltar", Menu.botRefill },
+	})
+end
+
+function Menu.botRefillAmount(player, name, category)
 	local choices = {}
 	for i, n in ipairs(REFILL_AMOUNTS) do
-		choices[i] = n == 0 and "Não repor" or ("Manter " .. n)
+		choices[i] = n == 0 and "Não comprar" or ("Manter " .. n)
 	end
 	window(player, name, "Quantos manter na mochila?", choices, {
 		{
@@ -741,10 +782,15 @@ function Menu.botRefillAmount(player, name)
 					B.set(p, "refillList", B.encodeRefill(targets))
 					B.set(p, "refillAmount", 0)
 				end
-				Menu.botRefill(p)
+				Menu.botRefillCategory(p, category or "potion")
 			end,
 		},
-		{ "Voltar", Menu.botRefill },
+		{
+			"Voltar",
+			function(p)
+				Menu.botRefillCategory(p, category or "potion")
+			end,
+		},
 	})
 end
 

@@ -108,7 +108,7 @@ Result = {
 	free = function() end,
 }
 
-local ITEMS = { ["great health potion"] = { id = 239, w = 310 }, ["great mana potion"] = { id = 238, w = 310 }, ["strong mana potion"] = { id = 237, w = 290 }, ["wolf paw"] = { id = 5897, w = 80 } }
+local ITEMS = { ["sudden death rune"] = { id = 3155, w = 70 }, ["paralyse rune"] = { id = 3165, w = 70 }, ["power bolt"] = { id = 3450, w = 90 }, ["arrow"] = { id = 3447, w = 70 }, ["great spirit potion"] = { id = 7642, w = 310 }, ["great health potion"] = { id = 239, w = 310 }, ["great mana potion"] = { id = 238, w = 310 }, ["strong mana potion"] = { id = 237, w = 290 }, ["wolf paw"] = { id = 5897, w = 80 } }
 function ItemType(name)
 	local d = ITEMS[name]
 	return {
@@ -718,12 +718,16 @@ check(Gerivia.Bot.getSettings(m).attackSpells == "exori", "marca magia de ataque
 press(m, "Marcar", "(exori)")
 check(Gerivia.Bot.getSettings(m).attackSpells == "", "desmarca magia de ataque")
 press(m, "Voltar")
-press(m, "Abrir", "Repor itens")
+press(m, "Abrir", "Comprar supplies")
+press(m, "Abrir", "Poções")
 press(m, "Quantidade", "great health potion")
 press(m, "Escolher", "Manter 100")
+check(lastWindow[10].title:find("Poções"), "volta para a lista de poções")
 press(m, "Quantidade", "strong mana potion")
 press(m, "Escolher", "Manter 50")
 check(Gerivia.Bot.getSettings(m).refillList == "great health potion=100;strong mana potion=50", "reposição por item e quantidade")
+press(m, "Voltar")
+check(lastWindow[10].choices[1].text:find("2 marcados", 1, true), "categoria mostra quantos itens marcados")
 press(m, "Voltar")
 press(m, "Abrir", "Vender loot")
 press(m, "Marcar", "wolf paw")
@@ -1190,6 +1194,76 @@ local replacement = newPlayer({ id = 62, items = { [239] = 50 } })
 function replacement:getGuid() return 6300 end
 B.tick(62, oldSession)
 check(not B.active[62] and #replacement.moves == 0, "tick antigo nao controla personagem que reutilizou o ID")
+
+
+-- ---------- compra automática de runas e munição (VIP) ----------
+local B2 = Gerivia.Bot
+local sorcBuyer = newPlayer({ id = 70, vip = true, bank = 100000, level = 60, magicLevel = 20, vocationBase = 1 })
+check(B2.supplyProblem(sorcBuyer, "sudden death rune") == nil, "sorcerer ML 20 compra SD")
+check(B2.supplyProblem(sorcBuyer, "paralyse rune"):find("vocação"), "paralyse só druid")
+check(B2.supplyProblem(sorcBuyer, "power bolt"):find("vocação"), "sorcerer não compra bolt")
+local lowMl = newPlayer({ id = 71, vip = true, level = 60, magicLevel = 10, vocationBase = 1 })
+check(B2.supplyProblem(lowMl, "sudden death rune"):find("magic level 15"), "SD exige ML 15")
+local function hasItem(list, name)
+	for _, e in ipairs(list) do
+		if e.item == name then
+			return true
+		end
+	end
+	return false
+end
+check(hasItem(B2.usableSupplies(sorcBuyer, "rune"), "sudden death rune") and not hasItem(B2.usableSupplies(lowMl, "rune"), "sudden death rune"), "menu mostra só runas que consegue usar")
+check(#B2.usableSupplies(sorcBuyer, "ammo") == 3, "sorcerer só vê lanças na munição")
+B2.set(sorcBuyer, "refillList", "great health potion=5;paralyse rune=5;sudden death rune=50")
+local spent = B2.refill(sorcBuyer, B2.getSettings(sorcBuyer))
+check(sorcBuyer.items[3155] == 50 and spent == 50 * 135 and sorcBuyer.bank == 100000 - 50 * 135, "compra 50 SD com o banco")
+check((sorcBuyer.items[3165] or 0) == 0 and (sorcBuyer.items[239] or 0) == 0, "não compra item que não consegue usar")
+local saw = false
+for _, msg in ipairs(sorcBuyer.msgs) do
+	saw = saw or (msg:find("Não comprou", 1, true) ~= nil and msg:find("paralyse", 1, true) ~= nil)
+end
+check(saw, "avisa o que não comprou e por quê")
+sorcBuyer.items[3155] = 45
+check(B2.refill(sorcBuyer, B2.getSettings(sorcBuyer)) == 5 * 135 and sorcBuyer.items[3155] == 50, "completa só o que falta")
+
+-- mochila cheia: não cobra o que não coube
+local pal = newPlayer({ id = 72, vip = true, bank = 100000, level = 60, vocationBase = 3 })
+local room = 150
+Game.createItem = function(id, n)
+	return { id = id, n = n }
+end
+RETURNVALUE_NOERROR = 0
+function pal:addItemEx(item)
+	if item.n > room then
+		return 1
+	end
+	room = room - item.n
+	self.items[item.id] = (self.items[item.id] or 0) + item.n
+	return 0
+end
+B2.set(pal, "refillList", "power bolt=300")
+check(B2.refill(pal, B2.getSettings(pal)) == 100 * 7 and pal.items[3450] == 100 and pal.bank == 100000 - 700, "mochila cheia: cobra só as pilhas que entraram")
+Game.createItem = nil
+
+-- HUD manda só os itens que o personagem usa, com a categoria
+local opts
+function sorcBuyer:sendExtendedOpcode(_, buf)
+	opts = buf
+	return true
+end
+Gerivia.BotHud.sendState(sorcBuyer)
+local sup = opts and opts:match('"supplies":(%b[])') or ""
+check(sup:find('"category":"rune"', 1, true) and sup:find("sudden death rune", 1, true) and not sup:find("paralyse", 1, true) and not sup:find("bolt", 1, true), "HUD lista só supplies usáveis, com categoria")
+
+-- spirit potion cura vida e mana
+local pal2 = newPlayer({ id = 73, vip = true, level = 100, vocationBase = 3, hp = 200, items = { [7642] = 5 } })
+pal2.mana = 100
+B2.set(pal2, "healPotion", "great spirit potion")
+B2.set(pal2, "healAt", 60)
+B2.start(pal2)
+B2.tick(73, B2.active[73].session)
+check(pal2.hp > 200 and pal2.mana > 100 and pal2.items[7642] == 4, "great spirit potion cura vida e mana")
+B2.stop(pal2, "teste")
 
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

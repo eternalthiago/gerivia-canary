@@ -40,6 +40,10 @@ Gerivia.BotConfig = {
 		["strong health potion"] = { 250, 350 },
 		["great health potion"] = { 425, 575 },
 		["ultimate health potion"] = { 650, 850 },
+		["supreme health potion"] = { 875, 1125 },
+		-- spirit potions curam vida e mana (estão nas duas listas)
+		["great spirit potion"] = { 250, 350 },
+		["ultimate spirit potion"] = { 420, 580 },
 	},
 	-- Mesmas exigências da poção usada à mão (data/scripts/actions/items/potions.lua):
 	-- nível mínimo e vocações (ids base: 1 sorcerer, 2 druid, 3 paladin, 4 knight, 9 monk; vazio = todas).
@@ -50,12 +54,17 @@ Gerivia.BotConfig = {
 		["strong mana potion"] = { level = 50 },
 		["great mana potion"] = { level = 80, vocations = { 1, 2, 3, 9 } },
 		["ultimate mana potion"] = { level = 130, vocations = { 1, 2 } },
+		["supreme health potion"] = { level = 200, vocations = { 4 } },
+		["great spirit potion"] = { level = 80, vocations = { 3, 9 } },
+		["ultimate spirit potion"] = { level = 130, vocations = { 3, 9 } },
 	},
 	manaPotions = {
 		["mana potion"] = { 75, 125 },
 		["strong mana potion"] = { 115, 185 },
 		["great mana potion"] = { 150, 250 },
 		["ultimate mana potion"] = { 425, 575 },
+		["great spirit potion"] = { 100, 200 },
+		["ultimate spirit potion"] = { 250, 350 },
 	},
 
 	alerts = {
@@ -78,16 +87,56 @@ Gerivia.BotConfig = {
 		autoRefill = true,
 		serviceEveryMs = 60000, -- a cada quanto tempo vende/repõe
 		maxRefillPerItem = 500,
-		-- Preço de compra das poções (cobrado do banco)
-		supplyPrices = {
-			["health potion"] = 50,
-			["strong health potion"] = 100,
-			["great health potion"] = 190,
-			["ultimate health potion"] = 310,
-			["mana potion"] = 56,
-			["strong mana potion"] = 93,
-			["great mana potion"] = 144,
-			["ultimate mana potion"] = 438,
+		-- Compra automática (VIP): itens que o bot pode comprar, na ordem do menu.
+		-- Preço por unidade, cobrado do banco. O bot só compra o que o personagem
+		-- consegue usar: poções seguem potionRules; runas e munição usam level,
+		-- magLevel e vocations (ids base: 1 sorcerer, 2 druid, 3 paladin, 4 knight, 9 monk)
+		-- iguais aos de data/scripts/runes e data/items/items.xml.
+		supplyCatalog = {
+			{ item = "health potion", price = 50, category = "potion" },
+			{ item = "strong health potion", price = 100, category = "potion" },
+			{ item = "great health potion", price = 190, category = "potion" },
+			{ item = "ultimate health potion", price = 310, category = "potion" },
+			{ item = "supreme health potion", price = 625, category = "potion" },
+			{ item = "mana potion", price = 56, category = "potion" },
+			{ item = "strong mana potion", price = 93, category = "potion" },
+			{ item = "great mana potion", price = 144, category = "potion" },
+			{ item = "ultimate mana potion", price = 438, category = "potion" },
+			{ item = "great spirit potion", price = 228, category = "potion" },
+			{ item = "ultimate spirit potion", price = 438, category = "potion" },
+
+			{ item = "intense healing rune", price = 95, category = "rune", level = 15, magLevel = 1 },
+			{ item = "ultimate healing rune", price = 175, category = "rune", level = 24, magLevel = 4 },
+			{ item = "heavy magic missile rune", price = 12, category = "rune", level = 25, magLevel = 3 },
+			{ item = "stalagmite rune", price = 12, category = "rune", level = 24, magLevel = 3 },
+			{ item = "holy missile rune", price = 16, category = "rune", level = 27, magLevel = 4, vocations = { 3 } },
+			{ item = "fireball rune", price = 30, category = "rune", level = 27, magLevel = 4 },
+			{ item = "icicle rune", price = 30, category = "rune", level = 28, magLevel = 4 },
+			{ item = "stone shower rune", price = 37, category = "rune", level = 28, magLevel = 4 },
+			{ item = "thunderstorm rune", price = 47, category = "rune", level = 28, magLevel = 4 },
+			{ item = "great fireball rune", price = 57, category = "rune", level = 30, magLevel = 4 },
+			{ item = "avalanche rune", price = 57, category = "rune", level = 30, magLevel = 4 },
+			{ item = "explosion rune", price = 31, category = "rune", level = 31, magLevel = 6 },
+			{ item = "magic wall rune", price = 116, category = "rune", level = 32, magLevel = 9 },
+			{ item = "sudden death rune", price = 135, category = "rune", level = 45, magLevel = 15 },
+			{ item = "paralyse rune", price = 700, category = "rune", level = 54, magLevel = 18, vocations = { 2 } },
+
+			{ item = "spear", price = 9, category = "ammo" },
+			{ item = "royal spear", price = 15, category = "ammo", level = 25 },
+			{ item = "enchanted spear", price = 30, category = "ammo", level = 42 },
+			{ item = "arrow", price = 3, category = "ammo", vocations = { 3 } },
+			{ item = "sniper arrow", price = 5, category = "ammo", level = 20, vocations = { 3 } },
+			{ item = "tarsal arrow", price = 6, category = "ammo", level = 30, vocations = { 3 } },
+			{ item = "onyx arrow", price = 7, category = "ammo", level = 40, vocations = { 3 } },
+			{ item = "crystalline arrow", price = 20, category = "ammo", level = 90, vocations = { 3 } },
+			{ item = "bolt", price = 4, category = "ammo", vocations = { 3 } },
+			{ item = "piercing bolt", price = 5, category = "ammo", level = 30, vocations = { 3 } },
+			{ item = "vortex bolt", price = 6, category = "ammo", level = 40, vocations = { 3 } },
+			{ item = "power bolt", price = 7, category = "ammo", level = 55, vocations = { 3 } },
+			{ item = "drill bolt", price = 12, category = "ammo", level = 70, vocations = { 3 } },
+			{ item = "prismatic bolt", price = 20, category = "ammo", level = 90, vocations = { 3 } },
+			{ item = "throwing star", price = 42, category = "ammo", vocations = { 3 } },
+			{ item = "assassin star", price = 100, category = "ammo", level = 80, vocations = { 3 } },
 		},
 		-- Preço de venda dos itens que o jogador pode escolher vender (pago no banco).
 		-- Só itens desta lista podem ser vendidos pelo bot.
@@ -134,3 +183,12 @@ Gerivia.BotConfig = {
 		},
 	},
 }
+
+-- Preço por nome (usado pelo HUD, menus e site); vem do catálogo acima.
+do
+	local vip = Gerivia.BotConfig.vip
+	vip.supplyPrices = {}
+	for _, e in ipairs(vip.supplyCatalog) do
+		vip.supplyPrices[e.item] = e.price
+	end
+end

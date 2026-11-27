@@ -68,6 +68,16 @@ local function priced(t)
 	return out
 end
 
+-- Compra automática: só o que o personagem consegue usar, na ordem do catálogo
+-- (poções, runas, munição). category vai junto para o cliente poder agrupar.
+local function usableSupplies(player)
+	local out = {}
+	for _, e in ipairs(Bot.usableSupplies(player)) do
+		out[#out + 1] = { item = e.item, price = e.price, category = e.category }
+	end
+	return out
+end
+
 local function options(player)
 	local vip = player:isVip()
 	return {
@@ -83,7 +93,7 @@ local function options(player)
 		maxPercent = 95,
 		vip = vip,
 		sellable = vip and priced(cfg().vip.sellPrices) or {},
-		supplies = vip and priced(cfg().vip.supplyPrices) or {},
+		supplies = vip and usableSupplies(player) or {},
 		maxRefillPerItem = cfg().vip.maxRefillPerItem,
 	}
 end

@@ -70,7 +70,7 @@ Se a ação foi recusada, antes vem um `error` com o motivo.
 | `walkMode` | texto | `auto` (rota se tiver pontos, senão explora), `route`, `explore` (anda sozinho em volta de onde ligou), `stay` (parado). |
 | `exploreRadius` | número | Raio do explorar, de `options.exploreRadius.min` a `.max`. |
 | `sellList` | lista de textos | **VIP**. Itens de `options.sellable`. |
-| `refillList` | lista de `{item, amount}` | **VIP**. Itens de `options.supplies`, quantidade até `options.maxRefillPerItem`. |
+| `refillList` | lista de `{item, amount}` | **VIP** (compra automática). Itens do catálogo `vip.supplyCatalog` (poções, runas, munição), quantidade até `options.maxRefillPerItem`. O bot só compra os que o personagem consegue usar (nível, magic level, vocação). |
 
 Para ligar, o personagem precisa ter cura configurada (poção de vida ou magia de cura);
 senão vem `error` com "Configure a cura antes...".
@@ -107,7 +107,9 @@ Tudo do `status` (abaixo) mais:
     "exploreRadius": {"min": 3, "max": 15, "default": 8},
     "vip": true,
     "sellable": [{"item": "wolf paw", "price": 70}],
-    "supplies": [{"item": "great health potion", "price": 190}],
+    "supplies": [{"item": "great health potion", "price": 190, "category": "potion"},
+                 {"item": "sudden death rune", "price": 135, "category": "rune"},
+                 {"item": "power bolt", "price": 7, "category": "ammo"}],
     "maxRefillPerItem": 500
   }
 }
@@ -143,7 +145,7 @@ usar (aprendidas, da vocação, premium só com VIP).
 
 ### `alert`
 `{"t":"alert","kind":"low-health","text":"Vida baixa: 25%."}`. `kind`: `low-health`,
-`low-supply`, `low-capacity`, `player-near`, `death`, `stop`. Os mesmos alertas também
+`low-supply`, `supply-rule` (compra automática pulou item que o personagem não pode usar), `low-capacity`, `player-near`, `death`, `stop`. Os mesmos alertas também
 saem como mensagem no jogo e vão para a tabela `gerivia_alerts`.
 
 ### `error`
