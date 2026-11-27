@@ -8,6 +8,15 @@ local function cfg()
 	return Gerivia.Config.idle
 end
 
+-- Rate de XP do servidor (stages de data/stages.lua). O addExperience do Lua
+-- não passa pelo onGainExperience, então o multiplicador entra no cálculo.
+local function xpRate(player)
+	if player and player.getFinalBaseRateExperience then
+		return player:getFinalBaseRateExperience() or 1
+	end
+	return 1
+end
+
 local function activeHunt(guid)
 	local resultId = db.storeQuery("SELECT * FROM `idle_hunts` WHERE `player_id` = " .. guid .. " AND `status` = 'active' LIMIT 1")
 	if not resultId then
@@ -67,7 +76,7 @@ local function listAreas(player)
 		if player:getLevel() < area.minLevel then
 			lines[#lines + 1] = string.format("- %s [%s]: bloqueada até o nível %d", area.name, area.id, area.minLevel)
 		else
-			local e = Gerivia.IdleCalc.estimate(area, snap, 8, Gerivia.Config)
+			local e = Gerivia.IdleCalc.estimate(area, snap, 8, Gerivia.Config, xpRate(player))
 			lines[#lines + 1] = string.format("- %s [%s]: eficiência %d%%, ~%d XP, ~%d gp, supplies %d gp%s", area.name, area.id, math.floor(e.efficiency * 100), e.xp, e.gold, e.suppliesCost, e.risky and " (risco de recuo)" or "")
 		end
 	end
@@ -157,6 +166,7 @@ Gerivia.Idle = {
 	snapshot = snapshotOf,
 	activeHunt = activeHunt,
 	listText = listAreas,
+	xpRate = xpRate,
 }
 
 local talk = TalkAction("!idle")
@@ -264,7 +274,7 @@ function loginEvent.onLogin(player)
 		maxSeconds = row.maxSeconds,
 		seed = row.seed,
 		config = Gerivia.Config,
-		xpRate = 1, -- o rate do servidor é aplicado pelo próprio addExperience/stages, ajustar no beta
+		xpRate = xpRate(player),
 	})
 
 	local goldFromMissing, delivered = deliverItems(player, res.items)
