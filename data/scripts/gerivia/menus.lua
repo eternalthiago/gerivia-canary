@@ -387,6 +387,7 @@ function Menu.bot(player)
 		{ string.format("Mana com poção: %s", s.manaPotion ~= "" and (s.manaPotion .. " abaixo de " .. s.manaAt .. "%") or "nenhuma"), "mana" },
 		{ string.format("Magia de cura: %s", s.healSpell ~= "" and (s.healSpell .. " abaixo de " .. s.healSpellAt .. "%") or "nenhuma"), "healspell" },
 		{ "Magias de ataque: " .. listText(s.attackSpells, "nenhuma"), "attack" },
+		{ "Runa de ataque: " .. (s.attackRune ~= "" and s.attackRune or "nenhuma"), "rune" },
 		{ "Alvos: " .. listText(s.targets, "todos"), "targets" },
 		{ "Comer sozinho: " .. (s.eatEnabled ~= 0 and "ligado" or "desligado"), "eat" },
 	}
@@ -439,6 +440,9 @@ function Menu.bot(player)
 			local B = Bot()
 			B.set(p, "eatEnabled", B.getSettings(p).eatEnabled ~= 0 and 0 or 1)
 			Menu.bot(p)
+		end,
+		rune = function(p)
+			Menu.botAttackRune(p)
 		end,
 		targets = function(p)
 			Menu.botTargets(p)
@@ -596,6 +600,31 @@ function Menu.botAttackSpells(player)
 					end
 				end
 				Menu.botAttackSpells(p)
+			end,
+		},
+		{ "Voltar", Menu.bot },
+	})
+end
+
+function Menu.botAttackRune(player)
+	local B = Bot()
+	local runes = B.usableAttackRunes(player)
+	local current = B.getSettings(player).attackRune
+	local choices = { (current == "" and "[x] " or "[ ] ") .. "Nenhuma" }
+	for _, name in ipairs(runes) do
+		choices[#choices + 1] = (current == name and "[x] " or "[ ] ") .. name
+	end
+	local msg = #runes > 0 and "O bot usa a runa no alvo antes das magias de ataque. Ela precisa estar na mochila (VIP pode ligar a compra automática)." or "Você ainda não consegue usar nenhuma runa de ataque (nível ou magic level)."
+	window(player, "Runa de ataque", msg, choices, {
+		{
+			"Escolher",
+			function(p, idx)
+				if idx == 1 then
+					B.set(p, "attackRune", "")
+				elseif runes[(idx or 0) - 1] then
+					B.set(p, "attackRune", runes[idx - 1])
+				end
+				Menu.bot(p)
 			end,
 		},
 		{ "Voltar", Menu.bot },

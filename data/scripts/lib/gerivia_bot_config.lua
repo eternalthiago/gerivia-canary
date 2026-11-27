@@ -14,6 +14,21 @@ Gerivia.BotConfig = {
 	targetRangeY = 5,
 	maxWaypoints = 30,
 	maxAttackSpells = 3,
+	-- Runas que o bot pode usar sozinho no alvo (precisam estar na mochila;
+	-- nível, magic level, vocação e cooldown são os do jogo).
+	attackRunes = {
+		"sudden death rune",
+		"great fireball rune",
+		"avalanche rune",
+		"thunderstorm rune",
+		"stone shower rune",
+		"explosion rune",
+		"icicle rune",
+		"fireball rune",
+		"holy missile rune",
+		"heavy magic missile rune",
+		"stalagmite rune",
+	},
 	potionCooldownMs = 1000,
 	spellAttemptMs = 1000,
 	pauseWhenPlayerNear = false, -- true: pausa o ataque se outro jogador (fora da party) aparecer na tela

@@ -86,6 +86,7 @@ local function options(player)
 		attackSpells = knownSpells(player, 1),
 		healSpells = knownSpells(player, 2),
 		maxAttackSpells = cfg().maxAttackSpells,
+		attackRunes = Bot.usableAttackRunes(player),
 		maxWaypoints = cfg().maxWaypoints,
 		maxTargets = hudCfg().maxTargets,
 		walkModes = { "auto", "route", "explore", "stay" },
@@ -120,6 +121,7 @@ local function settings(player)
 		healSpell = s.healSpell,
 		attackSpells = Bot.split(s.attackSpells),
 		eatEnabled = s.eatEnabled ~= 0,
+		attackRune = s.attackRune,
 		targets = Bot.split(s.targets),
 		sellList = Bot.split(s.sellList),
 		refillList = refill,
@@ -291,6 +293,16 @@ function Hud.apply(player, key, value)
 			end
 		end
 		Bot.set(player, key, table.concat(list, ";"))
+	elseif key == "attackRune" then
+		value = type(value) == "string" and value:lower() or nil
+		if value == nil or (value ~= "" and not Bot.isAttackRune(value)) then
+			return false, "Runa desconhecida."
+		end
+		local problem = value ~= "" and Bot.supplyProblem(player, value)
+		if problem then
+			return false, problem
+		end
+		Bot.set(player, key, value)
 	elseif key == "targets" then
 		local list = stringList(value, hudCfg().maxTargets)
 		if not list then

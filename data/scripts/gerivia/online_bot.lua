@@ -50,6 +50,7 @@ local defaults = {
 	healSpell = "",
 	attackSpells = "", -- separadas por ;
 	eatEnabled = 1, -- come sozinho a comida da mochila
+	attackRune = "", -- runa usada no alvo (vazio = nenhuma)
 	targets = "", -- vazio = todos; nomes separados por ;
 	route = "", -- "x,y,z;x,y,z"
 	sellList = "", -- itens separados por ;
@@ -493,11 +494,69 @@ local function pickTarget(player, targets, others)
 	return nil
 end
 
-local function castAttack(player, state, s)
-	if nowMs() < state.nextAttackSpell or not player.castSpellByWords then
+-- Runas de ataque que o personagem consegue usar agora (na ordem da config).
+function Bot.isAttackRune(name)
+	for _, n in ipairs(cfg().attackRunes or {}) do
+		if n == name then
+			return true
+		end
+	end
+	return false
+end
+
+function Bot.usableAttackRunes(player)
+	local out = {}
+	for _, name in ipairs(cfg().attackRunes or {}) do
+		if not (Bot.supplyProblem and Bot.supplyProblem(player, name)) then
+			out[#out + 1] = name
+		end
+	end
+	return out
+end
+
+local runeIds = {}
+-- Usa a runa escolhida no alvo (C++ player:useRuneOnCreature). Devolve true se usou.
+local function useAttackRune(player, state, s, target)
+	local name = s.attackRune or ""
+	if name == "" or not target or not player.useRuneOnCreature then
+		return false
+	end
+	local id = runeIds[name]
+	if not id then
+		local itemType = ItemType(name)
+		id = itemType and itemType:getId() or 0
+		runeIds[name] = id
+	end
+	if id == 0 then
+		return false
+	end
+	if player:getItemCount(id) < 1 then
+		local refilling = player:isVip() and (Bot.refillTargets(s)[name] or 0) > 0
+		Bot.alert(player, "no-rune", string.format("Acabaram as %s.%s", name, refilling and " O bot compra mais na próxima reposição." or " Compre mais ou use a compra automática (VIP)."), state)
+		return false
+	end
+	local problem = Bot.supplyProblem and Bot.supplyProblem(player, name)
+	if problem then
+		Bot.alert(player, "rune-rule", problem, state)
+		return false
+	end
+	if player:useRuneOnCreature(id, target) then
+		state.runesUsed = (state.runesUsed or 0) + 1
+		return true
+	end
+	return false
+end
+
+local function castAttack(player, state, s, target)
+	if nowMs() < state.nextAttackSpell then
 		return
 	end
 	state.nextAttackSpell = nowMs() + cfg().spellAttemptMs
+	-- a runa vem primeiro: quem escolheu uma runa quer usá-la; as magias
+	-- entram quando ela não pode ser usada (cooldown, acabou, fora de alcance)
+	if useAttackRune(player, state, s, target) or not player.castSpellByWords then
+		return
+	end
 	for _, words in ipairs(splitCached(s.attackSpells)) do
 		if player:castSpellByWords(words) then
 			return
@@ -919,6 +978,7 @@ local function settingsJson(player)
 		healSpellAt = st.healSpellAt,
 		healSpell = st.healSpell,
 		attackSpells = split(st.attackSpells),
+		attackRune = st.attackRune,
 		targets = split(st.targets),
 		sellList = split(st.sellList),
 		refillList = refill,
@@ -1148,7 +1208,7 @@ function Bot.tick(playerId, session)
 		state.exploreGoal = nil
 		state.phase = "fighting"
 		state.lastWalkPos, state.stuckTicks = nil, 0
-		castAttack(player, state, s)
+		castAttack(player, state, s, target)
 	elseif s.walkEnabled ~= 0 then
 		player:setFollowCreature(nil)
 		local route = state.privateRoom and state.privateRoom.route or parseRoute(s.route)
@@ -1266,6 +1326,7 @@ local function status(player)
 		string.format("Cura: %s abaixo de %d%% | Magia de cura: %s abaixo de %d%%", s.healPotion ~= "" and s.healPotion or "-", s.healAt, s.healSpell ~= "" and s.healSpell or "-", s.healSpellAt),
 		string.format("Mana: %s abaixo de %d%%", s.manaPotion ~= "" and s.manaPotion or "-", s.manaAt),
 		"Magias de ataque: " .. (s.attackSpells ~= "" and s.attackSpells:gsub(";", ", ") or "-"),
+		"Runa de ataque: " .. (s.attackRune ~= "" and s.attackRune or "-"),
 		"Alvos: " .. (s.targets ~= "" and s.targets:gsub(";", ", ") or "todos"),
 		"Rota: " .. #parseRoute(s.route) .. " pontos",
 		"Vender (VIP): " .. (s.sellList ~= "" and s.sellList:gsub(";", ", ") or "-"),

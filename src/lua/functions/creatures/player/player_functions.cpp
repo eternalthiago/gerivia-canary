@@ -12,6 +12,7 @@
 #include "account/account.hpp"
 #include "creatures/appearance/mounts/mounts.hpp"
 #include "creatures/combat/spells.hpp"
+#include "lua/creature/actions.hpp"
 #include "creatures/creature.hpp"
 #include "creatures/interactions/chat.hpp"
 #include "creatures/monsters/monsters.hpp"
@@ -391,6 +392,7 @@ void PlayerFunctions::init(lua_State* L) {
 	Lua::registerMethod(L, "Player", "getIdleTime", PlayerFunctions::luaPlayerGetIdleTime);
 	Lua::registerMethod(L, "Player", "resetIdleTime", PlayerFunctions::luaPlayerResetIdleTime);
 	Lua::registerMethod(L, "Player", "castSpellByWords", PlayerFunctions::luaPlayerCastSpellByWords);
+	Lua::registerMethod(L, "Player", "useRuneOnCreature", PlayerFunctions::luaPlayerUseRuneOnCreature);
 	Lua::registerMethod(L, "Player", "autoWalk", PlayerFunctions::luaPlayerAutoWalk);
 	Lua::registerMethod(L, "Player", "getAutoWalkSize", PlayerFunctions::luaPlayerGetAutoWalkSize);
 	Lua::registerMethod(L, "Player", "getFreeBackpackSlots", PlayerFunctions::luaPlayerGetFreeBackpackSlots);
@@ -4126,6 +4128,43 @@ int PlayerFunctions::luaPlayerCastSpellByWords(lua_State* L) {
 
 	const TalkActionResult_t result = g_spells().playerSaySpell(player, words);
 	Lua::pushBoolean(L, result == TALKACTION_BREAK);
+	return 1;
+}
+
+/***
+ * @function Player:useRuneOnCreature
+ * Uses a rune from the player's inventory on a creature, as if the player had
+ * used it with the mouse: level, magic level, vocation, cooldown, range and
+ * line of sight checks all apply, and one rune is consumed. Gerivia bot.
+ * @param itemId number
+ * @param creature Creature
+ * @return boolean true only when the rune was used
+ */
+int PlayerFunctions::luaPlayerUseRuneOnCreature(lua_State* L) {
+	// player:useRuneOnCreature(itemId, creature)
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	const auto itemId = Lua::getNumber<uint16_t>(L, 2, 0);
+	const auto &creature = Lua::getCreature(L, 3);
+	if (!player || !creature || itemId == 0 || !g_spells().getRuneSpell(itemId)) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	const Position &toPos = creature->getPosition();
+	if (!Position::areInRange<7, 5, 0>(toPos, player->getPosition()) || !player->canDoAction()) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	const auto &item = g_game().findItemOfType(player, itemId, true, -1);
+	const auto &parent = creature->getParent();
+	if (!item || !parent || g_actions().canUse(player, toPos, item) != RETURNVALUE_NOERROR) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	const bool used = g_actions().useItemEx(player, item->getPosition(), toPos, parent->getThingIndex(creature), item, false, creature);
+	Lua::pushBoolean(L, used);
 	return 1;
 }
 

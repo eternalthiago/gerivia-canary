@@ -70,6 +70,7 @@ Se a ação foi recusada, antes vem um `error` com o motivo.
 | `walkMode` | texto | `auto` (rota se tiver pontos, senão explora), `route`, `explore` (anda sozinho em volta de onde ligou), `stay` (parado). |
 | `exploreRadius` | número | Raio do explorar, de `options.exploreRadius.min` a `.max`. |
 | `sellList` | lista de textos | **VIP**. Itens de `options.sellable`. |
+| `attackRune` | texto | Runa que o bot usa no alvo antes das magias de ataque (`""` = nenhuma). Só uma de `options.attackRunes` (as que o personagem já consegue usar). Precisa do C++ `player:useRuneOnCreature`. |
 | `refillList` | lista de `{item, amount}` | **VIP** (compra automática). Itens do catálogo `vip.supplyCatalog` (poções, runas, munição), quantidade até `options.maxRefillPerItem`. O bot só compra os que o personagem consegue usar (nível, magic level, vocação). |
 
 Para ligar, o personagem precisa ter cura configurada (poção de vida ou magia de cura);
@@ -145,7 +146,7 @@ usar (aprendidas, da vocação, premium só com VIP).
 
 ### `alert`
 `{"t":"alert","kind":"low-health","text":"Vida baixa: 25%."}`. `kind`: `low-health`,
-`low-supply`, `supply-rule` (compra automática pulou item que o personagem não pode usar), `low-capacity`, `player-near`, `death`, `stop`. Os mesmos alertas também
+`low-supply`, `supply-rule` (compra automática pulou item que o personagem não pode usar), `no-rune` (acabou a runa de ataque), `rune-rule`, `low-capacity`, `player-near`, `death`, `stop`. Os mesmos alertas também
 saem como mensagem no jogo e vão para a tabela `gerivia_alerts`.
 
 ### `error`

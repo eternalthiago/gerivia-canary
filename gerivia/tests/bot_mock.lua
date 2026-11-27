@@ -1356,6 +1356,62 @@ check(hasFood, "menu de compra tem a categoria Comida")
 Gerivia.Menu.bot(vipEater)
 press(vipEater, "Abrir", "Comer sozinho")
 check(BE.getSettings(vipEater).eatEnabled == 0, "menu desliga comer sozinho")
+-- ---------- runa de ataque ----------
+local BR = Gerivia.Bot
+local runer = newPlayer({ id = 80, vip = true, level = 60, magicLevel = 20, vocationBase = 1, items = { [239] = 0, [3155] = 3 } })
+runer.used = {}
+function runer:useRuneOnCreature(id, target)
+	if (self.items[id] or 0) < 1 then
+		return false
+	end
+	self.items[id] = self.items[id] - 1
+	self.used[#self.used + 1] = { id = id, target = target }
+	return true
+end
+local runeNames = BR.usableAttackRunes(runer)
+check(runeNames[1] == "sudden death rune" and not (function()
+	for _, n in ipairs(runeNames) do
+		if n == "holy missile rune" then
+			return true
+		end
+	end
+end)(), "lista runas de ataque usáveis (sem holy missile para sorcerer)")
+check(BR.usableAttackRunes(newPlayer({ id = 81, level = 20, magicLevel = 2, vocationBase = 1 }))[1] == nil, "nível baixo não tem runa de ataque")
+BR.set(runer, "healSpell", "exura")
+BR.set(runer, "healSpellAt", 50)
+BR.set(runer, "attackRune", "sudden death rune")
+BR.set(runer, "attackSpells", "exori vis")
+BR.set(runer, "targets", "dragon")
+local dragon = newMonster("Dragon", 101, 100)
+runer.target = dragon
+BR.start(runer)
+ms = ms + 2000
+BR.tick(80, BR.active[80].session)
+check(#runer.used == 1 and runer.used[1].id == 3155 and runer.used[1].target == dragon and runer.items[3155] == 2, "usa a runa no alvo")
+check(#runer.cast == 0, "runa vem antes da magia")
+runer.items[3155] = 0
+ms = ms + 2000
+BR.tick(80, BR.active[80].session)
+check(runer.cast[#runer.cast] == "exori vis", "sem runa usa a magia de ataque")
+local warned = false
+for _, m in ipairs(runer.msgs) do
+	warned = warned or m:find("Acabaram as sudden death rune", 1, true) ~= nil
+end
+check(warned, "avisa que acabaram as runas")
+BR.stop(runer, "teste")
+dragon.hp = 0
+
+-- HUD aceita só runa conhecida e usável
+check(Gerivia.BotHud.apply(runer, "attackRune", "paralyse rune") == false, "HUD recusa runa que não é de ataque")
+check(Gerivia.BotHud.apply(runer, "attackRune", "holy missile rune") == false, "HUD recusa runa de outra vocação")
+check(Gerivia.BotHud.apply(runer, "attackRune", "great fireball rune") ~= false and BR.getSettings(runer).attackRune == "great fireball rune", "HUD salva runa de ataque")
+-- menu
+Gerivia.Menu.botAttackRune(runer)
+press(runer, "Escolher", "avalanche rune")
+check(BR.getSettings(runer).attackRune == "avalanche rune", "menu escolhe runa de ataque")
+Gerivia.Menu.botAttackRune(runer)
+press(runer, "Escolher", "Nenhuma")
+check(BR.getSettings(runer).attackRune == "", "menu tira a runa")
 
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)
