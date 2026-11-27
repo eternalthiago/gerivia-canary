@@ -25,6 +25,9 @@ namespace {
 	constexpr std::string_view WEB_TICKET_DESCRIPTOR = "@ingresso";
 	// Depois do 1o uso (lista de personagens), a entrada no mundo ainda aceita o ingresso por este tempo.
 	constexpr int64_t WEB_TICKET_GAME_SECONDS = 120;
+	// Cada entrada no mundo renova o ingresso por este tempo, para a reconexao automatica do
+	// cliente web funcionar depois de uma queda do servidor (o codigo so existe na memoria do cliente).
+	constexpr int64_t WEB_TICKET_RENEW_SECONDS = 6 * 60 * 60;
 
 	bool isValidWebTicketCode(const std::string &code) {
 		if (code.size() < 32 || code.size() > 128) {
@@ -72,7 +75,13 @@ uint32_t IOLoginData::resolveWebTicket(const std::string &code, bool loginStage)
 		"SELECT `account_id` FROM `gerivia_web_tickets` WHERE `id` = {} AND `used_at` IS NOT NULL AND `expires` >= {}",
 		escapedHash, now
 	));
-	return result ? result->getNumber<uint32_t>("account_id") : 0;
+	if (!result) {
+		return 0;
+	}
+	g_database().executeQuery(fmt::format(
+		"UPDATE `gerivia_web_tickets` SET `expires` = {} WHERE `id` = {}", now + WEB_TICKET_RENEW_SECONDS, escapedHash
+	));
+	return result->getNumber<uint32_t>("account_id");
 }
 
 bool IOLoginData::gameWorldAuthentication(const std::string &accountDescriptor, const std::string &password, std::string &characterName, uint32_t &accountId, bool oldProtocol, const uint32_t ip) {
