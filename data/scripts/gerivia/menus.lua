@@ -118,7 +118,7 @@ function Menu.idle(player)
 		if areaLocked(player, area) then
 			choices[i] = string.format("%s (nível %d+)", area.name, area.minLevel)
 		else
-			local e = Gerivia.IdleCalc.estimate(area, snap, 8, Gerivia.Config)
+			local e = Gerivia.IdleCalc.estimate(area, snap, 8, Gerivia.Config, Gerivia.Idle.xpRate(player))
 			choices[i] = string.format("%s: ~%s XP, ~%s gp em 8 h", area.name, fmt(e.xp), fmt(e.gold + e.itemsValue))
 		end
 	end
@@ -162,7 +162,7 @@ function Menu.idleArea(player, area)
 		return
 	end
 
-	local e = Gerivia.IdleCalc.estimate(area, Gerivia.Idle.snapshot(player), 1, Gerivia.Config)
+	local e = Gerivia.IdleCalc.estimate(area, Gerivia.Idle.snapshot(player), 1, Gerivia.Config, Gerivia.Idle.xpRate(player))
 	lines[#lines + 1] = string.format("Sua eficiência: %d%%%s", math.floor(e.efficiency * 100), e.risky and " (risco de recuar cedo)" or "")
 	lines[#lines + 1] = string.format("Por hora: ~%s XP, ~%s gp em ouro, ~%s gp em itens", fmt(e.xp), fmt(e.gold), fmt(e.itemsValue))
 	lines[#lines + 1] = string.format("Supplies: %s gp por hora (do banco; horas não usadas voltam)", fmt(area.suppliesPerHour))

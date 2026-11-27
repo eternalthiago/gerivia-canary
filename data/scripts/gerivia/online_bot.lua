@@ -147,6 +147,11 @@ function Bot.canUseSpell(player, words)
 	if spell:isPremium() and not player:isPremium() then
 		return false
 	end
+	-- Magias são liberadas por nível (auto_spells.lua); depois de perder nível
+	-- por morte o bot não deve escolher uma que o personagem não consegue lançar.
+	if (spell:level() or 0) > player:getLevel() or (spell:magicLevel() or 0) > player:getMagicLevel() then
+		return false
+	end
 	local vocations = spell:vocation()
 	if type(vocations) ~= "table" or next(vocations) == nil then
 		return true
@@ -987,7 +992,7 @@ function talk.onSay(player, words, param)
 			return true
 		end
 		if not Bot.canUseSpell(player, spell:lower()) then
-			player:sendCancelMessage("Você não consegue usar essa magia (precisa aprender, ser da sua vocação ou ter VIP).")
+			player:sendCancelMessage("Você não consegue usar essa magia (precisa ter o nível dela, ser da sua vocação ou ter VIP).")
 			return true
 		end
 		setSetting(player, "healSpellAt", math.min(95, tonumber(pct)))
@@ -998,7 +1003,7 @@ function talk.onSay(player, words, param)
 			setSetting(player, "attackSpells", "")
 		elseif rest ~= "" then
 			if not Bot.canUseSpell(player, rest:lower()) then
-				player:sendCancelMessage("Você não consegue usar essa magia (precisa aprender, ser da sua vocação ou ter VIP).")
+				player:sendCancelMessage("Você não consegue usar essa magia (precisa ter o nível dela, ser da sua vocação ou ter VIP).")
 				return true
 			end
 			local list, ok = appendList(s.attackSpells, rest:lower(), cfg().maxAttackSpells)
