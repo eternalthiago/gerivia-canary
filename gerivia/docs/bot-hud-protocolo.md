@@ -184,3 +184,11 @@ Salas configuradas manualmente são preservadas. Desligar retorna ao templo.
 
 Validação: 144 verificações em `gerivia/tests/bot_mock.lua`; teste isolado das
 arenas em `gerivia/tests/private_hunt_rooms_mock.lua`; aceitação em cliente real.
+
+### Capacidade cheia
+
+Capacidade baixa/zero gera somente o alerta `low-capacity`. Nunca encerra a
+sessão do bot: combate, rota, cura, mana e proteção durante a pausa continuam
+ativos. As verificações nativas de peso/espaço da coleta permanecem em vigor,
+e a venda/reposição VIP mantém suas regras existentes. Coberto por regressão
+com personagem gratuito, capacidade zero, combate, cura, mana e pausa.

@@ -601,11 +601,25 @@ bot.onSay(p, "!bot", "on")
 tick()
 check(#p.moves == 1, "anda pela rota sem alvo")
 
--- capacidade cheia para (sem VIP)
-p.cap = 2
+-- Capacidade cheia nunca abandona o personagem em combate (inclusive grátis).
+p.cap, p.hp, p.mana = 0, 400, 100
+ms = ms + 5000
+local capacityTarget = newMonster("Wolf", 112, 100)
 tick()
-check(not Gerivia.Bot.active[1], "para com capacidade cheia")
-check(alerts[#alerts]:find("capacidade cheia"), "alerta de fim salvo")
+check(Gerivia.Bot.active[1], "capacidade zero mantem bot ligado")
+check(p.hp > 400, "capacidade zero mantem cura ativa")
+check(p.target == capacityTarget, "capacidade zero mantem combate ativo")
+check(alerts[#alerts]:find("low%-capacity"), "capacidade cheia gera aviso sem encerrar sessao")
+ms = ms + 2000
+tick()
+check(p.mana > 100, "capacidade zero mantem recuperacao de mana")
+Gerivia.Bot.pause(p, true)
+p.hp = 400
+ms = ms + 2000
+tick()
+check(Gerivia.Bot.active[1] and Gerivia.Bot.active[1].paused and p.hp > 400, "capacidade zero durante pausa preserva a protecao")
+bot.onSay(p, "!bot", "off")
+creatures = {}
 p.cap = 100000
 
 -- VIP: vender e repor

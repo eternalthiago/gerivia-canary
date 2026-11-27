@@ -847,7 +847,7 @@ function Bot.tick(playerId, session)
 	end
 	local cap = player:getFreeCapacity() / 100
 	if cap < c.alerts.lowCapacity then
-		Bot.alert(player, "low-capacity", string.format("Capacidade baixa: %d oz.", math.floor(cap)), state)
+		Bot.alert(player, "low-capacity", string.format("Capacidade baixa: %d oz. O bot continua ativo.", math.floor(cap)), state)
 	end
 
 	-- serviço VIP (vender/repor)
@@ -859,12 +859,9 @@ function Bot.tick(playerId, session)
 		if c.vip.autoRefill then
 			state.suppliesSpent = (state.suppliesSpent or 0) + Bot.refill(player, s)
 		end
-		cap = player:getFreeCapacity() / 100
 	end
-	if cap < c.stop.minCapacity then
-		Bot.stop(player, "capacidade cheia")
-		return
-	end
+	-- Full capacity is an inventory warning, never a reason to abandon combat
+	-- or healing. Native loot/capacity checks still reject items that do not fit.
 
 	if state.home and player:getPosition().z ~= state.home.z then
 		Bot.stop(player, "o personagem mudou de andar")
