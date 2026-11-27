@@ -34,6 +34,7 @@ services:
       CANARY_DATA_PACK: data-otservbr-global
       CARGA_RAIDS: "${CARGA_RAIDS:-}" # ex.: "Nomad,Undead Darashia,WarWolf" (raids forçadas no teste)
       CARGA_RAID_EVERY: "${CARGA_RAID_EVERY:-90}"
+      CARGA_SAVE_EVERY: "${CARGA_SAVE_EVERY:-0}" # ex.: 170 = limpeza do mapa + gravação geral a cada 170 s
       CANARY_MONSTER_COMPUTE_THREADS: "${CARGA_MONSTER_THREADS:-0}" # 0 = como era antes na Oracle (inline)
       CARGA_PREFILL: "${CARGA_PREFILL:-0}" # 1 = grava os padrões do bot no KV (só para comparar com versões antigas; ver carga.lua)
     volumes:
