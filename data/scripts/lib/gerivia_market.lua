@@ -455,7 +455,17 @@ function M.processTransfers()
 		local online = Player(l.seller_player_id)
 		if online then
 			online:sendTextMessage(MESSAGE_GAME_HIGHLIGHT or MESSAGE_EVENT_ADVANCE, "Este personagem foi vendido no mercado.")
-			online:remove()
+			-- saída de propósito: o cliente web não deve tentar reconectar
+			if Gerivia.BotHud and Gerivia.BotHud.send then
+				pcall(Gerivia.BotHud.send, online, { t = "noreconnect" })
+			end
+			local pid = online:getId()
+			addEvent(function()
+				local p = Player(pid)
+				if p then
+					p:remove()
+				end
+			end, 1000)
 		else
 			db.query(string.format("UPDATE `players` SET `account_id` = %d WHERE `id` = %d AND `account_id` = %d", l.buyer_account_id, l.seller_player_id, l.seller_account_id))
 			db.query(string.format("INSERT IGNORE INTO `gerivia_market_transfers` (`listing_id`, `player_id`, `from_account_id`, `to_account_id`, `created_at`) VALUES (%d, %d, %d, %d, %d)", l.id, l.seller_player_id, l.seller_account_id, l.buyer_account_id, os.time()))

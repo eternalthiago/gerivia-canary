@@ -151,6 +151,10 @@ local function startHunt(player, areaId, hours, group)
 		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Você parte para %s por até %d h. Até logo!", area.name, hours))
 	end
 	local pid = player:getId()
+	-- saída de propósito: o cliente web não deve reconectar (senão cancela a hunt)
+	if Gerivia.BotHud and Gerivia.BotHud.send then
+		pcall(Gerivia.BotHud.send, player, { t = "noreconnect" })
+	end
 	addEvent(function()
 		local p = Player(pid)
 		if p then

@@ -166,3 +166,9 @@ desliga com o motivo "o personagem mudou de andar".
 `{"t":"restart"}`, mandado a todos os jogadores quando o servidor começa a desligar
 (`data/scripts/gerivia/reconnect_notice.lua`). O cliente web abre a tela "Conexão perdida" e tenta
 entrar de novo a cada 30 s. Sem esse aviso, um fim de sessão (hunt idle, mercado) não reconecta.
+
+### `noreconnect`
+`{"t":"noreconnect"}`, mandado ~1 s antes de o servidor tirar o personagem de propósito (início da
+hunt idle offline, personagem vendido no mercado). O cliente web não reconecta depois disso
+(`CharacterList.blockReconnect`). Qualquer outro fim de sessão (queda, publicação) reconecta a cada 30 s.
+O `restart` (no desligamento) quase nunca chega, porque o Canary tira os jogadores logo em seguida.
