@@ -294,6 +294,11 @@ function loginEvent.onLogin(player)
 	end, 100)
 
 	finish(row, "done", res)
+	-- a hunt já está "done" no banco: salva logo o personagem com a XP, o gold e os itens
+	-- (se o servidor caísse antes do próximo save, o resultado da hunt se perdia)
+	if player.save then
+		player:save()
+	end
 
 	local msg = string.format("Hunt idle em %s: %s caçando%s, %d criaturas, +%d XP, +%d gp no banco, %d gp de supplies devolvidos.", area.name, Gerivia.formatDuration(res.seconds), res.retreated and " (recuou cedo)" or "", res.kills, res.xp, res.gold + goldFromMissing, res.suppliesRefund)
 	if (res.boost or 0) > 0 then

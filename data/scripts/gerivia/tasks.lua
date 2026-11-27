@@ -156,7 +156,13 @@ function T.ensure(player, t)
 		return day, c.tasks, dayEnd
 	end
 	if c and c.day ~= day then
-		T.pending[guid] = nil -- abates de ontem ficam para ontem (já gravados no último refresh)
+		-- abates de ontem ainda não gravados (até 5 min antes da virada) ficam para ontem
+		for slot, k in pairs(T.pending[guid] or {}) do
+			if k > 0 then
+				db.query(string.format("UPDATE `gerivia_task_status` SET `online_kills` = `online_kills` + %d, `progress` = LEAST(`goal`, `online_kills` + `idle_kills`), `updated_at` = %d WHERE `player_id` = %d AND `day_key` = %d AND `slot` = %d AND `claimed_at` = 0", k, t, guid, c.day, slot))
+			end
+		end
+		T.pending[guid] = nil
 	end
 	local tasks = T.load(guid, day)
 	if not next(tasks) then
@@ -171,9 +177,20 @@ end
 
 local IDLE_KILLS = "CAST(JSON_UNQUOTE(JSON_EXTRACT(`result`, '$.kills')) AS SIGNED)"
 
+-- Desde quando a hunt idle conta para a task: o começo do dia. A hunt da madrugada é entregue
+-- no 1º login do dia, segundos ANTES de as tasks do dia serem criadas, e antes ficava de fora.
+-- Depois de uma troca (reroll), só conta o que terminou depois da troca.
+function T.idleSince(task)
+	local dayStart = task.dayEnd - 86400
+	if (task.rerolls or 0) > 0 then
+		return math.max(dayStart, task.createdAt)
+	end
+	return dayStart
+end
+
 local function idleKillsFor(guid, task)
 	local kills = 0
-	local resultId = db.storeQuery(string.format("SELECT COALESCE(SUM(%s), 0) AS `k` FROM `idle_hunts` WHERE `player_id` = %d AND `status` = 'done' AND `area_id` = %s AND `finished_at` >= %d AND `finished_at` < %d", IDLE_KILLS, guid, db.escapeString(task.areaId), task.createdAt, task.dayEnd))
+	local resultId = db.storeQuery(string.format("SELECT COALESCE(SUM(%s), 0) AS `k` FROM `idle_hunts` WHERE `player_id` = %d AND `status` = 'done' AND `area_id` = %s AND `finished_at` >= %d AND `finished_at` < %d", IDLE_KILLS, guid, db.escapeString(task.areaId), T.idleSince(task), task.dayEnd))
 	if resultId then
 		kills = n(resultId, "k")
 		Result.free(resultId)

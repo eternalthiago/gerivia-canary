@@ -361,10 +361,11 @@ local function addHunt(pid, area, kills, finishedAt)
 	db.query(string.format("INSERT INTO `idle_hunts` (`player_id`, `account_id`, `area_id`, `started_at`, `max_seconds`, `rng_seed`, `snapshot`, `status`, `finished_at`, `result`) VALUES (%d, 1, '%s', %d, 3600, 1, '', 'done', %d, %s)", pid, area, finishedAt - 3600, finishedAt, db.escapeString(res)))
 end
 local mArea = Gerivia.getIdleArea(medium.areaId)
-addHunt(10, medium.areaId, 100000, medium.createdAt - 10) -- antes da task: não conta
-addHunt(10, medium.areaId, medium.goal * #mArea.creatures, now) -- metade da meta
+addHunt(10, medium.areaId, 100000, medium.dayEnd - 86400 - 10) -- terminou ontem: não conta
+-- a hunt da madrugada é entregue no login, segundos antes de as tasks do dia existirem: conta
+addHunt(10, medium.areaId, medium.goal * #mArea.creatures, medium.createdAt - 10) -- metade da meta
 view = T.refresh(p, true)
-check(view.tasks[2].idleKills == math.floor(medium.goal / 2), "idle conta metade: " .. view.tasks[2].idleKills)
+check(view.tasks[2].idleKills == math.floor(medium.goal / 2), "idle de hoje conta metade (mesmo antes de a task existir): " .. view.tasks[2].idleKills)
 
 -- troca: só 1 por dia sem VIP, muda a criatura e zera o progresso
 local okR, msgR = T.reroll(p, 2)
@@ -372,6 +373,9 @@ check(okR, "troca a média: " .. tostring(msgR))
 view = T.refresh(p, true)
 check(view.tasks[2].creature ~= medium.creature or view.tasks[2].areaId ~= medium.areaId, "criatura nova")
 check(view.tasks[2].onlineKills == 0 and view.rerollsLeft == 0, "zera progresso e gasta a troca")
+addHunt(10, view.tasks[2].areaId, 100000, view.tasks[2].createdAt - 5) -- antes da troca: não conta na task nova
+view = T.refresh(p, true)
+check(view.tasks[2].idleKills == 0, "depois da troca, hunt idle de antes não conta: " .. view.tasks[2].idleKills)
 check(not T.reroll(p, 3), "sem segunda troca sem VIP")
 check(not T.reroll(p, 1), "não troca task resgatada")
 
@@ -424,6 +428,19 @@ check(T.refresh(p, true).streak == 0, "pulou um dia: sequência mostrada 0")
 playDay(p)
 check(count("SELECT `streak` AS `c` FROM `gerivia_task_streak` WHERE `player_id` = 10") == 1, "recomeça em 1")
 check(count("SELECT `best` AS `c` FROM `gerivia_task_streak` WHERE `player_id` = 10") == 3, "melhor sequência guardada")
+
+-- virada do dia com abates ainda não gravados: ficam no dia de ontem (antes se perdiam)
+now = now + 86400
+T.cache[10] = nil
+local vY = T.refresh(p, true)
+local yDay, yTask = vY.day, vY.tasks[1]
+for _ = 1, 3 do
+	handlers.ev.GeriviaTasksKill.monsterPostDropLoot(makeMonster(yTask.creature), corpseOf(p))
+end
+now = now + 86400
+T.refresh(p, true)
+check(count(string.format("SELECT `online_kills` AS `c` FROM `gerivia_task_status` WHERE `player_id` = 10 AND `day_key` = %d AND `slot` = %d", yDay, yTask.slot)) == 3, "abates de antes da virada ficam no dia anterior")
+check(T.pending[10] == nil, "pendentes limpos depois da virada")
 
 -- GM não recebe tasks
 local gm = makeHunter(3, 12, "Gamemaster", 100, 4)

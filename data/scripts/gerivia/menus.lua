@@ -524,6 +524,11 @@ function Menu.botPotion(player, isMana)
 				if not name then
 					return Menu.bot(p)
 				end
+				local problem = Bot().potionProblem and Bot().potionProblem(p, name)
+				if problem then
+					p:sendCancelMessage(problem)
+					return Menu.botPotion(p, isMana)
+				end
 				Bot().set(p, keyPotion, name)
 				percentMenu(p, name, function(pp, pct)
 					Bot().set(pp, keyAt, pct)

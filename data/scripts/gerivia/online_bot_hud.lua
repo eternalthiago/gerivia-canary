@@ -252,6 +252,10 @@ function Hud.apply(player, key, value)
 		if value == nil or (value ~= "" and not list[value]) then
 			return false, "Poção desconhecida."
 		end
+		local problem = value ~= "" and Bot.potionProblem and Bot.potionProblem(player, value)
+		if problem then
+			return false, problem
+		end
 		Bot.set(player, key, value)
 	elseif key == "healSpell" then
 		value = type(value) == "string" and value:lower() or nil

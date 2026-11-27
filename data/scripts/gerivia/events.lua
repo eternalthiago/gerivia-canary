@@ -36,14 +36,21 @@ end
 
 -- Regrava a agenda semanal: apaga as ocorrências que ainda não começaram (a lista pode ter
 -- mudado) e insere as dos próximos N dias. As que já começaram ficam, para o histórico.
+-- Ocorrências canceladas pela equipe no site ficam (com cancelled = 1): antes eram apagadas e
+-- recriadas a cada hora, e o evento cancelado voltava a valer. As que continuam na lista são
+-- atualizadas no lugar (mesmo id), para o aviso de 15 min não sair de novo a cada hora.
 function E.syncWeekly()
 	local now = os.time()
-	db.query(string.format("DELETE FROM `gerivia_events` WHERE `source` = 'weekly' AND `starts_at` > %d", now))
-	if not cfg().enabled then
-		return
+	local windows = cfg().enabled and E.weeklyWindows(now, now + cfg().scheduleDays * 86400) or {}
+	local keep = {}
+	for _, w in ipairs(windows) do
+		if w.startsAt > now then
+			keep[#keep + 1] = string.format("(%s, %d)", db.escapeString(w.key), w.startsAt)
+		end
 	end
-	for _, w in ipairs(E.weeklyWindows(now, now + cfg().scheduleDays * 86400)) do
-		db.query(string.format("INSERT IGNORE INTO `gerivia_events` (`source`, `event_key`, `name`, `starts_at`, `ends_at`, `xp_percent`, `loot_percent`, `created_at`) VALUES ('weekly', %s, %s, %d, %d, %d, %d, %d)", db.escapeString(w.key), db.escapeString(w.name), w.startsAt, w.endsAt, w.xpPercent, w.lootPercent, now))
+	db.query(string.format("DELETE FROM `gerivia_events` WHERE `source` = 'weekly' AND `starts_at` > %d AND `cancelled` = 0%s", now, #keep > 0 and (" AND (`event_key`, `starts_at`) NOT IN (" .. table.concat(keep, ", ") .. ")") or ""))
+	for _, w in ipairs(windows) do
+		db.query(string.format("INSERT INTO `gerivia_events` (`source`, `event_key`, `name`, `starts_at`, `ends_at`, `xp_percent`, `loot_percent`, `created_at`) VALUES ('weekly', %s, %s, %d, %d, %d, %d, %d) ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `ends_at` = VALUES(`ends_at`), `xp_percent` = VALUES(`xp_percent`), `loot_percent` = VALUES(`loot_percent`)", db.escapeString(w.key), db.escapeString(w.name), w.startsAt, w.endsAt, w.xpPercent, w.lootPercent, now))
 	end
 end
 

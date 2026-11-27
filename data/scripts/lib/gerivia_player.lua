@@ -42,6 +42,22 @@ function Gerivia.isNewbie(player)
 	return creation > 0 and (os.time() - creation) < cfg.days * 86400
 end
 
+-- VIP de boas-vindas: uma vez por CONTA (antes ficava no kv do personagem, e cada personagem
+-- novo da mesma conta ganhava mais 24 h de VIP). Só para conta nova (dentro dos dias de iniciante).
+-- Devolve true se esta chamada ganhou o VIP agora.
+function Gerivia.claimWelcomeVip(player)
+	local store = kv:scoped("gerivia-account"):scoped(tostring(player:getAccountId()))
+	if store:get("welcome-vip") then
+		return false
+	end
+	local legacy = player:kv():scoped("account"):scoped("gerivia"):get("welcome-vip")
+	local creation = Gerivia.accountCreation(player)
+	local isNew = creation > 0 and (os.time() - creation) < Gerivia.Config.newbie.days * 86400
+	-- marca a conta de qualquer jeito: conta antiga ou que já ganhou por um personagem não ganha de novo
+	store:set("welcome-vip", os.time())
+	return isNew and not legacy
+end
+
 function Gerivia.newbieSecondsLeft(player)
 	local creation = Gerivia.accountCreation(player)
 	return math.max(0, creation + Gerivia.Config.newbie.days * 86400 - os.time())

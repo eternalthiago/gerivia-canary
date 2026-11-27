@@ -255,7 +255,10 @@ local function newPlayer(o)
 	function p:getVocation()
 		return {
 			getName = function()
-				return "Knight"
+				return o.vocationName or "Knight"
+			end,
+			getBaseId = function()
+				return o.vocationBase or 4
 			end,
 		}
 	end
@@ -310,7 +313,7 @@ local function newPlayer(o)
 		return true
 	end
 	function p:getLevel()
-		return o.level or 50
+		return o.level or 100
 	end
 	function p:getMagicLevel()
 		return o.magicLevel or 10
@@ -510,7 +513,7 @@ local p = newPlayer({ id = 1, items = { [239] = 50, [238] = 50 }, bank = 100000,
 bot.onSay(p, "!bot", "on")
 check(last(p):find("Configure a cura"), "não liga sem cura configurada")
 bot.onSay(p, "!bot", "cura 60 great health potion")
-bot.onSay(p, "!bot", "mana 40 great mana potion")
+bot.onSay(p, "!bot", "mana 40 strong mana potion")
 bot.onSay(p, "!bot", "curamagia 70 exura med ico")
 bot.onSay(p, "!bot", "magia exori")
 bot.onSay(p, "!bot", "magia exori gran")
@@ -655,9 +658,24 @@ bot.onSay(v, "!bot", "on")
 handlers.ev.GeriviaBotLogout.onLogout(v)
 check(not Gerivia.Bot.active[3], "logout desliga")
 
+-- ---------- exigências das poções (nível e vocação) ----------
+local low = newPlayer({ id = 60, items = { [239] = 10, [7643] = 10 }, level = 20 })
+bot.onSay(low, "!bot", "cura 60 great health potion")
+check(last(low):find("CANCEL") and last(low):find("nível 80"), "!bot cura recusa poção acima do nível")
+check(Gerivia.Bot.getSettings(low).healPotion == "", "não grava poção que o personagem não pode usar")
+Gerivia.Bot.set(low, "healPotion", "great health potion") -- configurada antes da regra existir
+local okStart, why = Gerivia.Bot.start(low)
+check(not okStart and why:find("nível 80"), "não liga o bot só com poção que não pode usar")
+local sorc = newPlayer({ id = 61, items = { [239] = 10 }, level = 200, vocationBase = 1, vocationName = "Sorcerer" })
+check(Gerivia.Bot.potionProblem(sorc, "great health potion"):find("vocação"), "sorcerer não bebe great health potion")
+check(Gerivia.Bot.potionProblem(sorc, "health potion") == nil, "health potion vale para todos")
+check(Gerivia.Bot.potionProblem(sorc, "great mana potion") == nil, "sorcerer nível 200 bebe great mana potion")
+local monk = newPlayer({ id = 62, level = 50, vocationBase = 9, vocationName = "Monk" })
+check(Gerivia.Bot.potionProblem(monk, "strong health potion") == nil, "monk nível 50 bebe strong health potion")
+
 -- ---------- menus ----------
 creatures = {}
-local m = newPlayer({ id = 10, items = { [239] = 5 }, bank = 100000, vip = true, level = 50 })
+local m = newPlayer({ id = 10, items = { [239] = 5 }, bank = 100000, vip = true, level = 80 })
 handlers.talk["!menu"].onSay(m, "!menu", "")
 check(lastWindow[10].title == "Gerivia", "!menu abre o menu principal")
 press(m, "Abrir", "Bot de hunt")
@@ -732,7 +750,7 @@ for _, c in ipairs(creatures) do
 	end
 end
 check(spawned == 2, "cria as criaturas da sala")
-local other2 = newPlayer({ id = 12, vip = true, level = 50, items = { [239] = 5 } })
+local other2 = newPlayer({ id = 12, vip = true, level = 80, items = { [239] = 5 } })
 Gerivia.Bot.set(other2, "healPotion", "great health potion")
 Gerivia.PrivateHunt.choose(other2, "minotauros")
 Gerivia.Bot.start(other2)
@@ -763,7 +781,7 @@ check(left == 0, "criaturas da sala somem ao sair")
 check(Gerivia.PrivateHunt.availableFor(m)[1].free == 1, "sala liberada")
 
 -- ---------- sessões do bot no banco (para o site) ----------
-local sp = newPlayer({ id = 20, items = { [239] = 50 }, bank = 100000, vip = true, level = 50, bp = { { name = "wolf paw", count = 4 } } })
+local sp = newPlayer({ id = 20, items = { [239] = 50 }, bank = 100000, vip = true, level = 80, bp = { { name = "wolf paw", count = 4 } } })
 Gerivia.Bot.set(sp, "healPotion", "great health potion")
 Gerivia.Bot.set(sp, "healAt", 50)
 Gerivia.Bot.set(sp, "sellList", "wolf paw")
@@ -799,7 +817,7 @@ check(Gerivia.Bot.getSettings(cp).healAt == 55, "mudar a cópia não altera o ca
 
 -- ---------- andar suave (player:autoWalk) e modo explorar ----------
 creatures = {}
-local w = newPlayer({ id = 30, items = { [239] = 50 }, level = 50 })
+local w = newPlayer({ id = 30, items = { [239] = 50 }, level = 80 })
 w.walkLeft = 0
 w.orders = {}
 function w:autoWalk(dirs)
@@ -867,7 +885,7 @@ check(w.orders[#w.orders] == 0 or #w.orders == 0, "desligar para a caminhada")
 
 -- ---------- HUD (extended opcode) ----------
 local hud = handlers.ev.GeriviaBotHud
-local h = newPlayer({ id = 40, items = { [239] = 20, [238] = 5 }, bank = 1000, vip = false, level = 50 })
+local h = newPlayer({ id = 40, items = { [239] = 20, [238] = 5 }, bank = 1000, vip = false, level = 80 })
 h.sent = {}
 function h:sendExtendedOpcode(op, buf)
 	self.sent[#self.sent + 1] = { op = op, msg = Gerivia.fromJson(buf), raw = buf }
@@ -902,7 +920,9 @@ say({ a = "set", k = "healAt", v = 150 })
 check(Gerivia.Bot.getSettings(h).healAt == 95, "porcentagem limitada a 95")
 say({ a = "set", k = "healPotion", v = "poção falsa" })
 check(lastHud("error") and Gerivia.Bot.getSettings(h).healPotion == "", "recusa poção desconhecida")
-say({ a = "set_many", values = { healPotion = "great health potion", manaAt = 40, manaPotion = "great mana potion", attackSpells = { "exori", "exori" } } })
+say({ a = "set", k = "manaPotion", v = "great mana potion" })
+check(lastHud("error").text:find("vocação"), "HUD recusa poção de outra vocação (great mana potion para knight)")
+say({ a = "set_many", values = { healPotion = "great health potion", manaAt = 40, manaPotion = "strong mana potion", attackSpells = { "exori", "exori" } } })
 local hs = Gerivia.Bot.getSettings(h)
 check(hs.healPotion == "great health potion" and hs.manaAt == 40 and hs.attackSpells == "exori", "set_many grava várias configs sem repetir magia")
 local nErr = #h.sent
@@ -971,7 +991,7 @@ check(fw[1] == 1 and fw[3] == 3, "getPathTo (último passo primeiro) vira ordem 
 -- caminho real do Canary vem invertido: leste, leste, norte(buraco) chega como {0, 1, 1}
 holes["302,299,7"] = true
 check(#Gerivia.Bot.safeSteps(Position(300, 300, 7), Gerivia.Bot.forwardPath({ 0, 1, 1 }), 12) == 2, "corta no buraco olhando o caminho na ordem certa")
-local hz = newPlayer({ id = 50, items = { [239] = 50 }, level = 50 })
+local hz = newPlayer({ id = 50, items = { [239] = 50 }, level = 80 })
 hz.orders, hz.walkLeft = {}, 0
 hz.autoWalk, hz.getAutoWalkSize = w.autoWalk, w.getAutoWalkSize
 function hz:getPathTo(pos)

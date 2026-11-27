@@ -185,6 +185,7 @@ local function kvStore()
 	end
 	return scoped("")
 end
+kv = kvStore() -- kv global do Canary (VIP de boas-vindas por conta)
 
 local players = {}
 local function newPlayer(o)
@@ -332,6 +333,9 @@ check(p.premium == 1, "VIP de boas-vindas só uma vez por conta")
 check(Gerivia.isNewbie(p), "conta de 2 dias é iniciante")
 local veteran = newPlayer({ guid = 2, acc = 2, level = 22, bank = 10000, ip = 88 })
 check(not Gerivia.isNewbie(veteran), "conta de 30 dias não é iniciante")
+local alt = newPlayer({ guid = 3, acc = 1, level = 8, bank = 0 })
+login(alt)
+check(alt.premium == 0 or alt.premium == nil, "segundo personagem da mesma conta não ganha VIP de novo")
 
 -- XP de iniciante na hunt ativa: o login grava prazo e bônus no kv, lidos pelo
 -- Player:onGainExperience (data/events/scripts/player.lua)
@@ -339,6 +343,7 @@ check((p.kvs:scoped("gerivia"):get("newbie-until") or 0) > now, "kv newbie-until
 check(p.kvs:scoped("gerivia"):get("newbie-xp-bonus") == 50, "kv newbie-xp-bonus = 50")
 login(veteran)
 check(veteran.kvs:scoped("gerivia"):get("newbie-until") == nil, "veterano sem kv de iniciante")
+check(veteran.premium == 0 or veteran.premium == nil, "conta antiga não ganha VIP de boas-vindas")
 
 -- !idle sem parâmetro lista áreas
 idle.onSay(p, "!idle", "")

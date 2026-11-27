@@ -41,6 +41,16 @@ Gerivia.BotConfig = {
 		["great health potion"] = { 425, 575 },
 		["ultimate health potion"] = { 650, 850 },
 	},
+	-- Mesmas exigências da poção usada à mão (data/scripts/actions/items/potions.lua):
+	-- nível mínimo e vocações (ids base: 1 sorcerer, 2 druid, 3 paladin, 4 knight, 9 monk; vazio = todas).
+	potionRules = {
+		["strong health potion"] = { level = 50, vocations = { 3, 4, 9 } },
+		["great health potion"] = { level = 80, vocations = { 4 } },
+		["ultimate health potion"] = { level = 130, vocations = { 4 } },
+		["strong mana potion"] = { level = 50 },
+		["great mana potion"] = { level = 80, vocations = { 1, 2, 3, 9 } },
+		["ultimate mana potion"] = { level = 130, vocations = { 1, 2 } },
+	},
 	manaPotions = {
 		["mana potion"] = { 75, 125 },
 		["strong mana potion"] = { 115, 185 },

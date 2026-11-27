@@ -260,8 +260,36 @@ local function potionAmount(name, list)
 	return math.random(range[1], range[2])
 end
 
+-- Motivo para o personagem não poder beber a poção (nível/vocação), ou nil.
+function Bot.potionProblem(player, name)
+	local rule = (cfg().potionRules or {})[name]
+	if not rule then
+		return nil
+	end
+	if rule.level and player:getLevel() < rule.level then
+		return string.format("%s exige nível %d.", name, rule.level)
+	end
+	if rule.vocations and #rule.vocations > 0 then
+		local voc = player:getVocation()
+		local base = voc and voc.getBaseId and voc:getBaseId() or 0
+		for _, id in ipairs(rule.vocations) do
+			if id == base then
+				return nil
+			end
+		end
+		return string.format("%s não é para a sua vocação.", name)
+	end
+	return nil
+end
+
 local function usePotion(player, state, name, isMana)
 	if name == "" or nowMs() < state.nextPotion then
+		return false
+	end
+	-- antes o bot deixava qualquer personagem beber qualquer poção (ex.: nível 8 com ultimate health potion)
+	local problem = Bot.potionProblem(player, name)
+	if problem then
+		Bot.alert(player, "potion-rule", problem .. " Escolha outra poção no !bot.", state)
 		return false
 	end
 	local itemType = ItemType(name)
@@ -917,6 +945,10 @@ function Bot.start(player)
 	if s.healPotion == "" and s.healSpell == "" then
 		return false, "Configure a cura antes: !bot cura <vida%> <poção> ou !bot curamagia <vida%> <palavras>."
 	end
+	local potionProblem = s.healPotion ~= "" and Bot.potionProblem(player, s.healPotion)
+	if potionProblem and s.healSpell == "" then
+		return false, potionProblem .. " Escolha outra poção de vida antes de ligar o bot."
+	end
 	Bot.sessionCounter = (Bot.sessionCounter or 0) + 1
 	Bot.active[player:getId()] = {
 		session = Bot.sessionCounter,
@@ -1019,6 +1051,11 @@ function talk.onSay(player, words, param)
 		local list = cmd == "cura" and cfg().healthPotions or cfg().manaPotions
 		if not pct or not list[potion:lower()] then
 			player:sendCancelMessage("Use: !bot " .. cmd .. " <porcentagem> <nome da poção>")
+			return true
+		end
+		local problem = Bot.potionProblem(player, potion:lower())
+		if problem then
+			player:sendCancelMessage(problem)
 			return true
 		end
 		setSetting(player, cmd == "cura" and "healAt" or "manaAt", math.min(95, tonumber(pct)))

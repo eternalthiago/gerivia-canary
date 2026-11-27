@@ -19,9 +19,7 @@ function welcome.onLogin(player)
 		return true
 	end
 
-	local accountKv = player:kv():scoped("account"):scoped("gerivia")
-	if not accountKv:get("welcome-vip") then
-		accountKv:set("welcome-vip", os.time())
+	if Gerivia.claimWelcomeVip(player) then
 		if cfg.welcomeVipDays > 0 then
 			player:addPremiumDays(cfg.welcomeVipDays)
 			player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Bem-vindo ao Gerivia! Sua conta ganhou %d h de VIP.", cfg.welcomeVipDays * 24))

@@ -314,6 +314,15 @@ function M.giveItems(player, id, tier, count)
 	return given
 end
 
+-- Depois de tirar item/gold do personagem e gravar no banco do mercado (ou o contrário), pede para
+-- salvar o personagem logo. Sem isso, se o servidor caísse antes do próximo save, o personagem
+-- voltava com o item/gold E o anúncio/carteira também ficavam: duplicava.
+function M.persist(player)
+	if player and player.save then
+		player:save()
+	end
+end
+
 -- Anunciar ----------------------------------------------------------------------------------
 
 function M.listItem(player, id, tier, count, mode, price, seconds)
@@ -346,6 +355,7 @@ function M.listItem(player, id, tier, count, mode, price, seconds)
 		end
 		return r
 	end
+	M.persist(player)
 	logger.info("[Gerivia] Mercado: {} anunciou {}x {} (anúncio {})", player:getName(), count, title, listingId)
 	return r, listingId
 end
@@ -376,6 +386,8 @@ function M.deposit(player, amount)
 	local r = M.call("gerivia_wallet_deposit", player:getAccountId(), "gold", amount, "deposito_banco", os.time())
 	if r ~= "ok" then
 		player:setBankBalance(player:getBankBalance() + amount)
+	else
+		M.persist(player)
 	end
 	return r
 end
@@ -385,6 +397,7 @@ function M.withdraw(player, amount)
 	local r = M.call("gerivia_wallet_withdraw", player:getAccountId(), "gold", amount, "saque_banco", os.time())
 	if r == "ok" then
 		player:setBankBalance(player:getBankBalance() + amount)
+		M.persist(player)
 	end
 	return r
 end
@@ -423,6 +436,7 @@ function M.deliverTo(player)
 				-- Inbox cheia: entrega o que deu e deixa o resto para depois.
 				if given > 0 then
 					db.query(string.format("UPDATE `gerivia_market_deliveries` SET `amount` = `amount` - %d WHERE `id` = %d", given, d.id))
+					M.persist(player)
 				end
 				player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "Mercado: sua caixa de entrada do depot está cheia. Libere espaço para receber o resto.")
 				break
@@ -432,6 +446,9 @@ function M.deliverTo(player)
 		db.query(string.format("UPDATE `gerivia_market_deliveries` SET `status` = 'delivered', `delivered_at` = %d WHERE `id` = %d", os.time(), d.id))
 		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, text)
 		done = done + 1
+	end
+	if done > 0 then
+		M.persist(player)
 	end
 	return done
 end
