@@ -161,3 +161,8 @@ O bot **nunca muda de andar**: o caminho é cortado antes de buraco, escada, ram
 teleporte, o explorar não escolhe destino em cima deles e pontos da rota em outro andar
 são pulados. Se o personagem mudar de andar mesmo assim (empurrado, por exemplo), o bot
 desliga com o motivo "o personagem mudou de andar".
+
+### `restart`
+`{"t":"restart"}`, mandado a todos os jogadores quando o servidor começa a desligar
+(`data/scripts/gerivia/reconnect_notice.lua`). O cliente web abre a tela "Conexão perdida" e tenta
+entrar de novo a cada 30 s. Sem esse aviso, um fim de sessão (hunt idle, mercado) não reconecta.
