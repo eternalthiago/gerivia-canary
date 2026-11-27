@@ -108,7 +108,7 @@ Result = {
 	free = function() end,
 }
 
-local ITEMS = { ["great health potion"] = { id = 239, w = 310 }, ["great mana potion"] = { id = 238, w = 310 }, ["wolf paw"] = { id = 5897, w = 80 } }
+local ITEMS = { ["great health potion"] = { id = 239, w = 310 }, ["great mana potion"] = { id = 238, w = 310 }, ["strong mana potion"] = { id = 237, w = 290 }, ["wolf paw"] = { id = 5897, w = 80 } }
 function ItemType(name)
 	local d = ITEMS[name]
 	return {
@@ -510,7 +510,7 @@ local function last(p)
 end
 
 -- configuração
-local p = newPlayer({ id = 1, items = { [239] = 50, [238] = 50 }, bank = 100000, vip = false })
+local p = newPlayer({ id = 1, items = { [239] = 50, [237] = 50 }, bank = 100000, vip = false })
 bot.onSay(p, "!bot", "on")
 check(last(p):find("Configure a cura"), "não liga sem cura configurada")
 bot.onSay(p, "!bot", "cura 60 great health potion")
@@ -1031,12 +1031,12 @@ Tile = nil
 -- ---------- HUD / authority, pause, recording and route recovery ----------
 local B, H = Gerivia.Bot, Gerivia.Bot.Hud
 creatures = {}
-local hp = newPlayer({ id = 30, items = { [239] = 100, [238] = 100 }, vip = true })
+local hp = newPlayer({ id = 30, items = { [239] = 100, [237] = 100 }, vip = true })
 hp.sent = {}
 function hp:sendExtendedOpcode(code, data) self.sent[#self.sent + 1] = {code, data} end
 B.set(hp, "healPotion", "great health potion")
 B.set(hp, "healAt", 60)
-B.set(hp, "manaPotion", "great mana potion")
+B.set(hp, "manaPotion", "strong mana potion") -- knight: great mana é só de sorcerer/druid/paladin
 B.set(hp, "manaAt", 50)
 B.set(hp, "route", "105,100,7;110,100,7")
 local function command(text)
