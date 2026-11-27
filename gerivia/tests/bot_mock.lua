@@ -312,6 +312,9 @@ local function newPlayer(o)
 	function p:getLevel()
 		return o.level or 50
 	end
+	function p:getMagicLevel()
+		return o.magicLevel or 10
+	end
 	function p:isPzLocked()
 		return false
 	end
@@ -426,6 +429,12 @@ function Spell(words)
 		end,
 		isPremium = function()
 			return SPELL_PREMIUM[words] == true
+		end,
+		level = function()
+			return 1
+		end,
+		magicLevel = function()
+			return 0
 		end,
 		vocation = function()
 			local t = {}

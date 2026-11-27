@@ -32,7 +32,8 @@ Todos os números ficam em `data/scripts/lib/gerivia_config.lua` e `gerivia_idle
 
 - As 5 áreas idle usam criaturas e itens reais do datapack (Rotworms, Minotauros, Ciclopes, Dragões e Aranhas Gigantes), com chances tiradas dos arquivos de monstro. O `value` de cada item é um preço de NPC estimado; confira com os NPCs do servidor.
 - Ajuste `killsPerHour`, `recGear` e `suppliesPerHour` de cada área no beta, olhando o lucro real das hunts.
-- O `xpRate` da calculadora está fixo em 1: confira como os stages de XP do servidor se aplicam ao `addExperience` e ajuste no beta.
+- XP: stages ligados (`rateUseStages = true`, tabela em `data/stages.lua`: x10 até o 8, x9 até o 20, x7 até o 50, x6 até o 100, x3 depois). A hunt idle usa o mesmo multiplicador (`player:getFinalBaseRateExperience()`), porque o `addExperience` do Lua não passa pelos stages.
+- Magias: não precisam ser compradas. `data/scripts/gerivia/auto_spells.lua` ensina, ao logar e ao subir de nível, todas as magias instantâneas da vocação que o nível já permite (menos as `needLearn`, da Wheel e dos santuários do monk). Se adicionar magia nova em `data/scripts/spells`, inclua o nome em `AutoSpells.names`.
 - O bot usa duas funções novas em C++ (`player:resetIdleTime()` e `player:castSpellByWords(palavras)`, em `src/lua/functions/creatures/player/player_functions.cpp`). Precisa recompilar o servidor. Sem elas o bot ainda cura com poção, ataca e anda, mas não usa magias e o personagem pode ser desconectado por inatividade.
 - Os preços de venda e de poções do bot estão em `gerivia_bot_config.lua`, porque o Canary não tem preço de NPC acessível por script. Confira com os NPCs do seu datapack.
 - Teste a ordem dos eventos de login com o `RegenerateStamina` do Canary (a stamina final é aplicada 100 ms depois do login).
