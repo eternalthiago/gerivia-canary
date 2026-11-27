@@ -161,3 +161,26 @@ O bot **nunca muda de andar**: o caminho é cortado antes de buraco, escada, ram
 teleporte, o explorar não escolhe destino em cima deles e pontos da rota em outro andar
 são pulados. Se o personagem mudar de andar mesmo assim (empurrado, por exemplo), o bot
 desliga com o motivo "o personagem mudou de andar".
+
+## HUD lateral complementar (79)
+
+`bot_hud.lua` registra **GeriviaBotHudLateral**, separado do evento 201. O canal
+79 aceita `v1|status`, `start`, `stop`, `pause|0/1`,
+`module|walkEnabled/attackEnabled/healEnabled/manaEnabled|0/1`,
+`record|start/stop`, `clear`, `hunts|0/1`, `hunt|id/public` e `config|...`.
+Limite de 128 bytes, mínimo de 150 ms entre pedidos e handshake de status antes de
+mutações. Envia snapshots JSON versão 1, usando o mesmo Bot/KV do canal 201.
+A abertura do HUD não inicia a hunt. Timers verificam GUID, ID e geração.
+
+Pausa cancela a fila de passos, alvo e follow, mantendo cura/mana, reposição VIP
+e verificações de segurança. Os quatro módulos são persistidos no KV. A rota
+preserva a caminhada nativa e evita escadas/buracos; bloqueio persistente exige
+retomar pelo HUD. Modos auto/explore/stay já existentes foram preservados.
+Entrada VIP pelo HUD é estrita: sala cheia não inicia hunt pública silenciosamente.
+
+`private_hunt_rooms.lua` cria 20 salas (4 por faixa), somente numa região vazia
+reservada (59000,59000,7), com preflight de colisão, rotas, iluminação e criaturas.
+Salas configuradas manualmente são preservadas. Desligar retorna ao templo.
+
+Validação: 144 verificações em `gerivia/tests/bot_mock.lua`; teste isolado das
+arenas em `gerivia/tests/private_hunt_rooms_mock.lua`; aceitação em cliente real.

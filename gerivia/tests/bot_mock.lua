@@ -482,6 +482,7 @@ dofile(root .. "/gerivia/online_bot.lua")
 dofile(root .. "/gerivia/online_bot_hud.lua")
 dofile(root .. "/gerivia/private_hunt.lua")
 dofile(root .. "/gerivia/menus.lua")
+dofile(root .. "/gerivia/bot_hud.lua")
 
 local fails, checks = 0, 0
 local function check(c, m)
@@ -983,6 +984,169 @@ hz.pos = Position(302, 300, 8) -- caiu mesmo assim
 tick()
 check(not Gerivia.Bot.active[50] and Gerivia.Bot.lastStop[50] == "o personagem mudou de andar", "para o bot se mudar de andar")
 Tile = nil
+
+-- ---------- HUD / authority, pause, recording and route recovery ----------
+local B, H = Gerivia.Bot, Gerivia.Bot.Hud
+creatures = {}
+local hp = newPlayer({ id = 30, items = { [239] = 100, [238] = 100 }, vip = true })
+hp.sent = {}
+function hp:sendExtendedOpcode(code, data) self.sent[#self.sent + 1] = {code, data} end
+B.set(hp, "healPotion", "great health potion")
+B.set(hp, "healAt", 60)
+B.set(hp, "manaPotion", "great mana potion")
+B.set(hp, "manaAt", 50)
+B.set(hp, "route", "105,100,7;110,100,7")
+local function command(text)
+	ms = ms + 200
+	return H.request(hp, "v1|" .. text)
+end
+check(not H.request(hp, string.rep("x", 129)), "HUD recusa pacote longo")
+check(not H.request(hp, "v2|status"), "HUD recusa versao desconhecida")
+check(not command("start"), "HUD exige handshake antes de mutar")
+check(command("status") and not B.active[30] and #hp.sent == 1, "abrir HUD nao liga bot")
+check(hp.sent[1][1] == 79 and hp.sent[1][2]:find('"version":1', 1, true), "HUD envia snapshot versionado")
+check(not command("module|route|0"), "HUD nao permite chave KV arbitraria")
+check(not command("module|healEnabled|NaN"), "HUD nao aceita valor de chave invalido")
+check(command("start") and B.active[30], "HUD liga bot autorizado")
+local session = B.active[30].session
+check(command("start") and B.active[30].session == session, "start repetido e idempotente")
+local beforeReads = kvReads
+for _ = 1, 20 do B.getSettings(hp) end
+check(kvReads == beforeReads, "configuracao do ciclo nao repete consultas de chaves ausentes")
+check(command("pause|1") and B.active[30].paused, "HUD pausa hunt")
+hp.hp, hp.mana, hp.target = 400, 100, nil
+local moves = #hp.moves
+B.tick(30, session)
+check(hp.hp > 400 and #hp.moves == moves and not hp.target, "pausa mantem cura e impede movimento/ataque")
+ms = ms + 2000
+B.tick(30, session)
+check(hp.mana > 100, "mana funciona durante pausa")
+command("module|healEnabled|0")
+hp.hp, hp.mana = 400, 500
+ms = ms + 2000
+B.tick(30, session)
+check(hp.hp == 400, "chave de cura desabilita cura")
+command("module|healEnabled|1")
+command("module|walkEnabled|0")
+command("module|attackEnabled|0")
+command("pause|0")
+B.tick(30, session)
+check(#hp.moves == moves and not hp.target, "movimento e ataque desligados independentemente")
+command("module|walkEnabled|1")
+B.tick(30, session)
+check(#hp.moves > moves, "rota anda sem precisar de criatura aparecer")
+local state = B.active[30]
+local originalPath = hp.getPathTo
+hp.getPathTo = function() return false end
+state.waypoint = 1
+for _ = 1, 15 do B.tick(30, session) end
+check(state.routeBlocked and state.phase == "blocked" and state.waypoint == 1, "caminho bloqueado nao pula pontos infinitamente")
+hp.getPathTo = originalPath
+command("pause|0")
+check(not state.routeBlocked and not state.waypoint, "retomar limpa bloqueio e busca ponto proximo")
+local before = #hp.moves
+B.tick(30, session + 1)
+check(#hp.moves == before, "tick de geracao antiga nao move jogador")
+command("record|start")
+check(H.sessions[30].recording and state.paused, "gravacao pausa hunt mantendo protecao")
+local oldRoute = B.getSettings(hp).route
+hp.pos = Position(104, 100, 7)
+H.tick(30, 30, H.sessions[30].generation)
+check(#H.sessions[30].recording.points == 2 and B.getSettings(hp).route == oldRoute, "gravacao so altera rota salva ao finalizar")
+command("record|stop")
+check(not H.sessions[30].recording and B.getSettings(hp).route == "100,100,7;104,100,7", "salva circuito gravado no servidor")
+command("clear")
+check(B.getSettings(hp).route ~= "", "nao limpa rota com bot ativo")
+command("stop")
+check(not B.active[30], "desligar remove automacao")
+command("clear")
+check(B.getSettings(hp).route == "", "limpa rota somente com bot desligado")
+command("record|start")
+hp.pos = Position(104, 100, 8)
+H.tick(30, 30, H.sessions[30].generation)
+check(not H.sessions[30].recording and not B.getSettings(hp).route:find(",8"), "mudanca de andar nao cria rota cruzando pisos")
+hp.pos = Position(100, 100, 7)
+command("hunts|1")
+check(hp.sent[#hp.sent][2]:find('"hunts":', 1, true), "menu recebe hunts por nivel e disponibilidade")
+hp.vip = false
+command("hunt|minotauros")
+check(not Gerivia.PrivateHunt.chosen(hp), "HUD bloqueia escolha de hunt sem VIP")
+hp.vip = true
+local fullRoom = Gerivia.PrivateHunt.rooms["minotauros#1"]
+Gerivia.PrivateHunt.rooms["minotauros#1"] = { playerId = 99 }
+Gerivia.PrivateHunt.choose(hp, "minotauros")
+local ok = B.start(hp, { strictPrivate = true })
+check(not ok and not B.active[30], "HUD nao cai em hunt publica quando sala VIP esta cheia")
+Gerivia.PrivateHunt.rooms["minotauros#1"] = fullRoom
+local oldGeneration = H.sessions[30].generation
+H.close(30)
+command("status")
+local count = #hp.sent
+H.tick(30, 30, oldGeneration)
+check(#hp.sent == count, "timer de assinatura antiga nao publica nem grava rota")
+handlers.ev.GeriviaBotLogout.onLogout(hp)
+check(not H.sessions[30] and not B.settingsCache[30], "logout limpa assinatura e cache de configuracoes")
+
+-- VIP supply protection must remain functional during a hunt pause.
+local supplyPlayer = newPlayer({ id = 31, vip = true, hp = 300, bank = 10000 })
+B.set(supplyPlayer, "healPotion", "great health potion")
+B.set(supplyPlayer, "healAt", 60)
+B.set(supplyPlayer, "refillList", "great health potion=10")
+B.start(supplyPlayer)
+B.pause(supplyPlayer, true)
+B.active[31].nextService = systemTime() + 60000
+B.tick(31, B.active[31].session)
+check(supplyPlayer.items[239] == 10 and B.active[31].paused, "pausa mantem reposicao de emergencia VIP")
+ms = ms + 2000
+B.tick(31, B.active[31].session)
+check(supplyPlayer.hp > 300, "protecao usa as supplies repostas durante pausa")
+B.stop(supplyPlayer, "teste")
+local broke = newPlayer({ id = 32, vip = true, hp = 300, bank = 0 })
+B.set(broke, "healPotion", "great health potion")
+B.set(broke, "healAt", 60)
+B.set(broke, "refillList", "great health potion=10")
+B.start(broke)
+B.pause(broke, true)
+B.tick(32, B.active[32].session)
+check(not B.active[32], "VIP sem saldo e sem supplies nao fica em falsa protecao pausada")
+
+local suspended = newPlayer({ id = 33, vip = true, items = { [239] = 10 } })
+B.set(suspended, "healPotion", "great health potion")
+B.set(suspended, "healAt", 60)
+B.start(suspended)
+Gerivia.BotConfig.enabled = false
+B.tick(33, B.active[33].session)
+check(not B.active[33], "suspensao global encerra a automacao ativa")
+ms = ms + 200
+H.request(suspended, "v1|status")
+ms = ms + 200
+check(H.request(suspended, "v1|stop"), "desligar permanece permitido durante suspensao global")
+Gerivia.BotConfig.enabled = true
+
+-- Queued native walking must stop immediately on pause/module off.
+local queued = newPlayer({ id = 61, items = { [239] = 50 } })
+function queued:getAutoWalkSize() return self.queue or 0 end
+function queued:autoWalk(dirs) self.queue = #dirs end
+B.set(queued, "healPotion", "great health potion")
+B.start(queued)
+queued.queue = 4
+B.pause(queued, true)
+check(queued.queue == 0, "pausa cancela todos os passos nativos pendentes")
+ms = ms + 200
+H.request(queued, "v1|status")
+queued.queue = 4
+ms = ms + 200
+H.request(queued, "v1|module|walkEnabled|0")
+check(queued.queue == 0, "desligar caminhada cancela passos pendentes")
+B.stop(queued, "teste")
+local original = newPlayer({ id = 62, items = { [239] = 50 } })
+B.set(original, "healPotion", "great health potion")
+B.start(original)
+local oldSession = B.active[62].session
+local replacement = newPlayer({ id = 62, items = { [239] = 50 } })
+function replacement:getGuid() return 6300 end
+B.tick(62, oldSession)
+check(not B.active[62] and #replacement.moves == 0, "tick antigo nao controla personagem que reutilizou o ID")
 
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

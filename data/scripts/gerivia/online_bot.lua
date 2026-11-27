@@ -38,6 +38,10 @@ end
 -- Configuração do jogador --------------------------------------------------
 
 local defaults = {
+	walkEnabled = 1,
+	attackEnabled = 1,
+	healEnabled = 1,
+	manaEnabled = 1,
 	healAt = 0,
 	healPotion = "",
 	manaAt = 0,
@@ -93,6 +97,10 @@ end
 local function setSetting(player, key, value)
 	kv(player):set(key, value)
 	Bot.forgetSettings(player)
+	local state = Bot.active[player:getId()]
+	if state and (key == "route" or key == "walkEnabled") then
+		state.waypoint, state.routeBlocked, state.stuckTicks = nil, nil, 0
+	end
 end
 Bot.set = setSetting
 
@@ -272,15 +280,15 @@ end
 
 local function heal(player, state, s)
 	local hp = healthPercent(player)
-	if s.healSpell ~= "" and hp < s.healSpellAt and nowMs() >= state.nextHealSpell and player.castSpellByWords then
+	if s.healEnabled ~= 0 and s.healSpell ~= "" and hp < s.healSpellAt and nowMs() >= state.nextHealSpell and player.castSpellByWords then
 		state.nextHealSpell = nowMs() + cfg().spellAttemptMs
 		if player:castSpellByWords(s.healSpell) then
 			return
 		end
 	end
-	if hp < s.healAt then
+	if s.healEnabled ~= 0 and hp < s.healAt then
 		usePotion(player, state, s.healPotion, false)
-	elseif manaPercent(player) < s.manaAt then
+	elseif s.manaEnabled ~= 0 and manaPercent(player) < s.manaAt then
 		usePotion(player, state, s.manaPotion, true)
 	end
 end
@@ -475,18 +483,61 @@ local function stuck(player, state)
 	return nowMs() - (state.lastMoveAt or nowMs()) >= cfg().walk.stuckMs
 end
 
+-- Never skip endlessly through blocked points. Keep protection running and
+-- report a blocked route until the player explicitly resumes/re-records it.
 local function walkRoute(player, state, route)
 	if #route == 0 then
-		return false
+		state.phase = "waiting"
+		return
 	end
-	local wp = route[state.waypoint] or route[1]
-	if player:getPosition():getDistance(wp) <= 1 or stuck(player, state) then
+	if state.routeBlocked then
+		state.phase = "blocked"
+		return
+	end
+	local pos = player:getPosition()
+	if not state.waypoint then
+		local best, distance
+		for i, point in ipairs(route) do
+			local d = pos:getDistance(point)
+			if point.z == pos.z and d <= 40 and (not distance or d < distance)
+				and player:getPathTo(point, 0, 1, true, false, 40) then
+				best, distance = i, d
+			end
+		end
+		if not best then
+			state.routeBlocked, state.phase = true, "blocked"
+			return
+		end
+		state.waypoint = best
+	end
+	local point = route[state.waypoint]
+	if not point or point.z ~= pos.z then
+		state.routeBlocked, state.phase = true, "blocked"
+		return
+	end
+	if pos:getDistance(point) <= 1 then
 		state.waypoint = state.waypoint % #route + 1
-		state.lastMoveAt = nowMs()
-		return true
+		state.stuckTicks, state.lastWalkPos = 0, nil
+		state.phase = "walking"
+		return
 	end
-	if not walkTowards(player, state, wp) then
-		state.waypoint = state.waypoint % #route + 1 -- ponto inalcançável, pula
+	local last = state.lastWalkPos
+	if last and last.x == pos.x and last.y == pos.y and last.z == pos.z then
+		state.stuckTicks = (state.stuckTicks or 0) + 1
+	else
+		state.stuckTicks = 0
+	end
+	state.lastWalkPos = { x = pos.x, y = pos.y, z = pos.z }
+	local path = player:getPathTo(point, 0, 1, true, false, 40)
+	if not path or not path[1] then
+		state.stuckTicks = (state.stuckTicks or 0) + 1
+	end
+	if state.stuckTicks >= 12 then
+		state.routeBlocked, state.phase = true, "blocked"
+		Bot.alert(player, "route-blocked", "Rota bloqueada. Desobstrua o caminho e retome pelo HUD.", state)
+	elseif path and path[1] then
+		state.phase = "walking"
+		walkTowards(player, state, point)
 	end
 	return true
 end
@@ -538,6 +589,19 @@ function Bot.walkModeNow(s, routeSize)
 		return m
 	end
 	return routeSize > 0 and "route" or "explore"
+end
+Bot.walkRoute = walkRoute
+
+function Bot.pause(player, paused)
+	local state = Bot.active[player:getId()]
+	if not state then return false end
+	Bot.stopWalking(player)
+	state.paused = paused == true
+	state.phase = state.paused and "paused" or "waiting"
+	state.routeBlocked, state.stuckTicks, state.waypoint = nil, 0, nil
+	player:setTarget(nil)
+	player:setFollowCreature(nil)
+	return true
 end
 
 -- VIP: vender e repor -------------------------------------------------------
@@ -693,6 +757,8 @@ function Bot.stop(player, reason)
 		return
 	end
 	Bot.active[player:getId()] = nil
+	local subscriber = Bot.Hud and Bot.Hud.sessions[player:getId()]
+	if subscriber then subscriber.budgetAt, subscriber.message = nil, "Bot desligado: " .. reason end
 	addUsage(player, now() - state.lastUsage)
 	player:setTarget(nil)
 	player:setFollowCreature(nil)
@@ -728,12 +794,21 @@ function Bot.tick(playerId, session)
 	if not state or state.session ~= session then
 		return -- sessão antiga (desligou e religou): este ciclo termina
 	end
-	if not player then
+	if not player or (state.guid and player:getGuid() ~= state.guid) then
 		Bot.active[playerId] = nil
 		return
 	end
+	if state.privateRoom and not player:isVip() then
+		Bot.stop(player, "VIP encerrado")
+		return
+	end
 	local c = cfg()
+	if not c.enabled then
+		Bot.stop(player, "suspenso pelo servidor")
+		return
+	end
 	local s = Bot.getSettings(player)
+	state.phase = "waiting"
 
 	if player.resetIdleTime then
 		player:resetIdleTime()
@@ -776,7 +851,7 @@ function Bot.tick(playerId, session)
 	end
 
 	-- serviço VIP (vender/repor)
-	if player:isVip() and nowMs() >= state.nextService then
+	if player:isVip() and (nowMs() >= state.nextService or (potions == 0 and hp < c.stop.noSupplyAndHealthPercent)) then
 		state.nextService = nowMs() + c.vip.serviceEveryMs
 		if c.vip.autoSell and s.sellList ~= "" then
 			state.lootValue = (state.lootValue or 0) + Bot.sellLoot(player, s)
@@ -791,18 +866,28 @@ function Bot.tick(playerId, session)
 		return
 	end
 
-	-- mudou de andar (caiu num buraco, foi empurrado para escada): para com aviso
 	if state.home and player:getPosition().z ~= state.home.z then
 		Bot.stop(player, "o personagem mudou de andar")
+		return
+	end
+	if potions == 0 and hp < c.stop.noSupplyAndHealthPercent and supplyCount(player, s.healPotion) == 0 then
+		Bot.stop(player, "sem pocoes de vida e sem reposicao disponivel")
+		return
+	end
+	if state.paused then
+		state.phase, state.mode = "paused", "paused"
+		if Bot.onTick then Bot.onTick(player, state) end
+		addEvent(Bot.tick, c.tickMs, playerId, session)
 		return
 	end
 
 	-- não ataca em zona protegida
 	if player:getTile():hasFlag(TILESTATE_PROTECTIONZONE) then
-		state.mode = "protection-zone"
+		state.mode, state.phase = "protection-zone", "protected"
 		if Bot.onTick then
 			Bot.onTick(player, state)
 		end
+		state.phase = "protected"
 		addEvent(Bot.tick, c.tickMs, playerId, session)
 		return
 	end
@@ -811,6 +896,8 @@ function Bot.tick(playerId, session)
 		local other = otherPlayerNear(player)
 		if other then
 			player:setTarget(nil)
+			player:setFollowCreature(nil)
+			state.phase = "player-near"
 			Bot.alert(player, "player-near", "Jogador por perto (" .. other:getName() .. "). Ataque pausado.", state)
 			state.mode = "paused"
 			if Bot.onTick then
@@ -825,12 +912,12 @@ function Bot.tick(playerId, session)
 		Bot.alert(player, "player-near", "Outro jogador no respawn. O bot divide as criaturas com ele.", state)
 	end
 
-	local target = player:getTarget()
+	local target = s.attackEnabled ~= 0 and player:getTarget() or nil
 	if target and target:isMonster() and c.shareRespawn and Bot.isTakenByOther(player, target, otherPlayers(player)) then
 		player:setTarget(nil)
 		target = nil
 	end
-	if not target or not target:isMonster() or target:getHealth() <= 0 then
+	if s.attackEnabled ~= 0 and (not target or not target:isMonster() or target:getHealth() <= 0) then
 		target = pickTarget(player, split(s.targets))
 		if target then
 			Bot.stopWalking(player)
@@ -842,8 +929,11 @@ function Bot.tick(playerId, session)
 	if target then
 		state.mode = "attack"
 		state.exploreGoal = nil
+		state.phase = "fighting"
+		state.lastWalkPos, state.stuckTicks = nil, 0
 		castAttack(player, state, s)
-	else
+	elseif s.walkEnabled ~= 0 then
+		player:setFollowCreature(nil)
 		local route = state.privateRoom and state.privateRoom.route or parseRoute(s.route)
 		local mode = Bot.walkModeNow(s, #route)
 		if mode == "route" then
@@ -854,6 +944,7 @@ function Bot.tick(playerId, session)
 			end
 		end
 		state.mode = mode
+		if mode == "explore" then state.phase = "walking" end
 	end
 
 	if Bot.onTick then
@@ -862,7 +953,8 @@ function Bot.tick(playerId, session)
 	addEvent(Bot.tick, c.tickMs, playerId, session)
 end
 
-function Bot.start(player)
+function Bot.start(player, options)
+	if not cfg().enabled then return false, "Bot indisponivel." end
 	if Bot.active[player:getId()] then
 		return false, "O bot já está ligado."
 	end
@@ -873,9 +965,14 @@ function Bot.start(player)
 	if s.healPotion == "" and s.healSpell == "" then
 		return false, "Configure a cura antes: !bot cura <vida%> <poção> ou !bot curamagia <vida%> <palavras>."
 	end
+	if options and options.strictPrivate and s.walkEnabled ~= 0
+		and s.walkMode == "route" and #parseRoute(s.route) < 2 and not (Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player)) then
+		return false, "Grave ao menos dois pontos de rota ou escolha uma hunt VIP."
+	end
 	Bot.sessionCounter = (Bot.sessionCounter or 0) + 1
 	Bot.active[player:getId()] = {
 		session = Bot.sessionCounter,
+		guid = player:getGuid(),
 		startedAt = now(),
 		lastUsage = now(),
 		startXp = player:getExperience(),
@@ -884,17 +981,26 @@ function Bot.start(player)
 		nextHealSpell = 0,
 		nextAttackSpell = 0,
 		nextService = 0,
-		waypoint = 1,
+		phase = "waiting",
+		stuckTicks = 0,
 		lastAlert = {},
 		home = player:getPosition(),
 		mode = "starting",
 	}
 	local state = Bot.active[player:getId()]
+	if options and options.strictPrivate and not player:isVip() and Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player) then
+		Bot.active[player:getId()] = nil
+		return false, "A hunt escolhida exige VIP ativo."
+	end
 	if player:isVip() and Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player) then
 		local room, err = Gerivia.PrivateHunt.enter(player)
 		if room then
 			state.privateRoom = room
 		else
+			if options and options.strictPrivate then
+				Bot.active[player:getId()] = nil
+				return false, err
+			end
 			player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] " .. err .. " O bot vai caçar no mapa normal.")
 		end
 	end
@@ -1083,6 +1189,7 @@ function logout.onLogout(player)
 		Bot.stop(player, "logout")
 	end
 	Bot.forgetSettings(player)
+	if Bot.Hud then Bot.Hud.close(player:getId()) end
 	return true
 end
 logout:register()
@@ -1119,6 +1226,7 @@ local login = CreatureEvent("GeriviaBotLogin")
 function login.onLogin(player)
 	player:registerEvent("GeriviaBotDeath")
 	Bot.forgetSettings(player)
+	player:registerEvent("GeriviaBotHudLateral")
 	return true
 end
 login:register()
