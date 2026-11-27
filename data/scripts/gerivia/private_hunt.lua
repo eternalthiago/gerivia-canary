@@ -40,6 +40,7 @@ function PH.chosenName(player)
 end
 
 function PH.choose(player, huntId)
+	if not cfg().enabled or not player:isVip() or (Gerivia.Bot and Gerivia.Bot.active[player:getId()]) then return false end
 	local h = huntById(huntId)
 	if not h then
 		return false
@@ -49,6 +50,8 @@ function PH.choose(player, huntId)
 		return false
 	end
 	kv(player):set("privateHunt", h.id)
+	local subscriber = Gerivia.Bot and Gerivia.Bot.Hud and Gerivia.Bot.Hud.sessions[player:getId()]
+	if subscriber then subscriber.chosenName = h.name end
 	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Respawn privado: " .. h.name .. ". Ligue o bot para ir até lá.")
 	return true
 end
@@ -96,7 +99,8 @@ function PH.check(key, session)
 	if not entry or entry.session ~= session then
 		return
 	end
-	if not Player(entry.playerId) then
+	local owner = Player(entry.playerId)
+	if not owner or owner:getGuid() ~= entry.playerGuid then
 		clearMonsters(entry)
 		PH.rooms[key] = nil
 		return
@@ -116,6 +120,7 @@ function PH.check(key, session)
 end
 
 function PH.enter(player)
+	if not cfg().enabled or not player:isVip() then return nil, "Hunt dedicada exige VIP ativo." end
 	local h = PH.chosen(player)
 	if not h then
 		return nil, "Nenhum respawn privado escolhido."
@@ -130,7 +135,7 @@ function PH.enter(player)
 		local key = roomKey(h.id, i)
 		if not PH.rooms[key] then
 			PH.sessionCounter = (PH.sessionCounter or 0) + 1
-			local entry = { playerId = player:getId(), hunt = h, room = room, monsters = {}, session = PH.sessionCounter, key = key }
+			local entry = { playerId = player:getId(), playerGuid = player:getGuid(), hunt = h, room = room, monsters = {}, session = PH.sessionCounter, key = key }
 			PH.rooms[key] = entry
 			for index in ipairs(room.spawns) do
 				spawnAt(entry, index)
@@ -139,7 +144,7 @@ function PH.enter(player)
 			room.entry:sendMagicEffect(CONST_ME_TELEPORT)
 			addEvent(PH.check, cfg().checkEveryMs, key, entry.session)
 			player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Você entrou no seu respawn privado: " .. h.name .. ".")
-			return { key = key, route = room.route }
+			return { key = key, route = room.route, name = h.name, huntId = h.id }
 		end
 	end
 	return nil, "Todas as salas de " .. h.name .. " estão ocupadas."

@@ -1,0 +1,52 @@
+# Isolated local acceptance environment. Never points to production.
+services:
+  db:
+    image: mariadb:11.4
+    env_file: /tmp/gerivia-bot-test.env
+    command: [--character-set-server=utf8mb4, --collation-server=utf8mb4_unicode_ci]
+    volumes: [bot-db:/var/lib/mysql]
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  server:
+    build:
+      context: ../..
+      dockerfile: gerivia/test/Dockerfile.bot
+    image: gerivia-canary:codex-bot-test
+    env_file: /tmp/gerivia-bot-test.env
+    environment:
+      CANARY_DB_HOST: db
+      CANARY_DB_USER: canary
+      CANARY_DB_NAME: canary
+      CANARY_SERVER_NAME: Gerivia HUD Test
+      CANARY_SERVER_IP: 127.0.0.1
+      CANARY_LOGIN_PORT: 28171
+      CANARY_GAME_PORT: 28172
+      CANARY_STATUS_PORT: 28173
+      CANARY_LEGACY_1100_GAME_PORT: 28174
+      CANARY_LEGACY_860_GAME_PORT: 28175
+      CANARY_TEST_ACCOUNTS: 'true'
+    ports: [127.0.0.1:28171:28171, 127.0.0.1:28172:28172]
+    volumes:
+      - ${GERIVIA_TEST_MAP}:/canary/data-otservbr-global/world/otservbr.otbm:ro
+      - bot-data:/data
+    depends_on:
+      db: {condition: service_healthy}
+  ws-login:
+    image: gerivia-websockify:0.13.0
+    command: ["0.0.0.0:80", "server:28171"]
+  ws-game:
+    image: gerivia-websockify:0.13.0
+    command: ["0.0.0.0:80", "server:28172"]
+  web:
+    image: nginx:1.27-alpine
+    ports: [127.0.0.1:8082:80]
+    volumes:
+      - ../../../client/dist:/usr/share/nginx/html/play:ro
+      - ./nginx-bot.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on: [ws-login, ws-game]
+volumes:
+  bot-db:
+  bot-data:

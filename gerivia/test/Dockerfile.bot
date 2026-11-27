@@ -1,0 +1,5 @@
+FROM gerivia-canary:botcel
+COPY data/scripts/gerivia/ /canary/data/scripts/gerivia/
+COPY data/scripts/lib/gerivia_bot_config.lua data/scripts/lib/gerivia_private_hunt_config.lua /canary/data/scripts/lib/
+COPY gerivia/test/scripts/ /canary/data/scripts/codex_bot_test/
+RUN sed -i 's/^globalServerSaveShutdown = true/globalServerSaveShutdown = false/' /canary/config.lua

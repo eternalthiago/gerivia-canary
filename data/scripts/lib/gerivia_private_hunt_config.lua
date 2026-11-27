@@ -24,6 +24,9 @@ Gerivia.PrivateHuntConfig = {
 	enabled = true,
 	respawnSeconds = 30, -- tempo para uma criatura morta voltar
 	checkEveryMs = 2000,
+	-- Empty map region reserved for isolated server-created rooms. Existing map
+	-- tiles are never replaced. Disable when providing hand-built map rooms.
+	autoRooms = { enabled = true, x = 59000, y = 59000, z = 7, width = 19, height = 15, gap = 8, perHunt = 4, groundId = 416 },
 	hunts = {
 		{
 			id = "rotworms",
