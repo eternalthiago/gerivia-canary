@@ -76,6 +76,18 @@ serverMotd = "Welcome to the OTServBR-Global!"
 statusTimeout = 5 * 1000
 replaceKickOnLogin = true
 maxPacketsPerSecond = 25
+-- Gerivia (seguranca):
+-- geriviaTrustedProxies: proxies internos (websockify do cliente web, rede do Docker). Todo jogador do
+--   navegador chega com o IP do proxy; sem isto o limite de conexoes por IP bloquearia todos juntos.
+--   O limite por IP real dos jogadores do navegador fica no nginx (/ws/). NAO coloque IPs publicos aqui.
+--   Cuidado: banir por IP (ip_bans) o IP do proxy bane todos os jogadores do navegador.
+-- geriviaLoginMaxFailures: senhas erradas seguidas na mesma conta dentro de geriviaLoginFailWindow
+--   segundos bloqueiam o login por senha dessa conta por geriviaLoginBlockSeconds (0 desliga).
+--   Entrar pelo site (ingresso) continua funcionando durante o bloqueio.
+geriviaTrustedProxies = "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+geriviaLoginMaxFailures = 8
+geriviaLoginFailWindow = 15 * 60
+geriviaLoginBlockSeconds = 10 * 60
 maxPlayersOnlinePerAccount = 1
 maxPlayersOutsidePZPerAccount = 1
 

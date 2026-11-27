@@ -249,6 +249,14 @@ set_lua_number "statusProtocolPort" "$CANARY_STATUS_PORT"
 set_lua_number "statusTimeout" "$CANARY_STATUS_TIMEOUT"
 set_lua_string "dataPackDirectory" "$CANARY_DATA_PACK"
 set_lua_string "mapDownloadUrl" "$CANARY_MAP_URL"
+# Gerivia: proxies internos (websockify) que nao passam pelo limite de conexoes por IP
+if [ -n "${CANARY_TRUSTED_PROXIES+x}" ]; then
+	if [[ ! "$CANARY_TRUSTED_PROXIES" =~ ^[0-9./,\ ]*$ ]]; then
+		echo "Invalid CANARY_TRUSTED_PROXIES: use only IPv4 CIDRs separated by commas." >&2
+		exit 1
+	fi
+	set_lua_string "geriviaTrustedProxies" "$CANARY_TRUSTED_PROXIES"
+fi
 
 echo "config.lua updated"
 

@@ -28,6 +28,22 @@ namespace {
 	// Cada entrada no mundo renova o ingresso por este tempo, para a reconexao automatica do
 	// cliente web funcionar depois de uma queda do servidor (o codigo so existe na memoria do cliente).
 	constexpr int64_t WEB_TICKET_RENEW_SECONDS = 6 * 60 * 60;
+	// Limite absoluto: por mais que seja renovado, o ingresso morre este tempo depois de criado
+	// no site. Quem pegar um ingresso nao consegue mante-lo vivo para sempre reconectando.
+	constexpr int64_t WEB_TICKET_MAX_LIFETIME_SECONDS = 24 * 60 * 60;
+
+	struct LoginFailures {
+		int64_t windowStart {};
+		int64_t blockedUntil {};
+		int32_t count {};
+	};
+	std::mutex loginFailuresLock;
+	std::unordered_map<std::string, LoginFailures> loginFailures;
+	constexpr size_t LOGIN_FAILURES_MAX_ENTRIES = 50000;
+
+	std::string loginThrottleKey(const std::string &accountDescriptor) {
+		return asLowerCaseString(accountDescriptor.substr(0, 255));
+	}
 
 	bool isValidWebTicketCode(const std::string &code) {
 		if (code.size() < 32 || code.size() > 128) {
@@ -79,9 +95,53 @@ uint32_t IOLoginData::resolveWebTicket(const std::string &code, bool loginStage)
 		return 0;
 	}
 	g_database().executeQuery(fmt::format(
-		"UPDATE `gerivia_web_tickets` SET `expires` = {} WHERE `id` = {}", now + WEB_TICKET_RENEW_SECONDS, escapedHash
+		"UPDATE `gerivia_web_tickets` SET `expires` = LEAST({}, `created_at` + {}) WHERE `id` = {}",
+		now + WEB_TICKET_RENEW_SECONDS, WEB_TICKET_MAX_LIFETIME_SECONDS, escapedHash
 	));
 	return result->getNumber<uint32_t>("account_id");
+}
+
+bool IOLoginData::isLoginThrottled(const std::string &accountDescriptor) {
+	if (accountDescriptor.empty() || g_configManager().getNumber(GERIVIA_LOGIN_MAX_FAILURES) <= 0) {
+		return false;
+	}
+	const int64_t now = getTimeNow();
+	std::scoped_lock guard(loginFailuresLock);
+	const auto it = loginFailures.find(loginThrottleKey(accountDescriptor));
+	return it != loginFailures.end() && it->second.blockedUntil > now;
+}
+
+void IOLoginData::registerLoginResult(const std::string &accountDescriptor, bool success) {
+	const int32_t maxFailures = g_configManager().getNumber(GERIVIA_LOGIN_MAX_FAILURES);
+	if (accountDescriptor.empty() || maxFailures <= 0) {
+		return;
+	}
+	const std::string key = loginThrottleKey(accountDescriptor);
+	const int64_t now = getTimeNow();
+	std::scoped_lock guard(loginFailuresLock);
+	if (success) {
+		loginFailures.erase(key);
+		return;
+	}
+	if (loginFailures.size() >= LOGIN_FAILURES_MAX_ENTRIES) {
+		std::erase_if(loginFailures, [now](const auto &entry) {
+			return entry.second.blockedUntil <= now && now - entry.second.windowStart > g_configManager().getNumber(GERIVIA_LOGIN_FAIL_WINDOW);
+		});
+		if (loginFailures.size() >= LOGIN_FAILURES_MAX_ENTRIES) {
+			loginFailures.clear();
+		}
+	}
+	auto &entry = loginFailures[key];
+	if (now - entry.windowStart > g_configManager().getNumber(GERIVIA_LOGIN_FAIL_WINDOW)) {
+		entry.windowStart = now;
+		entry.count = 0;
+	}
+	if (++entry.count >= maxFailures) {
+		entry.blockedUntil = now + g_configManager().getNumber(GERIVIA_LOGIN_BLOCK_SECONDS);
+		entry.count = 0;
+		entry.windowStart = now;
+		g_logger().warn("[Gerivia] conta [{}] bloqueada por {} s depois de {} senhas erradas", key, g_configManager().getNumber(GERIVIA_LOGIN_BLOCK_SECONDS), maxFailures);
+	}
 }
 
 bool IOLoginData::gameWorldAuthentication(const std::string &accountDescriptor, const std::string &password, std::string &characterName, uint32_t &accountId, bool oldProtocol, const uint32_t ip) {
@@ -107,7 +167,13 @@ bool IOLoginData::gameWorldAuthentication(const std::string &accountDescriptor, 
 			return false;
 		}
 	} else {
-		if (!account.authenticate(password)) {
+		if (isLoginThrottled(accountDescriptor)) {
+			g_logger().warn("IP [{}] tentou entrar na conta [{}] bloqueada por senhas erradas", convertIPToString(ip), accountDescriptor);
+			return false;
+		}
+		const bool authenticated = account.authenticate(password);
+		registerLoginResult(accountDescriptor, authenticated);
+		if (!authenticated) {
 			return false;
 		}
 	}

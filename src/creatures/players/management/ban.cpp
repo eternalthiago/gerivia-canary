@@ -12,13 +12,73 @@
 #include "database/database.hpp"
 #include "database/databasetasks.hpp"
 #include "utils/tools.hpp"
+#include "config/configmanager.hpp"
 
 namespace {
 	// An entry can no longer influence acceptConnection() once its block has
 	// expired and its last attempt fell out of the 5s burst window, so keeping
 	// it around only costs memory and lookup time.
 	constexpr uint64_t CONNECT_BLOCK_BURST_WINDOW = 5000;
+
+	struct Cidr {
+		uint32_t network {}; // ordem do host
+		uint32_t mask {};
+	};
+
+	// "127.0.0.0/8,172.16.0.0/12" -> lista de redes. Entradas invalidas sao ignoradas.
+	std::vector<Cidr> parseCidrList(const std::string &text) {
+		std::vector<Cidr> out;
+		std::stringstream ss(text);
+		std::string item;
+		while (std::getline(ss, item, ',')) {
+			item.erase(std::remove_if(item.begin(), item.end(), [](unsigned char c) { return std::isspace(c); }), item.end());
+			if (item.empty()) {
+				continue;
+			}
+			int bits = 32;
+			const auto slash = item.find('/');
+			std::string addr = item;
+			if (slash != std::string::npos) {
+				addr = item.substr(0, slash);
+				try {
+					bits = std::stoi(item.substr(slash + 1));
+				} catch (...) {
+					continue;
+				}
+				if (bits < 0 || bits > 32) {
+					continue;
+				}
+			}
+			std::error_code ec;
+			const auto parsed = asio::ip::make_address_v4(addr, ec);
+			if (ec) {
+				continue;
+			}
+			const uint32_t mask = bits == 0 ? 0 : (0xFFFFFFFFu << (32 - bits));
+			out.push_back({ parsed.to_uint() & mask, mask });
+		}
+		return out;
+	}
 } // namespace
+
+bool Ban::isTrustedProxy(uint32_t clientIP) {
+	static std::mutex cacheLock;
+	static std::string cachedText;
+	static std::vector<Cidr> cachedList;
+
+	const std::string &text = g_configManager().getString(GERIVIA_TRUSTED_PROXIES);
+	if (text.empty() || clientIP == 0) {
+		return false;
+	}
+	// clientIP vem de htonl(): o 1o octeto esta no byte baixo. Volta para a ordem do host.
+	const uint32_t hostOrder = ntohl(clientIP);
+	std::scoped_lock guard(cacheLock);
+	if (text != cachedText) {
+		cachedList = parseCidrList(text);
+		cachedText = text;
+	}
+	return std::ranges::any_of(cachedList, [hostOrder](const Cidr &c) { return (hostOrder & c.mask) == c.network; });
+}
 
 void Ban::pruneStaleEntries(uint64_t currentTime) {
 	// Incremental: examine at most PRUNE_BUDGET entries, resuming where the
@@ -44,6 +104,13 @@ void Ban::pruneStaleEntries(uint64_t currentTime) {
 }
 
 bool Ban::acceptConnection(uint32_t clientIP) {
+	// Gerivia: todo o cliente web chega pelo websockify, com um IP so. Contar as conexoes dele
+	// bloquearia todos os jogadores do navegador de uma vez (ataque facil ou reconexao em massa).
+	// O limite por IP real fica no nginx (limit_conn/limit_req em /ws/).
+	if (isTrustedProxy(clientIP)) {
+		return true;
+	}
+
 	std::scoped_lock<std::recursive_mutex> lockClass(lock);
 
 	const uint64_t currentTime = OTSYS_TIME();
