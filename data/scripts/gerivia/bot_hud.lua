@@ -176,12 +176,9 @@ function Hud.request(player, buffer)
 	elseif action == "hunts" and (rest == "1" or rest == "0") then
 		entry.huntsOpen = rest == "1"
 	elseif action == "hunt" and Gerivia.PrivateHunt then
-		if not player:isVip() then entry.message = "Hunts dedicadas sao exclusivas VIP."
-		elseif Bot.active[id] then entry.message = "Desligue o bot antes de trocar de hunt."
-		elseif rest == "public" then
-			player:kv():scoped("gerivia-bot"):set("privateHunt", "")
-			entry.chosenName = ""
-		elseif not Gerivia.PrivateHunt.choose(player, rest) then entry.message = "Hunt indisponivel para o seu nivel." end
+		local ok, err = Gerivia.PrivateHunt.choose(player, rest)
+		if not ok then entry.message = err or "Nao foi possivel trocar de hunt."
+		else entry.message = Bot.active[id] and "Hunt alterada. O bot continua ligado." or "Hunt escolhida." end
 	elseif action == "config" and Gerivia.Menu then
 		local menus = { general = Gerivia.Menu.bot, heal = function(p) Gerivia.Menu.botPotion(p, false) end, mana = function(p) Gerivia.Menu.botPotion(p, true) end, attack = Gerivia.Menu.botAttackSpells, targets = Gerivia.Menu.botTargets }
 		if not menus[rest] then return false end

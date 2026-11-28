@@ -40,19 +40,49 @@ function PH.chosenName(player)
 end
 
 function PH.choose(player, huntId)
-	if not cfg().enabled or not player:isVip() or (Gerivia.Bot and Gerivia.Bot.active[player:getId()]) then return false end
-	local h = huntById(huntId)
-	if not h then
-		return false
+	if not cfg().enabled or not player:isVip() then return false, "Hunt dedicada exige VIP ativo." end
+	local public = huntId == "public"
+	local h = not public and huntById(huntId) or nil
+	if not public and not h then return false, "Hunt desconhecida." end
+	if h and player:getLevel() < h.minLevel then
+		return false, "Voce precisa de nivel " .. h.minLevel .. " para esta hunt."
 	end
-	if player:getLevel() < h.minLevel then
-		player:sendCancelMessage("Você precisa de nível " .. h.minLevel .. " para esta hunt.")
-		return false
+	local Bot = Gerivia.Bot
+	local state = Bot and Bot.active[player:getId()]
+	if state and state.guid ~= player:getGuid() then return false, "Sessao de bot invalida." end
+	if state and state.privateRoom and state.privateRoom.huntId == huntId then return true end
+	if state then
+		if player:isPzLocked() then return false, "Saia de combate PvP antes de trocar de hunt." end
+		local oldRoom, room = state.privateRoom, nil
+		if public then
+			if oldRoom then
+				local town = player:getTown()
+				if not town or not player:teleportTo(town:getTemplePosition()) then
+					return false, "Nao foi possivel voltar ao templo. Sua hunt foi mantida."
+				end
+			end
+		else
+			local err
+			room, err = PH.enter(player, huntId)
+			if not room then return false, err end
+		end
+		-- Reserve/teleport first. A failed switch must keep the previous room and settings.
+		Bot.stopWalking(player)
+		player:setTarget(nil)
+		player:setFollowCreature(nil)
+		state.followId, state.exploreGoal, state.lastWalkPos = nil, nil, nil
+		state.waypoint, state.routeBlocked, state.stuckTicks, state.nextTargetReview = nil, nil, 0, nil
+		state.privateRoom, state.home = room, player:getPosition()
+		state.phase = state.paused and "paused" or "waiting"
+		if oldRoom then PH.leave(player, oldRoom, false) end
 	end
-	kv(player):set("privateHunt", h.id)
-	local subscriber = Gerivia.Bot and Gerivia.Bot.Hud and Gerivia.Bot.Hud.sessions[player:getId()]
-	if subscriber then subscriber.chosenName = h.name end
-	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Respawn privado: " .. h.name .. ". Ligue o bot para ir até lá.")
+	kv(player):set("privateHunt", h and h.id or "")
+	if Bot and Bot.forgetSettings then Bot.forgetSettings(player) end
+	local subscriber = Bot and Bot.Hud and Bot.Hud.sessions[player:getId()]
+	if subscriber then subscriber.chosenName = h and h.name or "" end
+	if state and Bot.dbUpdate then Bot.dbUpdate(player, state) end
+	if Bot and Bot.onChange then Bot.onChange(player) end
+	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] " .. (state and "Hunt alterada: " or "Hunt escolhida: ") .. (h and h.name or "mapa aberto") .. (state and "." or ". Ligue o bot para iniciar."))
 	return true
 end
 
@@ -119,9 +149,9 @@ function PH.check(key, session)
 	addEvent(PH.check, cfg().checkEveryMs, key, session)
 end
 
-function PH.enter(player)
+function PH.enter(player, huntId)
 	if not cfg().enabled or not player:isVip() then return nil, "Hunt dedicada exige VIP ativo." end
-	local h = PH.chosen(player)
+	local h = huntId and huntById(huntId) or PH.chosen(player)
 	if not h then
 		return nil, "Nenhum respawn privado escolhido."
 	end
@@ -143,10 +173,13 @@ function PH.enter(player)
 			PH.sessionCounter = (PH.sessionCounter or 0) + 1
 			local entry = { playerId = player:getId(), playerGuid = player:getGuid(), hunt = h, room = room, monsters = {}, session = PH.sessionCounter, key = key }
 			PH.rooms[key] = entry
+			if not player:teleportTo(room.entry) then
+				PH.rooms[key] = nil
+				return nil, "Nao foi possivel entrar na sala. Sua hunt anterior foi mantida."
+			end
 			for index in ipairs(room.spawns) do
 				spawnAt(entry, index)
 			end
-			player:teleportTo(room.entry)
 			room.entry:sendMagicEffect(CONST_ME_TELEPORT)
 			addEvent(PH.check, cfg().checkEveryMs, key, entry.session)
 			player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Você entrou no seu respawn privado: " .. h.name .. ".")
