@@ -216,7 +216,7 @@ function M.refresh(player, quiet)
 			end
 			db.query(string.format("INSERT INTO `gerivia_mission_status` (`player_id`, `scope`, `period_key`, `mission_id`, `progress`, `goal`, `period_end`, `updated_at`, `reward_gold`, `reward_xp`, `sort`) VALUES (%d, %s, %d, %s, %d, %d, %d, %d, %d, %d, %d) ON DUPLICATE KEY UPDATE `progress` = VALUES(`progress`), `goal` = VALUES(`goal`), `period_end` = VALUES(`period_end`), `updated_at` = VALUES(`updated_at`)", guid, db.escapeString(scope), key, db.escapeString(m.id), cur, goal, to, t, rewardGold, rewardXp, i))
 			if done and claimedAt == 0 and not quiet and (not old or old.progress < goal) then
-				player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Missão %s cumprida: %s. Resgate o prêmio no !menu, em Missões.", scope == "daily" and "diária" or "semanal", m.name))
+				player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Missão %s cumprida: %s. Resgate o prêmio no painel Gerivia, em Missões.", scope == "daily" and "diária" or "semanal", m.name))
 			end
 			view.list[#view.list + 1] = { def = m, scope = scope, cur = cur, goal = goal, done = done or claimedAt > 0, claimedAt = claimedAt, rewardGold = rewardGold, rewardXp = rewardXp }
 		end

@@ -100,6 +100,72 @@ local function usableSupplies(player)
 	return out
 end
 
+-- Respawn privado (VIP): salas que o personagem pode escolher e a escolhida.
+local function privateRooms(player)
+	local PH = Gerivia.PrivateHunt
+	if not PH or not player:isVip() then
+		return {}
+	end
+	local out = {}
+	for _, r in ipairs(PH.availableFor(player)) do
+		out[#out + 1] = { id = r.id, name = r.name, minLevel = r.minLevel, free = r.free, total = r.total, dynamic = r.dynamic and true or false }
+	end
+	return out
+end
+
+-- Guilds dos jogadores na tela (menos a sua): o painel oferece "marcar como inimiga".
+local function nearbyGuilds(player)
+	local mine = player:getGuild()
+	local mineId = mine and mine:getId() or 0
+	local out, seen = {}, {}
+	local cx, cy = cfg().targetRangeX or 7, cfg().targetRangeY or 5
+	for _, c in ipairs(Game.getSpectators(player:getPosition(), false, true, cx, cx, cy, cy) or {}) do
+		local g = c ~= player and c:isPlayer() and c:getGuild()
+		if g and g:getId() ~= mineId then
+			local name = g:getName():lower()
+			if not seen[name] then
+				seen[name] = true
+				out[#out + 1] = name
+			end
+		end
+	end
+	table.sort(out)
+	return out
+end
+
+-- Ids dos itens (o cliente desenha o ícone na barra do bot).
+local function itemIds()
+	local out = {}
+	local function add(name)
+		if name and name ~= "" and out[name] == nil then
+			local it = ItemType(name)
+			local id = it and it:getId() or 0
+			if id > 0 then
+				out[name] = id
+			end
+		end
+	end
+	for name in pairs(cfg().healthPotions) do
+		add(name)
+	end
+	for name in pairs(cfg().manaPotions) do
+		add(name)
+	end
+	for _, name in ipairs(cfg().attackRunes or {}) do
+		add(name)
+	end
+	for _, name in ipairs((cfg().war or {}).friendHealRunes or {}) do
+		add(name)
+	end
+	for _, name in ipairs((cfg().war or {}).paralyzeRunes or {}) do
+		add(name)
+	end
+	for _, f in ipairs((cfg().eat or {}).foods or {}) do
+		out[f.name] = f.id
+	end
+	return out
+end
+
 local function options(player)
 	local vip = player:isVip()
 	return {
@@ -109,6 +175,17 @@ local function options(player)
 		healSpells = knownSpells(player, 2),
 		maxAttackSpells = cfg().maxAttackSpells,
 		attackRunes = Bot.usableAttackRunes(player),
+		privateRooms = privateRooms(player),
+		privateRoom = Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player) and Gerivia.PrivateHunt.chosen(player).id or "",
+		nearbyGuilds = nearbyGuilds(player),
+		itemIds = itemIds(),
+		foods = (function()
+			local out = {}
+			for _, f in ipairs((cfg().eat or {}).foods or {}) do
+				out[#out + 1] = f.name
+			end
+			return out
+		end)(),
 		maxWaypoints = cfg().maxWaypoints,
 		maxTargets = hudCfg().maxTargets,
 		walkModes = { "auto", "route", "explore", "stay" },
@@ -219,6 +296,15 @@ function Hud.status(player)
 		cap = math.floor(player:getFreeCapacity() / 100),
 		healPotions = Bot.supplyCount(player, s.healPotion),
 		manaPotions = Bot.supplyCount(player, s.manaPotion),
+		runes = s.attackRune ~= "" and Bot.supplyCount(player, s.attackRune) or nil,
+		food = (function()
+			local n = 0
+			for _, f in ipairs((cfg().eat or {}).foods or {}) do
+				n = n + player:getItemCount(f.id)
+			end
+			return n
+		end)(),
+		foodSeconds = Bot.foodSecondsLeft and Bot.foodSecondsLeft(player) or nil,
 	}
 	if not state then
 		out.lastStop = Bot.lastStop and Bot.lastStop[player:getId()] or nil
@@ -660,6 +746,13 @@ function Hud.handle(player, buffer)
 		end
 	elseif a == "route_add" or a == "route_remove" or a == "route_clear" then
 		ok, err = routeAction(player, msg)
+	elseif a == "private_choose" then
+		-- respawn privado (VIP): id da hunt ou "public" (mapa aberto); PH.choose valida tudo
+		if type(msg.id) ~= "string" or #msg.id > 40 or not Gerivia.PrivateHunt then
+			ok, err = false, "Hunt desconhecida."
+		else
+			ok, err = Gerivia.PrivateHunt.choose(player, msg.id)
+		end
 	else
 		ok, err = false, "Ação desconhecida."
 	end

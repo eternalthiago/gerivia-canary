@@ -225,7 +225,7 @@ function G.finalize(week)
 		logger.info("[GeriviaTorneio] semana {}: {}º {} com {} pontos, {} contas premiadas", week, row.rank, row.name, row.points, rewarded)
 	end
 	if Game.broadcastMessage then
-		Game.broadcastMessage("Torneio de guildas da semana encerrado: " .. table.concat(announce, ", ") .. ". Os membros receberam boosts em !menu > Boosts.", MESSAGE_EVENT_ADVANCE)
+		Game.broadcastMessage("Torneio de guildas da semana encerrado: " .. table.concat(announce, ", ") .. ". Os membros receberam boosts no painel Gerivia, em Boosts.", MESSAGE_EVENT_ADVANCE)
 	end
 	return true
 end

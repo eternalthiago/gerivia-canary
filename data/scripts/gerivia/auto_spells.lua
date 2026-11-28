@@ -246,7 +246,7 @@ local function announce(player, learned)
 		return
 	end
 	if #learned <= 4 then
-		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "Nova magia liberada: " .. table.concat(learned, ", ") .. ". Veja as palavras em !menu ou na lista de magias.")
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "Nova magia liberada: " .. table.concat(learned, ", ") .. ". Veja as palavras no painel do bot ou na lista de magias.")
 	else
 		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("%d magias da sua vocação foram liberadas. Aqui as magias não precisam ser compradas.", #learned))
 	end

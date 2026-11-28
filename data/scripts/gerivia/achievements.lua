@@ -159,7 +159,7 @@ function A.check(player)
 		local msg = string.format("Conquista desbloqueada: %s (+%d pontos)%s", a.name, a.points, prize ~= "" and (". Prêmio: " .. prize .. ".") or ".")
 		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, msg)
 		if prize ~= "" and a.rewards and #a.rewards > 0 then
-			player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "O prêmio ficou guardado na conta. Use no !menu > Boosts.")
+			player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "O prêmio ficou guardado na conta. Use no painel Gerivia, em Boosts.")
 		end
 		logger.info("[GeriviaConquistas] {} desbloqueou {}", player:getName(), a.id)
 	end

@@ -1,0 +1,80 @@
+# Painel do Gerivia: canal com o cliente web (versão 1)
+
+Tudo o que antes só se fazia pelo `!menu` e pelos comandos de jogador (`!idle`, `!missoes`, `!tasks`,
+`!boost`, `!eventos`, `!conquistas`, `!ranking`, `!mercado`, `!tutorial`) tem uma tela com botões no
+cliente web. O servidor continua dono das regras: o cliente pede a tela, recebe o estado e manda
+ações; cada ação é validada aqui e chama as mesmas funções que os menus antigos chamavam.
+
+Código do servidor: `data/scripts/gerivia/panel_hud.lua`. Cliente: módulo `game_gerivia_painel`
+(patch 0023 do gerivia-webclient). O bot continua com o canal próprio (opcode 201,
+`bot-hud-protocolo.md`); a tela "bot" do painel só abre esse painel.
+
+## Transporte
+
+- *Extended opcode* do OTClient **203** (`Gerivia.Panel.Config.opcode`). O 201 é do bot, o 202 do saldo
+  e o 79 do HUD lateral.
+- Um objeto JSON por mensagem. Cliente → servidor tem `a` (ação); servidor → cliente tem `t` (tipo).
+- Limite: 8 mensagens por segundo por personagem (as outras são ignoradas) e 8 KB por mensagem.
+- Texto em UTF-8; o cliente converte para Latin-1 antes de desenhar.
+
+## Cliente → servidor
+
+| `a` | Campos | O que faz |
+|---|---|---|
+| `hello` | | Registra o painel. Resposta: `hello` com `badges`. |
+| `bye` | | Esquece o painel (o `!menu` volta a avisar em texto). |
+| `badges` | | Pede só os selos dos botões. |
+| `open` | `s` (tela), mercado: `view`, `id`, `q` | Resposta: `screen`. |
+| `do` | `s`, `op` e os campos da ação | Resposta: `result`, depois `screen` da mesma tela (menos quando o personagem sai do jogo). |
+
+### Telas (`s`)
+
+`home`, `idle`, `missions`, `tasks`, `boosts`, `events`, `achievements`, `ranking`, `tournament`,
+`tutorial`, `market`, `bot`. Sistema desligado no servidor: `d.unavailable` com o motivo.
+
+### Ações (`do`)
+
+| `s` | `op` | Campos | Validação no servidor |
+|---|---|---|---|
+| `idle` | `start` / `group` | `area` (id), `hours` | Área existe, horas inteiras de 1 ao máximo (VIP ou não); `Idle.check` (PZ, nível, stamina, gold, uma por conta/IP). `group` só para o líder da party. |
+| `invite` | `accept` / `refuse` | `leader` (guid) | `GroupHunt.answer` confere se o convite existe. |
+| `missions` | `claim` | `scope` (`daily`/`weekly`), `id` | `Missions.claim`. |
+| `tasks` | `claim` / `reroll` | `slot` (inteiro) | `Tasks.claim` / `Tasks.reroll`. |
+| `boosts` | `use` | `id` (produto) | Produto existe; `Boosts.use` (tem na conta, pode usar agora). |
+| `tutorial` | `restart` / `skip` | | |
+| `market` | `buy` | `id`, `price` | Anúncio ativo, preço fixo, em gold, e `price` igual ao preço atual (se mudou, não compra). |
+| `market` | `bid` | `id`, `amount` | Valor inteiro, positivo, finito, até 10 bi; procedure confere o lance mínimo. |
+| `market` | `cancel` | `id` | Procedure confere dono e se há lance. |
+| `market` | `deposit` / `withdraw` | `amount` (valor ou `"all"`) | Igual ao `bid`. |
+| `market` | `sell_item` | `id`, `tier`, `count`, `mode`, `price` | Item limpo na mochila com esse id/tier e essa quantidade; mais de 1 só se empilha (até 100); `mode` da lista; preço como no `bid`. |
+| `market` | `sell_character` | `id`, `mode`, `price` | Outro personagem da mesma conta. |
+
+Valores de gold aceitam número ou texto (`150000`, `150k`, `1,5kk`). No mercado o campo `back`
+(`home`, `items`, `characters`, `listing`, `mine`) diz para qual vista voltar depois da ação.
+
+## Servidor → cliente
+
+- `{"t":"hello","v":1}` no login (o cliente responde `hello`); depois do `hello` do cliente vem
+  `{"t":"hello","v":1,"badges":{...}}`.
+- `{"t":"badges","badges":{"total":2,"missions":1,"tasks":1,"boosts":3,"tutorial":1}}`: prêmios para
+  resgatar e boosts guardados (`total` não conta boosts).
+- `{"t":"screen","s":"missions","d":{...}}`: estado da tela. Tempos vêm em segundos restantes
+  (`left`, `startsIn`); o cliente faz a contagem regressiva.
+- `{"t":"result","s":"tasks","op":"claim","ok":true,"text":"..."}`.
+- `{"t":"open","s":"home"}`: abrir uma tela (comando antigo digitado com o painel ligado).
+- `{"t":"invite","leader":123,"leaderName":"...","area":"...","hours":3,"supplies":300,"seconds":30}`:
+  convite de hunt idle em grupo, com Aceitar/Recusar no painel.
+- `{"t":"error","text":"..."}`.
+
+## Comandos antigos
+
+`panel_hud.lua` troca, no `onStartup` (depois de todos os scripts carregarem), as entradas de
+`Gerivia.Menu` (`main`, `bot`, `idle`, `market`, `missions`, `tasks`, `boosts`, `events`,
+`achievements`, `ranking`, `guildRanking`) e `Gerivia.Tutorial.show`:
+
+- jogador com o painel: o comando abre a tela nova;
+- GM sem painel (conta GAMEMASTER ou grupo 4+): as janelas antigas, para depuração;
+- jogador sem painel: mensagem dizendo para usar o painel do cliente web.
+
+O convite da hunt em grupo usa o painel quando existe e a janela antiga quando não. Os
+subcomandos do `!bot` (`!bot cura ...`, `!bot lider ...`) continuam respondendo.

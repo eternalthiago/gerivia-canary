@@ -1,0 +1,1011 @@
+-- Gerivia: painel do cliente web (telas com botões no lugar do !menu e dos comandos).
+-- Canal JSON no extended opcode 203. O cliente pede uma tela ({"a":"open","s":"missions"})
+-- e recebe o estado dela ({"t":"screen","s":"missions","d":{...}}); as ações
+-- ({"a":"do","s":"missions","op":"claim",...}) são validadas aqui e chamam as mesmas
+-- funções dos menus antigos. Depois de cada ação vem um "result" e a tela de novo.
+-- Formato completo: gerivia/docs/painel-protocolo.md
+
+Gerivia = Gerivia or {}
+Gerivia.Panel = Gerivia.Panel or { clients = {}, rate = {} }
+local P = Gerivia.Panel
+
+P.Config = {
+	enabled = true,
+	opcode = 203,
+	maxMessagesPerSecond = 8,
+	maxPrice = 10000000000, -- 10 bi de gold: acima disso é erro de digitação
+}
+
+local MARKET_MODES = {
+	{ id = "fixed7", label = "Preço fixo por 7 dias", mode = "fixed", days = 7 },
+	{ id = "fixed30", label = "Preço fixo por 30 dias", mode = "fixed", days = 30 },
+	{ id = "auction1", label = "Leilão de 1 dia", mode = "auction", days = 1 },
+	{ id = "auction3", label = "Leilão de 3 dias", mode = "auction", days = 3 },
+	{ id = "auction7", label = "Leilão de 7 dias", mode = "auction", days = 7 },
+}
+P.MARKET_MODES = MARKET_MODES
+
+function P.send(player, msg)
+	if not P.Config.enabled or not player.sendExtendedOpcode then
+		return false
+	end
+	return player:sendExtendedOpcode(P.Config.opcode, Gerivia.toJson(msg))
+end
+
+function P.hasClient(player)
+	return P.clients[player:getId()] == true
+end
+
+local function isGm(player)
+	local t = player.getAccountType and player:getAccountType() or 0
+	return (ACCOUNT_TYPE_GAMEMASTER and t >= ACCOUNT_TYPE_GAMEMASTER) or (player.getGroup and player:getGroup():getId() >= 4) or false
+end
+
+local function enabled(sys)
+	return sys and (sys.Config == nil or sys.Config.enabled ~= false)
+end
+
+-- Telas ---------------------------------------------------------------------------------
+
+local S = {}
+
+function S.home(player, msg)
+	local Tu = Gerivia.Tutorial
+	if Tu and Tu.mark and not msg.quiet then
+		Tu.mark(player, "menu")
+	end
+	local d = {
+		name = player:getName(),
+		level = player:getLevel(),
+		vip = player:isVip(),
+		vipDays = player.getPremiumDays and player:getPremiumDays() or 0,
+		bank = player:getBankBalance(),
+		systems = {},
+	}
+	if Gerivia.isNewbie and Gerivia.isNewbie(player) then
+		d.newbieLeft = Gerivia.newbieSecondsLeft(player)
+	end
+	local ev = Gerivia.Events and Gerivia.Events.current
+	if ev and (ev.xp > 0 or ev.loot > 0) and ev.active and ev.active[1] then
+		d.event = { name = ev.active[1].name, xp = ev.xp, loot = ev.loot, left = math.max(0, ev.active[1].endsAt - os.time()) }
+	end
+	-- selos dos botões (prêmios para resgatar, boosts guardados)
+	local badges = {}
+	if enabled(Gerivia.Missions) then
+		local ok, views = pcall(Gerivia.Missions.refresh, player, true)
+		if ok and views then
+			local n = 0
+			for _, scope in ipairs({ "daily", "weekly" }) do
+				for _, e in ipairs(views[scope].list) do
+					if e.done and e.claimedAt == 0 then
+						n = n + 1
+					end
+				end
+			end
+			badges.missions = n
+		end
+	end
+	if enabled(Gerivia.Tasks) then
+		local ok, view = pcall(Gerivia.Tasks.refresh, player, true)
+		if ok and view then
+			local n = 0
+			for _, task in ipairs(view.tasks) do
+				if task.done and task.claimedAt == 0 then
+					n = n + 1
+				end
+			end
+			badges.tasks = n
+		end
+	end
+	if enabled(Gerivia.Boosts) then
+		local n = 0
+		for _, it in ipairs(Gerivia.Boosts.inventory(player:getAccountId())) do
+			n = n + it.count
+		end
+		badges.boosts = n
+		d.boostsActive = Gerivia.Boosts.statusLines(player)
+	end
+	local list = {
+		{ id = "bot", label = "Bot de hunt", hint = "Ligar, cura, magias, rota" },
+		{ id = "idle", label = "Hunts idle", hint = "Caçar offline" },
+		{ id = "market", label = "Mercado", hint = "Itens e personagens" },
+	}
+	if enabled(Gerivia.Missions) then
+		list[#list + 1] = { id = "missions", label = "Missões", hint = "Diárias e semanais" }
+	end
+	if enabled(Gerivia.Tasks) then
+		list[#list + 1] = { id = "tasks", label = "Tasks de caça", hint = "3 por dia + baú" }
+	end
+	if enabled(Gerivia.Boosts) then
+		list[#list + 1] = { id = "boosts", label = "Boosts", hint = "XP, loot, idle" }
+	end
+	if enabled(Gerivia.Events) then
+		list[#list + 1] = { id = "events", label = "Eventos", hint = "XP e loot em dobro" }
+	end
+	if enabled(Gerivia.Achievements) then
+		list[#list + 1] = { id = "achievements", label = "Conquistas", hint = "Pontos e prêmios" }
+		list[#list + 1] = { id = "ranking", label = "Ranking", hint = "Melhores da semana" }
+		list[#list + 1] = { id = "tournament", label = "Torneio de guildas", hint = "Pontos da semana" }
+	end
+	if Tu and enabled(Tu) then
+		local active = Tu.isActive and Tu.isActive(player)
+		local entry = { id = "tutorial", label = "Primeiros passos", hint = active and ("Tutorial " .. Tu.progressText(Tu.doneMap(player))) or "Tutorial" }
+		if active then
+			table.insert(list, 1, entry)
+			badges.tutorial = 1
+		else
+			list[#list + 1] = entry
+		end
+	end
+	for _, s in ipairs(list) do
+		s.badge = badges[s.id] or 0
+	end
+	d.systems = list
+	return d
+end
+
+-- Hunt idle --------------------------------------------------------------------------------
+
+local function areaLocked(player, area)
+	return player:getLevel() < math.max(Gerivia.Config.idle.minLevel, area.minLevel)
+end
+
+function S.idle(player)
+	local c = Gerivia.Config.idle
+	local snap = Gerivia.Idle.snapshot(player)
+	local rate = Gerivia.Idle.xpRate(player)
+	local areas = {}
+	for _, area in ipairs(Gerivia.IdleAreas) do
+		local a = { id = area.id, name = area.name, minLevel = math.max(c.minLevel, area.minLevel), recLevel = area.recLevel, creatures = area.creatures, suppliesPerHour = area.suppliesPerHour }
+		if areaLocked(player, area) then
+			a.locked = true
+		else
+			local e = Gerivia.IdleCalc.estimate(area, snap, 1, Gerivia.Config, rate)
+			a.xpPerHour = math.floor(e.xp)
+			a.goldPerHour = math.floor(e.gold)
+			a.itemsPerHour = math.floor(e.itemsValue)
+			a.efficiency = math.floor(e.efficiency * 100)
+			a.risky = e.risky and true or false
+			local best = {}
+			for _, l in ipairs(area.loot or {}) do
+				best[#best + 1] = l
+			end
+			table.sort(best, function(x, y)
+				return x.value > y.value
+			end)
+			local names = {}
+			for i = 1, math.min(4, #best) do
+				names[i] = best[i].name
+			end
+			a.loot = names
+		end
+		areas[#areas + 1] = a
+	end
+	local d = {
+		areas = areas,
+		maxHours = player:isVip() and c.vipMaxSessionHours or c.maxSessionHours,
+		inPz = player:getTile():hasFlag(TILESTATE_PROTECTIONZONE) and not player:isPzLocked(),
+		money = player:getMoney() + player:getBankBalance(),
+		stamina = player:getStamina(),
+		boost = Gerivia.Boosts and Gerivia.Boosts.idlePending(player) or 0,
+	}
+	local G = Gerivia.GroupHunt
+	if G and c.group.enabled then
+		local party = player:getParty()
+		local leader = party and party:getLeader():getGuid() == player:getGuid()
+		local n = leader and math.min(#(G.partyMembers(player) or {}), c.group.maxMembers) or 0
+		local gx, gl = G.bonus(math.max(n, 1), false)
+		d.group = { leader = leader and true or false, members = n, xp = gx, loot = gl, minMembers = c.group.minMembers, sameGuildXp = c.group.sameGuildXp }
+	end
+	return d
+end
+
+-- Missões ------------------------------------------------------------------------------
+
+function S.missions(player)
+	local M = Gerivia.Missions
+	local views = M.refresh(player, true)
+	if not views then
+		return { unavailable = "Missões indisponíveis para este personagem." }
+	end
+	local d = { scopes = {} }
+	for _, scope in ipairs({ "daily", "weekly" }) do
+		local v = views[scope]
+		local list = {}
+		for _, e in ipairs(v.list) do
+			list[#list + 1] = {
+				id = e.def.id,
+				name = e.def.name,
+				description = e.def.description,
+				cur = e.cur,
+				goal = e.goal,
+				done = e.done and true or false,
+				claimed = e.claimedAt > 0,
+				gold = e.rewardGold,
+				xp = e.rewardXp,
+			}
+		end
+		d.scopes[#d.scopes + 1] = { id = scope, label = scope == "daily" and "Diárias" or "Semanais", left = math.max(0, v.endsAt - os.time()), list = list }
+	end
+	return d
+end
+
+-- Tasks ------------------------------------------------------------------------------------
+
+local function chestText(streak)
+	local T = Gerivia.Tasks
+	local r = T.streakReward(streak)
+	local parts = {}
+	if r.gold and r.gold > 0 then
+		parts[#parts + 1] = Gerivia.Menu.fmt(r.gold) .. " gp"
+	end
+	if r.boost and Gerivia.Boosts and Gerivia.Boosts.product(r.boost) then
+		parts[#parts + 1] = Gerivia.Boosts.product(r.boost).name
+	end
+	return table.concat(parts, " + ")
+end
+
+function S.tasks(player)
+	local T = Gerivia.Tasks
+	local view = T.refresh(player, true)
+	if not view then
+		return { unavailable = "Tasks indisponíveis para este personagem." }
+	end
+	local list = {}
+	for _, task in ipairs(view.tasks) do
+		list[#list + 1] = {
+			slot = task.slot,
+			tier = task.tierName,
+			creature = task.creature,
+			description = T.description(task),
+			progress = task.progress,
+			goal = task.goal,
+			online = task.onlineKills,
+			idle = task.idleKills,
+			area = task.areaName,
+			gold = task.rewardGold,
+			xp = task.rewardXp,
+			done = task.done and true or false,
+			claimed = task.claimedAt > 0,
+		}
+	end
+	return {
+		tasks = list,
+		left = math.max(0, view.dayEnd - os.time()),
+		rerollsLeft = view.rerollsLeft,
+		streak = view.streak,
+		chestOpened = view.chestOpenedToday and true or false,
+		chest = chestText(view.chestOpenedToday and math.max(1, view.streak) or view.streak + 1),
+	}
+end
+
+-- Boosts -------------------------------------------------------------------------------------
+
+function S.boosts(player)
+	local GB = Gerivia.Boosts
+	local inv = {}
+	for _, it in ipairs(GB.inventory(player:getAccountId())) do
+		inv[#inv + 1] = { id = it.product.id, name = it.product.name, count = it.count, description = GB.describe(it.product), blocked = GB.cannotUse(player, it.product) }
+	end
+	local active = {}
+	local state = GB.activeState(player)
+	for _, kind in ipairs({ "xp", "loot" }) do
+		local left = state[kind] and math.max(0, state[kind].untilTs - os.time()) or 0
+		if left > 0 then
+			active[#active + 1] = { kind = kind, label = (kind == "xp" and "XP" or "Loot") .. " +" .. state[kind].pct .. "%", left = left }
+		end
+	end
+	local idle = GB.idlePending(player)
+	if idle > 0 then
+		active[#active + 1] = { kind = "idle", label = "Próxima hunt idle +" .. idle .. "%" }
+	end
+	local extra = GB.botExtraSeconds(player)
+	if extra >= 60 then
+		active[#active + 1] = { kind = "bot", label = "Horas extras de bot", left = extra, frozen = true }
+	end
+	return { inventory = inv, active = active }
+end
+
+-- Eventos ------------------------------------------------------------------------------------
+
+function S.events(player)
+	local E = Gerivia.Events
+	local now = os.time()
+	local list = {}
+	for _, w in ipairs(E.upcoming(8)) do
+		list[#list + 1] = {
+			name = w.name,
+			xp = w.xpPercent,
+			loot = w.lootPercent,
+			now = w.startsAt <= now,
+			startsIn = math.max(0, w.startsAt - now),
+			left = math.max(0, w.endsAt - now),
+			starts = E.localTime(w.startsAt, true),
+			ends = E.localTime(w.endsAt),
+			duration = Gerivia.formatDuration(w.endsAt - w.startsAt),
+		}
+	end
+	return { list = list, note = "Horários de Brasília. Vale na hunt ativa, no bot e na parte da hunt idle que coincidir. Eventos ao mesmo tempo não somam: vale o maior." }
+end
+
+-- Conquistas e rankings ----------------------------------------------------------------------
+
+function S.achievements(player)
+	local A = Gerivia.Achievements
+	local guid = player:getGuid()
+	A.check(player)
+	local stats = A.loadStats(guid)
+	local unlocked = A.loadUnlocked(guid)
+	local list, done = {}, 0
+	for _, a in ipairs(A.List) do
+		local cur, goal = A.progress(stats, a)
+		local e = {
+			id = a.id,
+			name = a.name,
+			description = a.description,
+			category = A.CategoryNames[a.category] or a.category,
+			points = a.points,
+			cur = math.min(cur, goal),
+			goal = goal,
+		}
+		if unlocked[a.id] then
+			done = done + 1
+			e.unlockedAt = os.date("%d/%m/%Y", unlocked[a.id])
+		end
+		local prize = A.rewardText and A.rewardText(a) or ""
+		if A.Config.rewardsEnabled and prize ~= "" then
+			e.prize = prize
+		end
+		list[#list + 1] = e
+	end
+	return {
+		points = A.totalPoints(unlocked),
+		maxPoints = A.maxPoints(),
+		done = done,
+		total = #A.List,
+		stats = { idleHunts = stats.idleHunts, idleHours = stats.idleHours, botHours = stats.botHours, botKills = stats.botKills },
+		list = list,
+	}
+end
+
+function S.ranking(player)
+	local A = Gerivia.Achievements
+	local function rows(top, suffix)
+		local out = {}
+		for i, r in ipairs(top) do
+			out[i] = { pos = i, name = r.name, value = r.value, me = r.name == player:getName() }
+		end
+		return out
+	end
+	return {
+		boards = {
+			{ title = "Pontos de conquista", unit = "pts", rows = rows(A.topPoints(10)) },
+			{ title = "Horas de hunt (7 dias, idle + bot)", unit = "h", rows = rows(A.topHours(os.time() - 7 * 86400, 10)) },
+		},
+		note = "Ranking completo no site, em Conquistas.",
+	}
+end
+
+function S.tournament(player)
+	local G = Gerivia.Tournament
+	local d = { note = "Crie ou entre numa guilda pelo site, em Guildas. Hunt idle em grupo da mesma guilda ganha XP extra." }
+	if G and G.Config.enabled then
+		local week, _, weekEnd = Gerivia.Missions.period("weekly", os.time())
+		G.update(player)
+		d.enabled = true
+		d.left = math.max(0, weekEnd - os.time())
+		d.rows = {}
+		local gid = G.guildOf(player:getGuid())
+		for _, r in ipairs(G.standings(week, 10)) do
+			d.rows[#d.rows + 1] = { pos = r.rank, name = r.name, value = r.points, members = r.members }
+		end
+		d.inGuild = gid > 0
+		if gid > 0 then
+			d.myPoints = G.myPoints(player:getGuid(), gid, week)
+		end
+		d.rules = string.format("10 pts por hora de hunt (idle + bot), %d por task de caça, %d por missão diária.", G.Config.pointsPerTask, G.Config.pointsPerMission)
+		local prizes = {}
+		for _, pz in ipairs(G.Prizes) do
+			local prod = Gerivia.Boosts and Gerivia.Boosts.product(pz.boost)
+			prizes[#prizes + 1] = string.format("%dº %s", pz.place, prod and prod.name or pz.boost)
+		end
+		d.prizes = string.format("Prêmio para cada membro com %d+ pts: %s.", G.Config.minPointsForPrize, table.concat(prizes, "; "))
+		local last = G.results(week - 1)
+		if #last > 0 and last[1].place > 0 then
+			local names = {}
+			for _, r in ipairs(last) do
+				names[#names + 1] = string.format("%dº %s", r.place, r.name)
+			end
+			d.lastWeek = table.concat(names, ", ")
+		end
+	else
+		d.rows = {}
+		for i, r in ipairs(Gerivia.Achievements.topGuildHours(os.time() - 7 * 86400, 10)) do
+			d.rows[i] = { pos = i, name = r.name, value = r.value, unit = "h" }
+		end
+	end
+	return d
+end
+
+-- Tutorial -----------------------------------------------------------------------------------
+
+function S.tutorial(player)
+	local Tu = Gerivia.Tutorial
+	local state = Tu.state(player)
+	local done = Tu.doneMap(player)
+	local cur, n = Tu.current(done)
+	local steps = {}
+	for i, s in ipairs(Tu.Steps) do
+		steps[i] = { id = s.id, name = s.name, text = Tu.text(s), gold = s.gold or 0, done = done[s.id] == true, current = cur ~= nil and cur.id == s.id }
+	end
+	local d = { state = state or "active", done = n, total = #Tu.Steps, steps = steps, finalGold = Tu.Config.finalGold or 0 }
+	if cur and cur.id == "kills" then
+		d.kills = math.min(Tu.killsDone and Tu.killsDone(player) or 0, Tu.Config.killsGoal)
+		d.killsGoal = Tu.Config.killsGoal
+	end
+	return d
+end
+
+-- Mercado ------------------------------------------------------------------------------------
+
+local function listingView(l)
+	return {
+		id = l.id,
+		kind = l.kind,
+		title = l.title,
+		count = l.item_count,
+		mode = l.mode,
+		price = l.price,
+		bid = l.bid,
+		bids = l.bids,
+		currency = l.currency,
+		left = math.max(0, l.ends_at - os.time()),
+		status = l.status,
+		soldPrice = l.sold_price,
+	}
+end
+
+local function otherCharacters(player)
+	local chars = {}
+	local res = db.storeQuery(string.format("SELECT `id`, `name`, `level` FROM `players` WHERE `account_id` = %d AND `id` <> %d AND `deletion` = 0 ORDER BY `level` DESC", player:getAccountId(), player:getGuid()))
+	if res then
+		repeat
+			chars[#chars + 1] = { id = Result.getNumber(res, "id"), name = Result.getString(res, "name"), level = Result.getNumber(res, "level") }
+		until not Result.next(res)
+		Result.free(res)
+	end
+	return chars
+end
+
+-- view: "home" | "items" | "characters" | "mine" | "sell" | "listing"
+function S.market(player, msg)
+	local M = Gerivia.Market
+	local view = type(msg.view) == "string" and msg.view or "home"
+	local cfg = M.config()
+	local d = {
+		view = view,
+		wallet = M.wallet(player:getAccountId()),
+		bank = player:getBankBalance(),
+		fee = math.floor((cfg.fee_gold_bp or 0) / 100),
+		modes = MARKET_MODES,
+		maxStack = M.MAX_STACK,
+	}
+	if view == "items" or view == "characters" then
+		local search = type(msg.q) == "string" and msg.q:sub(1, 40):gsub("^%s+", ""):gsub("%s+$", "") or ""
+		d.q = search
+		d.list = {}
+		for _, l in ipairs(M.activeListings(view == "items" and "item" or "character", search ~= "" and search or nil, 40)) do
+			d.list[#d.list + 1] = listingView(l)
+		end
+	elseif view == "mine" then
+		d.list = {}
+		for _, l in ipairs(M.myListings(player:getAccountId(), 30)) do
+			d.list[#d.list + 1] = listingView(l)
+		end
+	elseif view == "sell" then
+		d.items = {}
+		for _, g in ipairs(M.sellableItems(player)) do
+			d.items[#d.items + 1] = { id = g.id, tier = g.tier, count = g.count, name = g.name, stackable = ItemType(g.id):isStackable() }
+		end
+		d.characters = otherCharacters(player)
+	elseif view == "listing" then
+		local l = M.getListing(tonumber(msg.id) or 0)
+		if l and l.status == "active" then
+			d.listing = listingView(l)
+			if l.mode == "auction" then
+				d.listing.minBid = M.minBid(l, cfg)
+			end
+		else
+			d.view = "home"
+			d.notice = M.errorText("not_active")
+		end
+	end
+	return d
+end
+
+-- Bot: a tela do bot é o painel do opcode 201; aqui só diz ao cliente para abri-lo.
+function S.bot(player)
+	return { opcode = Gerivia.BotConfig and Gerivia.BotConfig.hud.opcode or 201 }
+end
+
+P.Screens = S
+
+local SCREEN_GUARD = {
+	missions = function()
+		return enabled(Gerivia.Missions)
+	end,
+	tasks = function()
+		return enabled(Gerivia.Tasks)
+	end,
+	boosts = function()
+		return enabled(Gerivia.Boosts)
+	end,
+	events = function()
+		return enabled(Gerivia.Events)
+	end,
+	achievements = function()
+		return enabled(Gerivia.Achievements)
+	end,
+	ranking = function()
+		return enabled(Gerivia.Achievements)
+	end,
+	tournament = function()
+		return enabled(Gerivia.Achievements)
+	end,
+	tutorial = function()
+		return Gerivia.Tutorial and enabled(Gerivia.Tutorial)
+	end,
+	idle = function()
+		return Gerivia.Config and Gerivia.Config.idle and Gerivia.Config.idle.enabled ~= false and Gerivia.Idle ~= nil
+	end,
+	market = function()
+		return Gerivia.Market ~= nil
+	end,
+}
+
+function P.sendScreen(player, name, msg)
+	local fn = S[name]
+	if not fn then
+		return P.send(player, { t = "error", text = "Tela desconhecida." })
+	end
+	if SCREEN_GUARD[name] and not SCREEN_GUARD[name]() then
+		return P.send(player, { t = "screen", s = name, d = { unavailable = "Este sistema está desligado no servidor." } })
+	end
+	local ok, d = pcall(fn, player, msg or {})
+	if not ok then
+		logger.error("[GeriviaPanel] tela {} de {}: {}", name, player:getName(), tostring(d))
+		return P.send(player, { t = "screen", s = name, d = { unavailable = "Não deu para carregar agora. Tente de novo." } })
+	end
+	return P.send(player, { t = "screen", s = name, d = d })
+end
+
+-- Ações ----------------------------------------------------------------------------------------
+
+-- valor de gold digitado: número ou texto ("150k", "1,5kk"); inteiro, positivo e finito
+local function money(v)
+	local n
+	if type(v) == "number" then
+		n = v
+	elseif type(v) == "string" and #v <= 20 then
+		n = Gerivia.Market.parseAmount(v)
+	end
+	if not n or n ~= n or n == math.huge or n <= 0 or n ~= math.floor(n) or n > P.Config.maxPrice then
+		return nil
+	end
+	return n
+end
+
+local function int(v, min, max)
+	v = tonumber(v)
+	if not v or v ~= v or v ~= math.floor(v) or v < min or v > max then
+		return nil
+	end
+	return v
+end
+
+local A = {}
+
+-- idle: start / group (area, hours)
+function A.idle(player, msg)
+	local area = type(msg.area) == "string" and Gerivia.getIdleArea(msg.area)
+	if not area then
+		return false, "Área desconhecida."
+	end
+	local c = Gerivia.Config.idle
+	local hours = int(msg.hours, 1, player:isVip() and c.vipMaxSessionHours or c.maxSessionHours)
+	if not hours then
+		return false, "Escolha por quanto tempo."
+	end
+	if msg.op == "start" then
+		local okArea, why = Gerivia.Idle.check(player, area.id, hours)
+		if not okArea then
+			return false, why
+		end
+		Gerivia.Idle.start(player, area.id, hours)
+		return true, "Partindo para " .. area.name .. "...", true
+	elseif msg.op == "group" then
+		if not Gerivia.GroupHunt or not c.group.enabled then
+			return false, "Hunt em grupo desligada."
+		end
+		Gerivia.GroupHunt.invite(player, area.id, hours)
+		return true, "Convite enviado para a party."
+	end
+	return false, "Ação desconhecida."
+end
+
+-- convite de hunt em grupo (aceitar/recusar)
+function A.invite(player, msg)
+	local leader = int(msg.leader, 1, 2 ^ 31)
+	if not leader or not Gerivia.GroupHunt then
+		return false, "Convite inválido."
+	end
+	Gerivia.GroupHunt.answer(player, leader, msg.op == "accept")
+	return true, msg.op == "accept" and "Você aceitou a hunt em grupo." or "Convite recusado.", true
+end
+
+function A.missions(player, msg)
+	if msg.op ~= "claim" or (msg.scope ~= "daily" and msg.scope ~= "weekly") or type(msg.id) ~= "string" then
+		return false, "Ação desconhecida."
+	end
+	return Gerivia.Missions.claim(player, msg.scope, msg.id)
+end
+
+function A.tasks(player, msg)
+	local slot = int(msg.slot, 1, 10)
+	if not slot then
+		return false, "Task inválida."
+	end
+	if msg.op == "claim" then
+		return Gerivia.Tasks.claim(player, slot)
+	elseif msg.op == "reroll" then
+		return Gerivia.Tasks.reroll(player, slot)
+	end
+	return false, "Ação desconhecida."
+end
+
+function A.boosts(player, msg)
+	if msg.op ~= "use" or type(msg.id) ~= "string" or not Gerivia.Boosts.product(msg.id) then
+		return false, "Boost desconhecido."
+	end
+	local ok, err = Gerivia.Boosts.use(player, msg.id)
+	if not ok then
+		return false, err
+	end
+	return true, Gerivia.Boosts.product(msg.id).name .. " ativado."
+end
+
+function A.tutorial(player, msg)
+	local Tu = Gerivia.Tutorial
+	if msg.op == "restart" and Tu.restart then
+		Tu.restart(player)
+		return true, "Tutorial recomeçado."
+	elseif msg.op == "skip" and Tu.skip then
+		Tu.skip(player)
+		return true, "Tutorial pulado. Dá para recomeçar aqui mesmo."
+	end
+	return false, "Ação desconhecida."
+end
+
+local function marketResult(r, okText, extra)
+	local M = Gerivia.Market
+	if r == "ok" then
+		return true, okText
+	end
+	local text = M.errorText(r)
+	if r == "bid_too_low" and extra and extra > 0 then
+		text = text .. " Mínimo: " .. M.fmt(extra) .. " gp."
+	end
+	return false, text
+end
+
+local function modeById(id)
+	for _, m in ipairs(MARKET_MODES) do
+		if m.id == id then
+			return m
+		end
+	end
+	return nil
+end
+
+function A.market(player, msg)
+	local M = Gerivia.Market
+	local op = msg.op
+	if op == "buy" then
+		local id = int(msg.id, 1, 2 ^ 31)
+		local l = id and M.getListing(id)
+		if not l or l.status ~= "active" or l.mode ~= "fixed" then
+			return false, M.errorText("not_active")
+		end
+		if l.currency == "brl" then
+			return false, "Anúncio em reais: compre pelo site."
+		end
+		-- o cliente manda o preço que mostrou: se mudou, não compra
+		if tonumber(msg.price) ~= l.price then
+			return false, "O preço mudou. Confira de novo."
+		end
+		local what = l.kind == "item" and string.format("%dx %s", l.item_count, l.title) or ("o personagem " .. l.title)
+		local ok, text = marketResult(M.buy(player, l.id), "Compra feita: " .. what .. ".")
+		if ok then
+			if l.kind == "item" then
+				M.deliverTo(player)
+				text = text .. " Está na caixa de entrada do depot."
+			else
+				M.tick()
+				text = text .. " Saia e entre de novo para ver o personagem na lista."
+			end
+		end
+		return ok, text
+	elseif op == "bid" then
+		local id = int(msg.id, 1, 2 ^ 31)
+		local amount = money(msg.amount)
+		if not id or not amount then
+			return false, "Valor inválido. Exemplo: 150k"
+		end
+		local r, _, minimum = M.bid(player, id, amount)
+		return marketResult(r, string.format("Lance de %s gp no anúncio #%d.", M.fmt(amount), id), minimum)
+	elseif op == "cancel" then
+		local id = int(msg.id, 1, 2 ^ 31)
+		if not id then
+			return false, "Anúncio inválido."
+		end
+		local ok, text = marketResult(M.cancel(player, id), "Anúncio #" .. id .. " cancelado.")
+		if ok then
+			M.deliverTo(player)
+		end
+		return ok, text
+	elseif op == "deposit" or op == "withdraw" then
+		local amount
+		if msg.amount == "all" then
+			amount = op == "deposit" and player:getBankBalance() or M.wallet(player:getAccountId())
+			if amount <= 0 then
+				return false, op == "deposit" and "Seu banco está vazio." or "Sua carteira está vazia."
+			end
+		else
+			amount = money(msg.amount)
+		end
+		if not amount then
+			return false, "Valor inválido. Exemplo: 150k"
+		end
+		if op == "deposit" then
+			return marketResult(M.deposit(player, amount), M.fmt(amount) .. " gp depositados na carteira.")
+		end
+		return marketResult(M.withdraw(player, amount), M.fmt(amount) .. " gp sacados para o banco.")
+	elseif op == "sell_item" or op == "sell_character" then
+		local m = modeById(msg.mode)
+		local price = money(msg.price)
+		if not m then
+			return false, "Escolha o tipo de anúncio."
+		end
+		if not price then
+			return false, "Preço inválido. Exemplo: 150k"
+		end
+		local seconds = m.days * 86400
+		if op == "sell_item" then
+			local id, tier, count = int(msg.id, 1, 2 ^ 31), int(msg.tier, 0, 10), int(msg.count, 1, M.MAX_STACK)
+			if not id or not tier or not count then
+				return false, "Item inválido."
+			end
+			local found
+			for _, g in ipairs(M.sellableItems(player)) do
+				if g.id == id and g.tier == tier then
+					found = g
+				end
+			end
+			if not found or count > found.count or (count > 1 and not ItemType(id):isStackable()) then
+				return false, "Esse item não está mais na mochila nessa quantidade."
+			end
+			local r, lid = M.listItem(player, id, tier, count, m.mode, price, seconds)
+			return marketResult(r, string.format("Anúncio #%d criado: %dx %s por %s gp%s.", lid or 0, count, found.name, M.fmt(price), m.mode == "auction" and " (lance inicial)" or ""))
+		end
+		local pid = int(msg.id, 1, 2 ^ 31)
+		local char
+		for _, c in ipairs(otherCharacters(player)) do
+			if c.id == pid then
+				char = c
+			end
+		end
+		if not char then
+			return false, "Escolha outro personagem desta conta."
+		end
+		local r, lid = M.listCharacter(player, char.id, m.mode, price, seconds)
+		return marketResult(r, string.format("Anúncio #%d criado: %s por %s gp%s.", lid or 0, char.name, M.fmt(price), m.mode == "auction" and " (lance inicial)" or ""))
+	end
+	return false, "Ação desconhecida."
+end
+
+P.Actions = A
+
+-- Mensagens do cliente -------------------------------------------------------------------------
+
+local function allowed(player)
+	local id = player:getId()
+	local second = os.time()
+	local r = P.rate[id]
+	if not r or r.second ~= second then
+		r = { second = second, count = 0 }
+		P.rate[id] = r
+	end
+	r.count = r.count + 1
+	return r.count <= P.Config.maxMessagesPerSecond
+end
+
+function P.handle(player, buffer)
+	if not P.Config.enabled or not allowed(player) then
+		return
+	end
+	local msg = Gerivia.fromJson(buffer)
+	if type(msg) ~= "table" or type(msg.a) ~= "string" then
+		return P.send(player, { t = "error", text = "Mensagem inválida." })
+	end
+	local id = player:getId()
+	if msg.a == "hello" then
+		P.clients[id] = true
+		return P.send(player, { t = "hello", v = 1, badges = P.badges(player) })
+	elseif msg.a == "bye" then
+		P.clients[id] = nil
+		return
+	end
+	P.clients[id] = true
+	local screen = type(msg.s) == "string" and msg.s or ""
+	if msg.a == "badges" then
+		return P.send(player, { t = "badges", badges = P.badges(player) })
+	elseif msg.a == "open" then
+		return P.sendScreen(player, screen, msg)
+	elseif msg.a == "do" then
+		local fn = A[screen]
+		if not fn or type(msg.op) ~= "string" then
+			return P.send(player, { t = "result", s = screen, ok = false, text = "Ação desconhecida." })
+		end
+		if SCREEN_GUARD[screen] and not SCREEN_GUARD[screen]() then
+			return P.send(player, { t = "result", s = screen, ok = false, text = "Este sistema está desligado no servidor." })
+		end
+		local ok, okFlag, text, leaving = pcall(fn, player, msg)
+		if not ok then
+			logger.error("[GeriviaPanel] ação {}/{} de {}: {}", screen, msg.op, player:getName(), tostring(okFlag))
+			okFlag, text = false, "Não deu certo agora. Tente de novo."
+		end
+		P.send(player, { t = "result", s = screen, op = msg.op, ok = okFlag and true or false, text = text or "" })
+		if leaving then
+			return -- personagem saindo (hunt idle): sem tela nova
+		end
+		-- a tela volta atualizada (o mercado volta para a mesma vista)
+		if screen == "market" then
+			local back = { view = type(msg.back) == "string" and msg.back or "home", id = msg.id, q = msg.q }
+			return P.sendScreen(player, "market", back)
+		elseif S[screen] then
+			return P.sendScreen(player, screen, msg)
+		end
+		return
+	end
+	return P.send(player, { t = "error", text = "Ação desconhecida." })
+end
+
+-- Selos dos botões (prêmios para resgatar, boosts guardados). total não conta os boosts.
+function P.badges(player)
+	local out = { total = 0 }
+	pcall(function()
+		local d = S.home(player, { quiet = true })
+		for _, s in ipairs(d.systems) do
+			if (s.badge or 0) > 0 then
+				out[s.id] = s.badge
+				if s.id ~= "boosts" then
+					out.total = out.total + s.badge
+				end
+			end
+		end
+	end)
+	return out
+end
+
+-- Abrir uma tela a partir do servidor (comandos antigos, avisos).
+function P.open(player, name, extra)
+	local msg = extra or {}
+	P.send(player, { t = "open", s = name })
+	return P.sendScreen(player, name, msg)
+end
+
+-- Comandos e menus antigos -------------------------------------------------------------------
+-- Com o painel no cliente, !menu, !bot, !idle, !missoes... abrem a tela nova. GM sem painel
+-- continua com as janelas antigas (depuração); jogador sem painel recebe o aviso.
+
+local REDIRECT = {
+	main = "home",
+	bot = "bot",
+	idle = "idle",
+	market = "market",
+	missions = "missions",
+	tasks = "tasks",
+	boosts = "boosts",
+	events = "events",
+	achievements = "achievements",
+	ranking = "ranking",
+	guildRanking = "tournament",
+}
+
+P.NO_PANEL_TEXT = "Tudo do Gerivia agora fica no painel do jogo: no computador, botão Gerivia em cima do mapa; no celular, aba Mais. Entre pelo site em gerivia.com/play."
+
+local function redirect(original, screen)
+	return function(player, ...)
+		if not player then
+			return
+		end
+		if P.hasClient(player) then
+			return P.open(player, screen)
+		end
+		if isGm(player) then
+			return original(player, ...)
+		end
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, P.NO_PANEL_TEXT)
+	end
+end
+
+function P.installRedirects()
+	local Menu = Gerivia.Menu
+	if not Menu or Menu._panelRedirects then
+		return
+	end
+	Menu._panelRedirects = true
+	for name, screen in pairs(REDIRECT) do
+		if type(Menu[name]) == "function" then
+			Menu[name] = redirect(Menu[name], screen)
+		end
+	end
+	local Tu = Gerivia.Tutorial
+	if Tu and type(Tu.show) == "function" then
+		Tu.show = redirect(Tu.show, "tutorial")
+	end
+	-- convite da hunt em grupo: no painel, com botões; sem painel, a janela de sempre
+	if type(Menu.groupInvite) == "function" then
+		local original = Menu.groupInvite
+		Menu.groupInvite = function(player, leaderName, leaderGuid, area, hours)
+			if not P.hasClient(player) then
+				return original(player, leaderName, leaderGuid, area, hours)
+			end
+			local c = Gerivia.Config.idle
+			P.send(player, {
+				t = "invite",
+				leader = leaderGuid,
+				leaderName = leaderName,
+				area = area.name,
+				hours = hours,
+				supplies = area.suppliesPerHour * hours,
+				seconds = c.group.inviteSeconds,
+			})
+		end
+	end
+end
+
+-- Eventos --------------------------------------------------------------------------------------
+
+local opcodeEvent = CreatureEvent("GeriviaPanel")
+function opcodeEvent.onExtendedOpcode(player, opcode, buffer)
+	if opcode == P.Config.opcode then
+		P.handle(player, buffer)
+	end
+end
+opcodeEvent:register()
+
+local login = CreatureEvent("GeriviaPanelLogin")
+function login.onLogin(player)
+	player:registerEvent("GeriviaPanel")
+	-- avisa o cliente que o servidor tem o painel; ele responde com "hello"
+	P.send(player, { t = "hello", v = 1 })
+	return true
+end
+login:register()
+
+local logout = CreatureEvent("GeriviaPanelLogout")
+function logout.onLogout(player)
+	P.clients[player:getId()] = nil
+	P.rate[player:getId()] = nil
+	return true
+end
+logout:register()
+
+-- depois que todos os scripts carregaram (a ordem do diretório muda entre máquinas)
+local startup = GlobalEvent("GeriviaPanelSetup")
+function startup.onStartup()
+	P.installRedirects()
+	return true
+end
+startup:register()

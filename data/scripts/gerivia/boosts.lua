@@ -266,7 +266,7 @@ function login.onLogin(player)
 		total = total + it.count
 	end
 	if total > 0 then
-		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Você tem %d boost%s guardado%s. Use no !menu > Boosts.", total, total > 1 and "s" or "", total > 1 and "s" or ""))
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Você tem %d boost%s guardado%s. Use no painel Gerivia, em Boosts.", total, total > 1 and "s" or "", total > 1 and "s" or ""))
 	end
 	return true
 end
