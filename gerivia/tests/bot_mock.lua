@@ -494,6 +494,7 @@ Gerivia.BotConfig.unlimitedOnline = false -- retain coverage of the legacy optio
 dofile(root .. "/lib/gerivia_private_hunt_config.lua")
 dofile(root .. "/gerivia/online_bot.lua")
 dofile(root .. "/gerivia/online_bot_hud.lua")
+dofile(root .. "/gerivia/online_bot_war.lua")
 dofile(root .. "/gerivia/private_hunt.lua")
 dofile(root .. "/gerivia/menus.lua")
 dofile(root .. "/gerivia/bot_hud.lua")
@@ -1563,6 +1564,108 @@ check(BC.getSettings(knight).trainSpell == "utevo lux", "menu escolhe a magia do
 Gerivia.Menu.botTrain(knight)
 press(knight, "Escolher", "Usar com mana")
 check(BC.getSettings(knight).trainManaAt == 50, "menu liga o treino em 50%")
+
+-- ---------- guerra (PvP) ----------
+for _, m in ipairs(creatures) do
+	m.hp = 0
+end
+for _, pl in pairs(players) do
+	pl.near = false
+end
+local BW = Gerivia.Bot
+local warrior = fighter(100, 2)
+warrior.items[3165] = 5 -- paralyse rune
+warrior.usedRunes = {}
+function warrior:useRuneOnCreature(id, c)
+	if (self.items[id] or 0) < 1 then
+		return false
+	end
+	self.items[id] = self.items[id] - 1
+	self.usedRunes[#self.usedRunes + 1] = { id = id, target = c }
+	return true
+end
+local friend = newPlayer({ id = 101 })
+friend.near, friend.hp = true, 300
+local enemy = newPlayer({ id = 102 })
+enemy.near, enemy.pos = true, Position(104, 100, 7)
+local outsider = newPlayer({ id = 104 })
+outsider.near, outsider.pos = true, Position(98, 98, 7)
+BW.set(warrior, "warEnabled", 1)
+BW.set(warrior, "friends", "p101")
+BW.set(warrior, "enemies", "p102")
+BW.set(warrior, "healFriendAt", 50)
+BW.set(warrior, "healFriendSpell", "exura sio")
+BW.set(warrior, "paralyzeRune", "paralyse rune")
+BW.set(warrior, "chaseMode", "stand")
+check(BW.War.isFriend(warrior, BW.getSettings(warrior), friend) and BW.War.isEnemy(warrior, BW.getSettings(warrior), enemy), "amigo e inimigo pela lista")
+check(not BW.War.isEnemy(warrior, BW.getSettings(warrior), outsider), "modo lista: quem não está na lista não é inimigo")
+startOk(warrior)
+step(warrior)
+local healed = false
+for _, w in ipairs(warrior.cast) do
+	healed = healed or w == 'exura sio "P101"'
+end
+check(healed, "cura o amigo com exura sio")
+check(warrior.target == enemy and BW.active[100].mode == "war", "ataca o inimigo da lista")
+check(warrior.usedRunes[1] and warrior.usedRunes[1].id == 3165 and warrior.usedRunes[1].target == enemy, "usa paralyze no inimigo")
+local alerted = false
+for _, m in ipairs(warrior.msgs) do
+	alerted = alerted or m:find("Inimigo na tela: P102", 1, true) ~= nil
+end
+check(alerted, "avisa inimigo na tela")
+BW.set(warrior, "enemyMode", "all")
+check(BW.War.isEnemy(warrior, BW.getSettings(warrior), outsider), "modo todos: quem não é amigo é inimigo")
+BW.set(warrior, "enemyMode", "list")
+
+-- combo no alvo do líder
+local leader = newPlayer({ id = 103 })
+leader.near = true
+local boss = newMonster("Dragon", 102, 100)
+leader.target = boss
+BW.set(warrior, "leader", "P103")
+BW.set(warrior, "combo", 1)
+step(warrior)
+check(warrior.target == boss and BW.active[100].mode == "combo", "combo: ataca o alvo do líder")
+check(BW.War.isFriend(warrior, BW.getSettings(warrior), leader), "líder conta como amigo")
+
+-- seguir o líder sem alvo
+boss.hp, leader.target, enemy.near = 0, nil, false
+warrior.target = nil
+BW.set(warrior, "followLeader", 1)
+BW.set(warrior, "combo", 0)
+step(warrior)
+check(warrior.follows[#warrior.follows] == leader and BW.active[100].mode == "follow", "sem alvo segue o líder")
+
+-- fugir com vida baixa
+enemy.near = true
+warrior.hp = 200
+BW.set(warrior, "fleeAt", 30)
+local mv = #warrior.moves
+step(warrior)
+check(BW.active[100].mode == "flee" and #warrior.moves == mv + 1, "foge do inimigo com vida baixa")
+BW.stop(warrior, "teste")
+warrior.hp = 1000
+
+-- comandos e HUD
+bot.onSay(warrior, "!bot", "amigo add Fulano")
+check(BW.getSettings(warrior).friends == "p101;fulano", "!bot amigo add")
+bot.onSay(warrior, "!bot", "inimigo limpar")
+check(BW.getSettings(warrior).enemies == "", "!bot inimigo limpar")
+bot.onSay(warrior, "!bot", "lider Chefe")
+check(BW.getSettings(warrior).leader == "Chefe", "!bot lider")
+bot.onSay(warrior, "!bot", "guerra off")
+check(BW.getSettings(warrior).warEnabled == 0, "!bot guerra off")
+check(H.apply(warrior, "enemyMode", "todos") == false and H.apply(warrior, "enemyMode", "all") ~= false, "HUD valida modo de inimigos")
+check(H.apply(warrior, "paralyzeRune", "sudden death rune") == false, "HUD recusa runa que não é de paralyze")
+check(H.apply(warrior, "enemyGuilds", { "Os Malvados" }) ~= false and BW.getSettings(warrior).enemyGuilds == "os malvados", "HUD salva guilds inimigas")
+check(H.apply(warrior, "warEnabled", true) ~= false and BW.getSettings(warrior).warEnabled == 1, "HUD liga a guerra")
+Gerivia.Menu.botWar(warrior)
+press(warrior, "Escolher", "Combo")
+check(BW.getSettings(warrior).combo == 1, "menu liga o combo")
+Gerivia.Menu.botWar(warrior)
+press(warrior, "Escolher", "Fugir")
+check(BW.getSettings(warrior).fleeAt == 40, "menu troca o fugir")
+friend.near, enemy.near, leader.near, outsider.near = false, false, false, false
 
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

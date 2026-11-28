@@ -53,6 +53,16 @@ Gerivia.BotConfig = {
 		defaultAreaRadius = 3,
 		maxAreaMinMonsters = 8,
 	},
+	-- Guerra (PvP), para todos os jogadores. As regras do jogo continuam valendo
+	-- (modo seguro, zona protegida, tipo de mundo).
+	war = {
+		friendHealMs = 1000, -- intervalo entre curas de amigo
+		paralyzeMs = 2000, -- intervalo entre tentativas de paralyze
+		maxNames = 50, -- tamanho máximo de cada lista (amigos, inimigos, guilds)
+		friendHealSpells = { "exura sio", "exura gran sio" },
+		friendHealRunes = { "ultimate healing rune", "intense healing rune" },
+		paralyzeRunes = { "paralyse rune" },
+	},
 	-- Treino de mana: usa a magia escolhida quando a mana passar do valor (pontos ou %).
 	manaTraining = {
 		checkEveryMs = 1000,

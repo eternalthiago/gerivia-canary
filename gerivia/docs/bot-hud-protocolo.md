@@ -79,6 +79,15 @@ Se a ação foi recusada, antes vem um `error` com o motivo.
 | `trainSpell` | texto | Treino de mana: magia (de `options.trainSpells`) usada sempre que a mana passar de `trainManaAt`, inclusive na zona protegida. |
 | `trainManaAt` | número | Valor do treino (0 = desligado). Em `%` (até 100) ou pontos, conforme `trainManaUnit`. |
 | `trainManaUnit` | texto | `percent` ou `points`. Ao trocar, o servidor converte `trainManaAt` para a nova unidade (`options.maxMana`). |
+| `warEnabled` | booleano | Liga as funções de guerra (PvP), para todos. Regras do jogo (modo seguro, PZ, tipo de mundo) continuam valendo. |
+| `enemyMode` | texto | `off` (não ataca jogadores), `list` (só `enemies` e `enemyGuilds`), `all` (todo jogador que não é amigo). |
+| `friends` / `enemies` / `enemyGuilds` | lista de textos | Nomes (minúsculos), até `options.maxNames`. Party, guild e líder já contam como amigos. |
+| `leader` | texto | Nome do líder (`""` = nenhum). |
+| `followLeader` / `combo` | booleano | Sem alvo, segue o líder / ataca o alvo do líder (runa e magias). |
+| `healFriendAt` | número | Cura o amigo com menos vida abaixo dessa % (0 = desligado), com `healFriendRune` (de `options.friendHealRunes`) ou `healFriendSpell` (de `options.friendHealSpells`, ex.: `exura sio "nome"`). |
+| `paralyzeRune` | texto | Runa de `options.paralyzeRunes` usada no inimigo atacado ainda não paralisado. |
+| `enemyAlert` | booleano | Aviso de inimigo na tela (alerta `enemy`). |
+| `fleeAt` | número | Com inimigo à vista e vida abaixo dessa %, o bot recua do inimigo mais perto (modo `flee`). |
 | `refillList` | lista de `{item, amount}` | **VIP** (compra automática). Itens do catálogo `vip.supplyCatalog` (poções, runas, munição), quantidade até `options.maxRefillPerItem`. O bot só compra os que o personagem consegue usar (nível, magic level, vocação). |
 
 Para ligar, o personagem precisa ter cura configurada (poção de vida ou magia de cura);

@@ -390,6 +390,7 @@ function Menu.bot(player)
 		{ "Runa de ataque: " .. (s.attackRune ~= "" and s.attackRune or "nenhuma"), "rune" },
 		{ "Combate: " .. B.combatText(player, s), "combat" },
 		{ "Treino de mana: " .. B.trainText(s), "train" },
+		{ "Guerra (PvP): " .. ((tonumber(s.warEnabled) or 0) ~= 0 and "ligada" or "desligada"), "war" },
 		{ "Alvos: " .. listText(s.targets, "todos"), "targets" },
 		{ "Comer sozinho: " .. (s.eatEnabled ~= 0 and "ligado" or "desligado"), "eat" },
 	}
@@ -451,6 +452,9 @@ function Menu.bot(player)
 		end,
 		train = function(p)
 			Menu.botTrain(p)
+		end,
+		war = function(p)
+			Menu.botWar(p)
 		end,
 		targets = function(p)
 			Menu.botTargets(p)
@@ -694,6 +698,101 @@ function Menu.botSpellPick(player, title, group, key, back)
 			end,
 		},
 		{ "Voltar", back },
+	})
+end
+
+local ENEMY_LABELS = { off = "não atacar jogadores", list = "só a lista e as guilds inimigas", all = "todo jogador que não é amigo" }
+local FRIEND_HEAL_STEPS = { 0, 40, 50, 60, 70, 80 }
+local FLEE_STEPS = { 0, 20, 30, 40, 50 }
+
+local function nextStep(list, current)
+	current = tonumber(current) or 0
+	for _, v in ipairs(list) do
+		if v > current then
+			return v
+		end
+	end
+	return list[1]
+end
+
+local function onOff(v)
+	return (tonumber(v) or 0) ~= 0 and "ligado" or "desligado"
+end
+
+function Menu.botWar(player)
+	local B = Bot()
+	local s = B.getSettings(player)
+	local w = Gerivia.BotConfig.war or {}
+	local friendHeal = s.healFriendRune ~= "" and s.healFriendRune or (s.healFriendSpell ~= "" and s.healFriendSpell or "nada")
+	local choices = {
+		"Guerra: " .. ((tonumber(s.warEnabled) or 0) ~= 0 and "LIGADA" or "desligada") .. " (trocar)",
+		"Atacar: " .. (ENEMY_LABELS[s.enemyMode] or ENEMY_LABELS.list) .. " (trocar)",
+		"Líder: " .. (s.leader ~= "" and s.leader or "nenhum") .. " (use !bot lider <nome>)",
+		"Seguir o líder: " .. onOff(s.followLeader) .. " (trocar)",
+		"Combo (atacar o alvo do líder): " .. onOff(s.combo) .. " (trocar)",
+		"Curar amigos abaixo de: " .. ((tonumber(s.healFriendAt) or 0) > 0 and (s.healFriendAt .. "%") or "desligado") .. " (trocar)",
+		"Curar amigos com: " .. friendHeal .. " (trocar)",
+		"Paralyze no inimigo: " .. (s.paralyzeRune ~= "" and s.paralyzeRune or "não") .. " (trocar)",
+		"Fugir com vida abaixo de: " .. ((tonumber(s.fleeAt) or 0) > 0 and (s.fleeAt .. "%") or "desligado") .. " (trocar)",
+		"Aviso de inimigo na tela: " .. onOff(s.enemyAlert) .. " (trocar)",
+	}
+	local msg = string.format("Amigos: %d | Inimigos: %d | Guilds inimigas: %d. Party e guild já contam como amigos.\nListas: !bot amigo add <nome>, !bot inimigo add <nome>, !bot guildinimiga add <guild> (limpar para zerar).\nO modo seguro e as regras do mundo continuam valendo.", #B.split(s.friends), #B.split(s.enemies), #B.split(s.enemyGuilds))
+	window(player, "Guerra (PvP)", msg, choices, {
+		{
+			"Escolher",
+			function(p, idx)
+				local cur = B.getSettings(p)
+				if idx == 1 then
+					B.set(p, "warEnabled", (tonumber(cur.warEnabled) or 0) ~= 0 and 0 or 1)
+				elseif idx == 2 then
+					B.set(p, "enemyMode", nextOf(B.War.ENEMY_MODES, cur.enemyMode))
+				elseif idx == 3 then
+					p:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Para escolher o líder: !bot lider <nome> (ou !bot lider limpar).")
+				elseif idx == 4 then
+					B.set(p, "followLeader", (tonumber(cur.followLeader) or 0) ~= 0 and 0 or 1)
+				elseif idx == 5 then
+					B.set(p, "combo", (tonumber(cur.combo) or 0) ~= 0 and 0 or 1)
+				elseif idx == 6 then
+					B.set(p, "healFriendAt", nextStep(FRIEND_HEAL_STEPS, cur.healFriendAt))
+				elseif idx == 7 then
+					-- nada -> magias que sabe -> runas -> nada
+					local opts = { { "", "" } }
+					for _, sp in ipairs(w.friendHealSpells or {}) do
+						if B.canUseSpell(p, sp) then
+							opts[#opts + 1] = { sp, "" }
+						end
+					end
+					for _, r in ipairs(w.friendHealRunes or {}) do
+						if not (B.catalogEntry(r) and B.supplyProblem(p, r)) then
+							opts[#opts + 1] = { "", r }
+						end
+					end
+					local at = 1
+					for i, o in ipairs(opts) do
+						if o[1] == cur.healFriendSpell and o[2] == cur.healFriendRune then
+							at = i
+						end
+					end
+					local o = opts[at % #opts + 1]
+					B.set(p, "healFriendSpell", o[1])
+					B.set(p, "healFriendRune", o[2])
+				elseif idx == 8 then
+					local opts = { "" }
+					for _, r in ipairs(w.paralyzeRunes or {}) do
+						if not (B.catalogEntry(r) and B.supplyProblem(p, r)) then
+							opts[#opts + 1] = r
+						end
+					end
+					B.set(p, "paralyzeRune", nextOf(opts, cur.paralyzeRune))
+				elseif idx == 9 then
+					B.set(p, "fleeAt", nextStep(FLEE_STEPS, cur.fleeAt))
+				elseif idx == 10 then
+					B.set(p, "enemyAlert", (tonumber(cur.enemyAlert) or 1) ~= 0 and 0 or 1)
+				end
+				Menu.botWar(p)
+			end,
+		},
+		{ "Voltar", Menu.bot },
 	})
 end
 

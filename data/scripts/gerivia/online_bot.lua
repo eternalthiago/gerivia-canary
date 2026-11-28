@@ -66,6 +66,21 @@ local defaults = {
 	trainSpell = "", -- treino de mana: magia usada quando a mana passar de trainManaAt
 	trainManaAt = 0, -- 0 = desligado
 	trainManaUnit = "percent", -- percent | points
+	-- Guerra (PvP), para todos: ver online_bot_war.lua
+	warEnabled = 0,
+	friends = "", -- nomes separados por ; (party, guild e líder já contam como amigos)
+	enemies = "", -- nomes separados por ;
+	enemyGuilds = "", -- guilds inimigas separadas por ;
+	enemyMode = "list", -- off (não ataca jogadores) | list (lista e guilds inimigas) | all (todo jogador que não é amigo)
+	leader = "", -- nome do líder
+	followLeader = 0, -- sem alvo, segue o líder
+	combo = 0, -- ataca o alvo do líder (runa e magias juntas)
+	healFriendAt = 0, -- cura amigo abaixo dessa % de vida (0 = desligado)
+	healFriendSpell = "", -- ex.: exura sio
+	healFriendRune = "", -- ex.: ultimate healing rune
+	paralyzeRune = "", -- paralyse rune no inimigo atacado
+	enemyAlert = 1, -- aviso de inimigo na tela
+	fleeAt = 0, -- com inimigo perto e vida abaixo dessa %, recua (0 = desligado)
 }
 
 -- O KV do Canary não guarda em cache chave inexistente: cada opção nunca configurada virava
@@ -1426,7 +1441,7 @@ function Bot.tick(playerId, session)
 	-- jogadores por perto: uma busca só por tick (antes eram até 3)
 	local others = (c.pauseWhenPlayerNear or c.shareRespawn) and otherPlayers(player) or {}
 
-	if c.pauseWhenPlayerNear then
+	if c.pauseWhenPlayerNear and not (Bot.War and Bot.War.enabled(s)) then
 		local other = otherPlayerNear(player, others)
 		if other then
 			player:setTarget(nil)
@@ -1449,12 +1464,37 @@ function Bot.tick(playerId, session)
 		Bot.alert(player, "player-near", "Outro jogador no respawn. O bot divide as criaturas com ele.", state)
 	end
 
+	local war = Bot.War and Bot.War.tick(player, state, s)
+	if war and war.flee then
+		if state.followId then
+			player:setFollowCreature(nil)
+			state.followId = nil
+		end
+		Bot.War.flee(player, state, war.flee, war.enemyList)
+		state.mode = "flee"
+		if player:getTarget() then
+			castAttack(player, state, s, player:getTarget(), others)
+		end
+		if Bot.onTick then
+			Bot.onTick(player, state)
+		end
+		addEvent(Bot.tick, c.tickMs, playerId, session)
+		return
+	end
+
 	local target = s.attackEnabled ~= 0 and player:getTarget() or nil
-	if target and target:isMonster() and c.shareRespawn and Bot.isTakenByOther(player, target, others) then
+	if war and war.target then
+		if target ~= war.target then
+			Bot.stopWalking(player)
+			player:setTarget(war.target)
+		end
+		target = war.target
+	end
+	if target and target:isMonster() and c.shareRespawn and not (war and war.reason == "combo") and Bot.isTakenByOther(player, target, others) then
 		player:setTarget(nil)
 		target = nil
 	end
-	if s.attackEnabled ~= 0 and (not target or not target:isMonster() or target:getHealth() <= 0) then
+	if s.attackEnabled ~= 0 and not (war and war.target) and (not target or not target:isMonster() or target:getHealth() <= 0) then
 		target = pickTarget(player, splitCached(s.targets), others)
 		if target then
 			Bot.stopWalking(player)
@@ -1468,7 +1508,13 @@ function Bot.tick(playerId, session)
 		state.phase = "fighting"
 		state.lastWalkPos, state.stuckTicks = nil, 0
 		state.combatMode = Bot.combatMove(player, state, s, target)
+		if war then
+			state.mode = war.reason == "combo" and "combo" or (target:isPlayer() and "war" or "attack")
+			Bot.War.paralyze(player, state, s, target)
+		end
 		castAttack(player, state, s, target, others)
+	elseif war and Bot.War.followLeader(player, state, s, war.leader) then
+		state.mode = "follow"
 	elseif s.walkEnabled ~= 0 then
 		player:setFollowCreature(nil)
 		state.followId = nil
@@ -1599,7 +1645,7 @@ local function status(player)
 		"Vender (VIP): " .. (s.sellList ~= "" and s.sellList:gsub(";", ", ") or "-"),
 		"Repor (VIP): " .. (Bot.encodeRefill(Bot.refillTargets(s)) ~= "" and Bot.encodeRefill(Bot.refillTargets(s)):gsub(";", ", ") or "-"),
 		"",
-		"Comandos: !bot on/off | cura <%> <poção> | mana <%> <poção> | curamagia <%> <palavras> | magia <palavras>/limpar | ataque ofensivo/balanceado/defensivo | distancia <2-5>/auto/perseguir/parado | treino <mana ou %> <palavras>/off | alvo todos/add <nome>/limpar | rota add/limpar | vender add <item>/limpar | repor <qtd>",
+		"Comandos: !bot on/off | cura <%> <poção> | mana <%> <poção> | curamagia <%> <palavras> | magia <palavras>/limpar | ataque ofensivo/balanceado/defensivo | distancia <2-5>/auto/perseguir/parado | treino <mana ou %> <palavras>/off | guerra on/off | lider <nome> | amigo/inimigo/guildinimiga add <nome> | alvo todos/add <nome>/limpar | rota add/limpar | vender add <item>/limpar | repor <qtd>",
 	}
 	player:showTextDialog(2160, table.concat(lines, "\n"))
 end
@@ -1672,6 +1718,52 @@ function talk.onSay(player, words, param)
 		setSetting(player, "healSpellAt", math.min(95, tonumber(pct)))
 		setSetting(player, "healSpell", spell:lower())
 		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Usará %s abaixo de %s%%.", spell:lower(), pct))
+	elseif cmd == "guerra" then
+		local v = rest:lower()
+		if v ~= "on" and v ~= "off" then
+			player:sendCancelMessage("Use: !bot guerra on | off")
+			return true
+		end
+		setSetting(player, "warEnabled", v == "on" and 1 or 0)
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Guerra " .. (v == "on" and "ligada." or "desligada."))
+	elseif cmd == "lider" or cmd == "líder" then
+		local name = rest:gsub('[;"]', "")
+		if name:lower() == "limpar" then
+			name = ""
+		end
+		if #name > 30 then
+			player:sendCancelMessage("Nome muito longo.")
+			return true
+		end
+		setSetting(player, "leader", name)
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, name ~= "" and ("[Bot] Líder: " .. name .. ".") or "[Bot] Sem líder.")
+	elseif cmd == "amigo" or cmd == "inimigo" or cmd == "guildinimiga" then
+		local key = cmd == "amigo" and "friends" or (cmd == "inimigo" and "enemies" or "enemyGuilds")
+		local action, name = rest:match("^(%S+)%s*(.*)$")
+		action = action and action:lower() or ""
+		name = (name or ""):lower():gsub('[;"]', "")
+		local list = split(s[key])
+		if action == "limpar" then
+			list = {}
+		elseif (action == "add" or action == "del") and name ~= "" then
+			for i = #list, 1, -1 do
+				if list[i] == name then
+					table.remove(list, i)
+				end
+			end
+			if action == "add" then
+				if #list >= ((cfg().war or {}).maxNames or 50) then
+					player:sendCancelMessage("Lista cheia.")
+					return true
+				end
+				list[#list + 1] = name
+			end
+		else
+			player:sendCancelMessage("Use: !bot " .. cmd .. " add <nome> | del <nome> | limpar")
+			return true
+		end
+		setSetting(player, key, table.concat(list, ";"))
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] %s: %s", cmd, #list > 0 and table.concat(list, ", ") or "vazia"))
 	elseif cmd == "treino" then
 		if rest:lower() == "off" or rest:lower() == "limpar" then
 			setSetting(player, "trainManaAt", 0)

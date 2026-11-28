@@ -103,6 +103,19 @@ local function options(player)
 		trainSpells = knownSpells(player, nil),
 		trainManaUnits = { "percent", "points" },
 		maxMana = player:getMaxMana(),
+		enemyModes = { "off", "list", "all" },
+		friendHealSpells = (function()
+			local out = {}
+			for _, w in ipairs((cfg().war or {}).friendHealSpells or {}) do
+				if Bot.canUseSpell(player, w) then
+					out[#out + 1] = w
+				end
+			end
+			return out
+		end)(),
+		friendHealRunes = (cfg().war or {}).friendHealRunes or {},
+		paralyzeRunes = (cfg().war or {}).paralyzeRunes or {},
+		maxNames = (cfg().war or {}).maxNames or 50,
 		maxPercent = 95,
 		vip = vip,
 		sellable = vip and priced(cfg().vip.sellPrices) or {},
@@ -148,6 +161,20 @@ local function settings(player)
 		trainSpell = s.trainSpell,
 		trainManaAt = s.trainManaAt,
 		trainManaUnit = s.trainManaUnit,
+		warEnabled = (tonumber(s.warEnabled) or 0) ~= 0,
+		friends = Bot.split(s.friends),
+		enemies = Bot.split(s.enemies),
+		enemyGuilds = Bot.split(s.enemyGuilds),
+		enemyMode = s.enemyMode,
+		leader = s.leader,
+		followLeader = (tonumber(s.followLeader) or 0) ~= 0,
+		combo = (tonumber(s.combo) or 0) ~= 0,
+		healFriendAt = s.healFriendAt,
+		healFriendSpell = s.healFriendSpell,
+		healFriendRune = s.healFriendRune,
+		paralyzeRune = s.paralyzeRune,
+		enemyAlert = (tonumber(s.enemyAlert) or 1) ~= 0,
+		fleeAt = s.fleeAt,
 	}
 end
 
@@ -187,6 +214,9 @@ function Hud.status(player)
 	out.privateRoom = state.privateRoom ~= nil
 	out.combatMode = state.combatMode
 	out.trainCasts = state.trainCasts or 0
+	if state.war then
+		out.war = { enemies = state.war.enemies or 0, friends = state.war.friends or 0, leader = state.war.leader and state.war.leader:getName() or nil, friendHeals = state.friendHeals or 0 }
+	end
 	local target = player:getTarget()
 	if target and target:isMonster() then
 		out.target = { id = target:getId(), name = target:getName(), hp = round(Bot.healthPercent(target)) }
@@ -422,6 +452,59 @@ function Hud.apply(player, key, value)
 			local maxMana = math.max(1, player:getMaxMana())
 			local at = tonumber(s.trainManaAt) or 0
 			Bot.set(player, "trainManaAt", value == "points" and math.floor(at * maxMana / 100) or math.min(100, math.floor(at * 100 / maxMana)))
+		end
+		Bot.set(player, key, value)
+	elseif key == "warEnabled" or key == "followLeader" or key == "combo" or key == "enemyAlert" then
+		if value ~= true and value ~= false and value ~= 0 and value ~= 1 then
+			return false, "Valor inválido."
+		end
+		Bot.set(player, key, (value == true or value == 1) and 1 or 0)
+	elseif key == "friends" or key == "enemies" or key == "enemyGuilds" then
+		local max = (c.war or {}).maxNames or 50
+		local list = stringList(value, max)
+		if not list then
+			return false, "Lista inválida (máximo " .. max .. " nomes)."
+		end
+		Bot.set(player, key, table.concat(list, ";"))
+	elseif key == "enemyMode" then
+		if value ~= "off" and value ~= "list" and value ~= "all" then
+			return false, "Modo de inimigos inválido."
+		end
+		Bot.set(player, key, value)
+	elseif key == "leader" then
+		if type(value) ~= "string" or #value > 30 or value:find("[;\"]") then
+			return false, "Nome do líder inválido."
+		end
+		Bot.set(player, key, (value:gsub("^%s+", ""):gsub("%s+$", "")))
+	elseif key == "healFriendAt" or key == "fleeAt" then
+		local pct = percent(value)
+		if not pct then
+			return false, "Porcentagem inválida."
+		end
+		Bot.set(player, key, pct)
+	elseif key == "healFriendSpell" then
+		value = type(value) == "string" and value:lower() or nil
+		local okSpell = value == ""
+		for _, w in ipairs((c.war or {}).friendHealSpells or {}) do
+			okSpell = okSpell or w == value
+		end
+		if value == nil or not okSpell or (value ~= "" and not Bot.canUseSpell(player, value)) then
+			return false, "Você não consegue usar essa magia."
+		end
+		Bot.set(player, key, value)
+	elseif key == "healFriendRune" or key == "paralyzeRune" then
+		value = type(value) == "string" and value:lower() or nil
+		local list = key == "healFriendRune" and (c.war or {}).friendHealRunes or (c.war or {}).paralyzeRunes
+		local okRune = value == ""
+		for _, r in ipairs(list or {}) do
+			okRune = okRune or r == value
+		end
+		if value == nil or not okRune then
+			return false, "Runa inválida."
+		end
+		local problem = value ~= "" and Bot.supplyProblem and Bot.catalogEntry(value) and Bot.supplyProblem(player, value)
+		if problem then
+			return false, problem
 		end
 		Bot.set(player, key, value)
 	elseif key == "walkMode" then
