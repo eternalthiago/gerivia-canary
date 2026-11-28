@@ -115,12 +115,15 @@ end
 
 -- Guilds dos jogadores na tela (menos a sua): o painel oferece "marcar como inimiga".
 local function nearbyGuilds(player)
+	if not player.getGuild or not Game or not Game.getSpectators then
+		return {}
+	end
 	local mine = player:getGuild()
 	local mineId = mine and mine:getId() or 0
 	local out, seen = {}, {}
 	local cx, cy = cfg().targetRangeX or 7, cfg().targetRangeY or 5
 	for _, c in ipairs(Game.getSpectators(player:getPosition(), false, true, cx, cx, cy, cy) or {}) do
-		local g = c ~= player and c:isPlayer() and c:getGuild()
+		local g = c ~= player and c:isPlayer() and c.getGuild and c:getGuild()
 		if g and g:getId() ~= mineId then
 			local name = g:getName():lower()
 			if not seen[name] then

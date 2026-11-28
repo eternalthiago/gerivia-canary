@@ -962,6 +962,21 @@ for _, sp in ipairs(stt.options.attackSpells) do
 	end
 end
 check(onlyUsable, "não oferece magia de outra vocação nem premium")
+-- painel do cliente: aba Hunt, guerra e barra do bot
+check(type(stt.options.itemIds) == "table" and stt.options.itemIds["great health potion"] == 239 and stt.options.itemIds["ham"] == 3582, "opções: ids dos itens para os ícones da barra")
+check(type(stt.options.foods) == "table" and #stt.options.foods > 0 and type(stt.options.nearbyGuilds) == "table", "opções: comidas e guilds da tela")
+check(stt.options.privateRoom == "" and #stt.options.privateRooms == 0, "sem VIP: nenhuma sala privada oferecida")
+check(type(stt.food) == "number" and stt.runes == nil, "status: comida na mochila; runa só com runa escolhida")
+say({ a = "set", k = "eatEnabled", v = false })
+check(Gerivia.Bot.getSettings(h).eatEnabled == 0 and lastHud("state").settings.eatEnabled == false, "HUD desliga o comer sozinho")
+say({ a = "set", k = "eatEnabled", v = "sim" })
+check(lastHud("error") and Gerivia.Bot.getSettings(h).eatEnabled == 0, "comer sozinho só aceita booleano")
+say({ a = "set", k = "eatEnabled", v = true })
+say({ a = "private_choose", id = { "x" } })
+check(lastHud("error").text == "Hunt desconhecida.", "respawn privado: id que não é texto recusado")
+say({ a = "private_choose", id = "rotworms" })
+check(lastHud("error").action == "private_choose", "respawn privado: sem VIP recusado")
+tick() -- outro segundo: o limite de 15 mensagens por segundo do HUD não atrapalha os testes seguintes
 say({ a = "set", k = "healAt", v = 70 })
 check(Gerivia.Bot.getSettings(h).healAt == 70 and lastHud("state").settings.healAt == 70, "HUD muda % de cura")
 say({ a = "set", k = "healAt", v = 150 })
