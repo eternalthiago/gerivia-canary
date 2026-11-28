@@ -49,6 +49,7 @@ local defaults = {
 	healSpellAt = 0,
 	healSpell = "",
 	attackSpells = "", -- separadas por ;
+	eatEnabled = 1, -- come sozinho a comida da mochila
 	targets = "", -- vazio = todos; nomes separados por ;
 	route = "", -- "x,y,z;x,y,z"
 	sellList = "", -- itens separados por ;
@@ -331,6 +332,52 @@ end
 local function manaPercent(p)
 	return p:getMana() * 100 / math.max(1, p:getMaxMana())
 end
+
+-- Comer --------------------------------------------------------------------
+
+-- Segundos de regeneração (comida) que ainda faltam.
+function Bot.foodSecondsLeft(player)
+	if not player.getCondition then
+		return 0
+	end
+	local condition = player:getCondition(CONDITION_REGENERATION, CONDITIONID_DEFAULT)
+	return condition and math.floor(condition:getTicks() / 1000) or 0
+end
+
+-- Come um item da mochila quando a regeneração está acabando, como o jogador
+-- faria na mão (mesmo tempo de cada comida e o mesmo teto de "You are full.").
+local function eat(player, state, s)
+	local e = cfg().eat
+	if not e or not e.enabled or s.eatEnabled == 0 or nowMs() < (state.nextEat or 0) or not player.feed then
+		return false
+	end
+	state.nextEat = nowMs() + e.checkEveryMs
+	local left = Bot.foodSecondsLeft(player)
+	if left >= e.eatBelowSeconds then
+		return false
+	end
+	for _, f in ipairs(e.foods) do
+		if left + f.seconds <= e.maxSeconds and player:getItemCount(f.id) > 0 then
+			player:removeItem(f.id, 1)
+			if player.updateFood then
+				player:updateFood(f.id, f.seconds)
+			end
+			player:feed(f.seconds)
+			state.foodEaten = (state.foodEaten or 0) + 1
+			return true
+		end
+	end
+	local refilling = false
+	if player:isVip() then
+		for name, qty in pairs(Bot.refillTargets(s)) do
+			local entry = Bot.catalogEntry and Bot.catalogEntry(name)
+			refilling = refilling or (qty > 0 and entry and entry.category == "food")
+		end
+	end
+	Bot.alert(player, "no-food", refilling and "Acabou a comida. O bot compra mais na próxima reposição." or "Acabou a comida: sem ela a vida e a mana não se regeneram. Ponha comida na mochila (VIP: compra automática).", state)
+	return false
+end
+Bot.eat = eat
 
 local function heal(player, state, s)
 	local hp = healthPercent(player)
@@ -988,6 +1035,7 @@ function Bot.tick(playerId, session)
 	end
 
 	heal(player, state, s)
+	eat(player, state, s)
 
 	-- alertas e paradas de segurança
 	local hp = healthPercent(player)

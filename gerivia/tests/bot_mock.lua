@@ -108,7 +108,7 @@ Result = {
 	free = function() end,
 }
 
-local ITEMS = { ["sudden death rune"] = { id = 3155, w = 70 }, ["paralyse rune"] = { id = 3165, w = 70 }, ["power bolt"] = { id = 3450, w = 90 }, ["arrow"] = { id = 3447, w = 70 }, ["great spirit potion"] = { id = 7642, w = 310 }, ["great health potion"] = { id = 239, w = 310 }, ["great mana potion"] = { id = 238, w = 310 }, ["strong mana potion"] = { id = 237, w = 290 }, ["wolf paw"] = { id = 5897, w = 80 } }
+local ITEMS = { ["ham"] = { id = 3582, w = 300 }, ["meat"] = { id = 3577, w = 1300 }, ["sudden death rune"] = { id = 3155, w = 70 }, ["paralyse rune"] = { id = 3165, w = 70 }, ["power bolt"] = { id = 3450, w = 90 }, ["arrow"] = { id = 3447, w = 70 }, ["great spirit potion"] = { id = 7642, w = 310 }, ["great health potion"] = { id = 239, w = 310 }, ["great mana potion"] = { id = 238, w = 310 }, ["strong mana potion"] = { id = 237, w = 290 }, ["wolf paw"] = { id = 5897, w = 80 } }
 function ItemType(name)
 	local d = ITEMS[name]
 	return {
@@ -1264,6 +1264,67 @@ B2.start(pal2)
 B2.tick(73, B2.active[73].session)
 check(pal2.hp > 200 and pal2.mana > 100 and pal2.items[7642] == 4, "great spirit potion cura vida e mana")
 B2.stop(pal2, "teste")
+
+
+-- ---------- comer sozinho ----------
+CONDITION_REGENERATION, CONDITIONID_DEFAULT = 2, 0
+local BE = Gerivia.Bot
+local eater = newPlayer({ id = 90, items = { [239] = 5, [3582] = 3, [3577] = 2 } })
+eater.food = 0
+function eater:getCondition()
+	if self.food <= 0 then
+		return nil
+	end
+	local pl = self
+	return { getTicks = function() return pl.food * 1000 end }
+end
+function eater:feed(sec)
+	self.food = math.min(1200, self.food + sec)
+end
+BE.set(eater, "healPotion", "great health potion")
+BE.set(eater, "healAt", 50)
+BE.start(eater)
+ms = ms + 6000
+BE.tick(90, BE.active[90].session)
+check(eater.items[3582] == 2 and eater.food == 360, "sem regeneração come ham")
+ms = ms + 6000
+BE.tick(90, BE.active[90].session)
+check(eater.items[3582] == 2, "com comida sobrando não come de novo")
+eater.food = 100
+ms = ms + 6000
+BE.tick(90, BE.active[90].session)
+check(eater.items[3582] == 1 and eater.food == 460, "come quando a regeneração está acabando")
+eater.food = 0
+eater.items[3582] = 0
+eater.items[3577] = 0
+ms = ms + 6000
+BE.tick(90, BE.active[90].session)
+local hungry = false
+for _, m in ipairs(eater.msgs) do
+	hungry = hungry or m:find("Acabou a comida", 1, true) ~= nil
+end
+check(hungry, "avisa quando acaba a comida")
+eater.items[3577] = 1
+BE.set(eater, "eatEnabled", 0)
+ms = ms + 6000
+BE.tick(90, BE.active[90].session)
+check(eater.items[3577] == 1, "desligado não come")
+BE.stop(eater, "teste")
+
+-- VIP compra comida na compra automática
+local vipEater = newPlayer({ id = 91, vip = true, bank = 1000 })
+BE.set(vipEater, "refillList", "ham=20")
+check(BE.refill(vipEater, BE.getSettings(vipEater)) == 160 and vipEater.items[3582] == 20, "VIP compra ham")
+Gerivia.Menu.botRefill(vipEater)
+local hasFood = false
+for _, c in ipairs(lastWindow[91].choices) do
+	hasFood = hasFood or c.text:find("Comida", 1, true) ~= nil
+end
+check(hasFood, "menu de compra tem a categoria Comida")
+-- menu liga/desliga
+Gerivia.Menu.bot(vipEater)
+press(vipEater, "Abrir", "Comer sozinho")
+check(BE.getSettings(vipEater).eatEnabled == 0, "menu desliga comer sozinho")
 
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

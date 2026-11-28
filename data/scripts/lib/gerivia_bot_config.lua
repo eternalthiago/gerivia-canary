@@ -68,6 +68,38 @@ Gerivia.BotConfig = {
 		["ultimate spirit potion"] = { 250, 350 },
 	},
 
+	-- Comer sozinho: quando a regeneração (comida) estiver abaixo de eatBelowSeconds,
+	-- o bot come um item da mochila, na ordem desta lista. seconds = o mesmo que a
+	-- comida dá na mão (data/scripts/actions/items/foods.lua: valor x 12).
+	eat = {
+		enabled = true,
+		checkEveryMs = 5000,
+		eatBelowSeconds = 300, -- come quando faltar menos de 5 min de regeneração
+		maxSeconds = 1200, -- teto do jogo ("You are full.")
+		foods = {
+			{ id = 3583, name = "dragon ham", seconds = 720 },
+			{ id = 3582, name = "ham", seconds = 360 },
+			{ id = 3726, name = "orange mushroom", seconds = 360 },
+			{ id = 3725, name = "brown mushroom", seconds = 264 },
+			{ id = 3580, name = "northern pike", seconds = 204 },
+			{ id = 3577, name = "meat", seconds = 180 },
+			{ id = 3578, name = "fish", seconds = 144 },
+			{ id = 3586, name = "orange", seconds = 156 },
+			{ id = 3579, name = "salmon", seconds = 120 },
+			{ id = 3600, name = "bread", seconds = 120 },
+			{ id = 3607, name = "cheese", seconds = 108 },
+			{ id = 3723, name = "white mushroom", seconds = 108 },
+			{ id = 3592, name = "grapes", seconds = 108 },
+			{ id = 3587, name = "banana", seconds = 96 },
+			{ id = 3602, name = "brown bread", seconds = 96 },
+			{ id = 3585, name = "red apple", seconds = 72 },
+			{ id = 3596, name = "tomato", seconds = 72 },
+			{ id = 3584, name = "pear", seconds = 60 },
+			{ id = 3595, name = "carrot", seconds = 60 },
+			{ id = 3724, name = "red mushroom", seconds = 48 },
+		},
+	},
+
 	alerts = {
 		lowHealthPercent = 30, -- alerta de vida baixa
 		lowSupplyCount = 10, -- alerta quando sobram poucas poções
@@ -105,6 +137,10 @@ Gerivia.BotConfig = {
 			{ item = "ultimate mana potion", price = 438, category = "potion" },
 			{ item = "great spirit potion", price = 228, category = "potion" },
 			{ item = "ultimate spirit potion", price = 438, category = "potion" },
+
+			{ item = "ham", price = 8, category = "food" },
+			{ item = "meat", price = 5, category = "food" },
+			{ item = "brown mushroom", price = 10, category = "food" },
 
 			{ item = "intense healing rune", price = 95, category = "rune", level = 15, magLevel = 1 },
 			{ item = "ultimate healing rune", price = 175, category = "rune", level = 24, magLevel = 4 },

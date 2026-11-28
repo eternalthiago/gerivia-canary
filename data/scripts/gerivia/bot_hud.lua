@@ -6,7 +6,7 @@ local Bot = Gerivia.Bot
 Bot.Hud = Bot.Hud or { sessions = {}, generation = 0 }
 local Hud = Bot.Hud
 Hud.opcode = 79
-local moduleKeys = { walkEnabled = true, attackEnabled = true, healEnabled = true, manaEnabled = true }
+local moduleKeys = { walkEnabled = true, attackEnabled = true, healEnabled = true, manaEnabled = true, eatEnabled = true }
 
 function Hud.close(id)
 	Hud.sessions[id] = nil
@@ -78,7 +78,7 @@ function Hud.snapshot(player, entry)
 		vip = player:isVip(),
 		level = player:getLevel(),
 		remaining = math.max(0, entry.budget - (state and now - entry.budgetAt or 0)),
-		modules = { walkEnabled = s.walkEnabled ~= 0, attackEnabled = s.attackEnabled ~= 0, healEnabled = s.healEnabled ~= 0, manaEnabled = s.manaEnabled ~= 0 },
+		modules = { walkEnabled = s.walkEnabled ~= 0, attackEnabled = s.attackEnabled ~= 0, healEnabled = s.healEnabled ~= 0, manaEnabled = s.manaEnabled ~= 0, eatEnabled = s.eatEnabled ~= 0 },
 		heal = s.healPotion ~= "" and (s.healPotion .. " / " .. s.healAt .. "%") or (s.healSpell ~= "" and (s.healSpell .. " / " .. s.healSpellAt .. "%") or "Configure a cura"),
 		mana = s.manaPotion ~= "" and (s.manaPotion .. " / " .. s.manaAt .. "%") or "Configure a mana",
 		routeCount = #route,

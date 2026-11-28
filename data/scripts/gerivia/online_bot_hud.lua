@@ -119,6 +119,7 @@ local function settings(player)
 		healSpellAt = s.healSpellAt,
 		healSpell = s.healSpell,
 		attackSpells = Bot.split(s.attackSpells),
+		eatEnabled = s.eatEnabled ~= 0,
 		targets = Bot.split(s.targets),
 		sellList = Bot.split(s.sellList),
 		refillList = refill,
@@ -273,6 +274,11 @@ function Hud.apply(player, key, value)
 			return false, "Você não consegue usar essa magia."
 		end
 		Bot.set(player, key, value)
+	elseif key == "eatEnabled" then
+		if value ~= true and value ~= false and value ~= 0 and value ~= 1 then
+			return false, "Valor inválido."
+		end
+		Bot.set(player, key, (value == true or value == 1) and 1 or 0)
 	elseif key == "attackSpells" then
 		local list = stringList(value, c.maxAttackSpells)
 		if not list then

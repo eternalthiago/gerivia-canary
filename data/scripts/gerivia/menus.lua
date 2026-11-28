@@ -388,6 +388,7 @@ function Menu.bot(player)
 		{ string.format("Magia de cura: %s", s.healSpell ~= "" and (s.healSpell .. " abaixo de " .. s.healSpellAt .. "%") or "nenhuma"), "healspell" },
 		{ "Magias de ataque: " .. listText(s.attackSpells, "nenhuma"), "attack" },
 		{ "Alvos: " .. listText(s.targets, "todos"), "targets" },
+		{ "Comer sozinho: " .. (s.eatEnabled ~= 0 and "ligado" or "desligado"), "eat" },
 	}
 	if vip and Gerivia.PrivateHunt then
 		items[#items + 1] = { "Respawn privado: " .. (Gerivia.PrivateHunt.chosenName(player) or "nenhum"), "private" }
@@ -434,6 +435,11 @@ function Menu.bot(player)
 		attack = function(p)
 			Menu.botAttackSpells(p)
 		end,
+		eat = function(p)
+			local B = Bot()
+			B.set(p, "eatEnabled", B.getSettings(p).eatEnabled ~= 0 and 0 or 1)
+			Menu.bot(p)
+		end,
 		targets = function(p)
 			Menu.botTargets(p)
 		end,
@@ -453,7 +459,7 @@ function Menu.bot(player)
 			Menu.botRefill(p)
 		end,
 		vipinfo = function(p)
-			p:sendTextMessage(MESSAGE_EVENT_ADVANCE, "Com VIP o bot vende o loot escolhido e compra poções, runas e munição sem sair da hunt, e caça em respawn privado.")
+			p:sendTextMessage(MESSAGE_EVENT_ADVANCE, "Com VIP o bot vende o loot escolhido e compra poções, runas, munição e comida sem sair da hunt, e caça em respawn privado.")
 			Menu.bot(p)
 		end,
 	}
@@ -695,6 +701,7 @@ local REFILL_CATEGORIES = {
 	{ id = "potion", label = "Poções" },
 	{ id = "rune", label = "Runas" },
 	{ id = "ammo", label = "Munição" },
+	{ id = "food", label = "Comida" },
 }
 
 function Menu.botRefill(player)
