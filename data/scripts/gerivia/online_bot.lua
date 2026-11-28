@@ -53,7 +53,9 @@ local defaults = {
 	attackRune = "", -- runa usada no alvo (vazio = nenhuma)
 	targets = "", -- vazio = todos; nomes separados por ;
 	route = "", -- "x,y,z;x,y,z"
-	sellList = "", -- itens separados por ;
+	sellList = "", -- itens separados por ; (modo list: só esses)
+	sellMode = "list", -- list (vende só sellList) | all (vende todo item com preço, menos sellExcept e supplies)
+	sellExcept = "", -- itens separados por ; que o modo all nunca vende
 	refillAmount = 0, -- formato antigo: mesma quantidade para as poções de cura e mana
 	refillList = "", -- "nome=quantidade;nome=quantidade" (VIP)
 	walkMode = "auto", -- auto (rota se tiver, senão explorar) | route | explore | stay
@@ -1077,19 +1079,220 @@ end
 
 -- VIP: vender e repor -------------------------------------------------------
 
-function Bot.sellLoot(player, s)
-	local prices = cfg().vip.sellPrices
+-- Preços de venda: Gerivia.BotSellPrices (gerado dos NPCs por
+-- gerivia/tools/gerar_precos_venda.py, por id do item) + vip.sellOverrides (à mão,
+-- por nome: número troca o preço, false bloqueia). Nunca paga mais do que o bot
+-- cobra pelo mesmo item na compra automática.
+local sellIndex, sellNames
+
+local function sellOverride(name)
+	local o = (cfg().vip.sellOverrides or {})[name]
+	if o == false then
+		return false
+	end
+	return tonumber(o)
+end
+
+local function capBySupply(name, price)
+	local supply = cfg().vip.supplyPrices[name]
+	if supply and price > supply then
+		return supply
+	end
+	return price
+end
+
+function Bot.sellIndex()
+	if sellIndex then
+		return sellIndex, sellNames
+	end
+	local byName = {}
+	for _, e in pairs(Gerivia.BotSellPrices or {}) do
+		local name, price = e[1], e[2]
+		if not byName[name] or price > byName[name] then
+			byName[name] = price
+		end
+	end
+	for name, o in pairs(cfg().vip.sellOverrides or {}) do
+		byName[name] = tonumber(o) or nil
+	end
+	sellIndex, sellNames = {}, {}
+	for name, price in pairs(byName) do
+		price = capBySupply(name, price)
+		if price > 0 then
+			sellIndex[name] = price
+			sellNames[#sellNames + 1] = name
+		end
+	end
+	table.sort(sellNames)
+	return sellIndex, sellNames
+end
+
+-- Para testes/recarga: esquece o índice montado.
+function Bot.resetSellIndex()
+	sellIndex, sellNames = nil, nil
+end
+
+-- Preço de um nome (para listas e validação); nil = o bot não vende.
+function Bot.sellPriceByName(name)
+	return (Bot.sellIndex())[name]
+end
+
+-- Preço de um item de verdade: pelo id (dois itens com o mesmo nome podem valer
+-- diferente), com o ajuste por nome por cima. nil = não vende esse item.
+function Bot.sellPriceOf(item)
+	local name = item:getName():lower()
+	local o = sellOverride(name)
+	if o == false then
+		return nil
+	end
+	local price = o
+	if not price then
+		local e = (Gerivia.BotSellPrices or {})[item:getId()]
+		price = e and e[2]
+	end
+	if not price or price <= 0 then
+		return nil
+	end
+	return capBySupply(name, price)
+end
+
+-- Busca por parte do nome (minúsculas; começa com q primeiro). Devolve { {item, price} }, temMais.
+function Bot.searchSellable(query, limit)
+	local q = tostring(query or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+	local index, names = Bot.sellIndex()
+	local starts, contains = {}, {}
+	for _, name in ipairs(names) do
+		local at = name:find(q, 1, true)
+		if at == 1 then
+			starts[#starts + 1] = name
+		elseif at then
+			contains[#contains + 1] = name
+		end
+	end
+	local out = {}
+	for _, list in ipairs({ starts, contains }) do
+		for _, name in ipairs(list) do
+			if #out >= limit then
+				return out, true
+			end
+			out[#out + 1] = { item = name, price = index[name] }
+		end
+	end
+	return out, false
+end
+
+-- Item que o bot nunca vende, mesmo com preço: recipientes (iriam junto com o que
+-- tem dentro), itens com tier, de quest (action/unique id) ou usados como supply.
+local function keepItem(item)
+	if item.isContainer and item:isContainer() then
+		return true
+	end
+	if item.getTier and (item:getTier() or 0) > 0 then
+		return true
+	end
+	if item.getActionId and (item:getActionId() or 0) > 0 then
+		return true
+	end
+	-- getUniqueId() devolve o uid de execução de qualquer item; o de quest é atributo
+	if item.hasAttribute and ITEM_ATTRIBUTE_UNIQUEID and item:hasAttribute(ITEM_ATTRIBUTE_UNIQUEID) then
+		return true
+	end
+	return false
+end
+
+-- Supplies do personagem: o modo "tudo" nunca vende isso.
+local function suppliesOf(s)
+	local keep = {}
+	for name in pairs(cfg().vip.supplyPrices) do
+		keep[name] = true
+	end
+	for name in pairs(Bot.refillTargets(s)) do
+		keep[name] = true
+	end
+	for _, k in ipairs({ "healPotion", "manaPotion", "attackRune", "healFriendRune", "paralyzeRune" }) do
+		if s[k] and s[k] ~= "" then
+			keep[s[k]] = true
+		end
+	end
+	return keep
+end
+
+Bot.sellKeeps = suppliesOf
+
+function Bot.sellMode(s)
+	return s.sellMode == "all" and "all" or "list"
+end
+
+function Bot.sellEnabled(s)
+	if Bot.sellMode(s) == "all" then
+		return true
+	end
+	return (s.sellList or "") ~= ""
+end
+
+-- O que o bot vende agora: { [item] = preço } decidido item a item.
+local function sellDecider(s)
+	if Bot.sellMode(s) == "all" then
+		local except, keep = {}, suppliesOf(s)
+		for _, name in ipairs(split(s.sellExcept or "")) do
+			except[name] = true
+		end
+		return function(name)
+			return not except[name] and not keep[name]
+		end
+	end
 	local wanted = {}
 	for _, name in ipairs(split(s.sellList)) do
-		wanted[name:lower()] = prices[name:lower()]
+		wanted[name:lower()] = true
 	end
+	return function(name)
+		return wanted[name] == true
+	end
+end
+
+-- Itens da mochila que têm preço: { {item, price, count} }, mais valiosos primeiro.
+function Bot.sellableInBackpack(player, max)
+	local backpack = player:getSlotItem(CONST_SLOT_BACKPACK)
+	if not backpack or not backpack:isContainer() then
+		return {}
+	end
+	local byName, order = {}, {}
+	for _, item in ipairs(backpack:getItems(true)) do
+		local price = not keepItem(item) and Bot.sellPriceOf(item)
+		if price then
+			local name = item:getName():lower()
+			local e = byName[name]
+			if not e then
+				e = { item = name, price = price, count = 0 }
+				byName[name] = e
+				order[#order + 1] = e
+			end
+			e.count = e.count + item:getCount()
+			e.price = math.max(e.price, price)
+		end
+	end
+	table.sort(order, function(a, b)
+		if a.price * a.count ~= b.price * b.count then
+			return a.price * a.count > b.price * b.count
+		end
+		return a.item < b.item
+	end)
+	while max and #order > max do
+		order[#order] = nil
+	end
+	return order
+end
+
+function Bot.sellLoot(player, s)
+	local wants = sellDecider(s)
 	local backpack = player:getSlotItem(CONST_SLOT_BACKPACK)
 	if not backpack or not backpack:isContainer() then
 		return 0
 	end
 	local earned, sold = 0, 0
 	for _, item in ipairs(backpack:getItems(true)) do
-		local price = wanted[item:getName():lower()]
+		local name = item:getName():lower()
+		local price = wants(name) and not keepItem(item) and Bot.sellPriceOf(item)
 		if price then
 			local count = item:getCount()
 			if item:remove() then
@@ -1281,6 +1484,8 @@ local function settingsJson(player)
 		trainManaUnit = st.trainManaUnit,
 		targets = split(st.targets),
 		sellList = split(st.sellList),
+		sellMode = Bot.sellMode(st),
+		sellExcept = split(st.sellExcept or ""),
 		refillList = refill,
 		waypoints = #parseRoute(st.route),
 		privateHunt = Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosenName(player) or nil,
@@ -1430,7 +1635,7 @@ function Bot.tick(playerId, session)
 	-- serviço VIP (vender/repor)
 	if player:isVip() and (nowMs() >= state.nextService or (potions == 0 and hp < c.stop.noSupplyAndHealthPercent)) then
 		state.nextService = nowMs() + c.vip.serviceEveryMs
-		if c.vip.autoSell and s.sellList ~= "" then
+		if c.vip.autoSell and Bot.sellEnabled(s) then
 			state.lootValue = (state.lootValue or 0) + Bot.sellLoot(player, s)
 		end
 		if c.vip.autoRefill then
@@ -1673,10 +1878,10 @@ local function status(player)
 		"Treino de mana: " .. Bot.trainText(s),
 		"Alvos: " .. (s.targets ~= "" and s.targets:gsub(";", ", ") or "todos"),
 		"Rota: " .. #parseRoute(s.route) .. " pontos",
-		"Vender (VIP): " .. (s.sellList ~= "" and s.sellList:gsub(";", ", ") or "-"),
+		"Vender (VIP): " .. (Bot.sellMode(s) == "all" and ("tudo menos " .. (s.sellExcept ~= "" and s.sellExcept:gsub(";", ", ") or "-")) or (s.sellList ~= "" and s.sellList:gsub(";", ", ") or "-")),
 		"Repor (VIP): " .. (Bot.encodeRefill(Bot.refillTargets(s)) ~= "" and Bot.encodeRefill(Bot.refillTargets(s)):gsub(";", ", ") or "-"),
 		"",
-		"Comandos: !bot on/off | cura <%> <poção> | mana <%> <poção> | curamagia <%> <palavras> | magia <palavras>/limpar | ataque ofensivo/balanceado/defensivo | distancia <2-5>/auto/perseguir/parado | treino <mana ou %> <palavras>/off | guerra on/off | lider <nome> | amigo/inimigo/guildinimiga add <nome> | alvo todos/add <nome>/limpar | rota add/limpar | vender add <item>/limpar | repor <qtd>",
+		"Comandos: !bot on/off | cura <%> <poção> | mana <%> <poção> | curamagia <%> <palavras> | magia <palavras>/limpar | ataque ofensivo/balanceado/defensivo | distancia <2-5>/auto/perseguir/parado | treino <mana ou %> <palavras>/off | guerra on/off | lider <nome> | amigo/inimigo/guildinimiga add <nome> | alvo todos/add <nome>/limpar | rota add/limpar | vender add/exceto <item>/tudo/lista/limpar | repor <qtd>",
 	}
 	player:showTextDialog(2160, table.concat(lines, "\n"))
 end
@@ -1907,16 +2112,28 @@ function talk.onSay(player, words, param)
 		else
 			local sub, name = rest:match("^(%S+)%s*(.*)$")
 			sub = sub and sub:lower() or ""
+			name = (name or ""):lower():gsub("%s+$", ""):gsub(";", "")
+			local max = cfg().vip.maxSellList
 			if sub == "limpar" then
 				setSetting(player, "sellList", "")
-			elseif sub == "add" and cfg().vip.sellPrices[name:lower()] then
-				setSetting(player, "sellList", (appendList(s.sellList, name:lower())))
+				setSetting(player, "sellExcept", "")
+			elseif sub == "tudo" or sub == "lista" then
+				setSetting(player, "sellMode", sub == "tudo" and "all" or "list")
+			elseif (sub == "add" or sub == "exceto") and Bot.sellPriceByName(name) then
+				local key = sub == "add" and "sellList" or "sellExcept"
+				setSetting(player, key, (appendList(s[key] or "", name, max)))
 			else
-				player:sendCancelMessage("Use: !bot vender add <item> | limpar. Só itens da lista de preços do servidor.")
+				player:sendCancelMessage("Use: !bot vender add <item> | exceto <item> | tudo | lista | limpar. Só itens que algum NPC compra.")
 				return true
 			end
-			local l = Bot.getSettings(player).sellList
-			player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Vai vender: " .. (l ~= "" and l:gsub(";", ", ") or "nada"))
+			local st = Bot.getSettings(player)
+			if Bot.sellMode(st) == "all" then
+				local l = st.sellExcept or ""
+				player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Vai vender todo loot com preço, menos: " .. (l ~= "" and l:gsub(";", ", ") or "nada") .. " (e os supplies).")
+			else
+				local l = st.sellList
+				player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Vai vender: " .. (l ~= "" and l:gsub(";", ", ") or "nada"))
+			end
 		end
 	else
 		status(player)

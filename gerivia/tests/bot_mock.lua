@@ -323,6 +323,7 @@ local function newPlayer(o)
 	end
 	function p:teleportTo(pos)
 		self.pos = pos
+		return true -- como no Canary; private_hunt.lua (PR #18) confere o retorno
 	end
 	function p:getTown()
 		return {
@@ -358,6 +359,18 @@ local function newPlayer(o)
 					list[#list + 1] = {
 						getName = function()
 							return it.name
+						end,
+						getId = function()
+							return it.id or (ITEMS[it.name] and ITEMS[it.name].id) or 0
+						end,
+						isContainer = function()
+							return it.container == true
+						end,
+						getUniqueId = function()
+							return 65000 + i -- como no Canary: uid de execução, todo item tem
+						end,
+						hasAttribute = function(_, key)
+							return key == ITEM_ATTRIBUTE_UNIQUEID and it.questUid == true
 						end,
 						getCount = function()
 							return it.count
@@ -482,6 +495,7 @@ local function press(player, buttonName, choiceText)
 	error("botão não encontrado: " .. buttonName .. " em " .. w.title)
 end
 
+ITEM_ATTRIBUTE_UNIQUEID = 4
 Gerivia = {
 	formatDuration = function(s)
 		return s .. "s"
@@ -489,6 +503,7 @@ Gerivia = {
 }
 dofile(root .. "/lib/gerivia_json.lua")
 dofile(root .. "/lib/gerivia_bot_config.lua")
+dofile(root .. "/lib/gerivia_bot_sell_prices.lua")
 assert(Gerivia.BotConfig.unlimitedOnline, "policy default must be unlimited")
 Gerivia.BotConfig.unlimitedOnline = false -- retain coverage of the legacy optional limited policy
 dofile(root .. "/lib/gerivia_private_hunt_config.lua")
@@ -732,9 +747,19 @@ check(Gerivia.Bot.getSettings(m).refillList == "great health potion=100;strong m
 press(m, "Voltar")
 check(lastWindow[10].choices[1].text:find("2 marcados", 1, true), "categoria mostra quantos itens marcados")
 press(m, "Voltar")
+m.bp = { { name = "wolf paw", count = 2 }, { name = "great health potion", count = 1 } }
 press(m, "Abrir", "Vender loot")
+check(lastWindow[10].choices[2].text:find("wolf paw (70 gp) x2 na mochila", 1, true), "menu de venda mostra o loot da mochila com preço")
+check(#lastWindow[10].choices == 2, "menu de venda não lista item sem preço nem a tabela inteira")
 press(m, "Marcar", "wolf paw")
 check(Gerivia.Bot.getSettings(m).sellList == "wolf paw", "marca item para vender")
+press(m, "Marcar", "Modo:")
+check(Gerivia.Bot.getSettings(m).sellMode == "all" and lastWindow[10].choices[1].text:find("TUDO"), "menu troca para vender tudo")
+press(m, "Marcar", "wolf paw")
+check(Gerivia.Bot.getSettings(m).sellExcept == "wolf paw" and Gerivia.Bot.getSettings(m).sellList == "wolf paw", "no modo tudo, marcar põe na lista de exceção")
+press(m, "Marcar", "Modo:")
+check(Gerivia.Bot.getSettings(m).sellMode == "list", "volta para vender só os marcados")
+m.bp = {}
 
 -- não VIP não vê venda/reposição
 local nv = newPlayer({ id = 11, items = { [239] = 5 }, vip = false, level = 50 })
@@ -1666,6 +1691,104 @@ Gerivia.Menu.botWar(warrior)
 press(warrior, "Escolher", "Fugir")
 check(BW.getSettings(warrior).fleeAt == 40, "menu troca o fugir")
 friend.near, enemy.near, leader.near, outsider.near = false, false, false, false
+
+-- ---------- venda de qualquer item que um NPC compra (VIP) ----------
+local BS, HS = Gerivia.Bot, Gerivia.BotHud
+local _, sellNames = BS.sellIndex()
+check(#sellNames > 1000, "tabela de venda gerada dos NPCs tem mais de mil itens")
+check(BS.sellPriceByName("wolf paw") == 70 and BS.sellPriceByName("dragon shield") == 4000, "preço pelo maior NPC")
+check(BS.sellPriceByName("time ring") == 2000 and BS.sellPriceByName("cyclops trophy") == 500, "ajuste à mão sobrescreve a tabela")
+check(BS.sellPriceByName("ham") == 4 and BS.sellPriceByName("great health potion") == nil, "item que NPC não compra não tem preço")
+Gerivia.BotConfig.vip.sellOverrides["dragon shield"] = false
+BS.resetSellIndex()
+check(BS.sellPriceByName("dragon shield") == nil, "ajuste false bloqueia o item")
+Gerivia.BotConfig.vip.sellOverrides["dragon shield"] = nil
+Gerivia.BotConfig.vip.sellOverrides["arrow"] = 50
+BS.resetSellIndex()
+check(BS.sellPriceByName("arrow") == 3, "nunca paga mais que o preço da compra automática")
+Gerivia.BotConfig.vip.sellOverrides["arrow"] = nil
+BS.resetSellIndex()
+local found, more = BS.searchSellable("dragon", 5)
+check(#found == 5 and more and found[1].item:find("^dragon"), "busca por nome: começa com o texto primeiro e corta no limite")
+check(#BS.searchSellable("zzzz", 5) == 0, "busca sem resultado")
+
+local seller = newPlayer({ id = 95, vip = true, bank = 0, level = 80, items = { [239] = 10 }, bp = {
+	{ name = "wolf paw", count = 3 },
+	{ name = "sword", id = 3264, count = 2 },
+	{ name = "sword", id = 5857, count = 1 }, -- decorativa: mesmo nome, nenhum NPC compra
+	{ name = "ham", count = 5 }, -- supply
+	{ name = "dragon shield", id = 3416, count = 1 },
+	{ name = "bag", id = 2853, count = 1, container = true },
+	{ name = "small diamond", id = 3028, count = 1, questUid = true }, -- item de quest (unique id no mapa)
+	{ name = "great health potion", count = 4 },
+} })
+BS.set(seller, "healPotion", "great health potion")
+local inBag = BS.sellableInBackpack(seller)
+check(#inBag == 4 and inBag[1].item == "dragon shield" and inBag[2].item == "wolf paw", "mochila: só itens com preço, mais valiosos primeiro")
+local swordRow
+for _, e in ipairs(inBag) do
+	if e.item == "sword" then
+		swordRow = e
+	end
+end
+check(swordRow and swordRow.count == 2, "conta só a espada que o NPC compra (pelo id)")
+
+bot.onSay(seller, "!bot", "vender tudo")
+bot.onSay(seller, "!bot", "vender exceto dragon shield")
+check(BS.getSettings(seller).sellMode == "all" and BS.getSettings(seller).sellExcept == "dragon shield", "!bot vender tudo / exceto")
+bot.onSay(seller, "!bot", "vender exceto coisa inventada")
+check(last(seller):find("CANCEL"), "!bot vender exceto recusa item sem preço")
+local earned = BS.sellLoot(seller, BS.getSettings(seller))
+local bp = seller.bp
+check(earned == 3 * 70 + 2 * 25 and seller.bank == earned, "modo tudo vende o loot com preço")
+check(bp[1].gone and bp[2].gone and not bp[3].gone, "vende a espada certa e deixa a decorativa")
+check(not bp[4].gone and not bp[5].gone and not bp[6].gone and not bp[7].gone and not bp[8].gone, "modo tudo guarda supplies, exceções, recipientes e item de quest")
+
+bot.onSay(seller, "!bot", "vender lista")
+bot.onSay(seller, "!bot", "vender add dragon shield")
+check(BS.getSettings(seller).sellMode == "list" and BS.getSettings(seller).sellList == "dragon shield", "!bot vender add aceita qualquer item que NPC compra")
+check(BS.sellLoot(seller, BS.getSettings(seller)) == 4000 and bp[5].gone and not bp[4].gone, "modo lista vende só o marcado")
+
+-- HUD: estado leva só mochila + escolhidos; resto por busca
+seller.sent = {}
+function seller:sendExtendedOpcode(op, buf)
+	self.sent[#self.sent + 1] = { msg = Gerivia.fromJson(buf), raw = buf }
+	return true
+end
+local function sellerSay(tbl)
+	handlers.ev.GeriviaBotHud.onExtendedOpcode(seller, 201, Gerivia.toJson(tbl))
+	return seller.sent[#seller.sent].msg, seller.sent[#seller.sent].raw
+end
+seller.bp = { { name = "wolf paw", count = 3 }, { name = "great health potion", count = 4 }, { name = "ham", count = 2 } }
+local st, raw = sellerSay({ a = "get" })
+local names = {}
+for _, e in ipairs(st.options.sellable) do
+	names[#names + 1] = e.item .. "=" .. e.count
+end
+table.sort(names)
+check(table.concat(names, ",") == "dragon shield=0,ham=2,wolf paw=3", "estado: itens da mochila com preço + os já escolhidos")
+local hamRow
+for _, e in ipairs(st.options.sellable) do
+	if e.item == "ham" then
+		hamRow = e
+	end
+end
+check(hamRow and hamRow.keep == true, "estado marca supply (modo tudo não vende)")
+check(st.options.sellTotal == #sellNames and st.settings.sellMode == "list" and #raw < 8000, "estado traz total, modo e cabe numa mensagem")
+local res = sellerSay({ a = "sell_search", q = "Wolf" })
+check(res.t == "sell_search" and res.q == "wolf" and res.items[1].item:find("wolf") and res.items[1].price, "busca pelo HUD")
+check(sellerSay({ a = "sell_search", q = "w" }).t == "error", "busca pede pelo menos 2 letras")
+sellerSay({ a = "set_many", values = { sellMode = "all", sellExcept = { "Wolf Paw", "dragon shield" } } })
+local ss = BS.getSettings(seller)
+check(ss.sellMode == "all" and ss.sellExcept == "wolf paw;dragon shield", "HUD grava modo tudo e exceções")
+check(sellerSay({ a = "set", k = "sellList", v = { "coisa inventada" } }).t == "state" and seller.sent[#seller.sent - 1].msg.t == "error", "HUD recusa item sem preço")
+check(sellerSay({ a = "set", k = "sellMode", v = "metade" }) and seller.sent[#seller.sent - 1].msg.t == "error", "HUD recusa modo de venda inválido")
+local big = {}
+for i = 1, 201 do
+	big[i] = sellNames[i]
+end
+sellerSay({ a = "set", k = "sellList", v = big })
+check(seller.sent[#seller.sent - 1].msg.text:find("máximo"), "lista de venda limitada")
 
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

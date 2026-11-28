@@ -64,10 +64,28 @@ local function sortedKeys(t)
 	return out
 end
 
-local function priced(t)
-	local out = {}
-	for _, name in ipairs(sortedKeys(t)) do
-		out[#out + 1] = { item = name, price = t[name] }
+-- Venda (VIP): a tabela tem ~1400 itens, então o estado só leva os itens com preço
+-- que estão na mochila agora (count > 0, mais valiosos primeiro) e os já escolhidos
+-- nas listas (count = 0 se não estiverem na mochila). O resto vem por sell_search.
+-- keep = true: supply do personagem, que o modo all nunca vende.
+local function sellableOptions(player)
+	local vip = cfg().vip
+	local out, seen = {}, {}
+	local s = Bot.getSettings(player)
+	local keeps = Bot.sellKeeps(s)
+	for _, e in ipairs(Bot.sellableInBackpack(player, vip.maxSellBackpack)) do
+		e.keep = keeps[e.item] or nil -- supply: o modo all não vende
+		out[#out + 1] = e
+		seen[e.item] = true
+	end
+	for _, list in ipairs({ s.sellList, s.sellExcept or "" }) do
+		for _, name in ipairs(Bot.split(list)) do
+			local price = Bot.sellPriceByName(name)
+			if price and not seen[name] then
+				seen[name] = true
+				out[#out + 1] = { item = name, price = price, count = 0 }
+			end
+		end
 	end
 	return out
 end
@@ -118,7 +136,10 @@ local function options(player)
 		maxNames = (cfg().war or {}).maxNames or 50,
 		maxPercent = 95,
 		vip = vip,
-		sellable = vip and priced(cfg().vip.sellPrices) or {},
+		sellable = vip and sellableOptions(player) or {},
+		sellTotal = vip and #(select(2, Bot.sellIndex())) or 0,
+		maxSellList = cfg().vip.maxSellList,
+		maxSellSearch = cfg().vip.maxSellSearch,
 		supplies = vip and usableSupplies(player) or {},
 		maxRefillPerItem = cfg().vip.maxRefillPerItem,
 	}
@@ -149,6 +170,8 @@ local function settings(player)
 		attackRune = s.attackRune,
 		targets = Bot.split(s.targets),
 		sellList = Bot.split(s.sellList),
+		sellMode = Bot.sellMode(s),
+		sellExcept = Bot.split(s.sellExcept or ""),
 		refillList = refill,
 		route = route,
 		walkMode = s.walkMode,
@@ -366,20 +389,29 @@ function Hud.apply(player, key, value)
 			end
 		end
 		Bot.set(player, key, table.concat(list, ";"))
-	elseif key == "sellList" then
+	elseif key == "sellList" or key == "sellExcept" then
 		if not player:isVip() then
 			return false, "Vender loot na hunt é benefício VIP."
 		end
-		local list = stringList(value, 200)
+		local max = c.vip.maxSellList or 200
+		local list = stringList(value, max)
 		if not list then
-			return false, "Lista inválida."
+			return false, "Lista inválida (máximo " .. max .. " itens)."
 		end
 		for _, n in ipairs(list) do
-			if not c.vip.sellPrices[n] then
+			if not Bot.sellPriceByName(n) then
 				return false, "O bot não vende " .. n .. "."
 			end
 		end
 		Bot.set(player, key, table.concat(list, ";"))
+	elseif key == "sellMode" then
+		if not player:isVip() then
+			return false, "Vender loot na hunt é benefício VIP."
+		end
+		if value ~= "list" and value ~= "all" then
+			return false, "Use list ou all."
+		end
+		Bot.set(player, key, value)
 	elseif key == "refillList" then
 		if not player:isVip() then
 			return false, "Repor supplies na hunt é benefício VIP."
@@ -587,6 +619,17 @@ function Hud.handle(player, buffer)
 	elseif a == "bye" then
 		Hud.clients[player:getId()] = nil
 		return
+	elseif a == "sell_search" then
+		-- só responde a busca (sem state): o cliente digita e pede de novo
+		if not player:isVip() then
+			return sendError(player, "Vender loot na hunt é benefício VIP.", a)
+		end
+		local q = type(msg.q) == "string" and msg.q:lower():gsub("^%s+", ""):gsub("%s+$", "") or ""
+		if #q < 2 or #q > 40 then
+			return sendError(player, "Digite de 2 a 40 letras.", a)
+		end
+		local items, more = Bot.searchSellable(q, cfg().vip.maxSellSearch or 40)
+		return Hud.send(player, { t = "sell_search", q = q, items = items, more = more })
 	end
 	Hud.clients[player:getId()] = true
 

@@ -53,6 +53,7 @@ luajit gerivia/tests/bot_mock.lua data/scripts              # bot online, alerta
 luajit gerivia/tests/achievements_db.lua data/scripts       # conquistas (regras); com GERIVIA_TEST_DB=<database> roda os SQLs num MariaDB
 luajit gerivia/tests/boosts_db.lua data/scripts             # boosts (regras, idle turbinada); com GERIVIA_TEST_DB roda os SQLs
 luajit gerivia/tests/missions_db.lua data/scripts           # missões diárias e semanais; idem com GERIVIA_TEST_DB
+python3 gerivia/tools/gerar_precos_venda.py --check         # tabela de venda do bot igual aos NPCs (rode sem --check para gerar)
 ```
 
 O mercado é testado contra um MariaDB de verdade (procedures, corrida entre duas compras, menus e comandos):

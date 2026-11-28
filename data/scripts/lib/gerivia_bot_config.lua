@@ -228,49 +228,22 @@ Gerivia.BotConfig = {
 			{ item = "throwing star", price = 42, category = "ammo", vocations = { 3 } },
 			{ item = "assassin star", price = 100, category = "ammo", level = 80, vocations = { 3 } },
 		},
-		-- Preço de venda dos itens que o jogador pode escolher vender (pago no banco).
-		-- Só itens desta lista podem ser vendidos pelo bot.
-		sellPrices = {
-			["battle shield"] = 95,
-			["bear paw"] = 100,
-			["brass helmet"] = 30,
-			["bronze amulet"] = 50,
-			["carrion worm fang"] = 35,
-			["chain armor"] = 70,
-			["club ring"] = 100,
-			["cyclops toe"] = 55,
+		-- Venda automática (VIP): o bot vende qualquer item que algum NPC do mapa compra,
+		-- pelo maior preço entre esses NPCs (tabela gerada em gerivia_bot_sell_prices.lua
+		-- por gerivia/tools/gerar_precos_venda.py; rode o script de novo se mudar NPC).
+		-- O dinheiro vai para o banco. Ajustes à mão, por nome do item (minúsculo):
+		--   número = troca o preço (vale até para item que nenhum NPC compra)
+		--   false  = o bot nunca vende (item raro, de evento, que o jogador deveria guardar)
+		-- O bot também nunca paga mais que o preço do mesmo item em supplyCatalog.
+		sellOverrides = {
+			-- preços que já valiam antes da tabela dos NPCs (mantidos para não mudar a economia de quem já usa)
 			["cyclops trophy"] = 500,
-			["dark helmet"] = 250,
-			["double axe"] = 260,
-			["dragon hammer"] = 2000,
-			["dragon shield"] = 4000,
-			["dragon's tail"] = 100,
-			["dragonbone staff"] = 3000,
-			["green dragon leather"] = 100,
-			["green dragon scale"] = 100,
-			["halberd"] = 400,
-			["knight armor"] = 5000,
-			["knight legs"] = 5000,
-			["legion helmet"] = 22,
-			["lightning headband"] = 2500,
-			["mace"] = 30,
-			["minotaur horn"] = 75,
-			["minotaur leather"] = 80,
-			["orc leather"] = 30,
-			["plate armor"] = 400,
-			["plate legs"] = 115,
-			["plate shield"] = 45,
-			["platinum amulet"] = 2500,
-			["small diamond"] = 300,
-			["spider silk"] = 100,
-			["steel helmet"] = 293,
-			["steel shield"] = 80,
-			["sword"] = 25,
 			["time ring"] = 2000,
-			["two handed sword"] = 450,
-			["wand of inferno"] = 3000,
-			["wolf paw"] = 70,
+			-- exemplos: ["morshabaal's brain"] = false, ["gold ingot"] = 4000,
 		},
+		maxSellSearch = 40, -- resultados por busca do HUD
+		maxSellBackpack = 100, -- itens da mochila que o HUD recebe
+		maxSellList = 200, -- itens nas listas "vender" e "não vender"
 	},
 }
 

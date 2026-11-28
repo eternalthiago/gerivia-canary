@@ -400,7 +400,8 @@ function Menu.bot(player)
 	items[#items + 1] = { "Rota: " .. #B.parseRoute(s.route) .. " pontos", "route" }
 	items[#items + 1] = { "Andar: " .. (WALK_LABELS[s.walkMode] or WALK_LABELS.auto), "walk" }
 	if vip then
-		items[#items + 1] = { "Vender loot (VIP): " .. #B.split(s.sellList) .. " itens", "sell" }
+		local sellText = B.sellMode(s) == "all" and ("tudo menos " .. #B.split(s.sellExcept) .. " itens") or (#B.split(s.sellList) .. " itens")
+		items[#items + 1] = { "Vender loot (VIP): " .. sellText, "sell" }
 		local nRefill = 0
 		for _ in pairs(B.refillTargets(s)) do
 			nRefill = nRefill + 1
@@ -951,23 +952,37 @@ function Menu.botSell(player)
 	if not player:isVip() then
 		return Menu.bot(player)
 	end
-	local prices = Gerivia.BotConfig.vip.sellPrices
-	local names = {}
-	for name in pairs(prices) do
-		names[#names + 1] = name
+	local B = Bot()
+	local s = B.getSettings(player)
+	local all = B.sellMode(s) == "all"
+	local key = all and "sellExcept" or "sellList"
+	-- itens com preço na mochila agora + os já marcados (a tabela inteira tem ~1400)
+	local names, prices, counts = {}, {}, {}
+	for _, e in ipairs(B.sellableInBackpack(player, 100)) do
+		names[#names + 1] = e.item
+		prices[e.item], counts[e.item] = e.price, e.count
 	end
-	table.sort(names)
-	local s = Bot().getSettings(player)
-	local choices = {}
-	for i, n in ipairs(names) do
-		choices[i] = checked(s.sellList, n) .. string.format("%s (%s gp)", n, fmt(prices[n]))
+	for _, n in ipairs(B.split(s[key])) do
+		if not prices[n] and B.sellPriceByName(n) and #names < 200 then
+			names[#names + 1] = n
+			prices[n] = B.sellPriceByName(n)
+		end
 	end
-	window(player, "Vender loot (VIP)", "Marque os itens que o bot vende sozinho a cada minuto. O dinheiro vai para o banco.", choices, {
+	local choices = { all and "Modo: vender TUDO com preço, menos os marcados (trocar)" or "Modo: vender só os marcados (trocar)" }
+	for _, n in ipairs(names) do
+		local inBag = counts[n] and string.format(" x%d na mochila", counts[n]) or ""
+		choices[#choices + 1] = checked(s[key], n) .. string.format("%s (%s gp)%s", n, fmt(prices[n]), inBag)
+	end
+	local text = all and "O bot vende a cada minuto todo item que algum NPC compra, menos os marcados aqui e os supplies (poções, runas, munição, comida). O dinheiro vai para o banco."
+		or "Marque os itens que o bot vende sozinho a cada minuto. O dinheiro vai para o banco. Aparecem os itens da mochila que algum NPC compra; outro item: !bot vender add <nome>."
+	window(player, "Vender loot (VIP)", text, choices, {
 		{
 			"Marcar",
 			function(p, idx)
-				if names[idx or 0] then
-					Bot().set(p, "sellList", (toggle(Bot().getSettings(p).sellList, names[idx])))
+				if idx == 1 then
+					B.set(p, "sellMode", all and "list" or "all")
+				elseif names[(idx or 0) - 1] then
+					B.set(p, key, (toggle(B.getSettings(p)[key], names[idx - 1])))
 				end
 				Menu.botSell(p)
 			end,
