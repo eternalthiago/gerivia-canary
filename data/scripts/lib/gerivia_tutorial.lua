@@ -22,7 +22,7 @@ Tu.Config = {
 Tu.Steps = {
 	{
 		id = "menu",
-		name = "Abrir o menu",
+		name = "Abrir o painel",
 		text = "Quase tudo no Gerivia fica no painel. Toque no botão Gerivia em cima do mapa (no celular, na aba Mais) e veja as opções.",
 		gold = 300,
 	},

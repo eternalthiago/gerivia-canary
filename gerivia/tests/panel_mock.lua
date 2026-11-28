@@ -152,7 +152,7 @@ Gerivia.Boosts = {
 local tutorialMarks = {}
 Gerivia.Tutorial = {
 	Config = { enabled = true, killsGoal = 10, finalGold = 1000 },
-	Steps = { { id = "menu", name = "Abrir o menu", text = "abra", gold = 300 } },
+	Steps = { { id = "menu", name = "Abrir o painel", text = "abra", gold = 300 } },
 	state = function()
 		return "active"
 	end,

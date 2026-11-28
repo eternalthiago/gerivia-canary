@@ -436,7 +436,7 @@ function S.tutorial(player)
 	local cur, n = Tu.current(done)
 	local steps = {}
 	for i, s in ipairs(Tu.Steps) do
-		steps[i] = { id = s.id, name = s.name, text = Tu.text(s), gold = s.gold or 0, done = done[s.id] == true, current = cur ~= nil and cur.id == s.id }
+		steps[i] = { id = s.id, name = s.name, text = Tu.text(s), gold = s.gold or 0, done = done[s.id] == true, current = state == "active" and cur ~= nil and cur.id == s.id }
 	end
 	local d = { state = state or "active", done = n, total = #Tu.Steps, steps = steps, finalGold = Tu.Config.finalGold or 0 }
 	if cur and cur.id == "kills" then
