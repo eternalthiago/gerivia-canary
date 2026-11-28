@@ -1413,5 +1413,156 @@ Gerivia.Menu.botAttackRune(runer)
 press(runer, "Escolher", "Nenhuma")
 check(BR.getSettings(runer).attackRune == "", "menu tira a runa")
 
+-- ---------- combate: modo de ataque, perseguir/parado/distância, área, treino de mana ----------
+local BC = Gerivia.Bot
+for _, m in ipairs(creatures) do
+	m.hp = 0 -- limpa as criaturas dos testes anteriores
+end
+local function fighter(id, vocationBase)
+	local f = newPlayer({ id = id, level = 100, magicLevel = 30, vocationBase = vocationBase, vocationName = vocationBase == 4 and "Knight" or "Sorcerer", items = { [239] = 0 } })
+	f.fight, f.chase, f.follows = 1, true, {}
+	function f:getFightMode()
+		return self.fight
+	end
+	function f:setFightMode(m)
+		self.fight = m
+	end
+	function f:hasChaseMode()
+		return self.chase
+	end
+	function f:setChaseMode(c)
+		self.chase = c
+	end
+	function f:setFollowCreature(c)
+		self.follows[#self.follows + 1] = c or false
+	end
+	BC.set(f, "targets", "dragon")
+	BC.set(f, "walkMode", "stay")
+	BC.set(f, "healSpell", "exura")
+	BC.set(f, "healSpellAt", 50)
+	return f
+end
+local realStart = BC.start
+local function startOk(f)
+	local ok, err = realStart(f)
+	assert(ok, err)
+end
+local function step(f)
+	ms = ms + 2000
+	BC.tick(f.id, BC.active[f.id].session)
+end
+
+local mage = fighter(90, 1)
+check(BC.chaseModeNow(mage, BC.getSettings(mage)) == "distance" and BC.keepDistanceNow(mage, BC.getSettings(mage)) == 3, "mago: automático mantém 3 sqm")
+check(BC.keepDistanceNow(fighter(91, 3), { keepDistance = 0 }) == 4, "paladino: automático mantém 4 sqm")
+check(BC.chaseModeNow(fighter(92, 4), { chaseMode = "auto" }) == "chase", "knight: automático persegue")
+local near = newMonster("Dragon", 101, 100)
+mage.target = near
+BC.set(mage, "fightMode", "defensive")
+startOk(mage)
+step(mage)
+check(mage.fight == 3, "põe o modo defensivo escolhido")
+check(mage.chase == false, "desliga o perseguir do jogo no modo distância")
+local dir = mage.moves[#mage.moves]
+check(dir == 3, "recua para longe do alvo colado (oeste, em linha reta)")
+near.hp = 0
+local far = newMonster("Dragon", 106, 100)
+mage.target = far
+local before = #mage.moves
+step(mage)
+check(#mage.moves == before + 1, "aproxima quando o alvo está longe")
+far.hp = 0
+local ok3 = newMonster("Dragon", 103, 100)
+mage.target = ok3
+before = #mage.moves
+step(mage)
+check(#mage.moves == before, "a 3 sqm fica parado e ataca")
+BC.stop(mage, "teste")
+check(mage.fight == 1 and mage.chase == true, "desligar volta o modo de ataque e o perseguir de antes")
+ok3.hp = 0
+
+-- parado e perseguir
+local knight = fighter(93, 4)
+local d1 = newMonster("Dragon", 104, 100)
+knight.target = d1
+startOk(knight)
+step(knight)
+check(knight.follows[#knight.follows] == d1 and knight.chase == true, "knight persegue o alvo")
+BC.set(knight, "chaseMode", "stand")
+before = #knight.moves
+step(knight)
+check(knight.follows[#knight.follows] == false and #knight.moves == before and knight.chase == false, "parado: não segue nem anda")
+BC.stop(knight, "teste")
+d1.hp = 0
+
+-- magia de área só com criaturas suficientes
+local areaK = fighter(94, 4)
+BC.set(areaK, "chaseMode", "stand")
+BC.set(areaK, "areaSpell", "exori")
+BC.set(areaK, "areaMinMonsters", 3)
+BC.set(areaK, "attackSpells", "exori vis")
+local a1, a2 = newMonster("Dragon", 101, 100), newMonster("Dragon", 100, 101)
+areaK.target = a1
+startOk(areaK)
+step(areaK)
+check(areaK.cast[#areaK.cast] == "exori vis", "com 2 criaturas não usa a área (mínimo 3)")
+local a3 = newMonster("Dragon", 99, 100)
+step(areaK)
+check(areaK.cast[#areaK.cast] == "exori", "com 3 criaturas usa a magia de área")
+BC.stop(areaK, "teste")
+a1.hp, a2.hp, a3.hp = 0, 0, 0
+
+-- treino de mana (% e pontos), também na zona protegida
+local trainer = fighter(95, 1)
+trainer.pz = true
+BC.set(trainer, "trainSpell", "utevo lux")
+BC.set(trainer, "trainManaUnit", "percent")
+BC.set(trainer, "trainManaAt", 90)
+startOk(trainer)
+step(trainer)
+check(trainer.cast[#trainer.cast] == "utevo lux", "treino: usa a magia com mana acima de 90%")
+trainer.mana = 300
+local n = #trainer.cast
+step(trainer)
+check(#trainer.cast == n, "treino: mana em 60% não usa")
+BC.set(trainer, "trainManaUnit", "points")
+BC.set(trainer, "trainManaAt", 250)
+step(trainer)
+check(trainer.cast[#trainer.cast] == "utevo lux" and #trainer.cast == n + 1, "treino: usa com mana acima de 250 pontos")
+BC.stop(trainer, "teste")
+bot.onSay(trainer, "!bot", "treino 80% utevo lux")
+local ts = BC.getSettings(trainer)
+check(ts.trainManaUnit == "percent" and ts.trainManaAt == 80 and ts.trainSpell == "utevo lux", "!bot treino 80% salva")
+bot.onSay(trainer, "!bot", "treino 400 utevo lux")
+check(BC.getSettings(trainer).trainManaUnit == "points" and BC.getSettings(trainer).trainManaAt == 400, "!bot treino 400 salva em pontos")
+bot.onSay(trainer, "!bot", "distancia 4")
+check(BC.getSettings(trainer).chaseMode == "distance" and BC.getSettings(trainer).keepDistance == 4, "!bot distancia 4")
+bot.onSay(trainer, "!bot", "ataque ofensivo")
+check(BC.getSettings(trainer).fightMode == "offensive", "!bot ataque ofensivo")
+
+-- HUD
+local H = Gerivia.BotHud
+check(H.apply(trainer, "fightMode", "berserk") == false and H.apply(trainer, "fightMode", "balanced") ~= false, "HUD valida modo de ataque")
+check(H.apply(trainer, "chaseMode", "fly") == false and H.apply(trainer, "chaseMode", "stand") ~= false, "HUD valida movimento")
+H.apply(trainer, "keepDistance", 9)
+check(BC.getSettings(trainer).keepDistance == 5, "HUD limita a distância a 5")
+check(H.apply(trainer, "areaSpell", "exevo gran mas vis") == false, "HUD recusa magia de área que não sabe")
+H.apply(trainer, "trainManaUnit", "points")
+H.apply(trainer, "trainManaAt", 100)
+H.apply(trainer, "trainManaUnit", "percent")
+check(BC.getSettings(trainer).trainManaAt == 20, "HUD converte 100 pontos em 20% ao trocar a unidade")
+
+-- menu
+Gerivia.Menu.botCombat(knight)
+press(knight, "Escolher", "Modo de ataque")
+check(BC.getSettings(knight).fightMode == "offensive", "menu troca o modo de ataque")
+Gerivia.Menu.botTrain(knight)
+press(knight, "Escolher", "Magia:")
+press(knight, "Escolher", "utevo lux")
+check(BC.getSettings(knight).trainSpell == "utevo lux", "menu escolhe a magia do treino")
+Gerivia.Menu.botTrain(knight)
+press(knight, "Escolher", "Usar com mana")
+check(BC.getSettings(knight).trainManaAt == 50, "menu liga o treino em 50%")
+
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

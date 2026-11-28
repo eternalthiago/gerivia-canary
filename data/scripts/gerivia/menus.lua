@@ -292,7 +292,7 @@ local function knownSpells(player, group)
 	for _, sp in ipairs(player:getInstantSpells() or {}) do
 		local spell = Spell(sp.words)
 		local primary = spell and spell:group()
-		if primary == group and Bot().canUseSpell(player, sp.words) and sp.words and sp.words ~= "" then
+		if (group == nil or primary == group) and sp.words and sp.words ~= "" and Bot().canUseSpell(player, sp.words) then
 			out[#out + 1] = { name = sp.name, words = sp.words, level = sp.level or 0 }
 		end
 	end
@@ -388,6 +388,8 @@ function Menu.bot(player)
 		{ string.format("Magia de cura: %s", s.healSpell ~= "" and (s.healSpell .. " abaixo de " .. s.healSpellAt .. "%") or "nenhuma"), "healspell" },
 		{ "Magias de ataque: " .. listText(s.attackSpells, "nenhuma"), "attack" },
 		{ "Runa de ataque: " .. (s.attackRune ~= "" and s.attackRune or "nenhuma"), "rune" },
+		{ "Combate: " .. B.combatText(player, s), "combat" },
+		{ "Treino de mana: " .. B.trainText(s), "train" },
 		{ "Alvos: " .. listText(s.targets, "todos"), "targets" },
 		{ "Comer sozinho: " .. (s.eatEnabled ~= 0 and "ligado" or "desligado"), "eat" },
 	}
@@ -443,6 +445,12 @@ function Menu.bot(player)
 		end,
 		rune = function(p)
 			Menu.botAttackRune(p)
+		end,
+		combat = function(p)
+			Menu.botCombat(p)
+		end,
+		train = function(p)
+			Menu.botTrain(p)
 		end,
 		targets = function(p)
 			Menu.botTargets(p)
@@ -600,6 +608,149 @@ function Menu.botAttackSpells(player)
 					end
 				end
 				Menu.botAttackSpells(p)
+			end,
+		},
+		{ "Voltar", Menu.bot },
+	})
+end
+
+local FIGHT_ORDER = { "", "offensive", "balanced", "defensive" }
+
+local function nextOf(list, current)
+	for i, v in ipairs(list) do
+		if v == current then
+			return list[i % #list + 1]
+		end
+	end
+	return list[1]
+end
+
+function Menu.botCombat(player)
+	local B = Bot()
+	local s = B.getSettings(player)
+	local c = Gerivia.BotConfig.combat or {}
+	local mode = B.chaseModeNow(player, s)
+	local choices = {
+		"Modo de ataque: " .. B.FIGHT_LABELS[s.fightMode or ""] .. " (trocar)",
+		"Movimento: " .. B.CHASE_LABELS[s.chaseMode] .. (s.chaseMode == "auto" and (" = " .. B.CHASE_LABELS[mode]) or "") .. " (trocar)",
+		"Distância do alvo: " .. B.keepDistanceNow(player, s) .. " sqm" .. ((tonumber(s.keepDistance) or 0) <= 0 and " (padrão da vocação)" or "") .. " (trocar)",
+		"Magia de área: " .. (s.areaSpell ~= "" and s.areaSpell or "nenhuma") .. " (escolher)",
+		"Usar a área com " .. s.areaMinMonsters .. " ou mais criaturas (trocar)",
+	}
+	local msg = "Manter distância: o bot fica a essa distância do alvo, recua quando ele chega perto e se aproxima quando ele foge ou some da vista. Automático: magos e paladinos mantêm distância; knights e monks perseguem."
+	window(player, "Combate do bot", msg, choices, {
+		{
+			"Escolher",
+			function(p, idx)
+				local cur = B.getSettings(p)
+				if idx == 1 then
+					B.set(p, "fightMode", nextOf(FIGHT_ORDER, cur.fightMode))
+				elseif idx == 2 then
+					B.set(p, "chaseMode", nextOf(B.CHASE_MODES, cur.chaseMode))
+				elseif idx == 3 then
+					local d = (tonumber(cur.keepDistance) or 0) <= 0 and B.keepDistanceNow(p, cur) or tonumber(cur.keepDistance)
+					d = d + 1
+					if d > (c.maxDistance or 5) then
+						d = c.minDistance or 2
+					end
+					B.set(p, "keepDistance", d)
+					if cur.chaseMode == "chase" or cur.chaseMode == "stand" then
+						B.set(p, "chaseMode", "distance")
+					end
+				elseif idx == 4 then
+					return Menu.botSpellPick(p, "Magia de área", SPELLGROUP_ATTACK, "areaSpell", Menu.botCombat)
+				elseif idx == 5 then
+					local n = (tonumber(cur.areaMinMonsters) or 3) + 1
+					if n > (c.maxAreaMinMonsters or 8) then
+						n = 1
+					end
+					B.set(p, "areaMinMonsters", n)
+				end
+				Menu.botCombat(p)
+			end,
+		},
+		{ "Voltar", Menu.bot },
+	})
+end
+
+-- Escolhe uma magia (grupo nil = todas) e grava em key.
+function Menu.botSpellPick(player, title, group, key, back)
+	local spells = knownSpells(player, group)
+	local current = Bot().getSettings(player)[key]
+	local choices = { (current == "" and "[x] " or "[ ] ") .. "Nenhuma" }
+	for _, sp in ipairs(spells) do
+		choices[#choices + 1] = (current == sp.words and "[x] " or "[ ] ") .. string.format("%s (%s)", sp.name, sp.words)
+	end
+	window(player, title, #spells > 0 and "Magias que você sabe usar:" or "Você ainda não tem magias para isso.", choices, {
+		{
+			"Escolher",
+			function(p, idx)
+				if idx == 1 then
+					Bot().set(p, key, "")
+				elseif spells[(idx or 0) - 1] then
+					Bot().set(p, key, spells[idx - 1].words)
+				end
+				back(p)
+			end,
+		},
+		{ "Voltar", back },
+	})
+end
+
+local TRAIN_PERCENTS = { 50, 70, 80, 90, 95, 100 }
+local TRAIN_FRACTIONS = { 0.25, 0.5, 0.75, 0.9, 1 }
+
+function Menu.botTrain(player)
+	local B = Bot()
+	local s = B.getSettings(player)
+	local points = s.trainManaUnit == "points"
+	local at = tonumber(s.trainManaAt) or 0
+	local choices = {
+		"Magia: " .. (s.trainSpell ~= "" and s.trainSpell or "nenhuma") .. " (escolher)",
+		"Usar com mana acima de: " .. (at > 0 and (at .. (points and " pontos" or "%")) or "desligado") .. " (trocar)",
+		"Contar em: " .. (points and "pontos de mana" or "porcentagem") .. " (trocar)",
+		"Desligar o treino",
+	}
+	local msg = "O bot usa a magia sempre que a mana passar do valor, até parado na zona protegida. Para um número exato de pontos: !bot treino <mana> <palavras> (ou <mana>% para porcentagem)."
+	window(player, "Treino de mana", msg, choices, {
+		{
+			"Escolher",
+			function(p, idx)
+				local cur = B.getSettings(p)
+				local curAt = tonumber(cur.trainManaAt) or 0
+				if idx == 1 then
+					return Menu.botSpellPick(p, "Magia do treino", nil, "trainSpell", Menu.botTrain)
+				elseif idx == 2 then
+					local list = {}
+					if cur.trainManaUnit == "points" then
+						local maxMana = math.max(1, p:getMaxMana())
+						for i, f in ipairs(TRAIN_FRACTIONS) do
+							list[i] = math.max(1, math.floor(maxMana * f))
+						end
+					else
+						list = TRAIN_PERCENTS
+					end
+					local nextAt = list[1]
+					for _, v in ipairs(list) do
+						if v > curAt then
+							nextAt = v
+							break
+						end
+					end
+					B.set(p, "trainManaAt", nextAt)
+				elseif idx == 3 then
+					local maxMana = math.max(1, p:getMaxMana())
+					if cur.trainManaUnit == "points" then
+						B.set(p, "trainManaUnit", "percent")
+						B.set(p, "trainManaAt", math.min(100, math.floor(curAt * 100 / maxMana)))
+					else
+						B.set(p, "trainManaUnit", "points")
+						B.set(p, "trainManaAt", math.floor(curAt * maxMana / 100))
+					end
+				elseif idx == 4 then
+					B.set(p, "trainManaAt", 0)
+				end
+				Menu.botTrain(p)
 			end,
 		},
 		{ "Voltar", Menu.bot },

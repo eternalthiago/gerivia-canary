@@ -71,6 +71,14 @@ Se a ação foi recusada, antes vem um `error` com o motivo.
 | `exploreRadius` | número | Raio do explorar, de `options.exploreRadius.min` a `.max`. |
 | `sellList` | lista de textos | **VIP**. Itens de `options.sellable`. |
 | `attackRune` | texto | Runa que o bot usa no alvo antes das magias de ataque (`""` = nenhuma). Só uma de `options.attackRunes` (as que o personagem já consegue usar). Precisa do C++ `player:useRuneOnCreature`. |
+| `fightMode` | texto | Modo de ataque que o bot põe enquanto está ligado: `""` (não muda o do jogador), `offensive`, `balanced`, `defensive`. Ao desligar volta o de antes. Precisa do C++ `player:setFightMode`. |
+| `chaseMode` | texto | Movimento com alvo: `auto` (vocações de `combat.defaultDistance` mantêm distância, as outras perseguem; `options.autoChaseMode` diz qual vale), `chase`, `stand`, `distance` (mantém `keepDistance` sqm, recua se o alvo chega perto, aproxima se ele fica longe ou sem visão). Usa o C++ `player:setChaseMode`. |
+| `keepDistance` | número | sqm do modo `distance` (`options.keepDistance.min`–`max`); 0 = padrão da vocação. O estado manda o valor em uso. |
+| `areaSpell` | texto | Magia de área (palavras, de `options.attackSpells`), usada antes da runa quando houver `areaMinMonsters` criaturas no raio dela (`combat.areaRadius`). `""` = nenhuma. |
+| `areaMinMonsters` | número | Mínimo de criaturas para a magia de área (`options.areaMinMonsters`). |
+| `trainSpell` | texto | Treino de mana: magia (de `options.trainSpells`) usada sempre que a mana passar de `trainManaAt`, inclusive na zona protegida. |
+| `trainManaAt` | número | Valor do treino (0 = desligado). Em `%` (até 100) ou pontos, conforme `trainManaUnit`. |
+| `trainManaUnit` | texto | `percent` ou `points`. Ao trocar, o servidor converte `trainManaAt` para a nova unidade (`options.maxMana`). |
 | `refillList` | lista de `{item, amount}` | **VIP** (compra automática). Itens do catálogo `vip.supplyCatalog` (poções, runas, munição), quantidade até `options.maxRefillPerItem`. O bot só compra os que o personagem consegue usar (nível, magic level, vocação). |
 
 Para ligar, o personagem precisa ter cura configurada (poção de vida ou magia de cura);

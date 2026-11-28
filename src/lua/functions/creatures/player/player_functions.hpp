@@ -281,6 +281,8 @@ class PlayerFunctions {
 	static int luaPlayerHasChaseMode(lua_State* L);
 	static int luaPlayerHasSecureMode(lua_State* L);
 	static int luaPlayerGetFightMode(lua_State* L);
+	static int luaPlayerSetFightMode(lua_State* L);
+	static int luaPlayerSetChaseMode(lua_State* L);
 	static int luaPlayerGetPvpMode(lua_State* L);
 	static int luaPlayerHasAttacked(lua_State* L);
 

@@ -19,6 +19,10 @@ local function hudCfg()
 	return cfg().hud
 end
 
+local function combatCfg()
+	return cfg().combat or {}
+end
+
 local function nowMs()
 	return systemTime()
 end
@@ -41,7 +45,7 @@ local function knownSpells(player, group)
 	for _, sp in ipairs(player:getInstantSpells() or {}) do
 		local spell = sp.words and sp.words ~= "" and Spell(sp.words)
 		local primary = spell and spell:group()
-		if primary == group and Bot.canUseSpell(player, sp.words) then
+		if (group == nil or primary == group) and Bot.canUseSpell(player, sp.words) then
 			out[#out + 1] = { name = sp.name, words = sp.words, level = sp.level or 0 }
 		end
 	end
@@ -91,6 +95,14 @@ local function options(player)
 		maxTargets = hudCfg().maxTargets,
 		walkModes = { "auto", "route", "explore", "stay" },
 		exploreRadius = { min = 3, max = cfg().walk.maxExploreRadius, default = cfg().walk.exploreRadius },
+		fightModes = { "", "offensive", "balanced", "defensive" },
+		chaseModes = Bot.CHASE_MODES,
+		autoChaseMode = Bot.chaseModeNow(player, { chaseMode = "auto" }),
+		keepDistance = { min = combatCfg().minDistance or 2, max = combatCfg().maxDistance or 5, default = Bot.keepDistanceNow(player, { keepDistance = 0 }) },
+		areaMinMonsters = { min = 1, max = combatCfg().maxAreaMinMonsters or 8 },
+		trainSpells = knownSpells(player, nil),
+		trainManaUnits = { "percent", "points" },
+		maxMana = player:getMaxMana(),
 		maxPercent = 95,
 		vip = vip,
 		sellable = vip and priced(cfg().vip.sellPrices) or {},
@@ -128,6 +140,14 @@ local function settings(player)
 		route = route,
 		walkMode = s.walkMode,
 		exploreRadius = Bot.exploreRadius(s),
+		fightMode = s.fightMode,
+		chaseMode = s.chaseMode,
+		keepDistance = Bot.keepDistanceNow(player, s),
+		areaSpell = s.areaSpell,
+		areaMinMonsters = s.areaMinMonsters,
+		trainSpell = s.trainSpell,
+		trainManaAt = s.trainManaAt,
+		trainManaUnit = s.trainManaUnit,
 	}
 end
 
@@ -165,6 +185,8 @@ function Hud.status(player)
 	out.suppliesSpent = state.suppliesSpent or 0
 	out.potionsUsed = state.potionsUsed or 0
 	out.privateRoom = state.privateRoom ~= nil
+	out.combatMode = state.combatMode
+	out.trainCasts = state.trainCasts or 0
 	local target = player:getTarget()
 	if target and target:isMonster() then
 		out.target = { id = target:getId(), name = target:getName(), hp = round(Bot.healthPercent(target)) }
@@ -346,6 +368,62 @@ function Hud.apply(player, key, value)
 		end
 		Bot.set(player, key, Bot.encodeRefill(targets))
 		Bot.set(player, "refillAmount", 0)
+	elseif key == "fightMode" then
+		if value ~= "" and not Bot.FIGHT_MODES[value] then
+			return false, "Modo de ataque inválido."
+		end
+		Bot.set(player, key, value)
+	elseif key == "chaseMode" then
+		local ok = false
+		for _, m in ipairs(Bot.CHASE_MODES) do
+			ok = ok or m == value
+		end
+		if not ok then
+			return false, "Modo de perseguir inválido."
+		end
+		Bot.set(player, key, value)
+	elseif key == "keepDistance" then
+		local d = tonumber(value)
+		if not d then
+			return false, "Distância inválida."
+		end
+		local cc = combatCfg()
+		Bot.set(player, key, d <= 0 and 0 or math.max(cc.minDistance or 2, math.min(cc.maxDistance or 5, math.floor(d))))
+	elseif key == "areaSpell" or key == "trainSpell" then
+		value = type(value) == "string" and value:lower() or nil
+		if value == nil or (value ~= "" and not Bot.canUseSpell(player, value)) then
+			return false, "Você não consegue usar essa magia."
+		end
+		Bot.set(player, key, value)
+	elseif key == "areaMinMonsters" then
+		local n = tonumber(value)
+		if not n then
+			return false, "Quantidade inválida."
+		end
+		Bot.set(player, key, math.max(1, math.min(combatCfg().maxAreaMinMonsters or 8, math.floor(n))))
+	elseif key == "trainManaAt" then
+		local n = tonumber(value)
+		if not n or n < 0 then
+			return false, "Valor de mana inválido."
+		end
+		local unit = Bot.getSettings(player).trainManaUnit
+		n = math.floor(n)
+		if unit ~= "points" then
+			n = math.min(100, n)
+		end
+		Bot.set(player, key, n)
+	elseif key == "trainManaUnit" then
+		if value ~= "percent" and value ~= "points" then
+			return false, "Use percent ou points."
+		end
+		local s = Bot.getSettings(player)
+		if s.trainManaUnit ~= value then
+			-- converte o valor para a nova unidade, para não usar 90 pontos no lugar de 90%
+			local maxMana = math.max(1, player:getMaxMana())
+			local at = tonumber(s.trainManaAt) or 0
+			Bot.set(player, "trainManaAt", value == "points" and math.floor(at * maxMana / 100) or math.min(100, math.floor(at * 100 / maxMana)))
+		end
+		Bot.set(player, key, value)
 	elseif key == "walkMode" then
 		if value ~= "auto" and value ~= "route" and value ~= "explore" and value ~= "stay" then
 			return false, "Modo de andar inválido."

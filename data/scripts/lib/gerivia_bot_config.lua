@@ -30,6 +30,33 @@ Gerivia.BotConfig = {
 		"stalagmite rune",
 	},
 	potionCooldownMs = 1000,
+	-- Combate por vocação (ids base: 1 sorcerer, 2 druid, 3 paladin, 4 knight, 9 monk).
+	-- chaseMode "auto": quem tem distância aqui mantém distância e recua (kita);
+	-- as outras vocações perseguem o alvo.
+	combat = {
+		defaultDistance = { [1] = 3, [2] = 3, [3] = 4 },
+		minDistance = 2,
+		maxDistance = 5,
+		approachSteps = 2, -- passos por ordem ao se aproximar (pouco, para reagir rápido)
+		-- Magia de área: só é usada com pelo menos N criaturas neste raio (sqm) em volta do personagem.
+		areaRadius = {
+			["exori"] = 1,
+			["exori gran"] = 1,
+			["exori mas"] = 2,
+			["exori min"] = 1,
+			["exevo mas san"] = 3,
+			["exevo gran mas flam"] = 5,
+			["exevo gran mas vis"] = 5,
+			["exevo gran mas frigo"] = 5,
+			["exevo gran mas tera"] = 5,
+		},
+		defaultAreaRadius = 3,
+		maxAreaMinMonsters = 8,
+	},
+	-- Treino de mana: usa a magia escolhida quando a mana passar do valor (pontos ou %).
+	manaTraining = {
+		checkEveryMs = 1000,
+	},
 	spellAttemptMs = 1000,
 	pauseWhenPlayerNear = false, -- true: pausa o ataque se outro jogador (fora da party) aparecer na tela
 	shareRespawn = true, -- divide o respawn: não ataca criatura que outro jogador está caçando

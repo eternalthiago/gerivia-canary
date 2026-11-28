@@ -58,6 +58,14 @@ local defaults = {
 	refillList = "", -- "nome=quantidade;nome=quantidade" (VIP)
 	walkMode = "auto", -- auto (rota se tiver, senão explorar) | route | explore | stay
 	exploreRadius = 0, -- 0 = padrão da config (exploreRadius)
+	fightMode = "", -- "" (não muda) | offensive | balanced | defensive
+	chaseMode = "auto", -- auto (pela vocação) | chase (persegue) | stand (parado) | distance (mantém distância e recua)
+	keepDistance = 0, -- sqm do modo distance; 0 = padrão da vocação (combat.defaultDistance)
+	areaSpell = "", -- magia de área (palavras), usada só com areaMinMonsters criaturas perto
+	areaMinMonsters = 3,
+	trainSpell = "", -- treino de mana: magia usada quando a mana passar de trainManaAt
+	trainManaAt = 0, -- 0 = desligado
+	trainManaUnit = "percent", -- percent | points
 }
 
 -- O KV do Canary não guarda em cache chave inexistente: cada opção nunca configurada virava
@@ -547,11 +555,263 @@ local function useAttackRune(player, state, s, target)
 	return false
 end
 
-local function castAttack(player, state, s, target)
+-- Combate por vocação --------------------------------------------------------
+
+-- Deslocamento de cada direção (DIRECTION_NORTH = 0 ... DIRECTION_NORTHEAST = 7).
+local DIR_OFFSET = {
+	[0] = { 0, -1 },
+	[1] = { 1, 0 },
+	[2] = { 0, 1 },
+	[3] = { -1, 0 },
+	[4] = { -1, 1 },
+	[5] = { 1, 1 },
+	[6] = { -1, -1 },
+	[7] = { 1, -1 },
+}
+
+
+local function combatCfg()
+	return cfg().combat or {}
+end
+
+Bot.FIGHT_MODES = { offensive = 1, balanced = 2, defensive = 3 }
+Bot.CHASE_MODES = { "auto", "chase", "stand", "distance" }
+
+local function vocationBase(player)
+	local voc = player:getVocation()
+	return voc and voc.getBaseId and voc:getBaseId() or 0
+end
+
+-- auto: vocações com distância padrão (magos e paladinos) kitam; as outras perseguem.
+function Bot.chaseModeNow(player, s)
+	local m = s.chaseMode
+	if m == "chase" or m == "stand" or m == "distance" then
+		return m
+	end
+	return (combatCfg().defaultDistance or {})[vocationBase(player)] and "distance" or "chase"
+end
+
+function Bot.keepDistanceNow(player, s)
+	local c = combatCfg()
+	local d = tonumber(s.keepDistance) or 0
+	if d <= 0 then
+		d = (c.defaultDistance or {})[vocationBase(player)] or 3
+	end
+	return math.max(c.minDistance or 2, math.min(c.maxDistance or 5, math.floor(d)))
+end
+
+-- Põe o modo de ataque (ofensivo/balanceado/defensivo) escolhido; "" deixa o do jogador.
+function Bot.applyFightMode(player, s)
+	local mode = Bot.FIGHT_MODES[s.fightMode or ""]
+	if mode and player.setFightMode and player.getFightMode and player:getFightMode() ~= mode then
+		player:setFightMode(mode)
+	end
+end
+
+-- Volta os botões de ataque/perseguir como estavam antes de ligar o bot.
+function Bot.restoreModes(player, state)
+	if state.prevFightMode and player.setFightMode and player.getFightMode and player:getFightMode() ~= state.prevFightMode then
+		player:setFightMode(state.prevFightMode)
+	end
+	if state.prevChaseMode ~= nil and player.setChaseMode and player.hasChaseMode and player:hasChaseMode() ~= state.prevChaseMode then
+		player:setChaseMode(state.prevChaseMode)
+	end
+end
+
+local RETURN_OK = RETURNVALUE_NOERROR or 0
+
+-- Dá para pisar ali? (sem buraco/escada, sem zona protegida, sem parede nem criatura)
+function Bot.canStepOn(player, pos)
+	if not Tile then
+		return true
+	end
+	local tile = Tile(pos)
+	if not tile or Bot.isUnsafeTile(pos) or tile:hasFlag(TILESTATE_PROTECTIONZONE) then
+		return false
+	end
+	if tile.queryAdd then
+		return tile:queryAdd(player) == RETURN_OK
+	end
+	return (not tile.getGround or tile:getGround() ~= nil) and not (tile.getTopCreature and tile:getTopCreature())
+end
+
+-- Melhor passo para longe do alvo: mais distância, longe de outras criaturas, de
+-- preferência em linha reta (passo na diagonal demora 3x) e sem perder a visão do alvo.
+function Bot.retreatDirection(player, target, monsters)
+	local p, t = player:getPosition(), target:getPosition()
+	local current = p:getDistance(t)
+	local best, bestScore
+	for dir = 0, 7 do
+		local o = DIR_OFFSET[dir]
+		local np = Position(p.x + o[1], p.y + o[2], p.z)
+		local d = np:getDistance(t)
+		if d >= current and Bot.canStepOn(player, np) then
+			local score = (d - current) * 10
+			if dir >= 4 then
+				score = score - 3
+			end
+			for _, m in ipairs(monsters or {}) do
+				if m ~= target and np:getDistance(m:getPosition()) <= 1 then
+					score = score - 6
+				end
+			end
+			if np.isSightClear and not np:isSightClear(t) then
+				score = score - 4
+			end
+			if d == current then
+				score = score - 8 -- de lado só quando não dá para recuar
+			end
+			if not bestScore or score > bestScore then
+				best, bestScore = dir, score
+			end
+		end
+	end
+	return best
+end
+
+local function stepDirections(player, dirs)
+	if player.autoWalk then
+		player:autoWalk(dirs)
+	else
+		player:move(dirs[1])
+	end
+end
+
+local function nearbyMonsters(player, radius)
+	local out = {}
+	for _, spec in ipairs(Game.getSpectators(player:getPosition(), false, false, radius, radius, radius, radius)) do
+		if spec:isMonster() and not spec:getMaster() and spec:getHealth() > 0 then
+			out[#out + 1] = spec
+		end
+	end
+	return out
+end
+Bot.nearbyMonsters = nearbyMonsters
+
+-- Movimento com alvo: persegue, fica parado ou mantém distância (recua se chegar perto,
+-- aproxima se ficar longe ou sem visão). Devolve o modo usado.
+function Bot.combatMove(player, state, s, target)
+	local mode = Bot.chaseModeNow(player, s)
+	if player.setChaseMode and player.hasChaseMode and player:hasChaseMode() ~= (mode == "chase") then
+		player:setChaseMode(mode == "chase")
+	end
+	if mode == "chase" then
+		if state.followId ~= target:getId() then
+			player:setFollowCreature(target)
+			state.followId = target:getId()
+		end
+		return mode
+	end
+	if state.followId then
+		player:setFollowCreature(nil)
+		state.followId = nil
+	end
+	if mode == "stand" then
+		Bot.stopWalking(player)
+		return mode
+	end
+	if player.getAutoWalkSize and player:getAutoWalkSize() > 0 then
+		return mode -- ainda dando o passo anterior
+	end
+	local want = Bot.keepDistanceNow(player, s)
+	local p, tp = player:getPosition(), target:getPosition()
+	local d = p:getDistance(tp)
+	if d < want then
+		local dir = Bot.retreatDirection(player, target, nearbyMonsters(player, want + 1))
+		if dir then
+			stepDirections(player, { dir })
+			state.phase = "retreating"
+		end
+		return mode
+	end
+	local sight = not p.isSightClear or p:isSightClear(tp)
+	if d > want + 1 or not sight then
+		local path = player:getPathTo(tp, want, want, true, true, 12) or player:getPathTo(tp, 1, want, true, true, 12)
+		if path and path[1] then
+			local steps = Bot.safeSteps(p, Bot.forwardPath(path), combatCfg().approachSteps or 2)
+			if steps[1] then
+				stepDirections(player, steps)
+				state.phase = "approaching"
+			end
+		end
+	end
+	return mode
+end
+
+Bot.FIGHT_LABELS = { [""] = "o do jogador", offensive = "ofensivo", balanced = "balanceado", defensive = "defensivo" }
+Bot.CHASE_LABELS = { auto = "automático (pela vocação)", chase = "perseguir o alvo", stand = "ficar parado", distance = "manter distância e recuar" }
+
+function Bot.combatText(player, s)
+	local mode = Bot.chaseModeNow(player, s)
+	local txt = "ataque " .. (Bot.FIGHT_LABELS[s.fightMode or ""] or "o do jogador") .. ", " .. (mode == "distance" and ("distância " .. Bot.keepDistanceNow(player, s) .. " sqm") or Bot.CHASE_LABELS[mode])
+	if (s.areaSpell or "") ~= "" then
+		txt = txt .. ", área " .. s.areaSpell .. " com " .. s.areaMinMonsters .. "+"
+	end
+	return txt
+end
+
+function Bot.trainText(s)
+	if (s.trainSpell or "") == "" or (tonumber(s.trainManaAt) or 0) <= 0 then
+		return "desligado"
+	end
+	return string.format("%s com mana acima de %d%s", s.trainSpell, s.trainManaAt, s.trainManaUnit == "points" and "" or "%")
+end
+
+-- Magia de área só com criaturas suficientes em volta.
+function Bot.areaRadius(words)
+	local c = combatCfg()
+	return (c.areaRadius or {})[words] or c.defaultAreaRadius or 3
+end
+
+local function castArea(player, state, s, others)
+	local words = s.areaSpell or ""
+	if words == "" or not player.castSpellByWords then
+		return false
+	end
+	local need = math.max(1, tonumber(s.areaMinMonsters) or 3)
+	local count = 0
+	local wanted = splitCached(s.targets)
+	for _, m in ipairs(nearbyMonsters(player, Bot.areaRadius(words))) do
+		if isWanted(m, wanted) and not Bot.isTakenByOther(player, m, others or {}) then
+			count = count + 1
+		end
+	end
+	state.areaCount = count
+	return count >= need and player:castSpellByWords(words) or false
+end
+
+-- Treino de mana: com a mana acima do valor (pontos ou %), usa a magia escolhida.
+function Bot.trainManaReady(player, s)
+	local at = tonumber(s.trainManaAt) or 0
+	if (s.trainSpell or "") == "" or at <= 0 then
+		return false
+	end
+	if s.trainManaUnit == "points" then
+		return player:getMana() >= at
+	end
+	return manaPercent(player) >= at
+end
+
+local function trainMana(player, state, s)
+	if not player.castSpellByWords or nowMs() < (state.nextTrain or 0) or not Bot.trainManaReady(player, s) then
+		return
+	end
+	state.nextTrain = nowMs() + ((cfg().manaTraining or {}).checkEveryMs or 1000)
+	if player:castSpellByWords(s.trainSpell) then
+		state.trainCasts = (state.trainCasts or 0) + 1
+	end
+end
+Bot.trainMana = trainMana
+
+local function castAttack(player, state, s, target, others)
 	if nowMs() < state.nextAttackSpell then
 		return
 	end
 	state.nextAttackSpell = nowMs() + cfg().spellAttemptMs
+	-- com criaturas suficientes juntas a magia de área vem antes de tudo
+	if castArea(player, state, s, others) then
+		return
+	end
 	-- a runa vem primeiro: quem escolheu uma runa quer usá-la; as magias
 	-- entram quando ela não pode ser usada (cooldown, acabou, fora de alcance)
 	if useAttackRune(player, state, s, target) or not player.castSpellByWords then
@@ -569,17 +829,6 @@ end
 -- na velocidade normal dele, e o cliente mostra a caminhada suave. Sem o C++,
 -- cai no modo antigo (um passo por ciclo).
 
--- Deslocamento de cada direção (DIRECTION_NORTH = 0 ... DIRECTION_NORTHEAST = 7).
-local DIR_OFFSET = {
-	[0] = { 0, -1 },
-	[1] = { 1, 0 },
-	[2] = { 0, 1 },
-	[3] = { -1, 0 },
-	[4] = { -1, 1 },
-	[5] = { 1, 1 },
-	[6] = { -1, -1 },
-	[7] = { 1, -1 },
-}
 
 -- Buraco, escada, rampa ou teleporte: o bot nunca pisa (mudaria de andar ou de lugar).
 function Bot.isUnsafeTile(pos)
@@ -979,6 +1228,14 @@ local function settingsJson(player)
 		healSpell = st.healSpell,
 		attackSpells = split(st.attackSpells),
 		attackRune = st.attackRune,
+		fightMode = st.fightMode,
+		chaseMode = st.chaseMode,
+		keepDistance = Bot.keepDistanceNow(player, st),
+		areaSpell = st.areaSpell,
+		areaMinMonsters = st.areaMinMonsters,
+		trainSpell = st.trainSpell,
+		trainManaAt = st.trainManaAt,
+		trainManaUnit = st.trainManaUnit,
 		targets = split(st.targets),
 		sellList = split(st.sellList),
 		refillList = refill,
@@ -1031,6 +1288,7 @@ function Bot.stop(player, reason)
 	player:setTarget(nil)
 	player:setFollowCreature(nil)
 	Bot.stopWalking(player)
+	Bot.restoreModes(player, state)
 	Bot.lastStop = Bot.lastStop or {}
 	Bot.lastStop[player:getId()] = reason
 	if state.privateRoom and Gerivia.PrivateHunt then
@@ -1105,6 +1363,8 @@ function Bot.tick(playerId, session)
 
 	heal(player, state, s)
 	eat(player, state, s)
+	trainMana(player, state, s)
+	Bot.applyFightMode(player, s)
 
 	-- alertas e paradas de segurança
 	local hp = healthPercent(player)
@@ -1199,7 +1459,6 @@ function Bot.tick(playerId, session)
 		if target then
 			Bot.stopWalking(player)
 			player:setTarget(target)
-			player:setFollowCreature(target)
 		end
 	end
 
@@ -1208,9 +1467,11 @@ function Bot.tick(playerId, session)
 		state.exploreGoal = nil
 		state.phase = "fighting"
 		state.lastWalkPos, state.stuckTicks = nil, 0
-		castAttack(player, state, s, target)
+		state.combatMode = Bot.combatMove(player, state, s, target)
+		castAttack(player, state, s, target, others)
 	elseif s.walkEnabled ~= 0 then
 		player:setFollowCreature(nil)
+		state.followId = nil
 		local route = state.privateRoom and state.privateRoom.route or parseRoute(s.route)
 		local mode = Bot.walkModeNow(s, #route)
 		if mode == "route" then
@@ -1286,7 +1547,11 @@ function Bot.start(player, options)
 		lastAlert = {},
 		home = player:getPosition(),
 		mode = "starting",
+		prevFightMode = player.getFightMode and player:getFightMode() or nil,
 	}
+	if player.hasChaseMode then
+		Bot.active[player:getId()].prevChaseMode = player:hasChaseMode()
+	end
 	local state = Bot.active[player:getId()]
 	if options and options.strictPrivate and not player:isVip() and Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player) then
 		Bot.active[player:getId()] = nil
@@ -1327,12 +1592,14 @@ local function status(player)
 		string.format("Mana: %s abaixo de %d%%", s.manaPotion ~= "" and s.manaPotion or "-", s.manaAt),
 		"Magias de ataque: " .. (s.attackSpells ~= "" and s.attackSpells:gsub(";", ", ") or "-"),
 		"Runa de ataque: " .. (s.attackRune ~= "" and s.attackRune or "-"),
+		"Combate: " .. Bot.combatText(player, s),
+		"Treino de mana: " .. Bot.trainText(s),
 		"Alvos: " .. (s.targets ~= "" and s.targets:gsub(";", ", ") or "todos"),
 		"Rota: " .. #parseRoute(s.route) .. " pontos",
 		"Vender (VIP): " .. (s.sellList ~= "" and s.sellList:gsub(";", ", ") or "-"),
 		"Repor (VIP): " .. (Bot.encodeRefill(Bot.refillTargets(s)) ~= "" and Bot.encodeRefill(Bot.refillTargets(s)):gsub(";", ", ") or "-"),
 		"",
-		"Comandos: !bot on/off | cura <%> <poção> | mana <%> <poção> | curamagia <%> <palavras> | magia <palavras>/limpar | alvo todos/add <nome>/limpar | rota add/limpar | vender add <item>/limpar | repor <qtd>",
+		"Comandos: !bot on/off | cura <%> <poção> | mana <%> <poção> | curamagia <%> <palavras> | magia <palavras>/limpar | ataque ofensivo/balanceado/defensivo | distancia <2-5>/auto/perseguir/parado | treino <mana ou %> <palavras>/off | alvo todos/add <nome>/limpar | rota add/limpar | vender add <item>/limpar | repor <qtd>",
 	}
 	player:showTextDialog(2160, table.concat(lines, "\n"))
 end
@@ -1405,6 +1672,57 @@ function talk.onSay(player, words, param)
 		setSetting(player, "healSpellAt", math.min(95, tonumber(pct)))
 		setSetting(player, "healSpell", spell:lower())
 		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Usará %s abaixo de %s%%.", spell:lower(), pct))
+	elseif cmd == "treino" then
+		if rest:lower() == "off" or rest:lower() == "limpar" then
+			setSetting(player, "trainManaAt", 0)
+			player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Treino de mana desligado.")
+			return true
+		end
+		local value, pct, spell = rest:match("^(%d+)(%%?)%s+(.+)$")
+		if not value then
+			player:sendCancelMessage("Use: !bot treino <mana> <palavras> | !bot treino <porcentagem>% <palavras> | !bot treino off")
+			return true
+		end
+		spell = spell:lower()
+		if not Bot.canUseSpell(player, spell) then
+			player:sendCancelMessage("Você não consegue usar essa magia (precisa ter o nível dela, ser da sua vocação ou ter VIP).")
+			return true
+		end
+		local n = tonumber(value)
+		if pct == "%" then
+			n = math.min(100, n)
+		end
+		setSetting(player, "trainSpell", spell)
+		setSetting(player, "trainManaUnit", pct == "%" and "percent" or "points")
+		setSetting(player, "trainManaAt", n)
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Usará %s com mana acima de %d%s.", spell, n, pct == "%" and "%" or " pontos"))
+	elseif cmd == "distancia" or cmd == "distância" then
+		local d = tonumber(rest)
+		if rest:lower() == "auto" then
+			setSetting(player, "chaseMode", "auto")
+			setSetting(player, "keepDistance", 0)
+		elseif rest:lower() == "perseguir" then
+			setSetting(player, "chaseMode", "chase")
+		elseif rest:lower() == "parado" then
+			setSetting(player, "chaseMode", "stand")
+		elseif d then
+			local c = cfg().combat or {}
+			setSetting(player, "chaseMode", "distance")
+			setSetting(player, "keepDistance", math.max(c.minDistance or 2, math.min(c.maxDistance or 5, math.floor(d))))
+		else
+			player:sendCancelMessage("Use: !bot distancia <2-5> | auto | perseguir | parado")
+			return true
+		end
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Combate: " .. Bot.combatText(player, Bot.getSettings(player)) .. ".")
+	elseif cmd == "ataque" then
+		local map = { ofensivo = "offensive", balanceado = "balanced", defensivo = "defensive", jogador = "" }
+		local m = map[rest:lower()]
+		if not m then
+			player:sendCancelMessage("Use: !bot ataque ofensivo | balanceado | defensivo | jogador")
+			return true
+		end
+		setSetting(player, "fightMode", m)
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Combate: " .. Bot.combatText(player, Bot.getSettings(player)) .. ".")
 	elseif cmd == "magia" then
 		if rest:lower() == "limpar" then
 			setSetting(player, "attackSpells", "")

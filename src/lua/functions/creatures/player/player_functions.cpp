@@ -373,6 +373,8 @@ void PlayerFunctions::init(lua_State* L) {
 	Lua::registerMethod(L, "Player", "hasChaseMode", PlayerFunctions::luaPlayerHasChaseMode);
 	Lua::registerMethod(L, "Player", "hasSecureMode", PlayerFunctions::luaPlayerHasSecureMode);
 	Lua::registerMethod(L, "Player", "getFightMode", PlayerFunctions::luaPlayerGetFightMode);
+	Lua::registerMethod(L, "Player", "setFightMode", PlayerFunctions::luaPlayerSetFightMode);
+	Lua::registerMethod(L, "Player", "setChaseMode", PlayerFunctions::luaPlayerSetChaseMode);
 	Lua::registerMethod(L, "Player", "getPvpMode", PlayerFunctions::luaPlayerGetPvpMode);
 	Lua::registerMethod(L, "Player", "hasAttacked", PlayerFunctions::luaPlayerHasAttacked);
 
@@ -3901,6 +3903,47 @@ int PlayerFunctions::luaPlayerGetFightMode(lua_State* L) {
 	} else {
 		lua_pushnil(L);
 	}
+	return 1;
+}
+
+/***
+ * @function Player:setFightMode
+ * Sets offensive (1), balanced (2) or defensive (3) stance and updates the
+ * client buttons. Gerivia bot.
+ * @param mode number FIGHTMODE_ATTACK | FIGHTMODE_BALANCED | FIGHTMODE_DEFENSE
+ * @return boolean
+ */
+int PlayerFunctions::luaPlayerSetFightMode(lua_State* L) {
+	// player:setFightMode(mode)
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	const auto mode = Lua::getNumber<uint8_t>(L, 2, 0);
+	if (!player || mode < FIGHTMODE_ATTACK || mode > FIGHTMODE_DEFENSE) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+	player->setFightMode(static_cast<FightMode_t>(mode));
+	player->sendFightModes();
+	Lua::pushBoolean(L, true);
+	return 1;
+}
+
+/***
+ * @function Player:setChaseMode
+ * Turns chase (follow the attacked creature) on or off and updates the client
+ * buttons. Gerivia bot.
+ * @param chase boolean
+ * @return boolean
+ */
+int PlayerFunctions::luaPlayerSetChaseMode(lua_State* L) {
+	// player:setChaseMode(chase)
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	if (!player) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+	player->setChaseMode(Lua::getBoolean(L, 2, false));
+	player->sendFightModes();
+	Lua::pushBoolean(L, true);
 	return 1;
 }
 
