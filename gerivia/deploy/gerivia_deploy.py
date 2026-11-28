@@ -247,7 +247,7 @@ class Repo:
         return res
 
     def count(self, rng):
-        return int(self.git("rev-list", "--count", rng).strip() or 0)
+        return int(self.git("rev-list", "--count", *rng.split()).strip() or 0)
 
     def changed_files(self, a, b):
         return [x for x in self.git("diff", "--name-only", a, b).splitlines() if x]
@@ -456,7 +456,8 @@ def component_status(cfg, name, repo, fetch=True):
         st["state"] = "em_dia"
         st["pending"] = {"commits": [], "more": 0, "changes": {"files": 0}}
         return st
-    ahead = repo.count(f"{live}..{main}")
+    # contagem pela linha da main (cada PR mergeado conta 1), igual à lista mostrada
+    ahead = repo.count(f"--first-parent {live}..{main}")
     behind = repo.count(f"{main}..{live}")
     commits = repo.commits(live, main)
     files = repo.changed_files(live, main)
