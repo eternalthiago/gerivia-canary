@@ -51,8 +51,9 @@ send({ a = "hello" })
 | `route_add` | | Grava a posição atual do personagem como ponto da rota. |
 | `route_remove` | `index` (1 = primeiro) | Apaga um ponto. |
 | `route_clear` | | Apaga a rota. |
+| `sell_search` | `q` (2 a 40 letras) | **VIP**. Busca na tabela de venda por parte do nome. Responde só com `sell_search` (sem `state`). |
 
-Depois de toda ação (menos `bye` e `off`), o servidor responde com um `state`.
+Depois de toda ação (menos `bye`, `off` e `sell_search`), o servidor responde com um `state`.
 Se a ação foi recusada, antes vem um `error` com o motivo.
 
 ### Configurações (`set`)
@@ -69,7 +70,9 @@ Se a ação foi recusada, antes vem um `error` com o motivo.
 | `targets` | lista de textos | Nomes das criaturas; lista vazia = ataca todas. Até `options.maxTargets`. Dica: o HUD pode oferecer as criaturas que estão na tela. |
 | `walkMode` | texto | `auto` (rota se tiver pontos, senão explora), `route`, `explore` (anda sozinho em volta de onde ligou), `stay` (parado). |
 | `exploreRadius` | número | Raio do explorar, de `options.exploreRadius.min` a `.max`. |
-| `sellList` | lista de textos | **VIP**. Itens de `options.sellable`. |
+| `sellMode` | texto | **VIP**. `list` (vende só `sellList`) ou `all` (vende todo item com preço, menos `sellExcept` e os supplies: tudo de `vip.supplyCatalog`, a reposição e as poções/runas configuradas). |
+| `sellList` | lista de textos | **VIP**. Itens que o modo `list` vende. Qualquer nome com preço na tabela de venda (ver "Venda"), até `options.maxSellList`. |
+| `sellExcept` | lista de textos | **VIP**. Itens que o modo `all` nunca vende. Mesmas regras de `sellList`. |
 | `attackRune` | texto | Runa que o bot usa no alvo antes das magias de ataque (`""` = nenhuma). Só uma de `options.attackRunes` (as que o personagem já consegue usar). Precisa do C++ `player:useRuneOnCreature`. |
 | `fightMode` | texto | Modo de ataque que o bot põe enquanto está ligado: `""` (não muda o do jogador), `offensive`, `balanced`, `defensive`. Ao desligar volta o de antes. Precisa do C++ `player:setFightMode`. |
 | `chaseMode` | texto | Movimento com alvo: `auto` (vocações de `combat.defaultDistance` mantêm distância, as outras perseguem; `options.autoChaseMode` diz qual vale), `chase`, `stand`, `distance` (mantém `keepDistance` sqm, recua se o alvo chega perto, aproxima se ele fica longe ou sem visão). Usa o C++ `player:setChaseMode`. |
@@ -111,7 +114,8 @@ Tudo do `status` (abaixo) mais:
     "healSpellAt": 70, "healSpell": "exura med ico",
     "attackSpells": ["exori", "exori gran"],
     "targets": ["wolf"],
-    "sellList": [], "refillList": [{"item": "great health potion", "amount": 60}],
+    "sellMode": "list", "sellList": ["wolf paw"], "sellExcept": [],
+    "refillList": [{"item": "great health potion", "amount": 60}],
     "route": [{"x": 100, "y": 100, "z": 7}],
     "walkMode": "auto", "exploreRadius": 8
   },
@@ -124,7 +128,9 @@ Tudo do `status` (abaixo) mais:
     "walkModes": ["auto", "route", "explore", "stay"],
     "exploreRadius": {"min": 3, "max": 15, "default": 8},
     "vip": true,
-    "sellable": [{"item": "wolf paw", "price": 70}],
+    "sellable": [{"item": "dragon shield", "price": 4000, "count": 1},
+                 {"item": "wolf paw", "price": 70, "count": 0}],
+    "sellTotal": 1415, "maxSellList": 200, "maxSellSearch": 40,
     "supplies": [{"item": "great health potion", "price": 190, "category": "potion"},
                  {"item": "sudden death rune", "price": 135, "category": "rune"},
                  {"item": "power bolt", "price": 7, "category": "ammo"}],
@@ -168,6 +174,36 @@ saem como mensagem no jogo e vão para a tabela `gerivia_alerts`.
 
 ### `error`
 `{"t":"error","text":"Você não consegue usar essa magia.","action":"set"}`.
+
+### `sell_search`
+Resposta da ação `sell_search`:
+`{"t":"sell_search","q":"dragon","items":[{"item":"dragon hammer","price":2000}],"more":true}`.
+`q` vem em minúsculas, como foi buscado (o cliente ignora respostas de uma busca antiga).
+Primeiro os nomes que começam com `q`, depois os que contêm; no máximo
+`options.maxSellSearch`. `more: true` = havia mais resultados.
+
+## Venda (VIP)
+
+O bot vende qualquer item que algum NPC do mapa compra, pelo **maior** preço entre esses
+NPCs, e o dinheiro vai para o banco (a cada `vip.serviceEveryMs`).
+
+- Tabela: `data/scripts/lib/gerivia_bot_sell_prices.lua`, **gerada** por
+  `python3 gerivia/tools/gerar_precos_venda.py` a partir de `<datapack>/npc/*.lua`
+  (só NPCs que estão no mapa ou que um script cria). Chave = id do item, então a espada
+  decorativa (5857) não vale o preço da `sword` (3264). Se um NPC vende o item mais barato,
+  o preço cai para esse valor (comprar e vender pelo bot não dá lucro). Rode de novo ao mudar
+  NPCs; `--check` falha se o arquivo estiver velho.
+- Ajustes à mão: `vip.sellOverrides` em `gerivia_bot_config.lua`, por nome:
+  número troca o preço, `false` bloqueia (item raro). O bot nunca paga mais que o preço do
+  mesmo item em `vip.supplyCatalog`.
+- Nunca vende: recipientes (o que está dentro pode ser vendido), itens com tier, com
+  action/unique id.
+- Com ~1400 itens, o `state` **não** manda a tabela: `options.sellable` traz só os itens com
+  preço que estão na mochila agora (`count` > 0, mais valiosos primeiro, até
+  `vip.maxSellBackpack`) e os de `sellList`/`sellExcept` (`count` 0 se não estiverem na
+  mochila). O resto o HUD acha com `sell_search`. Para atualizar a mochila, mande `get`.
+- No jogo: `!bot vender add <item>`, `exceto <item>`, `tudo`, `lista`, `limpar`; no `!menu`
+  a tela "Vender loot" mostra a mochila e troca o modo.
 
 ## Andar
 
