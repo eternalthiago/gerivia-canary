@@ -507,6 +507,7 @@ dofile(root .. "/lib/gerivia_bot_sell_prices.lua")
 assert(Gerivia.BotConfig.unlimitedOnline, "policy default must be unlimited")
 Gerivia.BotConfig.unlimitedOnline = false -- retain coverage of the legacy optional limited policy
 dofile(root .. "/lib/gerivia_private_hunt_config.lua")
+dofile(root .. "/gerivia/attack_aim.lua")
 dofile(root .. "/gerivia/online_bot.lua")
 dofile(root .. "/gerivia/online_bot_hud.lua")
 dofile(root .. "/gerivia/online_bot_war.lua")

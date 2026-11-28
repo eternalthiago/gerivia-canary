@@ -808,12 +808,17 @@ function Bot.areaRadius(words)
 	return (c.areaRadius or {})[words] or c.defaultAreaRadius or 3
 end
 
-local function castArea(player, state, s, others)
+local function castArea(player, state, s, others, target)
 	local words = s.areaSpell or ""
 	if words == "" or not player.castSpellByWords then
 		return false
 	end
 	local need = math.max(1, tonumber(s.areaMinMonsters) or 3)
+	local aimed, hits = Bot.aimAttackSpell(player, words, target, others, need)
+	if hits ~= nil then
+		state.areaCount = hits
+		return aimed and player:castSpellByWords(words) or false
+	end
 	local count = 0
 	local wanted = splitCached(s.targets)
 	for _, m in ipairs(nearbyMonsters(player, Bot.areaRadius(words))) do
@@ -822,7 +827,7 @@ local function castArea(player, state, s, others)
 		end
 	end
 	state.areaCount = count
-	return count >= need and player:castSpellByWords(words) or false
+	return count >= need and aimed and player:castSpellByWords(words) or false
 end
 
 -- Treino de mana: com a mana acima do valor (pontos ou %), usa a magia escolhida.
@@ -854,7 +859,7 @@ local function castAttack(player, state, s, target, others)
 	end
 	state.nextAttackSpell = nowMs() + cfg().spellAttemptMs
 	-- com criaturas suficientes juntas a magia de área vem antes de tudo
-	if castArea(player, state, s, others) then
+	if castArea(player, state, s, others, target) then
 		return
 	end
 	-- a runa vem primeiro: quem escolheu uma runa quer usá-la; as magias
@@ -863,7 +868,7 @@ local function castAttack(player, state, s, target, others)
 		return
 	end
 	for _, words in ipairs(splitCached(s.attackSpells)) do
-		if player:castSpellByWords(words) then
+		if Bot.aimAttackSpell(player, words, target, others, 1) and player:castSpellByWords(words) then
 			return
 		end
 	end
