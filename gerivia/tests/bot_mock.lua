@@ -366,6 +366,12 @@ local function newPlayer(o)
 						isContainer = function()
 							return it.container == true
 						end,
+						getUniqueId = function()
+							return 65000 + i -- como no Canary: uid de execução, todo item tem
+						end,
+						hasAttribute = function(_, key)
+							return key == ITEM_ATTRIBUTE_UNIQUEID and it.questUid == true
+						end,
 						getCount = function()
 							return it.count
 						end,
@@ -489,6 +495,7 @@ local function press(player, buttonName, choiceText)
 	error("botão não encontrado: " .. buttonName .. " em " .. w.title)
 end
 
+ITEM_ATTRIBUTE_UNIQUEID = 4
 Gerivia = {
 	formatDuration = function(s)
 		return s .. "s"
@@ -1712,6 +1719,7 @@ local seller = newPlayer({ id = 95, vip = true, bank = 0, level = 80, items = { 
 	{ name = "ham", count = 5 }, -- supply
 	{ name = "dragon shield", id = 3416, count = 1 },
 	{ name = "bag", id = 2853, count = 1, container = true },
+	{ name = "small diamond", id = 3028, count = 1, questUid = true }, -- item de quest (unique id no mapa)
 	{ name = "great health potion", count = 4 },
 } })
 BS.set(seller, "healPotion", "great health potion")
@@ -1734,7 +1742,7 @@ local earned = BS.sellLoot(seller, BS.getSettings(seller))
 local bp = seller.bp
 check(earned == 3 * 70 + 2 * 25 and seller.bank == earned, "modo tudo vende o loot com preço")
 check(bp[1].gone and bp[2].gone and not bp[3].gone, "vende a espada certa e deixa a decorativa")
-check(not bp[4].gone and not bp[5].gone and not bp[6].gone and not bp[7].gone, "modo tudo guarda supplies, exceções e recipientes")
+check(not bp[4].gone and not bp[5].gone and not bp[6].gone and not bp[7].gone and not bp[8].gone, "modo tudo guarda supplies, exceções, recipientes e item de quest")
 
 bot.onSay(seller, "!bot", "vender lista")
 bot.onSay(seller, "!bot", "vender add dragon shield")

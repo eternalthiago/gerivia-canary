@@ -8,7 +8,7 @@ Uso (na raiz do repositório):
 Regras:
 - Lê os shops de <datapack>/npc/*.lua (entradas { itemName, clientId, buy, sell, ... }).
 - Só conta NPC que aparece no mapa (world/**/*npc*.xml) ou que algum script cria
-  (Game.createNpc("Nome")). NPC de teste ou fora do mapa não define preço.
+  (Game.createNpc("Nome"), ou name = "Nome" num script que chama Game.createNpc). NPC de teste ou fora do mapa não define preço.
 - Preço = o MAIOR `sell` entre esses NPCs (é o que o jogador ganharia indo ao NPC certo).
 - Se algum NPC vende o mesmo item (`buy`) mais barato que isso, o preço cai para o
   menor `buy`: comprar no NPC e vender pelo bot nunca dá lucro.
@@ -37,6 +37,7 @@ NAME_RES = [
     re.compile(r"npcConfig\.name\s*=\s*\"([^\"]+)\""),
 ]
 CREATE_RE = re.compile(r"Game\.createNpc\(\s*\"([^\"]+)\"")
+TABLE_NAME_RE = re.compile(r"\bname\s*=\s*\"([^\"]+)\"")
 
 
 def datapack_dir():
@@ -55,7 +56,12 @@ def placed_npcs(pack):
     for base in (pack, "data"):
         for path in glob.glob(os.path.join(ROOT, base, "**", "*.lua"), recursive=True):
             with open(path, encoding="utf-8", errors="replace") as f:
-                for m in CREATE_RE.finditer(f.read()):
+                text = f.read()
+            for m in CREATE_RE.finditer(text):
+                names.add(m.group(1).lower())
+            # scripts que criam NPC a partir de uma tabela (ex.: NPCs por horário do dia)
+            if "Game.createNpc(" in text:
+                for m in TABLE_NAME_RE.finditer(text):
                     names.add(m.group(1).lower())
     return names
 

@@ -1193,7 +1193,8 @@ local function keepItem(item)
 	if item.getActionId and (item:getActionId() or 0) > 0 then
 		return true
 	end
-	if item.getUniqueId and (item:getUniqueId() or 0) > 0 then
+	-- getUniqueId() devolve o uid de execução de qualquer item; o de quest é atributo
+	if item.hasAttribute and ITEM_ATTRIBUTE_UNIQUEID and item:hasAttribute(ITEM_ATTRIBUTE_UNIQUEID) then
 		return true
 	end
 	return false
