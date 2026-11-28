@@ -110,3 +110,9 @@ a valer em `data-otservbr-global/raids/raids.xml` (marcadas com "Gerivia: religa
 - Teste de carga de 26/11 (2 núcleos de verdade, raids grandes forçadas): antes, 500 jogadores com
   atraso médio de 492 ms e picos de 5 a 12 s nas raids; depois (lotes + refresh espalhado + bot),
   500 jogadores com 12,5 ms de média e pico máximo de 541 ms.
+
+## Publicar
+
+PRs vão para a `main`. Depois do merge, o painel do site (`/admin/publicar`) mostra o que falta aplicar e publica com
+um clique: a VM compila, faz backup, troca o container e volta sozinha se não subir. Detalhes, instalação e testes em
+[`gerivia/deploy/LEIA-ME.md`](gerivia/deploy/LEIA-ME.md).

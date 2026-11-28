@@ -1,0 +1,67 @@
+{
+  "deploy_dir": "/data/gerivia/deploy",
+  "releases_dir": "/data/gerivia/releases",
+  "check_interval": 300,
+  "min_free_gb": 4,
+  "backup_cmd": ["/data/gerivia/scripts/backup-db.sh"],
+  "db": {
+    "container": "gerivia-db",
+    "database": "gerivia_portal",
+    "user": "root",
+    "env_file": "/data/gerivia/gerivia.env",
+    "password_var": "MARIADB_ROOT_PASSWORD"
+  },
+  "components": {
+    "server": {
+      "label": "Servidor (Canary)",
+      "repo": "git@github.com:eternalthiago/gerivia-server.git",
+      "ssh_key": "/data/gerivia/deploy/keys/gerivia-server",
+      "branch": "main",
+      "mode": "auto",
+      "live_dir": "/data/gerivia/server",
+      "prod_files": [
+        "docker/gerivia/build/Dockerfile.arm64",
+        "cmake/triplets/arm64-linux-release.cmake",
+        "docker/.env"
+      ],
+      "ignore": [],
+      "dockerfile": "docker/gerivia/build/Dockerfile.arm64",
+      "container": "gerivia-canary",
+      "image": "gerivia-canary",
+      "save_signal": "SIGUSR1",
+      "save_wait": 4,
+      "stop_timeout": 180,
+      "ready_log": "Gerivia server online!",
+      "ready_timeout": 300,
+      "build_timeout": 5400,
+      "error_patterns": []
+    },
+    "site": {
+      "label": "Site",
+      "repo": "git@github.com:eternalthiago/gerivia-site.git",
+      "ssh_key": "/data/gerivia/deploy/keys/gerivia-site",
+      "branch": "main",
+      "mode": "auto",
+      "live_dir": "/data/gerivia/site",
+      "prod_files": [],
+      "ignore": [],
+      "dockerfile": "Dockerfile",
+      "container": "gerivia-site",
+      "image": "gerivia-site",
+      "stop_timeout": 20,
+      "ready_log": "Gerivia no ar",
+      "ready_http": "http://127.0.0.1:3000/",
+      "ready_timeout": 120,
+      "build_timeout": 1800
+    },
+    "client": {
+      "label": "Cliente web",
+      "repo": "git@github.com:eternalthiago/gerivia-webclient.git",
+      "ssh_key": "/data/gerivia/deploy/keys/gerivia-webclient",
+      "branch": "main",
+      "mode": "manual",
+      "manual_hint": "compile e publique pelo PC: na main do gerivia-webclient, tools/build.sh e tools/publicar.sh",
+      "live_commit_file": "/var/www/gerivia-play/.gerivia-commit"
+    }
+  }
+}
