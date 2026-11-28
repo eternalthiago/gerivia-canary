@@ -1092,14 +1092,15 @@ function Menu.botPrivate(player)
 	for i, r in ipairs(rooms) do
 		choices[i] = r.dynamic and string.format("%s (nível %d+) - sala individual sob demanda", r.name, r.minLevel) or string.format("%s (nível %d+) - %d livres de %d", r.name, r.minLevel, r.free, r.total)
 	end
-	local msg = #rooms > 0 and "Escolha a hunt. Ao ligar o bot, você vai para uma sala só sua, com respawn próprio.\nAo desligar, volta para o templo." or "Nenhuma sala privada configurada no servidor."
+	local msg = #rooms > 0 and "Escolha a hunt. Com o bot ligado, escolher outra hunt troca a sala e continua a caçada.\nAo desligar, volta para o templo." or "Nenhuma sala privada configurada no servidor."
 	window(player, "Respawn privado (VIP)", msg, choices, {
 		{
 			"Escolher",
 			function(p, idx)
 				local r = rooms[idx or 0]
 				if r then
-					PH.choose(p, r.id)
+					local ok, err = PH.choose(p, r.id)
+					if not ok then p:sendCancelMessage(err or "Nao foi possivel trocar de hunt.") end
 				end
 				Menu.bot(p)
 			end,

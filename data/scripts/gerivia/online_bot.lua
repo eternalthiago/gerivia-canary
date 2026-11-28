@@ -499,7 +499,9 @@ local function pickTarget(player, targets, others)
 	local candidates = {}
 	others = others or {}
 	for _, spec in ipairs(Game.getSpectators(pos, false, false, cfg().targetRangeX, cfg().targetRangeX, cfg().targetRangeY, cfg().targetRangeY)) do
-		if spec:isMonster() and not spec:getMaster() and spec:getHealth() > 0 and isWanted(spec, targets) and not Bot.isTakenByOther(player, spec, others) then
+		local sp = spec:getPosition()
+		if spec:isMonster() and sp.z == pos.z and math.abs(sp.x - pos.x) <= cfg().targetRangeX
+			and math.abs(sp.y - pos.y) <= cfg().targetRangeY and not spec:getMaster() and spec:getHealth() > 0 and isWanted(spec, targets) and not Bot.isTakenByOther(player, spec, others) then
 			candidates[#candidates + 1] = { spec = spec, d = pos:getDistance(spec:getPosition()), i = #candidates }
 		end
 	end
@@ -515,6 +517,32 @@ local function pickTarget(player, targets, others)
 		end
 	end
 	return nil
+end
+
+-- Revalida perseguições; manter um alvo vivo não garante que continue acessível.
+function Bot.selectCombatTarget(player, state, settings, others)
+	if settings.attackEnabled == 0 then return nil end
+	local current = player:getTarget()
+	local pos, wanted = player:getPosition(), splitCached(settings.targets)
+	if current then
+		local cp = current:getPosition()
+		if not current:isMonster() or current:getMaster() or current:getHealth() <= 0
+			or cp.z ~= pos.z or math.abs(cp.x - pos.x) > cfg().targetRangeX
+			or math.abs(cp.y - pos.y) > cfg().targetRangeY or not isWanted(current, wanted)
+			or (cfg().shareRespawn and Bot.isTakenByOther(player, current, others)) then
+			current = nil
+		end
+	end
+	if not current or nowMs() >= (state.nextTargetReview or 0) then
+		state.nextTargetReview = nowMs() + 1000
+		local nearest = pickTarget(player, wanted, others)
+		if current and not player:getPathTo(current:getPosition(), 0, 1, true, true, 12) then current = nil end
+		if not current or (nearest and pos:getDistance(current:getPosition()) > 1
+			and pos:getDistance(nearest:getPosition()) < pos:getDistance(current:getPosition())) then
+			current = nearest
+		end
+	end
+	return current
 end
 
 -- Runas de ataque que o personagem consegue usar agora (na ordem da config).
@@ -1494,10 +1522,13 @@ function Bot.tick(playerId, session)
 		player:setTarget(nil)
 		target = nil
 	end
-	if s.attackEnabled ~= 0 and not (war and war.target) and (not target or not target:isMonster() or target:getHealth() <= 0) then
-		target = pickTarget(player, splitCached(s.targets), others)
-		if target then
+	if not (war and war.target) then
+		local previousTarget = player:getTarget()
+		target = Bot.selectCombatTarget(player, state, s, others)
+		if target ~= previousTarget then
 			Bot.stopWalking(player)
+			player:setFollowCreature(nil)
+			state.followId = nil
 			player:setTarget(target)
 		end
 	end
