@@ -129,6 +129,7 @@ Tudo do `status` (abaixo) mais:
     "exploreRadius": {"min": 3, "max": 15, "default": 8},
     "vip": true,
     "sellable": [{"item": "dragon shield", "price": 4000, "count": 1},
+                 {"item": "ham", "price": 4, "count": 20, "keep": true},
                  {"item": "wolf paw", "price": 70, "count": 0}],
     "sellTotal": 1415, "maxSellList": 200, "maxSellSearch": 40,
     "supplies": [{"item": "great health potion", "price": 190, "category": "potion"},
@@ -201,7 +202,8 @@ NPCs, e o dinheiro vai para o banco (a cada `vip.serviceEveryMs`).
 - Com ~1400 itens, o `state` **não** manda a tabela: `options.sellable` traz só os itens com
   preço que estão na mochila agora (`count` > 0, mais valiosos primeiro, até
   `vip.maxSellBackpack`) e os de `sellList`/`sellExcept` (`count` 0 se não estiverem na
-  mochila). O resto o HUD acha com `sell_search`. Para atualizar a mochila, mande `get`.
+  mochila). `keep: true` marca supply do personagem (o modo `all` não vende). O resto o HUD
+  acha com `sell_search`. Para atualizar a mochila, mande `get`.
 - No jogo: `!bot vender add <item>`, `exceto <item>`, `tudo`, `lista`, `limpar`; no `!menu`
   a tela "Vender loot" mostra a mochila e troca o modo.
 

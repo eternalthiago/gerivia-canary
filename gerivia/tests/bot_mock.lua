@@ -1751,14 +1751,21 @@ local function sellerSay(tbl)
 	handlers.ev.GeriviaBotHud.onExtendedOpcode(seller, 201, Gerivia.toJson(tbl))
 	return seller.sent[#seller.sent].msg, seller.sent[#seller.sent].raw
 end
-seller.bp = { { name = "wolf paw", count = 3 }, { name = "great health potion", count = 4 } }
+seller.bp = { { name = "wolf paw", count = 3 }, { name = "great health potion", count = 4 }, { name = "ham", count = 2 } }
 local st, raw = sellerSay({ a = "get" })
 local names = {}
 for _, e in ipairs(st.options.sellable) do
 	names[#names + 1] = e.item .. "=" .. e.count
 end
 table.sort(names)
-check(table.concat(names, ",") == "dragon shield=0,wolf paw=3", "estado: itens da mochila com preço + os já escolhidos")
+check(table.concat(names, ",") == "dragon shield=0,ham=2,wolf paw=3", "estado: itens da mochila com preço + os já escolhidos")
+local hamRow
+for _, e in ipairs(st.options.sellable) do
+	if e.item == "ham" then
+		hamRow = e
+	end
+end
+check(hamRow and hamRow.keep == true, "estado marca supply (modo tudo não vende)")
 check(st.options.sellTotal == #sellNames and st.settings.sellMode == "list" and #raw < 8000, "estado traz total, modo e cabe numa mensagem")
 local res = sellerSay({ a = "sell_search", q = "Wolf" })
 check(res.t == "sell_search" and res.q == "wolf" and res.items[1].item:find("wolf") and res.items[1].price, "busca pelo HUD")

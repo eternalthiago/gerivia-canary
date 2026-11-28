@@ -1216,6 +1216,8 @@ local function suppliesOf(s)
 	return keep
 end
 
+Bot.sellKeeps = suppliesOf
+
 function Bot.sellMode(s)
 	return s.sellMode == "all" and "all" or "list"
 end

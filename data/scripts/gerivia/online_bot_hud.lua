@@ -67,14 +67,17 @@ end
 -- Venda (VIP): a tabela tem ~1400 itens, então o estado só leva os itens com preço
 -- que estão na mochila agora (count > 0, mais valiosos primeiro) e os já escolhidos
 -- nas listas (count = 0 se não estiverem na mochila). O resto vem por sell_search.
+-- keep = true: supply do personagem, que o modo all nunca vende.
 local function sellableOptions(player)
 	local vip = cfg().vip
 	local out, seen = {}, {}
+	local s = Bot.getSettings(player)
+	local keeps = Bot.sellKeeps(s)
 	for _, e in ipairs(Bot.sellableInBackpack(player, vip.maxSellBackpack)) do
+		e.keep = keeps[e.item] or nil -- supply: o modo all não vende
 		out[#out + 1] = e
 		seen[e.item] = true
 	end
-	local s = Bot.getSettings(player)
 	for _, list in ipairs({ s.sellList, s.sellExcept or "" }) do
 		for _, name in ipairs(Bot.split(list)) do
 			local price = Bot.sellPriceByName(name)
