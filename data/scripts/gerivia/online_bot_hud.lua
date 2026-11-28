@@ -140,6 +140,7 @@ function Hud.status(player)
 		t = "status",
 		on = state ~= nil,
 		minutesLeft = math.floor(Bot.minutesLeftToday(player)),
+		unlimited = Bot.isUnlimited(),
 		vip = player:isVip(),
 		hp = round(Bot.healthPercent(player)),
 		mana = round(player:getMana() * 100 / math.max(1, player:getMaxMana())),

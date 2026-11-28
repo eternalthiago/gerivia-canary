@@ -232,7 +232,16 @@ local function today()
 	return os.date("%Y-%m-%d", now())
 end
 
+function Bot.isUnlimited()
+	return cfg().unlimitedOnline == true
+end
+
+function Bot.timeLeftText(player)
+	return Bot.isUnlimited() and "Online sem limite de tempo" or string.format("Tempo restante hoje: %d min", math.floor(Bot.minutesLeftToday(player)))
+end
+
 function Bot.minutesLeftToday(player)
+	if Bot.isUnlimited() then return 0 end -- unlimited is explicit in HUD messages
 	local store = kv(player)
 	local used = 0
 	if store:get("day") == today() then
@@ -252,7 +261,7 @@ local function addUsage(player, seconds)
 	local used = store:get("usedSeconds") or 0
 	-- O que passar do limite diário sai das horas extras de bot (boost "Bot +2 h").
 	local GB = Gerivia.Boosts
-	if GB and GB.botExtraSeconds(player) > 0 then
+	if not Bot.isUnlimited() and GB and GB.botExtraSeconds(player) > 0 then
 		local limit = player:isVip() and cfg().vipDailyMinutes or cfg().dailyMinutes
 		GB.setBotExtraSeconds(player, GB.consumeBotExtra(limit, used, seconds, GB.botExtraSeconds(player)))
 	end
@@ -1028,7 +1037,7 @@ function Bot.tick(playerId, session)
 			state.lastAchievementCheck = now()
 			ach.check(player)
 		end
-		if Bot.minutesLeftToday(player) <= 0 then
+		if not Bot.isUnlimited() and Bot.minutesLeftToday(player) <= 0 then
 			Bot.stop(player, "limite diário atingido")
 			return
 		end
@@ -1185,7 +1194,7 @@ function Bot.start(player, options)
 	if Bot.active[player:getId()] then
 		return false, "O bot já está ligado."
 	end
-	if Bot.minutesLeftToday(player) <= 0 then
+	if not Bot.isUnlimited() and Bot.minutesLeftToday(player) <= 0 then
 		return false, "Você já usou todo o tempo de bot de hoje."
 	end
 	local s = Bot.getSettings(player)
@@ -1253,7 +1262,7 @@ local function status(player)
 	local s = Bot.getSettings(player)
 	local lines = {
 		"Bot Gerivia: " .. (Bot.active[player:getId()] and "LIGADO" or "desligado"),
-		string.format("Tempo restante hoje: %d min (%s)", math.floor(Bot.minutesLeftToday(player)), player:isVip() and "VIP" or "grátis"),
+		Bot.timeLeftText(player),
 		string.format("Cura: %s abaixo de %d%% | Magia de cura: %s abaixo de %d%%", s.healPotion ~= "" and s.healPotion or "-", s.healAt, s.healSpell ~= "" and s.healSpell or "-", s.healSpellAt),
 		string.format("Mana: %s abaixo de %d%%", s.manaPotion ~= "" and s.manaPotion or "-", s.manaAt),
 		"Magias de ataque: " .. (s.attackSpells ~= "" and s.attackSpells:gsub(";", ", ") or "-"),
@@ -1302,7 +1311,7 @@ function talk.onSay(player, words, param)
 		status(player)
 	elseif cmd == "on" then
 		local ok, err = Bot.start(player)
-		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, ok and string.format("[Bot] Ligado. Tempo restante hoje: %d min.", math.floor(Bot.minutesLeftToday(player))) or ("[Bot] " .. err))
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, ok and ("[Bot] Ligado. " .. Bot.timeLeftText(player) .. ".") or ("[Bot] " .. err))
 	elseif cmd == "off" then
 		if Bot.active[player:getId()] then
 			Bot.stop(player, "desligado pelo jogador")

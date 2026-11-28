@@ -70,7 +70,7 @@ function PH.availableFor(player)
 					free = free + 1
 				end
 			end
-			out[#out + 1] = { id = h.id, name = h.name, minLevel = h.minLevel, free = free, total = #h.rooms }
+			out[#out + 1] = { id = h.id, name = h.name, minLevel = h.minLevel, free = free, total = #h.rooms, dynamic = Gerivia.PrivateHuntRooms and Gerivia.PrivateHuntRooms.isDynamic(h) or false }
 		end
 	end
 	return out
@@ -131,6 +131,12 @@ function PH.enter(player)
 	if player:isPzLocked() then
 		return nil, "Saia de combate antes de ir para o respawn privado."
 	end
+	local hasFree = false
+	for i = 1, #h.rooms do if not PH.rooms[roomKey(h.id, i)] then hasFree = true; break end end
+	local allocator = Gerivia.PrivateHuntRooms
+	if not hasFree and allocator and allocator.isDynamic(h) then
+		if not allocator.allocate(h) then return nil, "Nao foi possivel preparar sua sala individual. Tente novamente." end
+	end
 	for i, room in ipairs(h.rooms) do
 		local key = roomKey(h.id, i)
 		if not PH.rooms[key] then
@@ -171,6 +177,11 @@ local login = CreatureEvent("GeriviaPrivateHuntLogin")
 
 function login.onLogin(player)
 	local pos = player:getPosition()
+	if Gerivia.PrivateHuntRooms and Gerivia.PrivateHuntRooms.ownsPosition(pos) then
+		local town = player:getTown()
+		if town then player:teleportTo(town:getTemplePosition()) end
+		return true
+	end
 	for _, h in ipairs(cfg().hunts) do
 		for _, room in ipairs(h.rooms) do
 			if room.area and pos.z == room.area.from.z and pos.x >= room.area.from.x and pos.x <= room.area.to.x and pos.y >= room.area.from.y and pos.y <= room.area.to.y then

@@ -70,6 +70,7 @@ function Hud.snapshot(player, entry)
 	local target = state and player:getTarget()
 	return {
 		version = 1,
+		unlimited = Bot.isUnlimited(),
 		enabled = Gerivia.BotConfig.enabled,
 		active = state ~= nil,
 		dedicated = state and state.privateRoom ~= nil or false,
@@ -104,7 +105,7 @@ function Hud.send(player, entry)
 			for i = 1, #h.rooms do
 				if not Gerivia.PrivateHunt.rooms[h.id .. "#" .. i] then free = free + 1 end
 			end
-			snapshot.hunts[#snapshot.hunts + 1] = { id = h.id, name = h.name, minLevel = h.minLevel, monsters = table.concat(h.monsters, ", "), free = free, total = #h.rooms, selected = selected and selected.id == h.id or false }
+			snapshot.hunts[#snapshot.hunts + 1] = { id = h.id, name = h.name, minLevel = h.minLevel, monsters = table.concat(h.monsters, ", "), free = free, total = #h.rooms, dynamic = Gerivia.PrivateHuntRooms and Gerivia.PrivateHuntRooms.isDynamic(h) or false, selected = selected and selected.id == h.id or false }
 		end
 	end
 	player:sendExtendedOpcode(Hud.opcode, Gerivia.toJson(snapshot))

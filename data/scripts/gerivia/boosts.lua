@@ -164,6 +164,9 @@ end
 
 -- Pode usar agora? Devolve nil ou o motivo.
 function B.cannotUse(player, p)
+	if p.kind == "bot" and Gerivia.BotConfig and Gerivia.BotConfig.unlimitedOnline then
+		return "O bot online agora e ilimitado. Seu boost de horas permanece guardado, sem ser consumido."
+	end
 	if p.kind == "idle" and B.idlePending(player) > 0 then
 		return "Você já tem uma hunt idle turbinada esperando. Use-a antes de ativar outra."
 	end

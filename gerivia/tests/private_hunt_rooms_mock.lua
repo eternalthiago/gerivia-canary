@@ -40,3 +40,24 @@ check(count==20 and created==5700,'bounded room allocation')
 local previous = created
 check(Rooms.build() and created==previous,'initialization is idempotent')
 print('Private arenas: overlap guard, 20 isolated rooms, 5700 floors, valid routes and idempotence OK')
+-- The fifth player must not hit a fixed four-room limit. Growth also crosses
+-- rows without overlapping another hunt's reserved geometry.
+local first = cfg.hunts[1]
+local blockedX = a.x + a.perHunt * (a.width + a.gap)
+local obstacle = {}
+tiles[key(Position(blockedX,a.y,a.z))] = obstacle
+local extra = Rooms.allocate(first)
+check(extra and #first.rooms==5,'a fifth individual room is allocated')
+check(tiles[key(Position(blockedX,a.y,a.z))]==obstacle,'existing geometry is preserved')
+for _=1,250 do check(Rooms.allocate(first),'on-demand growth must pass the initial row') end
+check(#first.rooms==255,'no fixed four-room concurrency ceiling')
+for _,hunt in ipairs(cfg.hunts) do
+ check(Rooms.isDynamic(hunt),'generated hunts advertise on-demand rooms')
+ local room=Rooms.allocate(hunt)
+ check(room and Tile(room.entry),'each hunt grows independently')
+ check(Rooms.ownsPosition(room.entry),'restart recovery recognizes a dynamic room')
+end
+check(not Rooms.ownsPosition(Position(a.x-1,a.y,a.z)),'outside region is not private')
+local manual={id='manual',rooms={}}
+check(not Rooms.isDynamic(manual) and not Rooms.allocate(manual),'manual maps never grow without opt-in')
+print('Dynamic arenas: >250 isolated rooms, row rollover, collisions, per-hunt growth and restart recovery OK')

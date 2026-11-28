@@ -356,8 +356,8 @@ check(p.msgs[#p.msgs]:find("zona protegida"), "exige zona protegida")
 p.pz = true
 idle.onSay(p, "!idle", "ruinas, 8")
 check(p.msgs[#p.msgs]:find("nível"), "exige nível da área")
-idle.onSay(p, "!idle", "bosque, 20")
-check(p.msgs[#p.msgs]:find("entre 1 e 16"), "VIP pode até 16 h")
+idle.onSay(p, "!idle", "bosque, 25")
+check(p.msgs[#p.msgs]:find("entre 1 e 24"), "VIP limitado a 24 h por sessao")
 
 -- início
 idle.onSay(p, "!idle", "bosque, 8")
@@ -455,6 +455,13 @@ check(lastWindow[6].title == "Labirinto dos Minotauros" and lastWindow[6].messag
 local before = #rows
 press(mp, "Iniciar", "2 horas")
 check(#rows == before + 1 and rows[#rows].max_seconds == 7200, "menu inicia a hunt com as horas escolhidas")
+
+-- VIP session boundary: exactly 24h accepted, 25h already rejected above.
+local dayPlayer=newPlayer({guid=80,acc=80,level=30,bank=1000000,ip=80})
+function dayPlayer:isVip() return true end
+local previousRows=#rows
+idle.onSay(dayPlayer,"!idle","bosque, 24")
+check(#rows==previousRows+1 and rows[#rows].max_seconds==86400,"VIP inicia sessao offline de exatamente 24h")
 
 print(string.format("%d/%d verificações de integração passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

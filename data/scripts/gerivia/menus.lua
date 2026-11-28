@@ -377,7 +377,7 @@ function Menu.bot(player)
 	local vip = player:isVip()
 
 	local lines = {
-		string.format("Bot %s. Tempo restante hoje: %d min (%s).", active and "LIGADO" or "desligado", math.floor(B.minutesLeftToday(player)), vip and "VIP" or "grátis"),
+		string.format("Bot %s. %s.", active and "LIGADO" or "desligado", B.timeLeftText(player)),
 		vip and "VIP: caça em respawn privado, só seu." or "Sem VIP: caça no mapa e divide o respawn com quem estiver lá.",
 	}
 
@@ -811,7 +811,7 @@ function Menu.botPrivate(player)
 	local rooms = PH.availableFor(player)
 	local choices = {}
 	for i, r in ipairs(rooms) do
-		choices[i] = string.format("%s (nível %d+) - %d livres de %d", r.name, r.minLevel, r.free, r.total)
+		choices[i] = r.dynamic and string.format("%s (nível %d+) - sala individual sob demanda", r.name, r.minLevel) or string.format("%s (nível %d+) - %d livres de %d", r.name, r.minLevel, r.free, r.total)
 	end
 	local msg = #rooms > 0 and "Escolha a hunt. Ao ligar o bot, você vai para uma sala só sua, com respawn próprio.\nAo desligar, volta para o templo." or "Nenhuma sala privada configurada no servidor."
 	window(player, "Respawn privado (VIP)", msg, choices, {

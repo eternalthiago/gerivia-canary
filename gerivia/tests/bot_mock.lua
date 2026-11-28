@@ -489,6 +489,8 @@ Gerivia = {
 }
 dofile(root .. "/lib/gerivia_json.lua")
 dofile(root .. "/lib/gerivia_bot_config.lua")
+assert(Gerivia.BotConfig.unlimitedOnline, "policy default must be unlimited")
+Gerivia.BotConfig.unlimitedOnline = false -- retain coverage of the legacy optional limited policy
 dofile(root .. "/lib/gerivia_private_hunt_config.lua")
 dofile(root .. "/gerivia/online_bot.lua")
 dofile(root .. "/gerivia/online_bot_hud.lua")
@@ -1264,6 +1266,35 @@ B2.start(pal2)
 B2.tick(73, B2.active[73].session)
 check(pal2.hp > 200 and pal2.mana > 100 and pal2.items[7642] == 4, "great spirit potion cura vida e mana")
 B2.stop(pal2, "teste")
+-- New production policy: both VIP and free online bots remain active beyond a day.
+Gerivia.BotConfig.unlimitedOnline = true
+for _, vip in ipairs({false, true}) do
+ local id = vip and 71 or 70
+ local unlimitedPlayer = newPlayer({id=id,vip=vip,items={[239]=100}})
+ B.set(unlimitedPlayer,"healPotion","great health potion")
+ B.set(unlimitedPlayer,"healAt",60)
+ unlimitedPlayer.kvs:scoped("gerivia-bot"):set("day",os.date("%Y-%m-%d",now))
+ unlimitedPlayer.kvs:scoped("gerivia-bot"):set("usedSeconds",48*3600)
+ check(B.start(unlimitedPlayer),"online sem limite inicia mesmo apos uso prolongado")
+ local currentSession=B.active[id].session
+ now=now+25*3600
+ B.tick(id,currentSession)
+ check(B.active[id]~=nil,"online continua apos 24 horas independentemente de VIP")
+ check(B.timeLeftText(unlimitedPlayer):find("sem limite"),"status nao mostra contador limitado")
+ local snap=H.snapshot(unlimitedPlayer,{})
+ check(snap.unlimited and snap.remaining==0,"HUD ilimitado serializa numeros finitos e flag explicita")
+ B.stop(unlimitedPlayer,"teste")
+end
+
+-- Never consume a previously purchased time voucher when online is unlimited.
+function GlobalEvent() return {interval=function()end,register=function()end} end
+dofile(root .. "/lib/gerivia_boosts.lua")
+dofile(root .. "/gerivia/boosts.lua")
+local queryBefore=db.storeQuery
+db.storeQuery=function() error("time voucher must be rejected before touching orders/inventory") end
+local applied,why=Gerivia.Boosts.use(newPlayer({id=90,vip=true}),"bot_120")
+check(not applied and why:find("permanece guardado"),"boost antigo de horas nao e consumido no modo ilimitado")
+db.storeQuery=queryBefore
 
 
 -- ---------- comer sozinho ----------
