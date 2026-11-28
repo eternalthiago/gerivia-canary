@@ -333,7 +333,7 @@ local function usePotion(player, state, name, isMana)
 	-- antes o bot deixava qualquer personagem beber qualquer poção (ex.: nível 8 com ultimate health potion)
 	local problem = Bot.potionProblem(player, name)
 	if problem then
-		Bot.alert(player, "potion-rule", problem .. " Escolha outra poção no !bot.", state)
+		Bot.alert(player, "potion-rule", problem .. " Escolha outra poção no painel do bot.", state)
 		return false
 	end
 	local itemType = ItemType(name)
@@ -1807,7 +1807,7 @@ function Bot.start(player, options)
 	end
 	local s = Bot.getSettings(player)
 	if s.healPotion == "" and s.healSpell == "" then
-		return false, "Configure a cura antes: !bot cura <vida%> <poção> ou !bot curamagia <vida%> <palavras>."
+		return false, "Configure a cura antes: escolha a poção de vida ou a magia de cura no painel do bot."
 	end
 	local potionProblem = s.healPotion ~= "" and Bot.potionProblem(player, s.healPotion)
 	if potionProblem and s.healSpell == "" then

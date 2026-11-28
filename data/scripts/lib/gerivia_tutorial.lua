@@ -22,8 +22,8 @@ Tu.Config = {
 Tu.Steps = {
 	{
 		id = "menu",
-		name = "Abrir o menu",
-		text = "Quase tudo no Gerivia fica no menu. Digite !menu no chat (ou toque no botão Menu) e veja as opções.",
+		name = "Abrir o painel",
+		text = "Quase tudo no Gerivia fica no painel. Toque no botão Gerivia em cima do mapa (no celular, na aba Mais) e veja as opções.",
 		gold = 300,
 	},
 	{
@@ -35,19 +35,19 @@ Tu.Steps = {
 	{
 		id = "claim",
 		name = "Primeiro prêmio",
-		text = "No !menu, abra Missões ou Tasks de caça do dia e resgate um prêmio. A missão Presença já está cumprida: é só resgatar.",
+		text = "No painel Gerivia, abra Missões ou Tasks de caça e resgate um prêmio. A missão Presença já está cumprida: é só resgatar.",
 		gold = 500,
 	},
 	{
 		id = "bot",
 		name = "Ligar o bot",
-		text = "No !menu, abra Bot de hunt, escolha uma poção ou magia de cura e toque em Ligar. O bot caça por você com o personagem online.",
+		text = "No painel do bot, escolha uma poção ou magia de cura e toque em Ligar. O bot caça por você com o personagem online.",
 		gold = 1000,
 	},
 	{
 		id = "idle",
 		name = "Primeira hunt idle",
-		text = "No !menu, abra Hunts idle, escolha uma área e as horas. Você sai do jogo e o personagem caça sozinho. Ao voltar, chega o relatório com XP, gold e itens.",
+		text = "No painel Gerivia, abra Hunts idle, escolha uma área e as horas. Você sai do jogo e o personagem caça sozinho. Ao voltar, chega o relatório com XP, gold e itens.",
 		gold = 1000,
 	},
 }

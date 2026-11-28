@@ -222,7 +222,7 @@ function T.refresh(player, quiet)
 				task.idleKills, task.progress = idle, cur
 				db.query(string.format("UPDATE `gerivia_task_status` SET `online_kills` = %d, `idle_kills` = %d, `progress` = %d, `updated_at` = %d WHERE `player_id` = %d AND `day_key` = %d AND `slot` = %d AND `claimed_at` = 0", task.onlineKills, idle, cur, t, guid, day, slot))
 				if done and before < task.goal and not quiet then
-					player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Task %s cumprida: %d %s. Resgate o prêmio no !menu, em Tasks de caça.", task.tierName or T.tier(task.tier).name, task.goal, task.creature))
+					player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Task %s cumprida: %d %s. Resgate o prêmio no painel Gerivia, em Tasks de caça.", task.tierName or T.tier(task.tier).name, task.goal, task.creature))
 				end
 			end
 			task.done = task.claimedAt > 0 or task.progress >= task.goal

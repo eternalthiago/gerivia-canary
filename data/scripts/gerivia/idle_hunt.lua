@@ -89,7 +89,7 @@ local function checkStart(player, areaId, hours)
 	local c = cfg()
 	local area = Gerivia.getIdleArea(areaId)
 	if not area then
-		return nil, "Área desconhecida. Use !idle para ver a lista."
+		return nil, "Área desconhecida. Veja as áreas no painel Gerivia, em Hunts idle."
 	end
 	if player:getLevel() < math.max(c.minLevel, area.minLevel) then
 		return nil, "Você precisa de nível " .. math.max(c.minLevel, area.minLevel) .. " para esta área."

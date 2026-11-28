@@ -52,6 +52,7 @@ send({ a = "hello" })
 | `route_remove` | `index` (1 = primeiro) | Apaga um ponto. |
 | `route_clear` | | Apaga a rota. |
 | `sell_search` | `q` (2 a 40 letras) | **VIP**. Busca na tabela de venda por parte do nome. Responde só com `sell_search` (sem `state`). |
+| `private_choose` | `id` (hunt ou `"public"`) | **VIP**. Escolhe o respawn privado (`options.privateRooms`) ou volta para o mapa aberto. Com o bot ligado troca de sala na hora (`Gerivia.PrivateHunt.choose`). |
 
 Depois de toda ação (menos `bye`, `off` e `sell_search`), o servidor responde com um `state`.
 Se a ação foi recusada, antes vem um `error` com o motivo.
@@ -92,6 +93,7 @@ Se a ação foi recusada, antes vem um `error` com o motivo.
 | `enemyAlert` | booleano | Aviso de inimigo na tela (alerta `enemy`). |
 | `fleeAt` | número | Com inimigo à vista e vida abaixo dessa %, o bot recua do inimigo mais perto (modo `flee`). |
 | `refillList` | lista de `{item, amount}` | **VIP** (compra automática). Itens do catálogo `vip.supplyCatalog` (poções, runas, munição), quantidade até `options.maxRefillPerItem`. O bot só compra os que o personagem consegue usar (nível, magic level, vocação). |
+| `eatEnabled` | booleano | Comer sozinho a comida da mochila (`options.foods`, na ordem). |
 
 Para ligar, o personagem precisa ter cura configurada (poção de vida ou magia de cura);
 senão vem `error` com "Configure a cura antes...".
@@ -139,6 +141,13 @@ Tudo do `status` (abaixo) mais:
   }
 }
 ```
+
+Também em `options` (painel do cliente, aba Hunt, Guerra e barra do bot):
+`privateRooms` (VIP: `{id, name, minLevel, free, total, dynamic}`), `privateRoom` (id escolhido, `""` =
+mapa aberto), `nearbyGuilds` (guilds dos jogadores na tela, menos a sua, para marcar como inimiga),
+`foods` (comidas que o bot come) e `itemIds` (`{nome: id}` de poções, runas e comidas, para o ícone).
+No `status`: `runes` (runa de ataque na mochila), `food` (comida na mochila) e `foodSeconds`
+(regeneração que falta).
 
 Campos de texto vazios (`""`) significam "nenhum". Listas vazias vêm como `[]`.
 `options.attackSpells` e `healSpells` trazem **só** as magias que o personagem consegue

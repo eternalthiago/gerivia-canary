@@ -12,7 +12,7 @@ Mapa, cliente e gráficos não fazem parte deste repositório.
 | Loot automático | `config.lua.dist` (`autoLoot = true`, `autoBank = true`) + `newbie_vip.lua` | Ligado por padrão para todo personagem; `!autoloot off/on/all`. Ouro vai para o banco. |
 | Bônus de iniciante (7 dias) | `data/scripts/gerivia/newbie_vip.lua` | +50% XP e 20% de chance de rolagem extra de loot nos 7 primeiros dias da conta; também vale no idle. |
 | 24 h de VIP grátis | `data/scripts/gerivia/newbie_vip.lua` | No primeiro login de cada conta, uma vez. |
-| Menus no jogo | `data/scripts/gerivia/menus.lua` | `!menu` abre a janela do Gerivia (o botão "Menu" do cliente só envia `!menu`). Hunts idle com estimativa e escolha de horas; bot com cura, mana, magias (só as que o personagem sabe), alvos (criaturas na tela), rota, respawn privado, venda e reposição VIP. `!idle` e `!bot` sem parâmetros abrem o menu de cada um. |
+| Menus no jogo | `data/scripts/gerivia/menus.lua` | Janelas antigas, hoje só para GM (depuração) e jogador sem o cliente web: no cliente web tudo fica no painel com botões (`panel_hud.lua`, opcode 203, `gerivia/docs/painel-protocolo.md`) e `!menu`, `!bot`, `!idle`, `!missoes`... abrem a tela nova. Hunts idle com estimativa e escolha de horas; bot com cura, mana, magias (só as que o personagem sabe), alvos (criaturas na tela), rota, respawn privado, venda e reposição VIP. `!idle` e `!bot` sem parâmetros abrem o menu de cada um. |
 | Respawn privado do bot (VIP) | `data/scripts/gerivia/private_hunt.lua`, `data/scripts/lib/gerivia_private_hunt_config.lua` | O VIP escolhe a hunt no menu; ao ligar o bot vai para uma sala só dele, com criaturas que renascem a cada 30 s. Ao desligar, sair ou morrer, a sala é liberada. **As salas precisam ser montadas no mapa** e cadastradas no config (entrada, limites, pontos de spawn e rota). |
 | Respawn dividido (sem VIP) | `online_bot.lua` (`shareRespawn`) | Sem VIP o bot caça no mapa normal. Com outro jogador no respawn ele não ataca criatura que está brigando com o outro ou que está mais perto dele. |
 | Bot online (idle com o personagem logado) | `data/scripts/gerivia/online_bot.lua`, `data/scripts/lib/gerivia_bot_config.lua` | `!bot` mostra status e comandos. Alvo, magias de ataque, cura por magia e poção, mana, rota (cavebot) e loot automático. Anda com `player:autoWalk` (caminhada suave) e, sem rota, explora sozinho em volta de onde foi ligado (`walkMode`: auto, route, explore, stay). Limite de 3 h/dia (VIP 8 h). |
@@ -54,6 +54,7 @@ luajit gerivia/tests/achievements_db.lua data/scripts       # conquistas (regras
 luajit gerivia/tests/boosts_db.lua data/scripts             # boosts (regras, idle turbinada); com GERIVIA_TEST_DB roda os SQLs
 luajit gerivia/tests/missions_db.lua data/scripts           # missões diárias e semanais; idem com GERIVIA_TEST_DB
 python3 gerivia/tools/gerar_precos_venda.py --check         # tabela de venda do bot igual aos NPCs (rode sem --check para gerar)
+luajit gerivia/tests/panel_mock.lua data/scripts            # painel do cliente (opcode 203): telas, validação e comandos antigos
 ```
 
 O mercado é testado contra um MariaDB de verdade (procedures, corrida entre duas compras, menus e comandos):

@@ -77,7 +77,7 @@ local function finish(player)
 	if boostId and B and B.Config.enabled and B.product(boostId) then
 		local acc = player:getAccountId()
 		if count(string.format("SELECT COUNT(*) AS `c` FROM `gerivia_boosts` WHERE `account_id` = %d AND `source` = 'tutorial'", acc)) == 0 and B.grant(acc, boostId, 1, "tutorial", "conta") then
-			parts[#parts + 1] = B.product(boostId).name .. " (em !menu > Boosts)"
+			parts[#parts + 1] = B.product(boostId).name .. " (no painel Gerivia, em Boosts)"
 		end
 	end
 	if CONST_ME_FIREWORK_YELLOW then
@@ -138,6 +138,22 @@ function Tu.check(player)
 	if not done.idle and count(string.format("SELECT COUNT(*) AS `c` FROM `idle_hunts` WHERE `player_id` = %d", guid)) > 0 then
 		Tu.mark(player, "idle")
 	end
+end
+
+-- Painel do cliente (panel_hud.lua) ----------------------------------------------------------
+
+function Tu.restart(player)
+	store(player):set("state", "active")
+	Tu.online[player:getId()] = true
+end
+
+function Tu.skip(player)
+	store(player):set("state", "skipped")
+	Tu.online[player:getId()] = nil
+end
+
+function Tu.killsDone(player)
+	return store(player):get("kills") or 0
 end
 
 -- Janelas -----------------------------------------------------------------------------------
@@ -209,13 +225,13 @@ function Tu.show(player)
 		{
 			"Pular tutorial",
 			function(p)
-				window(p, "Pular o tutorial?", "Você não recebe os prêmios que faltam. Dá para recomeçar depois com !tutorial.", {}, {
+				window(p, "Pular o tutorial?", "Você não recebe os prêmios que faltam. Dá para recomeçar depois no painel Gerivia, em Primeiros passos.", {}, {
 					{
 						"Pular",
 						function(pp)
 							store(pp):set("state", "skipped")
 							Tu.online[pp:getId()] = nil
-							pp:sendTextMessage(MESSAGE_EVENT_ADVANCE, "Tutorial pulado. Use !tutorial se quiser voltar a ele.")
+							pp:sendTextMessage(MESSAGE_EVENT_ADVANCE, "Tutorial pulado. Dá para voltar a ele no painel Gerivia, em Primeiros passos.")
 						end,
 					},
 					{
