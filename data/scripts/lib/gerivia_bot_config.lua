@@ -121,35 +121,38 @@ Gerivia.BotConfig = {
 		["ultimate spirit potion"] = { 250, 350 },
 	},
 
-	-- Comer sozinho: quando a regeneração (comida) estiver abaixo de eatBelowSeconds,
-	-- o bot come um item da mochila, na ordem desta lista. seconds = o mesmo que a
-	-- comida dá na mão (data/scripts/actions/items/foods.lua: valor x 12).
+	-- Comer sozinho: o bot mantém o estômago cheio como um jogador. Sempre que a regeneração
+	-- (comida) está abaixo de eatBelowSeconds e a próxima comida cabe no teto, come um item da
+	-- mochila, na ordem desta lista (a melhor primeiro). seconds = o mesmo que a comida dá na mão
+	-- (data/scripts/actions/items/foods.lua: valor x 12); say = o texto de quando se come na mão.
 	eat = {
 		enabled = true,
-		checkEveryMs = 5000,
-		eatBelowSeconds = 300, -- come quando faltar menos de 5 min de regeneração
+		checkEveryMs = 5000, -- de quanto em quanto tempo confere a regeneração
+		eatAgainMs = 1500, -- depois de comer, espera isto para comer o próximo (enche o estômago em segundos)
+		eatBelowSeconds = 1200, -- = maxSeconds: come sempre que couber (antes: só abaixo de 5 min)
+		alertBelowSeconds = 300, -- avisa "acabou a comida" só quando faltar menos de 5 min
 		maxSeconds = 1200, -- teto do jogo ("You are full.")
 		foods = {
-			{ id = 3583, name = "dragon ham", seconds = 720 },
-			{ id = 3582, name = "ham", seconds = 360 },
-			{ id = 3726, name = "orange mushroom", seconds = 360 },
-			{ id = 3725, name = "brown mushroom", seconds = 264 },
-			{ id = 3580, name = "northern pike", seconds = 204 },
-			{ id = 3577, name = "meat", seconds = 180 },
-			{ id = 3578, name = "fish", seconds = 144 },
-			{ id = 3586, name = "orange", seconds = 156 },
-			{ id = 3579, name = "salmon", seconds = 120 },
-			{ id = 3600, name = "bread", seconds = 120 },
-			{ id = 3607, name = "cheese", seconds = 108 },
-			{ id = 3723, name = "white mushroom", seconds = 108 },
-			{ id = 3592, name = "grapes", seconds = 108 },
-			{ id = 3587, name = "banana", seconds = 96 },
-			{ id = 3602, name = "brown bread", seconds = 96 },
-			{ id = 3585, name = "red apple", seconds = 72 },
-			{ id = 3596, name = "tomato", seconds = 72 },
-			{ id = 3584, name = "pear", seconds = 60 },
-			{ id = 3595, name = "carrot", seconds = 60 },
-			{ id = 3724, name = "red mushroom", seconds = 48 },
+			{ id = 3583, name = "dragon ham", seconds = 720, say = "Chomp." },
+			{ id = 3582, name = "ham", seconds = 360, say = "Chomp." },
+			{ id = 3726, name = "orange mushroom", seconds = 360, say = "Munch." },
+			{ id = 3725, name = "brown mushroom", seconds = 264, say = "Munch." },
+			{ id = 3580, name = "northern pike", seconds = 204, say = "Munch." },
+			{ id = 3577, name = "meat", seconds = 180, say = "Munch." },
+			{ id = 3578, name = "fish", seconds = 144, say = "Munch." },
+			{ id = 3586, name = "orange", seconds = 156, say = "Yum." },
+			{ id = 3579, name = "salmon", seconds = 120, say = "Mmmm." },
+			{ id = 3600, name = "bread", seconds = 120, say = "Crunch." },
+			{ id = 3607, name = "cheese", seconds = 108, say = "Smack." },
+			{ id = 3723, name = "white mushroom", seconds = 108, say = "Munch." },
+			{ id = 3592, name = "grapes", seconds = 108, say = "Yum." },
+			{ id = 3587, name = "banana", seconds = 96, say = "Yum." },
+			{ id = 3602, name = "brown bread", seconds = 96, say = "Crunch." },
+			{ id = 3585, name = "red apple", seconds = 72, say = "Yum." },
+			{ id = 3596, name = "tomato", seconds = 72, say = "Munch." },
+			{ id = 3584, name = "pear", seconds = 60, say = "Yum." },
+			{ id = 3595, name = "carrot", seconds = 60, say = "Crunch." },
+			{ id = 3724, name = "red mushroom", seconds = 48, say = "Munch." },
 		},
 	},
 
