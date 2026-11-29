@@ -56,6 +56,42 @@ CREATE TABLE IF NOT EXISTS `gerivia_bot_sessions` (
     CONSTRAINT `gerivia_bot_sessions_players_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+ALTER TABLE `gerivia_bot_sessions` ADD COLUMN IF NOT EXISTS `rotation` tinyint(1) NOT NULL DEFAULT 0;
+
+-- Revezamento de personagens no bot (data/scripts/gerivia/bot_rotation.lua).
+CREATE TABLE IF NOT EXISTS `gerivia_bot_rotation` (
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `status` enum('off','running','paused','done') NOT NULL DEFAULT 'off',
+    `current_player_id` int(11) NULL DEFAULT NULL,
+    `turn_started_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    `turn_target_stamina` int(11) NOT NULL DEFAULT 0,
+    `loop` tinyint(1) NOT NULL DEFAULT 1,
+    `on_death` enum('skip','stop') NOT NULL DEFAULT 'skip',
+    `pause_reason` varchar(100) NOT NULL DEFAULT '',
+    `request` enum('','pause','resume','stop','skip') NOT NULL DEFAULT '',
+    `updated_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_bot_rotation_pk` PRIMARY KEY (`account_id`),
+    INDEX `gerivia_bot_rotation_status` (`status`),
+    CONSTRAINT `gerivia_bot_rotation_account_fk` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `gerivia_bot_rotation_slots` (
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `position` tinyint(3) UNSIGNED NOT NULL,
+    `player_id` int(11) NOT NULL,
+    `enabled` tinyint(1) NOT NULL DEFAULT 1,
+    `stamina_mode` enum('spend','floor') NOT NULL DEFAULT 'floor',
+    `stamina_minutes` int(11) NOT NULL DEFAULT 2340,
+    `hunt` varchar(40) NOT NULL DEFAULT 'here',
+    `state` varchar(20) NOT NULL DEFAULT 'waiting',
+    `state_reason` varchar(100) NOT NULL DEFAULT '',
+    `last_turn_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_bot_rotation_slots_pk` PRIMARY KEY (`account_id`, `position`),
+    UNIQUE INDEX `gerivia_bot_rotation_slots_player` (`player_id`),
+    CONSTRAINT `gerivia_bot_rotation_slots_account_fk` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `gerivia_bot_rotation_slots_player_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Conquistas (catálogo copiado do Lua na inicialização e conquistas de cada personagem).
 CREATE TABLE IF NOT EXISTS `gerivia_achievement_defs` (
     `id` varchar(32) NOT NULL,

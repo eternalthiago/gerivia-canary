@@ -18,6 +18,9 @@
 #include "game/game.hpp"
 #include "game/scheduling/dispatcher.hpp"
 #include "io/io_bosstiary.hpp"
+#include "io/iologindata.hpp"
+#include "io/functions/iologindata_load_player.hpp"
+#include "creatures/players/management/ban.hpp"
 #include "io/iobestiary.hpp"
 #include "items/item.hpp"
 #include "lua/callbacks/events_callbacks.hpp"
@@ -84,6 +87,7 @@ void GameFunctions::init(lua_State* L) {
 	Lua::registerMethod(L, "Game", "hasDistanceEffect", GameFunctions::luaGameHasDistanceEffect);
 	Lua::registerMethod(L, "Game", "hasEffect", GameFunctions::luaGameHasEffect);
 	Lua::registerMethod(L, "Game", "getOfflinePlayer", GameFunctions::luaGameGetOfflinePlayer);
+	Lua::registerMethod(L, "Game", "loginBotCharacter", GameFunctions::luaGameLoginBotCharacter);
 	Lua::registerMethod(L, "Game", "getNormalizedPlayerName", GameFunctions::luaGameGetNormalizedPlayerName);
 	Lua::registerMethod(L, "Game", "getNormalizedGuildName", GameFunctions::luaGameGetNormalizedGuildName);
 
@@ -834,6 +838,76 @@ int GameFunctions::luaGameGetOfflinePlayer(lua_State* L) {
 		Lua::setMetatable(L, -1, "Player");
 	}
 
+	return 1;
+}
+
+/***
+ * Gerivia: revezamento do bot. Coloca um personagem no mundo sem cliente, como o login
+ * normal (ProtocolGame::login), com as mesmas recusas. O onLogin roda; se ele recusar
+ * (por exemplo, personagem anunciado no mercado), o personagem sai e a função devolve nil.
+ * Um cliente pode se ligar depois a este personagem pelo login normal (foundPlayer).
+ * @function Game.loginBotCharacter
+ * @param guid number
+ * @return Player|nil, string|nil (motivo)
+ */
+int GameFunctions::luaGameLoginBotCharacter(lua_State* L) {
+	// Game.loginBotCharacter(guid)
+	const auto guid = Lua::getNumber<uint32_t>(L, 1);
+	auto fail = [L](const std::string &why) {
+		lua_pushnil(L);
+		Lua::pushString(L, why);
+		return 2;
+	};
+	if (guid == 0) {
+		return fail("personagem inválido");
+	}
+	if (g_game().getGameState() != GAME_STATE_NORMAL) {
+		return fail("servidor fechado");
+	}
+	if (g_game().getPlayerByGUID(guid)) {
+		return fail("personagem já está online");
+	}
+	const std::string name = IOLoginData::getNameByGuid(guid);
+	if (name.empty()) {
+		return fail("personagem não existe");
+	}
+
+	auto player = std::make_shared<Player>(nullptr);
+	player->setName(name);
+	player->setID();
+	if (!IOLoginDataLoad::preLoadPlayer(player, name)) {
+		return fail("personagem não pôde ser carregado");
+	}
+	if (IOBan::isPlayerNamelocked(player->getGUID())) {
+		return fail("personagem com namelock");
+	}
+	if (g_configManager().getBoolean(ONLY_PREMIUM_ACCOUNT) && !player->isPremium()) {
+		return fail("conta sem premium");
+	}
+	const auto maxOnline = static_cast<size_t>(g_configManager().getNumber(MAX_PLAYERS_PER_ACCOUNT));
+	if (g_game().getPlayersByAccount(player->getAccount()).size() >= maxOnline) {
+		return fail("outro personagem da conta está online");
+	}
+	BanInfo banInfo;
+	if (!player->hasFlag(PlayerFlags_t::CannotBeBanned) && IOBan::isAccountBanned(player->getAccountId(), banInfo)) {
+		return fail("conta banida");
+	}
+	if (!IOLoginData::loadPlayerById(player, player->getGUID(), false)) {
+		return fail("personagem não pôde ser carregado");
+	}
+
+	player->setGeriviaRotation(true);
+	const bool placed = g_game().placeCreature(player, player->getLoginPosition()) || g_game().placeCreature(player, player->getTemplePosition(), false, true);
+	if (!placed) {
+		return fail("posição do templo inválida");
+	}
+	if (player->isRemoved()) {
+		return fail("o login recusou o personagem");
+	}
+	player->markLoginWithoutClient();
+
+	Lua::pushUserdata<Player>(L, player);
+	Lua::setMetatable(L, -1, "Player");
 	return 1;
 }
 

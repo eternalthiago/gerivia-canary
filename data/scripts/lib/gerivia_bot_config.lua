@@ -80,6 +80,18 @@ Gerivia.BotConfig = {
 		stuckMs = 4000, -- parado esse tempo sem chegar: troca o destino
 	},
 
+	-- Revezamento de personagens da conta (bot_rotation.lua, gerivia/docs/revezamento-plano.md)
+	rotation = {
+		enabled = true,
+		vipOnly = true,
+		maxSlots = 5, -- personagens na fila
+		minAboveTarget = 30, -- minutos de stamina acima do alvo para começar uma vez
+		warnSeconds = 10, -- aviso ao cliente aberto antes de trocar
+		resumeDelaySeconds = 120, -- depois de ligar o servidor, espera isso para retomar
+		requestPollSeconds = 30, -- pedidos do site (pausar, parar...)
+		maxHoursPerDay = 0, -- 0 = sem teto (decisão do Thiago, 28/11)
+	},
+
 	-- HUD do cliente web (canal "extended opcode", ver gerivia/docs/bot-hud-protocolo.md)
 	hud = {
 		enabled = true,

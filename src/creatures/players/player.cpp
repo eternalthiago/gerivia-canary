@@ -6534,6 +6534,14 @@ void Player::onIdleStatus() {
 	}
 }
 
+void Player::markLoginWithoutClient() {
+	// Gerivia: o que o ProtocolGame::login faz depois de colocar o personagem no mapa.
+	lastIP = 0;
+	lastLoginSaved = std::max<time_t>(time(nullptr), lastLoginSaved + 1);
+	loginProtectionTime = OTSYS_TIME() + g_configManager().getNumber(LOGIN_PROTECTION_TIME);
+	resetIdleTime();
+}
+
 void Player::onPlacedCreature() {
 	// scripting event - onLogin
 	if (!g_creatureEvents().playerLogin(static_self_cast<Player>())) {

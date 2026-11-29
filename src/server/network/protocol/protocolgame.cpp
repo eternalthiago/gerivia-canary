@@ -975,6 +975,15 @@ void ProtocolGame::login(const std::string &name, uint32_t accountId, OperatingS
 			return;
 		}
 
+		// Gerivia: personagem do revezamento do bot ocupa a vaga da conta. Entrar em outro
+		// personagem da conta tira ele do jogo (salvo); o Lua pausa o revezamento no onLogin.
+		for (const auto &accountPlayer : g_game().getPlayersByAccount(player->getAccount())) {
+			if (accountPlayer->isGeriviaRotation() && !accountPlayer->isRemoved()) {
+				g_logger().info("[Gerivia] revezamento: {} saiu porque a conta entrou com {}", accountPlayer->getName(), name);
+				accountPlayer->removePlayer(true);
+			}
+		}
+
 		auto onlineCount = g_game().getPlayersByAccount(player->getAccount()).size();
 		auto maxOnline = g_configManager().getNumber(MAX_PLAYERS_PER_ACCOUNT);
 		if (player->getAccountType() < ACCOUNT_TYPE_GAMEMASTER && onlineCount >= maxOnline) {
