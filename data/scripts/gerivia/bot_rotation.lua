@@ -180,6 +180,44 @@ local function closing()
 	return Game.getGameState and Game.getGameState() ~= GAME_STATE_NORMAL
 end
 
+-- Fila de trocas -------------------------------------------------------------------
+-- Cada troca salva um personagem e carrega outro do banco (uns 70 ms no teste de carga). Muitas
+-- no mesmo instante (fim de vez de várias contas juntas, retomada depois do Server Save) travavam
+-- o servidor por segundos: 50 juntas = 3,6 s. Aqui sai no máximo uma a cada rotation.switchGapMs.
+
+Rot.switchQueue = Rot.switchQueue or {}
+
+local function runSwitchQueue()
+	Rot.switchRunner = nil
+	local q = Rot.switchQueue
+	local nowMs = systemTime()
+	local idx
+	for i, e in ipairs(q) do
+		if e.at <= nowMs then
+			idx = i
+			break
+		end
+	end
+	if idx then
+		local e = table.remove(q, idx)
+		local ok, err = pcall(e.fn)
+		if not ok then
+			logger.error("[Gerivia] Revezamento: erro na troca: {}", tostring(err))
+		end
+	end
+	if #q > 0 then
+		Rot.switchRunner = addEvent(runSwitchQueue, idx and (rc().switchGapMs or 400) or 100)
+	end
+end
+
+-- Agenda fn para daqui a pelo menos delayMs, respeitando o intervalo entre trocas.
+function Rot.queueSwitch(delayMs, fn)
+	table.insert(Rot.switchQueue, { at = systemTime() + (delayMs or 0), fn = fn })
+	if not Rot.switchRunner then
+		Rot.switchRunner = addEvent(runSwitchQueue, 100)
+	end
+end
+
 -- Vez ----------------------------------------------------------------------------
 
 local function removeQuietly(p)
@@ -345,7 +383,8 @@ function Rot.endTurn(acc, slotState, reason)
 		Gerivia.BotHud.send(p, { t = "rotate", next = nextName, ["in"] = warn })
 	end
 	Rot.push(acc)
-	addEvent(function(accountId, guid)
+	local accountId, guid = acc.id, nextSlot.id
+	Rot.queueSwitch(warn * 1000, function()
 		local a = Rot.accounts[accountId]
 		if not a then
 			return
@@ -358,7 +397,7 @@ function Rot.endTurn(acc, slotState, reason)
 		if s then
 			Rot.beginTurn(a, s)
 		end
-	end, warn * 1000 + 100, acc.id, nextSlot.id)
+	end)
 end
 
 function Rot.pause(acc, reason)
@@ -731,9 +770,9 @@ function startup.onStartup()
 		rowsOf("SELECT `account_id` FROM `gerivia_bot_rotation` WHERE `status` = 'running'", function(r)
 			ids[#ids + 1] = Result.getNumber(r, "account_id")
 		end)
-		for i, accountId in ipairs(ids) do
-			addEvent(function(id)
-				local acc = Rot.load(id)
+		for _, accountId in ipairs(ids) do
+			Rot.queueSwitch(0, function()
+				local acc = Rot.load(accountId)
 				if acc.status ~= "running" then
 					return
 				end
@@ -743,7 +782,7 @@ function startup.onStartup()
 				else
 					Rot.advance(acc, s)
 				end
-			end, (i - 1) * 500, accountId)
+			end)
 		end
 		if #ids > 0 then
 			logger.info("[Gerivia] Revezamento: retomando {} conta(s)", #ids)

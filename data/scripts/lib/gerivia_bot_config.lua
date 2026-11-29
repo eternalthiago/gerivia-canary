@@ -87,6 +87,7 @@ Gerivia.BotConfig = {
 		maxSlots = 5, -- personagens na fila
 		minAboveTarget = 30, -- minutos de stamina acima do alvo para começar uma vez
 		warnSeconds = 10, -- aviso ao cliente aberto antes de trocar
+		switchGapMs = 400, -- no máximo uma troca de personagem a cada 400 ms no servidor todo
 		resumeDelaySeconds = 120, -- depois de ligar o servidor, espera isso para retomar
 		requestPollSeconds = 30, -- pedidos do site (pausar, parar...)
 		maxHoursPerDay = 0, -- 0 = sem teto (decisão do Thiago, 28/11)

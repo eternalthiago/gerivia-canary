@@ -1,6 +1,6 @@
 # Revezamento de personagens no bot (plano)
 
-Status: **aprovado pelo Thiago em 28/11; fases 0 a 2 implementadas em 29/11** (servidor e cliente web; site/app/admin à parte).
+Status: **aprovado pelo Thiago em 28/11; fases 0 a 4 implementadas e testadas localmente em 29/11** (servidor: este repositório; cliente: gerivia-webclient patch 0026; site, app e /admin: gerivia-site). Não publicado.
 
 ## O que é
 
@@ -267,6 +267,21 @@ Configuração em `gerivia_bot_config.lua`:
 - Achado: o Canary tira quem está sem cliente por "ping timeout" em 60 s quando pode sair (fora de
   combate) e limpa o alvo a cada 5 s. Para o personagem do revezamento isso foi desligado em
   `Player::sendPing`. O bot com o jogo fechado de antes (sem revezamento) continua como era.
+
+## Teste de carga (fase 4, 29/11, Canary local com 2 CPUs)
+
+50 contas VIP com 3 personagens cada, revezando ao mesmo tempo (50 personagens sem cliente com o bot ligado).
+Medida: atraso do relógio de eventos do Lua (sondagem a cada 50 ms; sem carga dá 50 ms de média e 59 ms de máximo).
+
+| Momento | Média | Máximo |
+|---|---|---|
+| Retomada das 50 filas depois de reiniciar | 50,7 ms | 418 ms (uma vez, junto com a inicialização) |
+| 50 personagens caçando, sem troca | 50,3 ms | 55 a 73 ms |
+| 50 fins de vez no mesmo instante, **sem** fila de trocas | 112 ms | **3.617 ms** |
+| 50 fins de vez no mesmo instante, **com** fila de trocas (1 a cada 400 ms) | 52 ms | 126 ms |
+
+Cada troca salva um personagem e carrega outro do banco (uns 70 ms); por isso todas as trocas passam por
+uma fila (`rotation.switchGapMs`). Com 50 trocas juntas, a última acontece uns 20 s depois do previsto.
 
 ## Fora do escopo agora
 

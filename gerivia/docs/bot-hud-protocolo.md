@@ -328,4 +328,6 @@ gravando `request` (`pause`, `resume`, `skip`, `stop`); o servidor lê a cada
 e as trocas viram alertas `kind = 'rotation'` em `gerivia_alerts`.
 
 Depois de reiniciar (Server Save, publicação), o servidor espera `rotation.resumeDelaySeconds` e
-coloca de novo o personagem da vez de cada conta com a fila rodando, uma conta a cada 0,5 s.
+coloca de novo o personagem da vez de cada conta com a fila rodando. Todas as trocas (fim de vez e
+retomada) passam por uma fila: no máximo uma a cada `rotation.switchGapMs` (400 ms) no servidor todo,
+porque cada troca salva e carrega um personagem do banco (50 trocas no mesmo instante travavam 3,6 s).
