@@ -430,6 +430,67 @@ def read_live_commit(cfg, name, comp, repo):
     return repo.resolve(raw), raw
 
 
+def state_path(cfg, name):
+    return os.path.join(cfg["deploy_dir"], "state", name + ".json")
+
+
+def running_image(comp):
+    """(id da imagem, nome, criada em) do container no ar, ou (None, None, None)."""
+    c = inspect("container", comp["container"])
+    if not c:
+        return None, None, None
+    img = inspect("image", c["Image"]) or {}
+    return c["Image"], c["Config"].get("Image"), (img.get("Created") or "")[:16].replace("T", " ")
+
+
+def save_image_state(cfg, name, commit, how):
+    """Guarda qual imagem o painel deixou rodando (publicar, voltar ou marcar)."""
+    comp = cfg["components"][name]
+    if comp["mode"] != "auto":
+        return
+    image_id, image, _ = running_image(comp)
+    os.makedirs(os.path.join(cfg["deploy_dir"], "state"), exist_ok=True)
+    with open(state_path(cfg, name), "w") as f:
+        json.dump({"commit": commit, "image_id": image_id, "image": image, "how": how, "at": stamp()}, f, indent=2)
+
+
+def known_image(cfg, name):
+    """Imagem registrada pelo painel; sem registro, adota a da última publicação feita pela ferramenta."""
+    try:
+        with open(state_path(cfg, name)) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        pass
+    rel = cfg["releases_dir"]
+    if os.path.isdir(rel):
+        for d in sorted((x for x in os.listdir(rel) if x.startswith("deploy-") and x.endswith("-" + name)), reverse=True):
+            try:
+                info = json.load(open(os.path.join(rel, d, "info.json")))
+            except (OSError, ValueError):
+                continue
+            if info.get("result") == "feito":
+                return {"commit": info["to_commit"], "image": info["image"], "image_id": None}
+            if info.get("result") == "voltado":
+                return {"commit": info["from_commit"], "image": info["prev_image"], "image_id": None}
+    return None
+
+
+def outside_change(cfg, name):
+    """Mensagem se o container roda uma imagem que o painel não publicou (alguém publicou à mão); senão None."""
+    comp = cfg["components"][name]
+    if comp["mode"] != "auto":
+        return None
+    image_id, image, created = running_image(comp)
+    if not image_id:
+        return f"o container {comp['container']} não existe"
+    k = known_image(cfg, name)
+    if k and ((k.get("image_id") and k["image_id"] == image_id) or (not k.get("image_id") and k.get("image") == image)):
+        return None
+    return (f"o container {comp['container']} roda a imagem {image} (criada {created} UTC), que não foi publicada "
+            f"pelo painel: alguém publicou à mão. Publicar a {comp['branch']} agora pode tirar essa mudança do ar. "
+            f"Leve a mudança para a {comp['branch']} e registre na VM: gerivia-deploy marcar {name} <commit> --forcar")
+
+
 def component_status(cfg, name, repo, fetch=True):
     comp = cfg["components"][name]
     st = {"component": name, "label": comp["label"], "repo": github_url(comp["repo"]) or comp["repo"],
@@ -452,8 +513,10 @@ def component_status(cfg, name, repo, fetch=True):
         st["message"] = (f"o commit no ar ({raw}) não está no GitHub" if raw else
                          "não sei qual commit está no ar: rode `gerivia-deploy marcar " + name + " <commit>` na VM")
         return st
+    outside = outside_change(cfg, name)
     if live == main:
-        st["state"] = "em_dia"
+        st["state"] = "divergente" if outside else "em_dia"
+        st["message"] = outside
         st["pending"] = {"commits": [], "more": 0, "changes": {"files": 0}}
         return st
     # contagem pela linha da main (cada PR mergeado conta 1), igual à lista mostrada
@@ -468,6 +531,9 @@ def component_status(cfg, name, repo, fetch=True):
         st["state"] = "divergente"
         st["message"] = (f"o que está no ar tem {behind} commit(s) que não estão na {comp['branch']}: "
                          f"publicar a {comp['branch']} tiraria isso do ar. Faça o merge na {comp['branch']} antes.")
+    elif outside:
+        st["state"] = "divergente"
+        st["message"] = outside
     else:
         st["state"] = "pendente" if ahead else "em_dia"
     return st
@@ -556,6 +622,11 @@ class Deployer:
         if repo.count(f"{sha}..{live}") and not self.force:
             raise DeployError(f"o que está no ar ({live[:9]}) tem commits que não estão em {sha[:9]}; "
                               f"faça o merge na {comp['branch']} antes (ou --forcar no terminal)")
+        outside = outside_change(cfg, name)
+        if outside:
+            if not self.force:
+                raise DeployError(outside)
+            log("AVISO (--forcar): " + outside)
         log(f"no ar: {live[:9]}  ->  vai publicar: {sha[:9]} ({repo.count(f'{live}..{sha}')} commit(s))")
 
         log("conferindo se a pasta no ar é mesmo o commit registrado ...")
@@ -644,6 +715,7 @@ class Deployer:
         info["downtime_s"] = round(downtime, 1)
         info["finished"] = stamp()
         self.write_info(rel_dir, info)
+        save_image_state(cfg, name, sha, f"publicar {ts}")
         log(f"publicado: {comp['label']} {sha[:9]} (fora do ar ~{downtime:.0f} s)")
         log(f"para voltar: gerivia-deploy voltar {name}   (container {info['old_container']}, código {info['prev_dir']})")
         return {"result": "feito", "summary": f"{live[:9]} -> {sha[:9]}, fora ~{downtime:.0f} s"}
@@ -730,6 +802,7 @@ class Deployer:
             info["result"] = "voltado"
             info["rolled_back"] = ts
             json.dump(info, open(p, "w"), indent=2)
+            save_image_state(cfg, name, info["from_commit"], f"voltar {ts}")
             log(f"voltou em {time.time() - t0:.0f} s; {'pronto' if ok else 'NÃO confirmou que está pronto'}. "
                 f"Container ruim guardado: {comp['container']}-bad-{ts}")
             return {"result": "feito" if ok else "falhou", "summary": f"voltou para {info['from_commit'][:9]}"}
@@ -743,19 +816,37 @@ class Deployer:
         sha = repo.resolve(rev)
         if not sha:
             raise DeployError(f"commit {rev} não encontrado no GitHub")
-        if comp["mode"] == "auto" and not self.force:
+        if comp["mode"] == "auto":
             os.makedirs(os.path.join(cfg["deploy_dir"], "stage"), exist_ok=True)
             a, b, c = self.drift(repo, comp, sha)
             if a or b or c:
-                raise DeployError(f"{comp['live_dir']} não é igual a {sha[:9]}: {len(c)} mudados "
-                                  f"({', '.join(c[:5])}), {len(b)} só no ar ({', '.join(b[:5])}), {len(a)} faltando "
-                                  f"({', '.join(a[:5])}). Use --forcar para marcar assim mesmo.")
+                diff = (f"{comp['live_dir']} não é igual a {sha[:9]}: {len(c)} mudados ({', '.join(c[:5])}), "
+                        f"{len(b)} só no ar ({', '.join(b[:5])}), {len(a)} faltando ({', '.join(a[:5])})")
+                if not self.force:
+                    raise DeployError(diff + ". Se a imagem no ar já é este commit (publicado à mão), use --forcar: "
+                                             "a pasta é trocada pelo commit (a antiga fica guardada) e a imagem no ar "
+                                             "fica registrada.")
+                ts = stamp()
+                stage = os.path.join(cfg["deploy_dir"], "stage", f"{name}-marcar-{ts}")
+                repo.export(sha, stage)
+                for rel in comp["prod_files"]:
+                    src = os.path.join(comp["live_dir"], rel)
+                    if os.path.exists(src):
+                        os.makedirs(os.path.dirname(os.path.join(stage, rel)), exist_ok=True)
+                        shutil.copy2(src, os.path.join(stage, rel))
+                prev = f"{comp['live_dir']}.prev-marcar-{ts}"
+                os.rename(comp["live_dir"], prev)
+                os.rename(stage, comp["live_dir"])
+                log(f"AVISO (--forcar): {diff}")
+                log(f"pasta trocada pelo commit {sha[:9]}; a anterior ficou em {prev}")
         path = comp.get("live_commit_file") or os.path.join(comp["live_dir"], ".gerivia-commit")
         if comp["mode"] != "auto" and not os.access(os.path.dirname(path), os.W_OK):
             raise DeployError(f"sem permissão em {path}: rode `echo {sha} | sudo tee {path}`")
         with open(path, "w") as f:
             f.write(sha + "\n")
-        log(f"{comp['label']}: marcado {sha[:9]} como o que está no ar")
+        save_image_state(cfg, name, sha, "marcar")
+        img = running_image(comp)[1] if comp["mode"] == "auto" else None
+        log(f"{comp['label']}: marcado {sha[:9]} como o que está no ar" + (f" (imagem {img})" if img else ""))
         return {"result": "feito", "summary": f"marcado {sha[:9]}"}
 
 

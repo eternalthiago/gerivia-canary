@@ -18,7 +18,13 @@
    - guarda o container antigo (`<nome>-old-<data>`), a tag `<imagem>:pre-<data>` e o código antigo
      (`/data/gerivia/<server|site>.prev-<data>`), e o registro em `/data/gerivia/releases/deploy-<data>-<parte>/`
      (`info.json`, `log.txt`, `build.log`).
-4. O log aparece ao vivo no painel. "Voltar" (no painel ou `gerivia-deploy voltar <parte>`) volta para o container e o
+4. **Publicação feita à mão é detectada.** O agente guarda qual imagem cada publicação/volta/registro deixou rodando
+   (`/data/gerivia/deploy/state/<parte>.json`). Se o container passar a rodar outra imagem (alguém fez `docker run`
+   de uma imagem própria), o painel mostra "No ar difere da main" com o nome da imagem, o botão some e o
+   `publicar` recusa. Para voltar ao normal: leve a mudança para a `main` e rode
+   `gerivia-deploy marcar <parte> <commit> --forcar` (troca a pasta no ar pelo commit, guarda a antiga em
+   `.prev-marcar-<data>` e registra a imagem que está rodando).
+5. O log aparece ao vivo no painel. "Voltar" (no painel ou `gerivia-deploy voltar <parte>`) volta para o container e o
    código guardados na última publicação feita por esta ferramenta.
 
 O cliente web não é compilado na VM (WebAssembly; o build é pesado demais para a VM ARM). O painel mostra o que falta
