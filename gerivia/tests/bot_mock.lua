@@ -1341,9 +1341,11 @@ db.storeQuery=queryBefore
 
 -- ---------- comer sozinho ----------
 CONDITION_REGENERATION, CONDITIONID_DEFAULT = 2, 0
+TALKTYPE_MONSTER_SAY = TALKTYPE_MONSTER_SAY or 36
 local BE = Gerivia.Bot
 local eater = newPlayer({ id = 90, items = { [239] = 5, [3582] = 3, [3577] = 2 } })
 eater.food = 0
+eater.said = {}
 function eater:getCondition()
 	if self.food <= 0 then
 		return nil
@@ -1354,33 +1356,57 @@ end
 function eater:feed(sec)
 	self.food = math.min(1200, self.food + sec)
 end
+function eater:say(text)
+	self.said[#self.said + 1] = text
+end
+local function eatTicks(n)
+	for _ = 1, n do
+		ms = ms + 6000
+		BE.tick(90, BE.active[90].session)
+	end
+end
 BE.set(eater, "healPotion", "great health potion")
 BE.set(eater, "healAt", 50)
 BE.start(eater)
-ms = ms + 6000
-BE.tick(90, BE.active[90].session)
-check(eater.items[3582] == 2 and eater.food == 360, "sem regeneração come ham")
-ms = ms + 6000
-BE.tick(90, BE.active[90].session)
-check(eater.items[3582] == 2, "com comida sobrando não come de novo")
-eater.food = 100
-ms = ms + 6000
-BE.tick(90, BE.active[90].session)
-check(eater.items[3582] == 1 and eater.food == 460, "come quando a regeneração está acabando")
+eatTicks(1)
+check(eater.items[3582] == 2 and eater.food == 360, "sem regeneração come ham (a melhor comida)")
+check(eater.said[1] == "Chomp.", "fala como quando se come na mão")
+eatTicks(1)
+check(eater.items[3582] == 1 and eater.food == 720, "continua comendo enquanto cabe")
+eatTicks(1)
+check(eater.items[3582] == 0 and eater.food == 1080, "terceiro ham ainda cabe (1080 de 1200)")
+eatTicks(1)
+check(eater.items[3577] == 2 and eater.food == 1080, "meat (180) não cabe: está satisfeito")
+local hungry = false
+for _, m in ipairs(eater.msgs) do
+	hungry = hungry or m:find("Acabou a comida", 1, true) ~= nil
+end
+check(not hungry, "com comida que não cabe não avisa fome")
+eater.food = 1050
+eatTicks(1)
+check(eater.items[3577] == 2 and eater.food == 1050, "1050 + 180 > 1200: espera")
+eater.food = 1020
+eatTicks(1)
+check(eater.items[3577] == 1 and eater.food == 1200, "cabe exatamente: come até encher")
+-- falha ao tirar da mochila: não alimenta de graça
+eater.food = 0
+local realRemove = eater.removeItem
+eater.removeItem = function() return false end
+eatTicks(1)
+check(eater.food == 0 and eater.items[3577] == 1, "sem tirar a comida não alimenta")
+eater.removeItem = realRemove
 eater.food = 0
 eater.items[3582] = 0
 eater.items[3577] = 0
-ms = ms + 6000
-BE.tick(90, BE.active[90].session)
-local hungry = false
+eatTicks(1)
+hungry = false
 for _, m in ipairs(eater.msgs) do
 	hungry = hungry or m:find("Acabou a comida", 1, true) ~= nil
 end
 check(hungry, "avisa quando acaba a comida")
 eater.items[3577] = 1
 BE.set(eater, "eatEnabled", 0)
-ms = ms + 6000
-BE.tick(90, BE.active[90].session)
+eatTicks(1)
 check(eater.items[3577] == 1, "desligado não come")
 BE.stop(eater, "teste")
 

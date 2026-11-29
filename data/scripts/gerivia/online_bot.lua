@@ -379,8 +379,9 @@ function Bot.foodSecondsLeft(player)
 	return condition and math.floor(condition:getTicks() / 1000) or 0
 end
 
--- Come um item da mochila quando a regeneração está acabando, como o jogador
--- faria na mão (mesmo tempo de cada comida e o mesmo teto de "You are full.").
+-- Mantém o estômago cheio como um jogador faria: come um item da mochila sempre que a próxima
+-- comida couber (mesmo tempo de cada comida e o mesmo teto de "You are full."), com o mesmo
+-- "Munch." e som de quando se come na mão. Come um por vez, um pouco depois do outro.
 local function eat(player, state, s)
 	local e = cfg().eat
 	if not e or not e.enabled or s.eatEnabled == 0 or nowMs() < (state.nextEat or 0) or not player.feed then
@@ -391,16 +392,34 @@ local function eat(player, state, s)
 	if left >= e.eatBelowSeconds then
 		return false
 	end
+	local hasFood = false
 	for _, f in ipairs(e.foods) do
-		if left + f.seconds <= e.maxSeconds and player:getItemCount(f.id) > 0 then
-			player:removeItem(f.id, 1)
-			if player.updateFood then
-				player:updateFood(f.id, f.seconds)
+		if player:getItemCount(f.id) > 0 then
+			hasFood = true
+			if left + f.seconds <= e.maxSeconds then
+				if not player:removeItem(f.id, 1) then
+					return false
+				end
+				if player.updateFood then
+					player:updateFood(f.id, f.seconds)
+				end
+				player:feed(f.seconds)
+				if player.say and TALKTYPE_MONSTER_SAY then
+					player:say(f.say or "Munch.", TALKTYPE_MONSTER_SAY)
+				end
+				local pos = player:getPosition()
+				if pos and pos.sendSingleSoundEffect and SOUND_EFFECT_TYPE_ACTION_EAT then
+					pos:sendSingleSoundEffect(SOUND_EFFECT_TYPE_ACTION_EAT, player:isInGhostMode() and nil or player)
+				end
+				state.foodEaten = (state.foodEaten or 0) + 1
+				state.nextEat = nowMs() + (e.eatAgainMs or e.checkEveryMs)
+				return true
 			end
-			player:feed(f.seconds)
-			state.foodEaten = (state.foodEaten or 0) + 1
-			return true
 		end
+	end
+	-- tem comida, mas nenhuma cabe agora: está satisfeito
+	if hasFood or left >= (e.alertBelowSeconds or 300) then
+		return false
 	end
 	local refilling = false
 	if player:isVip() then
