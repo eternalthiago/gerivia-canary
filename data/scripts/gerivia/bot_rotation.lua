@@ -186,12 +186,13 @@ local function removeQuietly(p)
 	if not p then
 		return
 	end
-	Rot.expectLogout[p:getGuid()] = true
+	local guid = p:getGuid() -- p:remove() invalida o objeto
+	Rot.expectLogout[guid] = true
 	if Bot.active[p:getId()] then
 		Bot.stop(p, "revezamento")
 	end
 	p:remove()
-	Rot.expectLogout[p:getGuid()] = nil
+	Rot.expectLogout[guid] = nil
 end
 
 -- Próximo depois de `fromSlot` (nil = começar do primeiro). Atualiza os cartões "descansando".
@@ -238,6 +239,16 @@ function Rot.beginTurn(acc, slot, opts)
 		return Rot.advance(acc, slot)
 	end
 	local p = Player(slot.id)
+	if not p then
+		-- confere a stamina (com a recuperação offline) antes de colocar no mundo
+		local est = R.staminaAfterOffline(row.stamina, row.lastLogout, now())
+		local short = opts.resume and acc.turnTarget and acc.turnTarget > 0 and est <= acc.turnTarget
+		if short or (not opts.resume and not R.canTurn(slot, est, rc().minAboveTarget)) then
+			slot.state, slot.reason = "resting", "sem stamina"
+			Rot.saveSlot(acc, slot)
+			return Rot.advance(acc, slot)
+		end
+	end
 	local other = onlineOf(acc.id)
 	if other and other:getGuid() ~= slot.id then
 		removeQuietly(other)
@@ -406,7 +417,13 @@ local login = CreatureEvent("GeriviaRotationLogin")
 function login.onLogin(player)
 	local accountId = player:getAccountId()
 	local acc = Rot.accounts[accountId]
-	if acc and (acc.status == "running") and not player:isRotationCharacter() then
+	if not acc or player:isRotationCharacter() then
+		return true
+	end
+	-- o login de outro personagem tira o da vez antes (ProtocolGame::login), e essa saída já
+	-- pausou com "o personagem saiu do jogo": troca o motivo pelo certo
+	local justPaused = acc.status == "paused" and acc.pauseReason == "o personagem saiu do jogo" and now() - (acc.updatedAt or 0) <= 5
+	if acc.status == "running" or justPaused then
 		if acc.current ~= player:getGuid() then
 			Rot.pause(acc, "você entrou com " .. player:getName())
 		else
