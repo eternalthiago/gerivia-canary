@@ -198,6 +198,21 @@ local function options(player)
 		autoChaseMode = Bot.chaseModeNow(player, { chaseMode = "auto" }),
 		keepDistance = { min = combatCfg().minDistance or 2, max = combatCfg().maxDistance or 5, default = Bot.keepDistanceNow(player, { keepDistance = 0 }) },
 		areaMinMonsters = { min = 1, max = combatCfg().maxAreaMinMonsters or 8 },
+		-- magias e runas com área conhecida: o painel mostra "x+ bichos" e "jogador na área"
+		areaKeys = (function()
+			local out = {}
+			for _, sp in ipairs(knownSpells(player, 1)) do
+				if Bot.hasAreaShape(sp.words) then
+					out[#out + 1] = sp.words
+				end
+			end
+			for name in pairs(Bot.AREA_RUNES or {}) do
+				out[#out + 1] = name
+			end
+			table.sort(out)
+			return out
+		end)(),
+		avoidPlayersDefault = combatCfg().avoidPlayers ~= false,
 		trainSpells = knownSpells(player, nil),
 		trainManaUnits = { "percent", "points" },
 		maxMana = player:getMaxMana(),
@@ -261,6 +276,21 @@ local function settings(player)
 		keepDistance = Bot.keepDistanceNow(player, s),
 		areaSpell = s.areaSpell,
 		areaMinMonsters = s.areaMinMonsters,
+		-- regra de cada magia/runa de área escolhida: mínimo de monstros na área e evitar jogador
+		spellOpts = (function()
+			local out, seen = {}, {}
+			local keys = Bot.split(s.attackSpells)
+			keys[#keys + 1] = s.areaSpell
+			keys[#keys + 1] = s.attackRune
+			for _, k in ipairs(keys) do
+				if k ~= "" and not seen[k] and Bot.hasAreaShape(k) then
+					seen[k] = true
+					local minimum, avoid = Bot.spellRule(s, k)
+					out[#out + 1] = { k = k, min = minimum, avoid = avoid }
+				end
+			end
+			return out
+		end)(),
 		trainSpell = s.trainSpell,
 		trainManaAt = s.trainManaAt,
 		trainManaUnit = s.trainManaUnit,
@@ -326,6 +356,7 @@ function Hud.status(player)
 	out.privateRoom = state.privateRoom ~= nil
 	out.combatMode = state.combatMode
 	out.trainCasts = state.trainCasts or 0
+	out.areaBlocked = state.areaBlocked -- nome do jogador que impediu a última magia/runa de área
 	if state.war then
 		out.war = { enemies = state.war.enemies or 0, friends = state.war.friends or 0, leader = state.war.leader and state.war.leader:getName() or nil, friendHeals = state.friendHeals or 0 }
 	end
@@ -552,6 +583,40 @@ function Hud.apply(player, key, value)
 			return false, "Quantidade inválida."
 		end
 		Bot.set(player, key, math.max(1, math.min(combatCfg().maxAreaMinMonsters or 8, math.floor(n))))
+	elseif key == "spellOpt" then
+		-- { k = palavras ou runa, min = número (opcional), avoid = true/false (opcional) }
+		if type(value) ~= "table" or type(value.k) ~= "string" then
+			return false, "Valor inválido."
+		end
+		local k = value.k:lower()
+		if not Bot.hasAreaShape(k) or not (Bot.isAttackRune(k) or Bot.canUseSpell(player, k)) then
+			return false, "Essa magia não tem área."
+		end
+		local s = Bot.getSettings(player)
+		local map = {}
+		for name, rule in pairs(Bot.parseSpellOpts(s.spellOpts)) do
+			map[name] = { min = rule.min, avoid = rule.avoid }
+		end
+		local minimum, avoid = Bot.spellRule(s, k)
+		if value.min ~= nil then
+			local n = tonumber(value.min)
+			if not n then
+				return false, "Quantidade inválida."
+			end
+			minimum = math.max(1, math.min(combatCfg().maxAreaMinMonsters or 8, math.floor(n)))
+		end
+		if value.avoid ~= nil then
+			if value.avoid ~= true and value.avoid ~= false then
+				return false, "Valor inválido."
+			end
+			avoid = value.avoid
+		end
+		if k == s.areaSpell then
+			-- a magia de área guarda o mínimo no areaMinMonsters (o mesmo do !bot e do menu)
+			Bot.set(player, "areaMinMonsters", minimum)
+		end
+		map[k] = { min = minimum, avoid = avoid }
+		Bot.set(player, "spellOpts", Bot.encodeSpellOpts(map))
 	elseif key == "trainManaAt" then
 		local n = tonumber(value)
 		if not n or n < 0 then

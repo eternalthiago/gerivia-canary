@@ -1832,5 +1832,241 @@ end
 sellerSay({ a = "set", k = "sellList", v = big })
 check(seller.sent[#seller.sent - 1].msg.text:find("máximo"), "lista de venda limitada")
 
+-- ---------- magia/runa de área: mínimo de monstros na área e não acertar jogador ----------
+local function areaTests()
+for _, m in ipairs(creatures) do
+	m.hp = 0
+end
+for _, pl in pairs(players) do
+	pl.near = false
+end
+local BA = Gerivia.Bot
+-- formatos reais (data/scripts/lib/register_spells.lua) e visão livre
+AREA_CIRCLE3X3 = {
+	{ 0, 0, 1, 1, 1, 0, 0 },
+	{ 0, 1, 1, 1, 1, 1, 0 },
+	{ 1, 1, 1, 1, 1, 1, 1 },
+	{ 1, 1, 1, 3, 1, 1, 1 },
+	{ 1, 1, 1, 1, 1, 1, 1 },
+	{ 0, 1, 1, 1, 1, 1, 0 },
+	{ 0, 0, 1, 1, 1, 0, 0 },
+}
+AREA_WAVE4 = {
+	{ 1, 1, 1, 1, 1 },
+	{ 0, 1, 1, 1, 0 },
+	{ 0, 1, 1, 1, 0 },
+	{ 0, 0, 3, 0, 0 },
+}
+local plainPosition = Position
+function Position(x, y, z)
+	local p = plainPosition(x, y, z)
+	function p:isSightClear()
+		return true
+	end
+	return p
+end
+SPELL_GROUPS["exori mas"] = 1
+SPELL_GROUPS["exevo flam hur"] = 1
+ITEMS["great fireball rune"] = { id = 3191, w = 70 }
+local function areaFighter(id, base)
+	local f = fighter(id, base)
+	f.pos = Position(100, 100, 7)
+	f.dir = 0
+	function f:getDirection()
+		return self.dir
+	end
+	function f:setDirection(d)
+		self.dir = d
+	end
+	local spells = f.getInstantSpells
+	function f:getInstantSpells()
+		local list = spells(self)
+		list[#list + 1] = { name = "Groundshaker", words = "exori mas", level = 33 }
+		list[#list + 1] = { name = "Fire Wave", words = "exevo flam hur", level = 18 }
+		return list
+	end
+	BA.set(f, "chaseMode", "stand")
+	return f
+end
+local function monsterAt(x, y)
+	local m = newMonster("Dragon", x, y)
+	m.pos = Position(x, y, 7)
+	return m
+end
+local function clear(list)
+	for _, c in ipairs(list) do
+		if c.isMonster and c:isMonster() then
+			c.hp = 0
+		else
+			c.near = false
+		end
+	end
+end
+
+-- 1) exori mas com mínimo 3 contando quem a área pega (círculo de raio 3)
+local ak = areaFighter(110, 4)
+BA.set(ak, "areaSpell", "exori mas")
+BA.set(ak, "areaMinMonsters", 3)
+BA.set(ak, "attackSpells", "exori")
+local m1, m2 = monsterAt(101, 100), monsterAt(100, 102)
+local far = monsterAt(104, 104) -- na tela, fora do círculo
+ak.target = m1
+startOk(ak)
+step(ak)
+check(ak.cast[#ak.cast] ~= "exori mas" and BA.active[110].areaCount == 2, "área: 2 bichos na área com mínimo 3 não solta (o de fora da área não conta)")
+local m3 = monsterAt(98, 101)
+step(ak)
+check(ak.cast[#ak.cast] == "exori mas" and BA.active[110].areaCount == 3, "área: 3 bichos na área solta")
+
+-- 2) jogador dentro da área não solta; fora da área solta
+local stranger = newPlayer({ id = 111 })
+stranger.near, stranger.pos = true, Position(102, 101, 7)
+local n = #ak.cast
+step(ak)
+check(ak.cast[#ak.cast] ~= "exori mas" and BA.active[110].areaBlocked == "P111", "área: jogador dentro da área não solta")
+local warned = false
+for _, msg in ipairs(ak.msgs) do
+	warned = warned or msg:find("P111 na área", 1, true) ~= nil
+end
+check(warned, "área: avisa qual jogador impediu a magia")
+stranger.pos = Position(103, 102, 7) -- na tela, fora do círculo (canto)
+step(ak)
+check(ak.cast[#ak.cast] == "exori mas" and BA.active[110].areaBlocked == nil, "área: jogador fora da área solta")
+-- summon de jogador dentro da área também trava
+local pet = monsterAt(99, 99)
+function pet:getMaster()
+	return stranger
+end
+step(ak)
+check(ak.cast[#ak.cast] ~= "exori mas", "área: summon de jogador na área não solta")
+pet.hp = 0
+-- desligado por magia: solta mesmo com jogador na área
+stranger.pos = Position(103, 100, 7) -- dentro do círculo, mais longe dos bichos que o bot
+BA.set(ak, "spellOpts", "exori mas=3:0")
+step(ak)
+check(ak.cast[#ak.cast] == "exori mas", "área: com 'evitar jogador' desligado solta mesmo assim")
+BA.set(ak, "spellOpts", "")
+BA.stop(ak, "teste")
+clear({ m1, m2, m3, far, stranger })
+
+-- 3) onda (exevo flam hur) conta na direção do personagem; mínimo por magia em attackSpells
+local wv = areaFighter(112, 1)
+BA.set(wv, "attackSpells", "exevo flam hur;exori vis")
+BA.set(wv, "spellOpts", "exevo flam hur=2:1")
+local w1 = monsterAt(100, 98) -- ao norte, na onda
+local w2 = monsterAt(100, 102) -- ao sul, fora da onda virada para o norte
+wv.target = w1
+startOk(wv)
+step(wv)
+check(wv.cast[#wv.cast] == "exori vis", "onda: 1 bicho na onda com mínimo 2 usa a próxima magia")
+local w3 = monsterAt(99, 97)
+step(wv)
+check(wv.cast[#wv.cast] == "exevo flam hur" and wv.dir == 0, "onda: 2 bichos na onda (para o norte) solta")
+local behind = newPlayer({ id = 113 })
+behind.near, behind.pos = true, Position(100, 103, 7) -- atrás do personagem, fora da onda
+step(wv)
+check(wv.cast[#wv.cast] == "exevo flam hur", "onda: jogador atrás (fora da onda) não impede")
+behind.pos = Position(101, 97, 7)
+step(wv)
+check(wv.cast[#wv.cast] == "exori vis", "onda: jogador dentro da onda impede")
+BA.stop(wv, "teste")
+clear({ w1, w2, w3, behind })
+
+-- 4) runa de área (great fireball) no alvo
+local gfb = areaFighter(114, 1)
+gfb.items[3191] = 10
+gfb.usedRunes = {}
+function gfb:useRuneOnCreature(id, c)
+	self.items[id] = self.items[id] - 1
+	self.usedRunes[#self.usedRunes + 1] = c
+	return true
+end
+BA.set(gfb, "attackRune", "great fireball rune")
+BA.set(gfb, "attackSpells", "exori vis")
+local g1 = monsterAt(103, 100)
+gfb.target = g1
+local nearRune = newPlayer({ id = 115 })
+nearRune.near, nearRune.pos = true, Position(106, 100, 7) -- dentro do círculo em volta do alvo
+startOk(gfb)
+step(gfb)
+check(#gfb.usedRunes == 0 and gfb.cast[#gfb.cast] == "exori vis", "runa de área: jogador perto do alvo não usa a runa")
+nearRune.pos = Position(108, 100, 7)
+step(gfb)
+check(#gfb.usedRunes == 1, "runa de área: jogador longe do alvo usa a runa")
+BA.set(gfb, "spellOpts", "great fireball rune=2:1")
+step(gfb)
+check(#gfb.usedRunes == 1, "runa de área: mínimo 2 com 1 bicho não usa")
+local g2 = monsterAt(104, 99)
+step(gfb)
+check(#gfb.usedRunes == 2, "runa de área: mínimo 2 com 2 bichos usa")
+BA.stop(gfb, "teste")
+clear({ g1, g2, nearRune })
+
+-- 5) modo Guerra: inimigo pode estar na área; amigo, party e neutro não
+local wz = areaFighter(116, 4)
+BA.set(wz, "areaSpell", "exori mas")
+BA.set(wz, "areaMinMonsters", 1)
+BA.set(wz, "warEnabled", 1)
+BA.set(wz, "enemies", "p117")
+BA.set(wz, "friends", "p118")
+local foe = newPlayer({ id = 117 })
+foe.pos = Position(101, 100, 7)
+local pal = newPlayer({ id = 118 })
+pal.pos = Position(99, 100, 7)
+local mob = monsterAt(100, 101)
+local s = BA.getSettings(wz)
+foe.near = true
+check(select(1, BA.aimAttackSpell(wz, "exori mas", mob, {}, 1, true)) == true, "guerra: inimigo na área não impede")
+pal.near = true
+local okWar, _, who = BA.aimAttackSpell(wz, "exori mas", mob, {}, 1, true)
+check(okWar == false and who == pal, "guerra: amigo na área impede")
+pal.near = false
+local partner = newPlayer({ id = 119 })
+partner.near, partner.pos = true, Position(100, 99, 7)
+local party = {}
+function wz:getParty() return party end
+function partner:getParty() return party end
+check(select(1, BA.aimAttackSpell(wz, "exori mas", mob, {}, 1, true)) == false, "guerra: party na área impede")
+partner.near = false
+local neutral = newPlayer({ id = 120 })
+neutral.near, neutral.pos = true, Position(98, 100, 7)
+check(select(1, BA.aimAttackSpell(wz, "exori mas", mob, {}, 1, true)) == false, "guerra: jogador neutro (fora da lista) impede")
+neutral.near = false
+-- o inimigo na área conta como acerto (mínimo 2 com 1 monstro + 1 inimigo)
+check(select(1, BA.aimAttackSpell(wz, "exori mas", mob, {}, 2, true)) == true, "guerra: inimigo na área conta para o mínimo")
+BA.set(wz, "warEnabled", 0)
+check(select(1, BA.aimAttackSpell(wz, "exori mas", mob, {}, 1, true)) == false, "sem guerra: inimigo da lista também impede")
+clear({ foe, mob })
+
+-- 6) HUD: opções e mudança por magia
+local hs = areaFighter(121, 4)
+BA.set(hs, "attackSpells", "exori mas;exori")
+BA.set(hs, "attackRune", "")
+local st = (function()
+	local sent
+	function hs:sendExtendedOpcode(_, buf)
+		sent = Gerivia.fromJson(buf)
+	end
+	Gerivia.BotHud.sendState(hs)
+	return sent
+end)()
+local keys = {}
+for _, k in ipairs(st.options.areaKeys) do
+	keys[k] = true
+end
+check(keys["exori mas"] and keys["great fireball rune"] and not keys["exori vis"] and st.options.avoidPlayersDefault == true, "HUD: lista magias e runas com área")
+local opt = st.settings.spellOpts
+check(#opt == 2 and opt[1].k == "exori mas" and opt[1].min == 1 and opt[1].avoid == true, "HUD: regra padrão (1+, evita jogador)")
+check(H.apply(hs, "spellOpt", { k = "exori mas", min = 3 }) ~= false and BA.spellRule(BA.getSettings(hs), "exori mas") == 3, "HUD: muda o mínimo da magia")
+check(H.apply(hs, "spellOpt", { k = "exori mas", avoid = false }) ~= false and select(2, BA.spellRule(BA.getSettings(hs), "exori mas")) == false
+	and BA.spellRule(BA.getSettings(hs), "exori mas") == 3, "HUD: desliga 'evitar jogador' sem perder o mínimo")
+check(H.apply(hs, "spellOpt", { k = "exori mas", min = 99 }) ~= false and BA.spellRule(BA.getSettings(hs), "exori mas") == 8, "HUD: limita o mínimo")
+check(H.apply(hs, "spellOpt", { k = "exori vis" }) == false, "HUD: recusa magia sem área")
+check(H.apply(hs, "spellOpt", { k = "exori mas", avoid = "sim" }) == false, "HUD: recusa valor inválido")
+BA.set(hs, "areaSpell", "exori")
+check(H.apply(hs, "spellOpt", { k = "exori", min = 4 }) ~= false and BA.getSettings(hs).areaMinMonsters == 4, "HUD: na magia de área o mínimo vai para areaMinMonsters")
+
+end
+areaTests()
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)
