@@ -251,6 +251,10 @@ function Rot.beginTurn(acc, slot, opts)
 	end
 	local other = onlineOf(acc.id)
 	if other and other:getGuid() ~= slot.id then
+		if other:getIp() ~= 0 and Gerivia.BotHud then
+			-- quem está com o jogo aberto entra junto no próximo
+			Gerivia.BotHud.send(other, { t = "rotate", next = row.name, ["in"] = 0 })
+		end
 		removeQuietly(other)
 	end
 	if not p then
@@ -461,7 +465,12 @@ function Rot.stateMsg(accountId, viewer)
 			s.ready = c.ready
 			staminaNow[s.position] = c.stamina
 			local h = s.hunt ~= "here" and huntById(s.hunt) or nil
-			slots[#slots + 1] = { id = s.id, name = c.name, on = s.enabled, mode = s.mode, min = s.minutes, hunt = s.hunt, huntName = h and h.name or "Onde ele está", state = s.state, why = s.reason ~= "" and s.reason or nil, ready = c.ready }
+			local state = s.state
+			if (state == "waiting" or state == "resting") and s.enabled then
+				-- mostra o que vale agora: com a stamina de volta, deixa de descansar
+				state = R.canTurn(s, c.stamina, rc().minAboveTarget) and "waiting" or "resting"
+			end
+			slots[#slots + 1] = { id = s.id, name = c.name, on = s.enabled, mode = s.mode, min = s.minutes, hunt = s.hunt, huntName = h and h.name or "Onde ele está", state = state, why = s.reason ~= "" and s.reason or nil, ready = c.ready }
 		end
 	end
 	local hunts = {}

@@ -270,3 +270,62 @@ entrar de novo a cada 30 s. Sem esse aviso, um fim de sessão (hunt idle, mercad
 hunt idle offline, personagem vendido no mercado). O cliente web não reconecta depois disso
 (`CharacterList.blockReconnect`). Qualquer outro fim de sessão (queda, publicação) reconecta a cada 30 s.
 O `restart` (no desligamento) quase nunca chega, porque o Canary tira os jogadores logo em seguida.
+
+## Revezamento de personagens (VIP)
+
+Código: `data/scripts/gerivia/bot_rotation.lua` (motor), `data/scripts/lib/gerivia_bot_rotation.lua`
+(regras, testadas em `gerivia/tests/rotation_test.lua`), configuração em `Gerivia.BotConfig.rotation`.
+Plano e decisões: `gerivia/docs/revezamento-plano.md`.
+
+O jogador monta uma fila com os personagens da conta. Quando a vez de um acaba (a stamina chega no
+alvo), o servidor tira ele do jogo e coloca o próximo **sem cliente** (`Game.loginBotCharacter`,
+C++), que liga o bot com a configuração dele. O personagem sem cliente não cai por "ping timeout"
+(`Player::sendPing`, marca `geriviaRotation`). Entrar em outro personagem da conta tira o da vez
+(`ProtocolGame::login`) e pausa a fila.
+
+### Cliente → servidor
+
+Toda ação responde com `rotation` (antes, `error` se foi recusada). Só VIP (menos `rot_get` e `rot_stop`).
+
+| Ação | Campos | Validação |
+|---|---|---|
+| `rot_get` | | |
+| `rot_set` | `slots`: `[{id, on, mode, min, hunt}]`, `loop`, `onDeath` | Personagens da conta, sem repetir, até `rotation.maxSlots`; `mode` `spend` (gastar `min` minutos) ou `floor` (até a stamina chegar em `min`); `min` de 30 a 2520, de 30 em 30; `hunt` = id de sala privada que o personagem pode usar (nível) ou `"here"` (onde ele está, mapa aberto); `onDeath` `skip`/`stop`. |
+| `rot_start` | | Alguém da fila ligado, com cura configurada e 30 min de stamina acima do alvo; conta sem hunt idle ativa. |
+| `rot_pause` | | Fica no personagem atual, com o bot ligado, sem trocar. |
+| `rot_resume` | | Volta a revezar (coloca de novo o personagem da vez). |
+| `rot_skip` | | Passa a vez agora. |
+| `rot_stop` | | Para tudo. O personagem da vez sem cliente sai do jogo; com cliente fica, com o bot desligado. |
+
+### Servidor → cliente
+
+```json
+{"t":"rotation","vip":true,"enabled":true,"status":"running","current":16,"next":14,
+ "turnLeft":10800,"why":null,"loop":true,"onDeath":"skip","maxSlots":5,"estimate":21600,
+ "slots":[{"id":16,"name":"Paladin 1","on":true,"mode":"floor","min":2340,"hunt":"here",
+           "huntName":"Onde ele está","state":"turn","why":null,"ready":true}],
+ "chars":[{"id":16,"name":"Paladin 1","level":500,"voc":"RP","stamina":2520,"ready":true,"online":true}],
+ "hunts":[{"id":"dragons","name":"Dragões","minLevel":60}]}
+```
+
+- `status`: `off`, `running`, `paused` (com `why`) ou `done` (terminou, com `why`).
+- `state` do cartão: `turn`, `waiting`, `resting` (sem stamina), `dead`, `skipped` (com `why`), `sold`.
+- `turnLeft`/`estimate` em segundos; `estimate` = 172800 (48 h) quer dizer que a fila não acaba.
+- `switching: true` enquanto a troca está acontecendo.
+- O `status` (1 s) ganha `rotation: {current, turnLeft, mine}` quando a fila está rodando.
+
+`{"t":"rotate","next":"Sorcerer 1","in":10}`: mandado a quem está com o jogo aberto antes de a
+vez trocar (`in` em segundos; 0 quando a troca é na hora, como em "Continuar"). O cliente guarda
+o nome (`CharacterList.followRotation`) e, quando a sessão termina, entra nesse personagem em vez
+de reconectar no antigo.
+
+### Banco
+
+`gerivia_bot_rotation` (uma linha por conta: status, personagem da vez, alvo de stamina, opções e
+`request`) e `gerivia_bot_rotation_slots` (a fila). O site pausa, continua, passa a vez ou para
+gravando `request` (`pause`, `resume`, `skip`, `stop`); o servidor lê a cada
+`rotation.requestPollSeconds`. As sessões do bot do revezamento têm `gerivia_bot_sessions.rotation = 1`
+e as trocas viram alertas `kind = 'rotation'` em `gerivia_alerts`.
+
+Depois de reiniciar (Server Save, publicação), o servidor espera `rotation.resumeDelaySeconds` e
+coloca de novo o personagem da vez de cada conta com a fila rodando, uma conta a cada 0,5 s.

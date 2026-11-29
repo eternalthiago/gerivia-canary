@@ -1,6 +1,6 @@
 # Revezamento de personagens no bot (plano)
 
-Status: **aprovado pelo Thiago em 28/11**. Nada implementado ainda.
+Status: **aprovado pelo Thiago em 28/11; fases 0 a 2 implementadas em 29/11** (servidor e cliente web; site/app/admin à parte).
 
 ## O que é
 
@@ -257,6 +257,16 @@ Configuração em `gerivia_bot_config.lua`:
 | 2. Cliente web | Aba "Revezar", aviso e troca automática (`rotate`), "Revezando" na barra, passo do tutorial. | Prints no PC e no celular; troca assistida funcionando. |
 | 3. Site, app e admin | Cartão da conta, botões por `request`, notificações, tela no /admin. | Pausar/Parar pelo celular funciona. |
 | 4. Carga e publicação | 50 contas revezando no teste de carga; publicar pelo /admin/publicar. | Sem atraso novo no tick; Thiago aprova a publicação. |
+
+## Resultado da fase 0 (29/11, teste local)
+
+- `Game.loginBotCharacter` coloca o personagem no mundo sem cliente, com o `onLogin` normal; a
+  saída (`player:remove()`) salva posição, `lastlogout` e fecha a sessão do bot.
+- O cliente web assume esse personagem pelo login normal, com o bot ligado.
+- Entrar em outro personagem da conta tira o do revezamento ("saiu porque a conta entrou com...").
+- Achado: o Canary tira quem está sem cliente por "ping timeout" em 60 s quando pode sair (fora de
+  combate) e limpa o alvo a cada 5 s. Para o personagem do revezamento isso foi desligado em
+  `Player::sendPing`. O bot com o jogo fechado de antes (sem revezamento) continua como era.
 
 ## Fora do escopo agora
 
