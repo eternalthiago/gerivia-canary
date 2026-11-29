@@ -213,6 +213,45 @@ class EndToEnd(unittest.TestCase):
         out = self.tool("publicar", "site", ok=False)
         self.assertIn("faça o merge", out)
 
+        # alguém publica à mão uma imagem própria (como os codex-* em 28/11): o painel tem que perceber e travar
+        sh("git", "checkout", "-q", "main", cwd=self.work)
+        c5 = self.commit("manual", "o que foi publicado à mão, trazido para o git (#30)")
+        manual = os.path.join(self.tmp, "manual")
+        sh("sh", "-c", f"mkdir -p {manual} && git -C {self.work} archive {c5} | tar -x -C {manual}")
+        sh("docker", "build", "-q", "-t", "e2e-site:feito-a-mao", manual)
+        self.tool("marcar", "site", c2, "--forcar")  # base de volta na main, com a imagem do painel no ar
+        sh("docker", "stop", "-t", "2", NAME)
+        sh("docker", "rename", NAME, NAME + "-antes-da-mao")
+        sh("docker", "run", "-d", "--name", NAME, "--network", NET, "-p", f"127.0.0.1:{self.port}:80",
+           "e2e-site:feito-a-mao")
+        self.assertEqual(page(self.port), "manual")
+        self.tool("verificar")
+        r = self.row()
+        self.assertEqual((r["state"], r["can_apply"]), ("divergente", False))
+        msg = sql("SELECT message FROM deploy_components WHERE component = 'site'")
+        self.assertIn("e2e-site:feito-a-mao", msg)
+        self.assertIn("publicou à mão", msg)
+        out = self.tool("publicar", "site", ok=False)
+        self.assertIn("publicou à mão", out)
+        self.assertEqual(page(self.port), "manual", "não pode ter trocado o container")
+        # marcar sem --forcar recusa (a pasta é o c2); com --forcar troca a pasta e registra a imagem no ar
+        out = self.tool("marcar", "site", c5, ok=False)
+        self.assertIn("--forcar", out)
+        out = self.tool("marcar", "site", c5, "--forcar")
+        self.assertIn("e2e-site:feito-a-mao", out)
+        self.assertEqual(open(os.path.join(self.live, "index.html")).read().strip(), "manual")
+        self.assertEqual(self.live_commit(), c5)
+        self.tool("verificar")
+        self.assertEqual(self.row()["state"], "em_dia")
+        # e o painel volta a publicar normalmente
+        c6 = self.commit("v6", "depois de tudo (#31)")
+        self.tool("verificar")
+        self.assertEqual((self.row()["state"], self.row()["can_apply"]), ("pendente", True))
+        self.tool("publicar", "site")
+        self.assertEqual(page(self.port), "v6")
+        self.tool("verificar")
+        self.assertEqual(self.row()["state"], "em_dia")
+
 
 if __name__ == "__main__":
     unittest.main()
