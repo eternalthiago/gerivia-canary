@@ -2295,6 +2295,14 @@ function Bot.resumeAfterRestart(player)
 		if not p or Bot.active[id] then
 			return
 		end
+		-- conta com revezamento rodando: quem retoma é o bot_rotation.lua (onStartup)
+		local Rot = Gerivia.Rotation
+		if Rot and Rot.load and (cfg().rotation or {}).enabled then
+			local loaded, acc = pcall(function() return Rot.load(p:getAccountId()) end)
+			if loaded and acc and acc.status == "running" then
+				return
+			end
+		end
 		local ok, err = Bot.start(p)
 		if ok then
 			Bot.alert(p, "resume", "O servidor reiniciou: o bot voltou a ligar sozinho" .. (Bot.active[id].privateRoom and ", na sua hunt privada." or "."), false)

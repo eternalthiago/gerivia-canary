@@ -2118,6 +2118,20 @@ local function resumeTests()
 	tick()
 	check(not B.active[10], "reinício: a marca vale uma vez só")
 
+	-- conta com revezamento rodando: o revezamento retoma, não o bot
+	local savedRot, savedRotCfg = Gerivia.Rotation, Gerivia.BotConfig.rotation
+	Gerivia.Rotation = { load = function() return { status = "running" } end }
+	function m10:getAccountId() return 10 end
+	Gerivia.BotConfig.rotation = { enabled = true }
+	assert(B.start(m10))
+	gameState = GAME_STATE_SHUTDOWN
+	logout.onLogout(m10)
+	gameState = 0
+	login.onLogin(m10)
+	tick()
+	check(not B.active[10] and resumeAt() == 0, "reinício: com revezamento rodando deixa a retomada para ele")
+	Gerivia.Rotation, Gerivia.BotConfig.rotation = savedRot, savedRotCfg
+
 	-- onShutdown (GlobalEvent) marca quem está com o bot ligado; depois do prazo não religa
 	assert(B.start(m10))
 	B.markAllResume()
