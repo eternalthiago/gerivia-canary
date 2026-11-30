@@ -65,6 +65,10 @@ local defaults = {
 	keepDistance = 0, -- sqm do modo distance; 0 = padrão da vocação (combat.defaultDistance)
 	areaSpell = "", -- magia de área (palavras), usada só com areaMinMonsters criaturas perto
 	areaMinMonsters = 3,
+	-- Por magia ou runa de área: "palavras=mínimo:evitar;nome da runa=mínimo:evitar".
+	-- mínimo = monstros dentro da área que ela acerta; evitar = 1 não usa com jogador na área.
+	-- Sem entrada: mínimo 1 (a magia de área usa areaMinMonsters) e evitar = combat.avoidPlayers.
+	spellOpts = "",
 	trainSpell = "", -- treino de mana: magia usada quando a mana passar de trainManaAt
 	trainManaAt = 0, -- 0 = desligado
 	trainManaUnit = "percent", -- percent | points
@@ -586,9 +590,15 @@ function Bot.usableAttackRunes(player)
 	return out
 end
 
+-- Jogador na área de uma magia/runa: não usa e avisa (o aviso se repete de tempos em tempos).
+local function blockedByPlayer(player, state, what, blocker)
+	state.areaBlocked = blocker:getName()
+	Bot.alert(player, "area-player", string.format("%s na área: o bot não usou %s para não acertar.", blocker:getName(), what), state)
+end
+
 local runeIds = {}
 -- Usa a runa escolhida no alvo (C++ player:useRuneOnCreature). Devolve true se usou.
-local function useAttackRune(player, state, s, target)
+local function useAttackRune(player, state, s, target, others)
 	local name = s.attackRune or ""
 	if name == "" or not target or not player.useRuneOnCreature then
 		return false
@@ -610,6 +620,16 @@ local function useAttackRune(player, state, s, target)
 	local problem = Bot.supplyProblem and Bot.supplyProblem(player, name)
 	if problem then
 		Bot.alert(player, "rune-rule", problem, state)
+		return false
+	end
+	-- runa de área (GFB, avalanche...): mínimo de monstros e nenhum jogador na área do alvo
+	local need, avoid = Bot.spellRule(s, name)
+	local aimed, _, blocker = Bot.aimAttackRune(player, name, target, others, need, avoid)
+	if blocker then
+		blockedByPlayer(player, state, name, blocker)
+		return false
+	end
+	if not aimed then
 		return false
 	end
 	if player:useRuneOnCreature(id, target) then
@@ -827,21 +847,80 @@ function Bot.areaRadius(words)
 	return (c.areaRadius or {})[words] or c.defaultAreaRadius or 3
 end
 
+-- Regras por magia/runa (spellOpts): mínimo de monstros na área e não usar com jogador nela.
+local spellOptsCache = {}
+function Bot.parseSpellOpts(str)
+	str = str or ""
+	local cached = spellOptsCache[str]
+	if cached then
+		return cached
+	end
+	cached = {}
+	for part in string.gmatch(str, "[^;]+") do
+		local key, minimum, avoid = part:match("^%s*(.-)%s*=%s*(%d+)%s*:%s*(%d)%s*$")
+		if key and key ~= "" then
+			cached[key:lower()] = { min = tonumber(minimum), avoid = avoid ~= "0" }
+		end
+	end
+	spellOptsCache[str] = cached
+	return cached
+end
+
+function Bot.encodeSpellOpts(map)
+	local keys = {}
+	for k in pairs(map) do
+		keys[#keys + 1] = k
+	end
+	table.sort(keys)
+	local out = {}
+	for _, k in ipairs(keys) do
+		out[#out + 1] = string.format("%s=%d:%d", k, map[k].min, map[k].avoid and 1 or 0)
+	end
+	return table.concat(out, ";")
+end
+
+-- Devolve mínimo e evitar jogadores para a magia/runa. A magia de área (areaSpell) usa areaMinMonsters.
+function Bot.spellRule(s, key)
+	local rule = Bot.parseSpellOpts(s.spellOpts)[key or ""] or {}
+	local minimum = rule.min
+	if key ~= "" and key == (s.areaSpell or "") then
+		minimum = tonumber(s.areaMinMonsters) or 3
+	end
+	local avoid = rule.avoid
+	if avoid == nil then
+		avoid = combatCfg().avoidPlayers ~= false
+	end
+	return math.max(1, math.min(combatCfg().maxAreaMinMonsters or 8, tonumber(minimum) or 1)), avoid
+end
+
 local function castArea(player, state, s, others, target)
 	local words = s.areaSpell or ""
 	if words == "" or not player.castSpellByWords then
 		return false
 	end
-	local need = math.max(1, tonumber(s.areaMinMonsters) or 3)
-	local aimed, hits = Bot.aimAttackSpell(player, words, target, others, need)
+	local need, avoid = Bot.spellRule(s, words)
+	local aimed, hits, blocker = Bot.aimAttackSpell(player, words, target, others, need, avoid)
+	if blocker then
+		state.areaCount = hits
+		blockedByPlayer(player, state, words, blocker)
+		return false
+	end
 	if hits ~= nil then
 		state.areaCount = hits
 		return aimed and player:castSpellByWords(words) or false
 	end
+	-- magia sem formato conhecido: conta em volta do personagem no raio da config
 	local count = 0
 	local wanted = splitCached(s.targets)
-	for _, m in ipairs(nearbyMonsters(player, Bot.areaRadius(words))) do
-		if isWanted(m, wanted) and not Bot.isTakenByOther(player, m, others or {}) then
+	local radius = Bot.areaRadius(words)
+	for _, c in ipairs(Game.getSpectators(player:getPosition(), false, false, radius, radius, radius, radius)) do
+		local who = avoid and Bot.areaBlocker(player, s, c, target)
+		if who and who:getPosition().z == player:getPosition().z then
+			state.areaCount = count
+			blockedByPlayer(player, state, words, who)
+			return false
+		elseif c:isMonster() and not c:getMaster() and c:getHealth() > 0 and isWanted(c, wanted)
+			and not Bot.isTakenByOther(player, c, others or {}) then
 			count = count + 1
 		end
 	end
@@ -877,17 +956,22 @@ local function castAttack(player, state, s, target, others)
 		return
 	end
 	state.nextAttackSpell = nowMs() + cfg().spellAttemptMs
+	state.areaBlocked = nil
 	-- com criaturas suficientes juntas a magia de área vem antes de tudo
 	if castArea(player, state, s, others, target) then
 		return
 	end
 	-- a runa vem primeiro: quem escolheu uma runa quer usá-la; as magias
 	-- entram quando ela não pode ser usada (cooldown, acabou, fora de alcance)
-	if useAttackRune(player, state, s, target) or not player.castSpellByWords then
+	if useAttackRune(player, state, s, target, others) or not player.castSpellByWords then
 		return
 	end
 	for _, words in ipairs(splitCached(s.attackSpells)) do
-		if Bot.aimAttackSpell(player, words, target, others, 1) and player:castSpellByWords(words) then
+		local need, avoid = Bot.spellRule(s, words)
+		local aimed, _, blocker = Bot.aimAttackSpell(player, words, target, others, need, avoid)
+		if blocker then
+			blockedByPlayer(player, state, words, blocker)
+		elseif aimed and player:castSpellByWords(words) then
 			return
 		end
 	end

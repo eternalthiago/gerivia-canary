@@ -79,7 +79,8 @@ Se a ação foi recusada, antes vem um `error` com o motivo.
 | `chaseMode` | texto | Movimento com alvo: `auto` (vocações de `combat.defaultDistance` mantêm distância, as outras perseguem; `options.autoChaseMode` diz qual vale), `chase`, `stand`, `distance` (mantém `keepDistance` sqm, recua se o alvo chega perto, aproxima se ele fica longe ou sem visão). Usa o C++ `player:setChaseMode`. |
 | `keepDistance` | número | sqm do modo `distance` (`options.keepDistance.min`–`max`); 0 = padrão da vocação. O estado manda o valor em uso. |
 | `areaSpell` | texto | Magia de área (palavras, de `options.attackSpells`), usada antes da runa quando houver `areaMinMonsters` criaturas no raio dela (`combat.areaRadius`). `""` = nenhuma. |
-| `areaMinMonsters` | número | Mínimo de criaturas para a magia de área (`options.areaMinMonsters`). |
+| `areaMinMonsters` | número | Mínimo de criaturas para a magia de área (`options.areaMinMonsters`). Conta quem a área da magia pega (formato real, na direção do alvo nas ondas/feixes); só magia sem formato conhecido usa o raio `combat.areaRadius`. |
+| `spellOpt` | objeto `{k, min?, avoid?}` | Regra de uma magia ou runa de área (`k` de `options.areaKeys`): `min` = monstros dentro da área para usar (1 a `options.areaMinMonsters.max`; na magia de área grava `areaMinMonsters`), `avoid` = `true` não usa com jogador (ou summon de jogador) dentro da área. Só os campos mandados mudam. No modo Guerra, inimigos (`War.isEnemy`) e o alvo podem estar na área e contam para o mínimo; amigos, party, guild, líder e neutros sempre impedem. |
 | `trainSpell` | texto | Treino de mana: magia (de `options.trainSpells`) usada sempre que a mana passar de `trainManaAt`, inclusive na zona protegida. |
 | `trainManaAt` | número | Valor do treino (0 = desligado). Em `%` (até 100) ou pontos, conforme `trainManaUnit`. |
 | `trainManaUnit` | texto | `percent` ou `points`. Ao trocar, o servidor converte `trainManaAt` para a nova unidade (`options.maxMana`). |
@@ -146,6 +147,10 @@ Também em `options` (painel do cliente, aba Hunt, Guerra e barra do bot):
 `privateRooms` (VIP: `{id, name, minLevel, free, total, dynamic}`), `privateRoom` (id escolhido, `""` =
 mapa aberto), `nearbyGuilds` (guilds dos jogadores na tela, menos a sua, para marcar como inimiga),
 `foods` (comidas que o bot come) e `itemIds` (`{nome: id}` de poções, runas e comidas, para o ícone).
+Magias e runas de área: `options.areaKeys` (palavras e runas com formato de área conhecido,
+`attack_aim.lua`), `options.avoidPlayersDefault` (padrão de "não usar com jogador na área") e
+`settings.spellOpts` (`[{k, min, avoid}]` das escolhidas: `attackSpells`, `areaSpell` e `attackRune`).
+No `status`, `areaBlocked` é o nome do jogador que impediu a última magia/runa de área.
 No `status`: `runes` (runa de ataque na mochila), `food` (comida na mochila) e `foodSeconds`
 (regeneração que falta).
 

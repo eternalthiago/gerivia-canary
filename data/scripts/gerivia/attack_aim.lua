@@ -1,5 +1,7 @@
 -- Bot aim uses the actual registered spell masks (north orientation).
 -- Directional spell variants are anchored one tile ahead, as in InstantSpell.
+-- Gerivia: a mesma área também diz quantos monstros ela pega e se algum jogador
+-- (ou summon de jogador) está dentro dela; runas de área usam a área centrada no alvo.
 Gerivia = Gerivia or {}
 Gerivia.Bot = Gerivia.Bot or { active = {} }
 local Bot = Gerivia.Bot
@@ -9,11 +11,18 @@ local profiles = {
 	["exevo frigo hur"] = { area = "AREA_WAVE4", directional = true },
 	["exevo gran flam hur"] = { area = "AREA_WAVE7", directional = true },
 	["exevo gran frigo hur"] = { area = "AREA_SHORTWAVE3", directional = true },
+	["exevo gran mas flam"] = { area = "AREA_CIRCLE5X5", directional = false },
+	["exevo gran mas frigo"] = { area = "AREA_CIRCLE5X5", directional = false },
+	["exevo gran mas tera"] = { area = "AREA_CIRCLE6X6", directional = false },
+	["exevo gran mas vis"] = { area = "AREA_CIRCLE6X6", directional = false },
 	["exevo gran vis lux"] = { area = "AREA_BEAM8", directional = true },
 	["exevo infir flam hur"] = { area = "AREA_WAVE4", directional = true },
 	["exevo infir frigo hur"] = { area = "AREA_WAVE4", directional = true },
+	["exevo mas san"] = { area = "AREA_CIRCLE3X3", directional = false },
 	["exevo max mort"] = { area = "AREA_BEAM6", directional = true },
 	["exevo tera hur"] = { area = "AREA_SQUAREWAVE5", directional = true },
+	["exevo ulus frigo"] = { area = "AREA_RING1_BURST3", directional = false },
+	["exevo ulus tera"] = { area = "AREA_RING1_BURST3", directional = false },
 	["exevo vis hur"] = { area = "AREA_SQUAREWAVE5", directional = true },
 	["exevo vis lux"] = { area = "AREA_BEAM5", directional = true },
 	["exori"] = { area = "AREA_SQUARE1X1", directional = false },
@@ -25,10 +34,18 @@ local profiles = {
 	["exori mas pug"] = { area = "AREA_FLURRY_OF_BLOWS", directional = true },
 	["exori min"] = { area = "AREA_WAVE6", directional = true },
 }
+-- Runas de área: a área fica centrada no alvo (data/scripts/runes).
+local runeProfiles = {
+	["avalanche rune"] = { area = "AREA_CIRCLE3X3" },
+	["explosion rune"] = { area = "AREA_CIRCLE1X1" },
+	["great fireball rune"] = { area = "AREA_CIRCLE3X3" },
+	["stone shower rune"] = { area = "AREA_CIRCLE3X3" },
+	["thunderstorm rune"] = { area = "AREA_CIRCLE3X3" },
+}
+Bot.AREA_RUNES = runeProfiles
+
 local masks = {}
-local function maskFor(words)
-	if masks[words] then return masks[words] end
-	local profile = profiles[words]
+local function buildMask(profile)
 	local area = profile and _G[profile.area]
 	if type(area) ~= "table" then return nil end
 	local cx, cy
@@ -55,14 +72,74 @@ local function maskFor(words)
 		end
 		mask.turns[direction] = offsets
 	end
+	return mask
+end
+
+local function maskFor(words)
+	if masks[words] then return masks[words] end
+	local mask = buildMask(profiles[words]) or buildMask(runeProfiles[words])
 	masks[words] = mask
 	return mask
 end
 
+-- Magia ou runa com área conhecida (o painel só mostra "x+ bichos" e "jogador na área" para essas).
+function Bot.hasAreaShape(words)
+	return profiles[words] ~= nil or runeProfiles[words] ~= nil
+end
+
+local function ownerPlayer(c)
+	if c:isPlayer() then return c end
+	local master = c.getMaster and c:getMaster()
+	if master and master:isPlayer() then return master end
+	return nil
+end
+
+-- Jogador (ou summon de jogador) que a área não pode pegar. No modo Guerra os inimigos
+-- podem ser pegos; amigos, party, guild, líder e jogadores neutros nunca.
+-- O alvo atual (escolhido pela Guerra ou pelo combo) e os summons dele também podem.
+function Bot.areaBlocker(player, s, c, target)
+	local owner = ownerPlayer(c)
+	if not owner or owner:getId() == player:getId() then return nil end
+	if target and owner:getId() == target:getId() then return nil end
+	if owner.isInGhostMode and owner:isInGhostMode() then return nil end
+	local War = Bot.War
+	if War and War.enabled(s) and War.isEnemy(player, s, owner) then return nil end
+	return owner
+end
+
+-- Conta quem está nas posições (offsets relativos a origin): monstros que interessam
+-- e, no modo Guerra, inimigos; devolve também o primeiro jogador que trava a área.
+local function scanArea(player, s, offsets, origin, radius, others, target)
+	local wanted = {}
+	for name in (s.targets or ""):gmatch("[^;]+") do wanted[name:match("^%s*(.-)%s*$"):lower()] = true end
+	local hits, blocker = 0, nil
+	local War = Bot.War
+	local war = War and War.enabled(s)
+	for _, c in ipairs(Game.getSpectators(origin, false, false, radius, radius, radius, radius)) do
+		local cp = c:getPosition()
+		if c:getHealth() > 0 and cp.z == origin.z and offsets[(cp.x - origin.x) .. "," .. (cp.y - origin.y)] then
+			local who = Bot.areaBlocker(player, s, c, target)
+			if who then
+				blocker = blocker or who
+			elseif c:isMonster() and not c:getMaster() then
+				if (next(wanted) == nil or wanted[c:getName():lower()]) and not Bot.isTakenByOther(player, c, others or {})
+					and origin:isSightClear(cp) then
+					hits = hits + 1
+				end
+			elseif c:isPlayer() and c:getId() ~= player:getId() and ((target and c:getId() == target:getId()) or (war and War.isEnemy(player, s, c))) then
+				hits = hits + 1 -- o alvo ou um inimigo da Guerra (quem não pode levar dano já travou acima)
+			end
+		end
+	end
+	return hits, blocker
+end
+
 -- Returns hit count only when the primary target is in the actual footprint.
 -- No cast or turn happens for a distant/blocked target or an unknown directional shape.
-function Bot.aimAttackSpell(player, words, target, others, minimum)
-	local mask = maskFor(words)
+-- avoidPlayers: com jogador (que não seja inimigo da Guerra) na área, não usa;
+-- o terceiro retorno é esse jogador.
+function Bot.aimAttackSpell(player, words, target, others, minimum, avoidPlayers)
+	local mask = profiles[words] and maskFor(words)
 	if not mask then
 		local spell = Spell(words)
 		if spell and spell.needDirection and spell:needDirection() then return false, 0 end
@@ -71,21 +148,7 @@ function Bot.aimAttackSpell(player, words, target, others, minimum)
 	if not target or target:getHealth() <= 0 then return false, 0 end
 	local pos, tp = player:getPosition(), target:getPosition()
 	if pos.z ~= tp.z or not pos:isSightClear(tp) then return false, 0 end
-	local candidates = {}
 	local settings = Bot.getSettings(player)
-	local wanted = {}
-	for name in (settings.targets or ""):gmatch("[^;]+") do wanted[name:match("^%s*(.-)%s*$"):lower()] = true end
-	local function desired(m)
-		return next(wanted) == nil or wanted[m:getName():lower()]
-	end
-	for _, m in ipairs(Game.getSpectators(pos, false, false, mask.radius, mask.radius, mask.radius, mask.radius)) do
-		local mp = m:getPosition()
-		if m:isMonster() and not m:getMaster() and m:getHealth() > 0 and mp.z == pos.z
-			and desired(m) and not Bot.isTakenByOther(player, m, others or {}) and pos:isSightClear(mp) then
-			candidates[#candidates + 1] = mp
-		end
-	end
-	if target:isPlayer() then candidates[#candidates + 1] = tp end
 	local current = player:getDirection()
 	if current < 0 or current > 3 then current = 0 end
 	-- Match the native auto-aim direction too, so a player's aim preference cannot
@@ -98,11 +161,22 @@ function Bot.aimAttackSpell(player, words, target, others, minimum)
 	end
 	local offsets = mask.turns[best]
 	if not offsets[dx .. "," .. dy] then return false, 0 end
-	local bestCount = 0
-	for _, mp in ipairs(candidates) do
-		if offsets[(mp.x-pos.x) .. "," .. (mp.y-pos.y)] then bestCount = bestCount + 1 end
-	end
+	local bestCount, blocker = scanArea(player, settings, offsets, pos, mask.radius, others, target)
+	if avoidPlayers and blocker then return false, bestCount, blocker end
 	if bestCount < (minimum or 1) then return false, bestCount end
 	if mask.directional and current ~= best then player:setDirection(best) end
 	return true, bestCount
+end
+
+-- Runa de área no alvo: mesma conta, com a área centrada no alvo.
+-- Runa sem área conhecida (sudden death etc.) devolve true, nil.
+function Bot.aimAttackRune(player, name, target, others, minimum, avoidPlayers)
+	local mask = runeProfiles[name] and maskFor(name)
+	if not mask then return true, nil end
+	if not target or target:getHealth() <= 0 then return false, 0 end
+	local settings = Bot.getSettings(player)
+	local hits, blocker = scanArea(player, settings, mask.turns[0], target:getPosition(), mask.radius, others, target)
+	if avoidPlayers and blocker then return false, hits, blocker end
+	if hits < (minimum or 1) then return false, hits end
+	return true, hits
 end
