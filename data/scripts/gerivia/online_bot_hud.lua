@@ -264,6 +264,18 @@ local function settings(player)
 		eatEnabled = s.eatEnabled ~= 0,
 		attackRune = s.attackRune,
 		targets = Bot.split(s.targets),
+		targetMode = s.targetMode == "lowest" and "lowest" or "nearest",
+		-- vida do alvo por magia/runa: [{k, hp}] com hp "le30" (até 30%) ou "ge60" (a partir de 60%)
+		spellHp = (function()
+			local out = {}
+			for k, hp in pairs(Bot.parseSpellHp(s.spellHp)) do
+				out[#out + 1] = { k = k, hp = hp }
+			end
+			table.sort(out, function(a, b)
+				return a.k < b.k
+			end)
+			return out
+		end)(),
 		sellList = Bot.split(s.sellList),
 		sellMode = Bot.sellMode(s),
 		sellExcept = Bot.split(s.sellExcept or ""),
@@ -586,6 +598,34 @@ function Hud.apply(player, key, value)
 			return false, "Quantidade inválida."
 		end
 		Bot.set(player, key, math.max(1, math.min(combatCfg().maxAreaMinMonsters or 8, math.floor(n))))
+	elseif key == "targetMode" then
+		if value ~= "nearest" and value ~= "lowest" then
+			return false, "Modo de alvo inválido."
+		end
+		Bot.set(player, key, value)
+	elseif key == "spellHp" then
+		-- { k = palavras ou runa, hp = "" | "le<5..95>" | "ge<5..95>" }
+		if type(value) ~= "table" or type(value.k) ~= "string" or type(value.hp) ~= "string" then
+			return false, "Valor inválido."
+		end
+		local k = value.k:lower()
+		if not (Bot.isAttackRune(k) or Bot.canUseSpell(player, k)) then
+			return false, "Você não consegue usar essa magia."
+		end
+		local hp = value.hp
+		if hp ~= "" then
+			local op, n = hp:match("^([lg]e)(%d+)$")
+			n = tonumber(n)
+			if not op or not n or n < 5 or n > 95 or n % 5 ~= 0 then
+				return false, "Vida do alvo inválida."
+			end
+		end
+		local map = {}
+		for name, rule in pairs(Bot.parseSpellHp(Bot.getSettings(player).spellHp)) do
+			map[name] = rule
+		end
+		map[k] = hp ~= "" and hp or nil
+		Bot.set(player, key, Bot.encodeSpellHp(map))
 	elseif key == "spellOpt" then
 		-- { k = palavras ou runa, min = número (opcional), avoid = true/false (opcional) }
 		if type(value) ~= "table" or type(value.k) ~= "string" then
