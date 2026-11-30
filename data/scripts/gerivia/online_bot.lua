@@ -2259,9 +2259,67 @@ talk:register()
 
 -- Desliga ao sair ou morrer ---------------------------------------------------
 
+-- Reinício do servidor (publicação, manutenção): quem estava com o bot ligado fica marcado e,
+-- ao entrar de novo em até resumeAfterRestartMinutes, o bot religa sozinho (e volta para a
+-- hunt privada escolhida, se for VIP: o Bot.start reserva a sala de novo).
+local function shuttingDown()
+	return Game and Game.getGameState and GAME_STATE_SHUTDOWN ~= nil and Game.getGameState() == GAME_STATE_SHUTDOWN
+end
+
+function Bot.markResume(player)
+	if Bot.active[player:getId()] then
+		kv(player):set("resumeAt", now())
+	end
+end
+
+function Bot.markAllResume()
+	for _, player in ipairs(Game.getPlayers()) do
+		Bot.markResume(player)
+	end
+end
+
+function Bot.resumeAfterRestart(player)
+	local store = kv(player)
+	local at = tonumber(store:get("resumeAt")) or 0
+	if at <= 0 then
+		return false
+	end
+	store:set("resumeAt", 0)
+	local window = (tonumber(cfg().resumeAfterRestartMinutes) or 0) * 60
+	if window <= 0 or now() - at > window then
+		return false
+	end
+	local id = player:getId()
+	addEvent(function()
+		local p = Player(id)
+		if not p or Bot.active[id] then
+			return
+		end
+		local ok, err = Bot.start(p)
+		if ok then
+			Bot.alert(p, "resume", "O servidor reiniciou: o bot voltou a ligar sozinho" .. (Bot.active[id].privateRoom and ", na sua hunt privada." or "."), false)
+		else
+			Bot.alert(p, "resume", "O servidor reiniciou e o bot não conseguiu religar: " .. tostring(err), false)
+		end
+	end, cfg().resumeDelayMs or 3000)
+	return true
+end
+
+if GlobalEvent then
+	local shutdown = GlobalEvent("GeriviaBotResumeMark")
+	function shutdown.onShutdown()
+		Bot.markAllResume()
+		return true
+	end
+	shutdown:register()
+end
+
 local logout = CreatureEvent("GeriviaBotLogout")
 function logout.onLogout(player)
 	if Bot.active[player:getId()] then
+		if shuttingDown() then
+			Bot.markResume(player)
+		end
 		Bot.stop(player, "logout")
 	end
 	Bot.forgetSettings(player)
@@ -2303,6 +2361,7 @@ function login.onLogin(player)
 	player:registerEvent("GeriviaBotDeath")
 	Bot.forgetSettings(player)
 	player:registerEvent("GeriviaBotHudLateral")
+	Bot.resumeAfterRestart(player)
 	return true
 end
 login:register()

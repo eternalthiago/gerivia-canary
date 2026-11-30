@@ -14,6 +14,10 @@ Gerivia.BotConfig = {
 	targetRangeY = 5,
 	maxWaypoints = 30,
 	maxAttackSpells = 3,
+	-- Depois de um reinício do servidor, o bot de quem estava caçando religa sozinho quando o
+	-- personagem entra de novo (dentro deste prazo, em minutos; 0 desliga). VIP volta para a hunt privada.
+	resumeAfterRestartMinutes = 120,
+	resumeDelayMs = 3000,
 	-- Runas que o bot pode usar sozinho no alvo (precisam estar na mochila;
 	-- nível, magic level, vocação e cooldown são os do jogo).
 	attackRunes = {
