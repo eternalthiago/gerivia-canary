@@ -2068,5 +2068,80 @@ check(H.apply(hs, "spellOpt", { k = "exori", min = 4 }) ~= false and BA.getSetti
 
 end
 areaTests()
+
+-- ---------- reinício do servidor: o bot religa sozinho e volta para a hunt privada ----------
+local function resumeTests()
+	local B = Gerivia.Bot
+	local m10 = Player(10)
+	if B.active[10] then
+		B.stop(m10, "teste")
+	end
+	for _, c in ipairs(creatures) do
+		c.hp = 0
+	end
+	GAME_STATE_SHUTDOWN = 4
+	local gameState = 0
+	Game.getGameState = function()
+		return gameState
+	end
+	Game.getPlayers = function()
+		local out = {}
+		for _, pl in pairs(players) do
+			out[#out + 1] = pl
+		end
+		return out
+	end
+	local function resumeAt()
+		return tonumber(m10:kv():scoped("gerivia-bot"):get("resumeAt")) or 0
+	end
+	local logout, login = handlers.ev.GeriviaBotLogout, handlers.ev.GeriviaBotLogin
+	assert(B.start(m10))
+	check(B.active[10].privateRoom ~= nil, "reinício: começa na hunt privada")
+	logout.onLogout(m10)
+	check(not B.active[10] and resumeAt() == 0, "reinício: logout normal não marca para religar")
+	login.onLogin(m10)
+	tick()
+	check(not B.active[10], "reinício: entrar depois de um logout normal não liga o bot")
+
+	assert(B.start(m10))
+	gameState = GAME_STATE_SHUTDOWN
+	logout.onLogout(m10)
+	gameState = 0
+	check(not B.active[10] and resumeAt() > 0 and m10.pos.x == 50, "reinício: marca, libera a sala e vai para o templo")
+	login.onLogin(m10)
+	check(not B.active[10], "reinício: espera alguns segundos antes de religar")
+	tick()
+	check(B.active[10] and B.active[10].privateRoom and m10.pos.x == 1000, "reinício: ao entrar religa e volta para a sala")
+	check(last(m10):find("voltou a ligar sozinho", 1, true) ~= nil, "reinício: avisa que religou")
+	B.stop(m10, "teste")
+	login.onLogin(m10)
+	tick()
+	check(not B.active[10], "reinício: a marca vale uma vez só")
+
+	-- conta com revezamento rodando: o revezamento retoma, não o bot
+	local savedRot, savedRotCfg = Gerivia.Rotation, Gerivia.BotConfig.rotation
+	Gerivia.Rotation = { load = function() return { status = "running" } end }
+	function m10:getAccountId() return 10 end
+	Gerivia.BotConfig.rotation = { enabled = true }
+	assert(B.start(m10))
+	gameState = GAME_STATE_SHUTDOWN
+	logout.onLogout(m10)
+	gameState = 0
+	login.onLogin(m10)
+	tick()
+	check(not B.active[10] and resumeAt() == 0, "reinício: com revezamento rodando deixa a retomada para ele")
+	Gerivia.Rotation, Gerivia.BotConfig.rotation = savedRot, savedRotCfg
+
+	-- onShutdown (GlobalEvent) marca quem está com o bot ligado; depois do prazo não religa
+	assert(B.start(m10))
+	B.markAllResume()
+	B.stop(m10, "logout")
+	check(resumeAt() > 0, "reinício: onShutdown marca os bots ligados")
+	now = now + (Gerivia.BotConfig.resumeAfterRestartMinutes + 1) * 60
+	login.onLogin(m10)
+	tick()
+	check(not B.active[10] and resumeAt() == 0, "reinício: depois do prazo não religa e limpa a marca")
+end
+resumeTests()
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)
