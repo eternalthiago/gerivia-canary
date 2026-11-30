@@ -561,6 +561,15 @@ public:
 		return lastDepotId;
 	}
 
+	// Gerivia: revezamento do bot (personagem que entrou sem cliente).
+	bool isGeriviaRotation() const {
+		return geriviaRotation;
+	}
+	void setGeriviaRotation(bool value) {
+		geriviaRotation = value;
+	}
+	void markLoginWithoutClient();
+
 	void resetIdleTime() {
 		idleTime = 0;
 	}
@@ -1870,6 +1879,8 @@ private:
 	int64_t pzLockOnlyUntil = 0;
 	uint64_t pzLockEventId = 0;
 	bool isConnecting = false;
+	// Gerivia: personagem colocado no mundo pelo revezamento do bot (sem cliente no login).
+	bool geriviaRotation = false;
 	bool addAttackSkillPoint = false;
 	bool inventoryAbilities[CONST_SLOT_LAST + 1] = {};
 	bool quickLootFallbackToMainContainer = false;

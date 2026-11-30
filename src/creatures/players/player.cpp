@@ -2308,6 +2308,14 @@ void Player::removeMagicEffect(const Position &pos, uint16_t type) const {
 void Player::sendPing() {
 	const int64_t timeNow = OTSYS_TIME();
 
+	// Gerivia: o personagem do revezamento do bot fica no mundo sem cliente de propósito.
+	// Sem isto o Canary tira ele por "ping timeout" em 60 s fora de combate e limpa o alvo a cada 5 s.
+	if (geriviaRotation && !client) {
+		lastPing = timeNow;
+		lastPong = timeNow;
+		return;
+	}
+
 	bool hasLostConnection = false;
 	if ((timeNow - lastPing) >= 5000) {
 		lastPing = timeNow;
@@ -6532,6 +6540,14 @@ void Player::onIdleStatus() {
 	if (m_party) {
 		m_party->clearPlayerPoints(static_self_cast<Player>());
 	}
+}
+
+void Player::markLoginWithoutClient() {
+	// Gerivia: o que o ProtocolGame::login faz depois de colocar o personagem no mapa.
+	lastIP = 0;
+	lastLoginSaved = std::max<time_t>(time(nullptr), lastLoginSaved + 1);
+	loginProtectionTime = OTSYS_TIME() + g_configManager().getNumber(LOGIN_PROTECTION_TIME);
+	resetIdleTime();
 }
 
 void Player::onPlacedCreature() {

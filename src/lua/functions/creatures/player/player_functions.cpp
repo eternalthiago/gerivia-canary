@@ -393,6 +393,8 @@ void PlayerFunctions::init(lua_State* L) {
 
 	Lua::registerMethod(L, "Player", "getIdleTime", PlayerFunctions::luaPlayerGetIdleTime);
 	Lua::registerMethod(L, "Player", "resetIdleTime", PlayerFunctions::luaPlayerResetIdleTime);
+	Lua::registerMethod(L, "Player", "isRotationCharacter", PlayerFunctions::luaPlayerIsRotationCharacter);
+	Lua::registerMethod(L, "Player", "setRotationCharacter", PlayerFunctions::luaPlayerSetRotationCharacter);
 	Lua::registerMethod(L, "Player", "castSpellByWords", PlayerFunctions::luaPlayerCastSpellByWords);
 	Lua::registerMethod(L, "Player", "useRuneOnCreature", PlayerFunctions::luaPlayerUseRuneOnCreature);
 	Lua::registerMethod(L, "Player", "autoWalk", PlayerFunctions::luaPlayerAutoWalk);
@@ -4127,6 +4129,38 @@ int PlayerFunctions::luaPlayerGetIdleTime(lua_State* L) {
 	} else {
 		lua_pushnil(L);
 	}
+	return 1;
+}
+
+/***
+ * Gerivia: true quando o personagem entrou no mundo pelo revezamento do bot
+ * (Game.loginBotCharacter), mesmo que um cliente tenha se ligado a ele depois.
+ * @function Player:isRotationCharacter
+ * @return boolean
+ */
+int PlayerFunctions::luaPlayerIsRotationCharacter(lua_State* L) {
+	// player:isRotationCharacter()
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	Lua::pushBoolean(L, player && player->isGeriviaRotation());
+	return 1;
+}
+
+/***
+ * Gerivia: marca (ou desmarca) o personagem como o da vez no revezamento do bot. Entrar em
+ * outro personagem da conta tira do jogo o personagem marcado (ProtocolGame::login).
+ * @function Player:setRotationCharacter
+ * @param value boolean
+ * @return boolean
+ */
+int PlayerFunctions::luaPlayerSetRotationCharacter(lua_State* L) {
+	// player:setRotationCharacter(value) (Gerivia, revezamento)
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	if (!player) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+	player->setGeriviaRotation(Lua::getBoolean(L, 2, true));
+	Lua::pushBoolean(L, true);
 	return 1;
 }
 

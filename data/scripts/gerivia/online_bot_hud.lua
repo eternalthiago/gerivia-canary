@@ -5,7 +5,7 @@
 
 Gerivia = Gerivia or {}
 Gerivia.Bot = Gerivia.Bot or { active = {} }
-Gerivia.BotHud = Gerivia.BotHud or { clients = {}, rate = {} }
+Gerivia.BotHud = Gerivia.BotHud or { clients = {}, rate = {}, rotationOpen = {} }
 local Hud = Gerivia.BotHud
 local Bot = Gerivia.Bot
 
@@ -339,6 +339,9 @@ function Hud.status(player)
 		end)(),
 		foodSeconds = Bot.foodSecondsLeft and Bot.foodSecondsLeft(player) or nil,
 	}
+	if Gerivia.Rotation and Gerivia.Rotation.statusOf then
+		out.rotation = Gerivia.Rotation.statusOf(player)
+	end
 	if not state then
 		out.lastStop = Bot.lastStop and Bot.lastStop[player:getId()] or nil
 		return out
@@ -784,6 +787,22 @@ function Hud.handle(player, buffer)
 		end
 		local items, more = Bot.searchSellable(q, cfg().vip.maxSellSearch or 40)
 		return Hud.send(player, { t = "sell_search", q = q, items = items, more = more })
+	elseif a:sub(1, 4) == "rot_" then
+		-- revezamento de personagens (bot_rotation.lua); responde com "rotation"
+		Hud.clients[player:getId()] = true
+		Hud.rotationOpen[player:getId()] = true
+		local Rot = Gerivia.Rotation
+		if not Rot then
+			return sendError(player, "Revezamento indisponível.", a)
+		end
+		local ok, err = Rot.handle(player, msg)
+		if not ok then
+			sendError(player, err, a)
+		end
+		if Player(player:getId()) then
+			Hud.send(player, Rot.stateMsg(player:getAccountId(), player))
+		end
+		return
 	end
 	Hud.clients[player:getId()] = true
 
@@ -851,6 +870,7 @@ local logout = CreatureEvent("GeriviaBotHudLogout")
 function logout.onLogout(player)
 	Hud.clients[player:getId()] = nil
 	Hud.rate[player:getId()] = nil
+	Hud.rotationOpen[player:getId()] = nil
 	return true
 end
 logout:register()

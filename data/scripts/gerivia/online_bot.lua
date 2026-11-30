@@ -1602,7 +1602,7 @@ end
 
 function Bot.dbStart(player, state)
 	state.savedSettingsJson = settingsJson(player)
-	db.query(string.format("INSERT INTO `gerivia_bot_sessions` (`player_id`, `started_at`, `updated_at`, `private_room`, `settings`) VALUES (%d, %d, %d, %d, %s)", player:getGuid(), state.startedAt, state.startedAt, state.privateRoom and 1 or 0, db.escapeString(state.savedSettingsJson)))
+	db.query(string.format("INSERT INTO `gerivia_bot_sessions` (`player_id`, `started_at`, `updated_at`, `private_room`, `rotation`, `settings`) VALUES (%d, %d, %d, %d, %d, %s)", player:getGuid(), state.startedAt, state.startedAt, state.privateRoom and 1 or 0, state.rotation and 1 or 0, db.escapeString(state.savedSettingsJson)))
 	local resultId = db.storeQuery(string.format("SELECT MAX(`id`) AS `id` FROM `gerivia_bot_sessions` WHERE `player_id` = %d AND `started_at` = %d", player:getGuid(), state.startedAt))
 	if resultId then
 		state.dbId = Result.getNumber(resultId, "id")
@@ -1658,6 +1658,9 @@ function Bot.stop(player, reason)
 	Bot.alert(player, "stop", string.format("Bot desligado: %s. Sessão: %s, +%d XP, %d poções usadas.", reason, Gerivia.formatDuration(now() - state.startedAt), xp, state.potionsUsed), false)
 	if Bot.onChange then
 		Bot.onChange(player)
+	end
+	if Gerivia.Rotation and Gerivia.Rotation.onBotStop then
+		Gerivia.Rotation.onBotStop(player, reason)
 	end
 end
 
@@ -1938,6 +1941,7 @@ function Bot.start(player, options)
 		home = player:getPosition(),
 		mode = "starting",
 		prevFightMode = player.getFightMode and player:getFightMode() or nil,
+		rotation = options and options.rotation or nil,
 	}
 	if player.hasChaseMode then
 		Bot.active[player:getId()].prevChaseMode = player:hasChaseMode()

@@ -301,6 +301,8 @@ class PlayerFunctions {
 
 	static int luaPlayerGetIdleTime(lua_State* L);
 	static int luaPlayerResetIdleTime(lua_State* L);
+	static int luaPlayerIsRotationCharacter(lua_State* L);
+	static int luaPlayerSetRotationCharacter(lua_State* L);
 	static int luaPlayerCastSpellByWords(lua_State* L);
 	static int luaPlayerUseRuneOnCreature(lua_State* L);
 	static int luaPlayerAutoWalk(lua_State* L);

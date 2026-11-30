@@ -64,6 +64,7 @@ private:
 	static int luaGameReload(lua_State* L);
 
 	static int luaGameGetOfflinePlayer(lua_State* L);
+	static int luaGameLoginBotCharacter(lua_State* L);
 	static int luaGameGetNormalizedPlayerName(lua_State* L);
 	static int luaGameGetNormalizedGuildName(lua_State* L);
 	static int luaGameHasEffect(lua_State* L);
