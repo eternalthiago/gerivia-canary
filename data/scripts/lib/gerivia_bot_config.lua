@@ -61,6 +61,8 @@ Gerivia.BotConfig = {
 		avoidPlayers = true,
 		-- Modo "menor vida": troca de alvo só se outro monstro estiver pelo menos esses pontos de % mais fraco.
 		lowestHpGap = 25,
+		-- Posição no combate (lineMode): intervalo mínimo entre passos para sair da linha.
+		lineStepMs = 1200,
 	},
 	-- Guerra (PvP), para todos os jogadores. As regras do jogo continuam valendo
 	-- (modo seguro, zona protegida, tipo de mundo).

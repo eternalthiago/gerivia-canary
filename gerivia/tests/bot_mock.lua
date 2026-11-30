@@ -507,6 +507,7 @@ Gerivia = {
 dofile(root .. "/lib/gerivia_json.lua")
 dofile(root .. "/lib/gerivia_bot_config.lua")
 dofile(root .. "/lib/gerivia_bot_sell_prices.lua")
+dofile(root .. "/lib/gerivia_bot_line_monsters.lua")
 assert(Gerivia.BotConfig.unlimitedOnline, "policy default must be unlimited")
 Gerivia.BotConfig.unlimitedOnline = false -- retain coverage of the legacy optional limited policy
 dofile(root .. "/lib/gerivia_private_hunt_config.lua")
@@ -2279,5 +2280,93 @@ local function lowHpTests()
 	check(H.apply(caster, "spellHp", { k = "exori vis", hp = "" }) ~= false and B.getSettings(caster).spellHp == "", "HUD: tira a regra de vida")
 end
 lowHpTests()
+
+-- ---------- posição no combate: fora da linha de beam/onda ----------
+local function lineTests()
+	local B = Gerivia.Bot
+	for _, c in ipairs(creatures) do
+		c.hp = 0
+	end
+	for _, pl in pairs(players) do
+		pl.near = false
+	end
+	local P = function(x, y) return Position(x, y, 7) end
+	local wave, beam = { { 8, 3 } }, { { 5, 0 } }
+	local m = P(100, 100)
+	check(B.lineHits(m, wave, P(100, 101)) and not B.lineHits(m, wave, P(101, 101)), "linha: onda do dragão pega o sqm da frente e não a diagonal")
+	check(B.lineHits(m, wave, P(101, 103)) and not B.lineHits(m, wave, P(102, 103)), "linha: a 3 sqm a onda já tem 3 de largura")
+	check(not B.lineHits(m, wave, P(103, 103)) and not B.lineHits(m, wave, P(100, 109)), "linha: diagonal e além do alcance ficam fora")
+	check(B.lineHits(m, beam, P(105, 100)) and not B.lineHits(m, beam, P(106, 100)) and not B.lineHits(m, beam, P(101, 102)), "linha: beam de 5 é só a linha, até 5 sqm")
+	check(Gerivia.BotLineMonsters["dragon"] and Gerivia.BotLineMonsters["dragon"][1][1] == 8, "linha: tabela gerada tem o dragão")
+
+	-- perseguir: dragão colado na frente -> passo para a diagonal e segura o lugar
+	local k = fighter(140, 4)
+	k.pos = P(100, 100)
+	local function mon(name, x, y)
+		local c = newMonster(name, x, y)
+		c.pos = P(x, y)
+		return c
+	end
+	local d = mon("Dragon", 101, 100)
+	local st = { lastAlert = {} }
+	B.set(k, "chaseMode", "chase")
+	local s = B.getSettings(k)
+	B.combatMove(k, st, s, d)
+	check(st.phase ~= "sidestep", "linha: desligado (padrão) não sai da linha")
+	B.set(k, "lineMode", "beam")
+	s = B.getSettings(k)
+	local before = #k.moves
+	B.combatMove(k, st, s, d)
+	local dir = k.moves[#k.moves]
+	check(#k.moves == before + 1 and (dir == 0 or dir == 2) and st.lineHold == d:getId(), "linha: perseguindo, vai para a diagonal do dragão")
+	k.pos = dir == 0 and P(100, 99) or P(100, 101)
+	before = #k.moves
+	B.combatMove(k, st, s, d)
+	check(#k.moves == before and k.follows[#k.follows] == false and k.chase == false, "linha: na diagonal fica parado sem voltar a seguir")
+	d.pos = P(104, 100)
+	B.combatMove(k, st, s, d)
+	check(st.lineHold == nil and k.follows[#k.follows] == d, "linha: o dragão se afastou, volta a perseguir")
+	-- monstro sem beam no modo beam: não mexe; no modo sempre: sai da linha
+	d.hp = 0
+	local rat = mon("Rat", 101, 100)
+	local st2 = { lastAlert = {} }
+	k.pos = P(100, 100)
+	before = #k.moves
+	B.combatMove(k, st2, s, rat)
+	check(#k.moves == before, "linha: monstro sem beam não faz andar")
+	B.set(k, "lineMode", "always")
+	s = B.getSettings(k)
+	B.combatMove(k, st2, s, rat)
+	check(#k.moves == before + 1 and st2.phase == "sidestep", "linha: modo sempre sai da linha de qualquer alvo")
+	-- um passo por vez
+	before = #k.moves
+	B.combatMove(k, st2, s, rat) -- o mock não move: continua na linha, mas o passo tem intervalo
+	check(#k.moves == before, "linha: um passo por vez (intervalo entre passos)")
+	ms = ms + 1500
+	B.combatMove(k, st2, s, rat)
+	check(#k.moves == before + 1, "linha: depois do intervalo tenta de novo")
+	rat.hp = 0
+	-- parado: nunca anda
+	B.set(k, "chaseMode", "stand")
+	local st3 = { lastAlert = {} }
+	local d2 = mon("Dragon", 101, 100)
+	before = #k.moves
+	B.combatMove(k, st3, B.getSettings(k), d2)
+	check(#k.moves == before, "linha: no modo parado não anda")
+	-- manter distância: dragão a 3 sqm na mesma linha -> passo de lado mantendo 2 a 4 sqm
+	local mage = fighter(141, 1)
+	mage.pos = P(100, 100)
+	B.set(mage, "chaseMode", "distance")
+	B.set(mage, "lineMode", "beam")
+	d2.pos = P(103, 100)
+	local st4 = { lastAlert = {} }
+	B.combatMove(mage, st4, B.getSettings(mage), d2)
+	local md = mage.moves[#mage.moves]
+	check(st4.phase == "sidestep" and (md == 0 or md == 2 or md >= 4), "linha: mantendo distância, sai de lado da onda")
+	d2.hp = 0
+	-- HUD
+	check(H.apply(mage, "lineMode", "beam") ~= false and H.apply(mage, "lineMode", "zigzag") == false, "linha: HUD valida a posição")
+end
+lineTests()
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

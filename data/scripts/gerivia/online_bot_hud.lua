@@ -265,6 +265,7 @@ local function settings(player)
 		attackRune = s.attackRune,
 		targets = Bot.split(s.targets),
 		targetMode = s.targetMode == "lowest" and "lowest" or "nearest",
+		lineMode = (s.lineMode == "beam" or s.lineMode == "always") and s.lineMode or "off",
 		-- vida do alvo por magia/runa: [{k, hp}] com hp "le30" (até 30%) ou "ge60" (a partir de 60%)
 		spellHp = (function()
 			local out = {}
@@ -598,6 +599,11 @@ function Hud.apply(player, key, value)
 			return false, "Quantidade inválida."
 		end
 		Bot.set(player, key, math.max(1, math.min(combatCfg().maxAreaMinMonsters or 8, math.floor(n))))
+	elseif key == "lineMode" then
+		if value ~= "off" and value ~= "beam" and value ~= "always" then
+			return false, "Posição inválida."
+		end
+		Bot.set(player, key, value)
 	elseif key == "targetMode" then
 		if value ~= "nearest" and value ~= "lowest" then
 			return false, "Modo de alvo inválido."
