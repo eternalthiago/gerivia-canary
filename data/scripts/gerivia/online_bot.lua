@@ -73,6 +73,9 @@ local defaults = {
 	-- "palavras=ge60" = só com o alvo a partir de 60% (abrir). Sem entrada = sempre.
 	spellHp = "",
 	targetMode = "nearest", -- nearest (o mais perto) | lowest (o com menor % de vida)
+	-- Posição no combate: off (livre) | beam (fora da área de quem solta beam/onda, na diagonal)
+	-- | always (nunca na mesma linha ou coluna do alvo, mesmo que ele não solte beam)
+	lineMode = "off",
 	trainSpell = "", -- treino de mana: magia usada quando a mana passar de trainManaAt
 	trainManaAt = 0, -- 0 = desligado
 	trainManaUnit = "percent", -- percent | points
@@ -740,7 +743,7 @@ end
 
 -- Melhor passo para longe do alvo: mais distância, longe de outras criaturas, de
 -- preferência em linha reta (passo na diagonal demora 3x) e sem perder a visão do alvo.
-function Bot.retreatDirection(player, target, monsters)
+function Bot.retreatDirection(player, target, monsters, threats)
 	local p, t = player:getPosition(), target:getPosition()
 	local current = p:getDistance(t)
 	local best, bestScore
@@ -763,6 +766,9 @@ function Bot.retreatDirection(player, target, monsters)
 			end
 			if d == current then
 				score = score - 8 -- de lado só quando não dá para recuar
+			end
+			if threats and #threats > 0 and Bot.inLine(threats, np) then
+				score = score - 12 -- recuar para dentro da linha de um beam/onda
 			end
 			if not bestScore or score > bestScore then
 				best, bestScore = dir, score
@@ -791,14 +797,143 @@ local function nearbyMonsters(player, radius)
 end
 Bot.nearbyMonsters = nearbyMonsters
 
+-- Posição no combate: fora da linha de quem solta beam/onda -----------------------------
+-- Gerivia.BotLineMonsters (lib/gerivia_bot_line_monsters.lua, gerado do datapack) traz os
+-- ataques com length/spread. No Canary a área começa um sqm à frente do monstro, na direção
+-- em que ele olha (N/L/S/O, virado para o alvo); a meia-largura a d sqm é
+-- floor(L/s) - floor((L-d)/s) (0 no beam). A diagonal escapa do beam e das ondas comuns.
+local ALWAYS_LINE = { { 8, 0 } } -- modo "sempre": trata o alvo como se soltasse beam de 8 sqm
+
+function Bot.lineShapes(monster, s, target)
+	local mode = s.lineMode or "off"
+	if mode == "off" then
+		return nil
+	end
+	local shapes = (Gerivia.BotLineMonsters or {})[monster:getName():lower()]
+	if mode == "always" and target and monster:getId() == target:getId() then
+		return shapes or ALWAYS_LINE
+	end
+	return shapes
+end
+
+-- A área de um monstro em mpos, virado para pos, pega pos?
+function Bot.lineHits(mpos, shapes, pos)
+	local dx, dy = pos.x - mpos.x, pos.y - mpos.y
+	if dx == 0 and dy == 0 then
+		return false
+	end
+	local function hit(along, perp)
+		for _, sh in ipairs(shapes) do
+			local len, spread = sh[1], sh[2]
+			if along >= 1 and along <= len then
+				local half = spread > 0 and (math.floor(len / spread) - math.floor((len - along) / spread)) or 0
+				if math.abs(perp) <= half then
+					return true
+				end
+			end
+		end
+		return false
+	end
+	local ax, ay = math.abs(dx), math.abs(dy)
+	-- quem está exatamente na diagonal pode ser olhado pelos dois lados: confere os dois
+	return (ax >= ay and hit(ax, dy)) or (ay >= ax and hit(ay, dx))
+end
+
+-- Monstros que soltam linha perto (com a forma de cada um).
+function Bot.lineThreats(player, s, target)
+	local out = {}
+	if (s.lineMode or "off") == "off" then
+		return out
+	end
+	local z = player:getPosition().z
+	for _, m in ipairs(nearbyMonsters(player, 8)) do
+		local shapes = m:getPosition().z == z and Bot.lineShapes(m, s, target)
+		if shapes then
+			out[#out + 1] = { pos = m:getPosition(), shapes = shapes }
+		end
+	end
+	return out
+end
+
+function Bot.inLine(threats, pos)
+	for _, t in ipairs(threats) do
+		if Bot.lineHits(t.pos, t.shapes, pos) then
+			return true
+		end
+	end
+	return false
+end
+
+-- Um passo para fora da linha, sem perder o alvo: no perseguir fica colado no alvo (na
+-- diagonal); no manter distância fica a +-1 sqm da distância escolhida e com visão.
+-- Um passo por vez, com intervalo (combat.lineStepMs), para não ficar andando sem parar.
+function Bot.lineStep(player, target, threats, mode, want)
+	local p, t = player:getPosition(), target:getPosition()
+	if not Bot.inLine(threats, p) then
+		return nil
+	end
+	local best, bestScore
+	for dir = 0, 7 do
+		local o = DIR_OFFSET[dir]
+		local np = Position(p.x + o[1], p.y + o[2], p.z)
+		local d = np:getDistance(t)
+		local ok = not Bot.inLine(threats, np) and Bot.canStepOn(player, np)
+		if ok and mode == "chase" then
+			ok = d == 1
+		elseif ok then
+			ok = d >= 2 and math.abs(d - want) <= 1 and (not np.isSightClear or np:isSightClear(t))
+		end
+		if ok then
+			local score = -math.abs(d - (mode == "chase" and 1 or want)) * 5
+			if math.abs(np.x - t.x) == math.abs(np.y - t.y) then
+				score = score + 3 -- diagonal exata do alvo
+			end
+			if dir >= 4 then
+				score = score - 1 -- passo na diagonal demora mais
+			end
+			if not bestScore or score > bestScore then
+				best, bestScore = dir, score
+			end
+		end
+	end
+	return best
+end
+
 -- Movimento com alvo: persegue, fica parado ou mantém distância (recua se chegar perto,
 -- aproxima se ficar longe ou sem visão). Devolve o modo usado.
 function Bot.combatMove(player, state, s, target)
 	local mode = Bot.chaseModeNow(player, s)
-	if player.setChaseMode and player.hasChaseMode and player:hasChaseMode() ~= (mode == "chase") then
-		player:setChaseMode(mode == "chase")
+	local threats = mode ~= "stand" and Bot.lineThreats(player, s, target) or {}
+	-- perseguir com posição: colado no alvo e fora da linha, segura o lugar (não volta a seguir)
+	local hold = mode == "chase" and #threats > 0 and player:getPosition():getDistance(target:getPosition()) == 1
+		and state.lineHold == target:getId()
+	if not hold then
+		state.lineHold = nil
+	end
+	if player.setChaseMode and player.hasChaseMode and player:hasChaseMode() ~= (mode == "chase" and not hold) then
+		player:setChaseMode(mode == "chase" and not hold)
+	end
+	if #threats > 0 and nowMs() >= (state.nextLineStep or 0) and not (player.getAutoWalkSize and player:getAutoWalkSize() > 0) then
+		local dir = Bot.lineStep(player, target, threats, mode, Bot.keepDistanceNow(player, s))
+		if dir then
+			state.nextLineStep = nowMs() + (combatCfg().lineStepMs or 1200)
+			if mode == "chase" then
+				player:setFollowCreature(nil)
+				state.followId = nil
+				state.lineHold = target:getId()
+				if player.setChaseMode then
+					player:setChaseMode(false)
+				end
+			end
+			stepDirections(player, { dir })
+			state.phase = "sidestep"
+			return mode
+		end
 	end
 	if mode == "chase" then
+		if state.lineHold == target:getId() then
+			return mode -- já está do lado certo do alvo
+		end
 		if state.followId ~= target:getId() then
 			player:setFollowCreature(target)
 			state.followId = target:getId()
@@ -820,7 +955,7 @@ function Bot.combatMove(player, state, s, target)
 	local p, tp = player:getPosition(), target:getPosition()
 	local d = p:getDistance(tp)
 	if d < want then
-		local dir = Bot.retreatDirection(player, target, nearbyMonsters(player, want + 1))
+		local dir = Bot.retreatDirection(player, target, nearbyMonsters(player, want + 1), threats)
 		if dir then
 			stepDirections(player, { dir })
 			state.phase = "retreating"
