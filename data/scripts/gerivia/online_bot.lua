@@ -1525,7 +1525,7 @@ end
 
 function Bot.refill(player, s, state)
 	local targets = Bot.refillTargets(s)
-	local spent, bought, skipped = 0, {}, {}
+	local spent, bought, skipped, short, shortCap = 0, {}, {}, {}, false
 	for _, e in ipairs(cfg().vip.supplyCatalog or {}) do
 		local name, target = e.item, targets[e.item] or 0
 		local itemType = target > 0 and ItemType(name)
@@ -1536,10 +1536,22 @@ function Bot.refill(player, s, state)
 			if problem then
 				skipped[#skipped + 1] = problem
 			elseif missing > 0 then
-				local affordable = math.min(missing, math.floor(player:getBankBalance() / e.price))
+				local byGold = math.floor(player:getBankBalance() / e.price)
+				local affordable = math.min(missing, byGold)
 				local weight = itemType:getWeight() / 100
+				local byCap = math.huge
 				if weight > 0 then
-					affordable = math.min(affordable, math.floor((player:getFreeCapacity() / 100 - cfg().stop.minCapacity) / weight))
+					byCap = math.max(0, math.floor((player:getFreeCapacity() / 100 - cfg().stop.minCapacity) / weight))
+					affordable = math.min(affordable, byCap)
+				end
+				if affordable < missing then
+					if byCap < missing and byCap <= byGold then
+						short[#short + 1] = string.format("%s (cabem %d, faltam %d; capacidade livre %d oz)", name,
+							byCap, missing, math.floor(player:getFreeCapacity() / 100))
+						shortCap = true
+					else
+						short[#short + 1] = string.format("%s (o banco paga %d de %d)", name, byGold, missing)
+					end
 				end
 				if affordable > 0 then
 					-- cobra só o que entrou de fato (mochila cheia não perde dinheiro)
@@ -1559,7 +1571,30 @@ function Bot.refill(player, s, state)
 	if #skipped > 0 then
 		Bot.alert(player, "supply-rule", "Não comprou: " .. table.concat(skipped, " "), state)
 	end
+	if #short > 0 then
+		Bot.alert(player, "refill-short", "Reposição incompleta: " .. table.concat(short, "; ") .. "." ..
+			(shortCap and " Libere capacidade: venda o loot pesado (aba VIP > Vender) ou guarde no depot." or
+				" Falta gold no banco."), state)
+	end
 	return spent
+end
+
+-- Algum item da reposição abaixo de refillLowPercent do alvo? (para repor antes do ciclo normal)
+function Bot.refillRunningLow(player, s)
+	local pct = (cfg().vip.refillLowPercent or 0) / 100
+	if pct <= 0 then
+		return false
+	end
+	for name, target in pairs(Bot.refillTargets(s)) do
+		if target > 0 then
+			local itemType = ItemType(name)
+			local id = itemType and itemType:getId() or 0
+			if id ~= 0 and player:getItemCount(id) < math.max(1, math.ceil(target * pct)) then
+				return true
+			end
+		end
+	end
+	return false
 end
 
 -- Sessões no banco (gerivia_bot_sessions) para o site --------------------------
@@ -1744,6 +1779,15 @@ function Bot.tick(playerId, session)
 	end
 
 	-- serviço VIP (vender/repor)
+	local runningLow = false
+	if player:isVip() and c.vip.autoRefill and nowMs() >= (state.nextRefillCheck or 0) then
+		state.nextRefillCheck = nowMs() + (c.vip.refillCheckMs or 5000)
+		runningLow = Bot.refillRunningLow(player, s)
+	end
+	if player:isVip() and runningLow and nowMs() < state.nextService then
+		-- acabando antes do ciclo: só repõe (vender continua no ciclo normal)
+		state.suppliesSpent = (state.suppliesSpent or 0) + Bot.refill(player, s, state)
+	end
 	if player:isVip() and (nowMs() >= state.nextService or (potions == 0 and hp < c.stop.noSupplyAndHealthPercent)) then
 		state.nextService = nowMs() + c.vip.serviceEveryMs
 		if c.vip.autoSell and Bot.sellEnabled(s) then

@@ -195,6 +195,8 @@ Gerivia.BotConfig = {
 		autoSell = true,
 		autoRefill = true,
 		serviceEveryMs = 60000, -- a cada quanto tempo vende/repõe
+		refillCheckMs = 5000, -- confere com esta frequência se algum item da reposição está acabando
+		refillLowPercent = 40, -- abaixo de 40% do alvo repõe na hora, sem esperar o ciclo (0 desliga)
 		maxRefillPerItem = 500,
 		-- Compra automática (VIP): itens que o bot pode comprar, na ordem do menu.
 		-- Preço por unidade, cobrado do banco. O bot só compra o que o personagem
