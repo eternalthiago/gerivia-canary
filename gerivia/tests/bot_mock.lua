@@ -1414,6 +1414,44 @@ BE.stop(eater, "teste")
 local vipEater = newPlayer({ id = 91, vip = true, bank = 1000 })
 BE.set(vipEater, "refillList", "ham=20")
 check(BE.refill(vipEater, BE.getSettings(vipEater)) == 160 and vipEater.items[3582] == 20, "VIP compra ham")
+
+-- reposição limitada pela capacidade ou pelo banco: compra o que dá e avisa o motivo
+local function alerted(pl, pat)
+	for _, m in ipairs(pl.msgs) do
+		if m:find(pat, 1, true) then
+			return m
+		end
+	end
+end
+local capShort = newPlayer({ id = 92, vip = true, bank = 1000, cap = 1400 }) -- 14 oz livres, mínimo 5, ham 3 oz
+BE.set(capShort, "refillList", "ham=20")
+BE.refill(capShort, BE.getSettings(capShort))
+check(capShort.items[3582] == 3, "sem capacidade compra só o que cabe (3 ham)")
+local m = alerted(capShort, "Reposição incompleta")
+check(m and m:find("capacidade livre", 1, true) and m:find("Libere capacidade", 1, true), "avisa que faltou capacidade")
+local goldShort = newPlayer({ id = 93, vip = true, bank = 16 })
+BE.set(goldShort, "refillList", "ham=20")
+BE.refill(goldShort, BE.getSettings(goldShort))
+m = alerted(goldShort, "Reposição incompleta")
+check(goldShort.items[3582] == 2 and m and m:find("o banco paga 2 de 20", 1, true), "avisa que faltou gold no banco")
+local fullOk = newPlayer({ id = 94, vip = true, bank = 1000 })
+BE.set(fullOk, "refillList", "ham=20")
+BE.refill(fullOk, BE.getSettings(fullOk))
+check(fullOk.items[3582] == 20 and not alerted(fullOk, "Reposição incompleta"), "reposição completa não avisa")
+-- acabando: repõe antes do ciclo de 60 s
+local low = newPlayer({ id = 95, vip = true, bank = 1000, items = { [239] = 50, [3582] = 7 } })
+check(BE.refillRunningLow(low, (function() BE.set(low, "refillList", "ham=20"); return BE.getSettings(low) end)()), "7 de 20 está acabando (abaixo de 40%)")
+low.items[3582] = 8
+check(not BE.refillRunningLow(low, BE.getSettings(low)), "8 de 20 ainda não")
+low.items[3582] = 3
+BE.set(low, "healPotion", "great health potion")
+BE.set(low, "healAt", 50)
+BE.start(low)
+BE.active[95].nextService = ms + 60000
+ms = ms + 6000
+BE.tick(95, BE.active[95].session)
+check(low.items[3582] == 20, "repõe na hora quando está acabando, sem esperar o ciclo")
+BE.stop(low, "teste")
 Gerivia.Menu.botRefill(vipEater)
 local hasFood = false
 for _, c in ipairs(lastWindow[91].choices) do
