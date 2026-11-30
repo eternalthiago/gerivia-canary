@@ -21,6 +21,20 @@ function skillTrainer.onUse(player, item, fromPosition, target, toPosition, isHo
 	end
 
 	player:setOfflineTrainingSkill(skill)
+	-- Gerivia: saída de propósito. O cliente web reconecta sozinho quando a conexão cai, e esse
+	-- login cancelaria o treino offline: avisa antes ({"t":"noreconnect"}, opcode 201) e só tira o
+	-- personagem depois, para o aviso chegar (Canary perde o que é mandado no mesmo tick do remove).
+	if Gerivia and Gerivia.BotHud and Gerivia.BotHud.send then
+		pcall(Gerivia.BotHud.send, player, { t = "noreconnect" })
+		local pid = player:getId()
+		addEvent(function()
+			local p = Player(pid)
+			if p and p:getOfflineTrainingSkill() == skill then
+				p:remove(false)
+			end
+		end, 1000)
+		return true
+	end
 	player:remove(false)
 	return true
 end
