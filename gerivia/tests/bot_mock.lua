@@ -164,6 +164,9 @@ local function newMonster(name, x, y)
 	function m:getHealth()
 		return self.hp
 	end
+	function m:getMaxHealth()
+		return self.maxhp or 100
+	end
 	function m:getPosition()
 		return self.pos
 	end
@@ -2181,5 +2184,100 @@ local function resumeTests()
 	check(not B.active[10] and resumeAt() == 0, "reinício: depois do prazo não religa e limpa a marca")
 end
 resumeTests()
+
+-- ---------- alvo com menor vida e magia/runa por vida do alvo ----------
+local function lowHpTests()
+	local B = Gerivia.Bot
+	for _, c in ipairs(creatures) do
+		c.hp = 0
+	end
+	for _, pl in pairs(players) do
+		pl.near = false
+	end
+	local f = fighter(130, 1)
+	f.pos = Position(100, 100, 7)
+	local function mon(name, x, y, hp)
+		local m = newMonster(name, x, y)
+		m.pos = Position(x, y, 7)
+		m.hp = hp
+		return m
+	end
+	local function pick()
+		return B.selectCombatTarget(f, {}, B.getSettings(f), {})
+	end
+	local strong = mon("Dragon", 101, 100, 90) -- perto, 90%
+	local weak = mon("Dragon", 103, 100, 30) -- longe, 30%
+	check(pick() == strong, "alvo: o padrão continua sendo o mais perto")
+	B.set(f, "targetMode", "lowest")
+	check(pick() == weak, "alvo: menor vida escolhe o de 30% mesmo mais longe")
+	f.target = weak
+	local weaker = mon("Dragon", 102, 101, 20)
+	check(pick() == weak, "alvo: não troca por outro só 10 pontos mais fraco")
+	weaker.hp = 4
+	check(pick() == weaker, "alvo: troca quando o outro está bem mais fraco (25+ pontos)")
+	f.target = weaker
+	weaker.hp = 0
+	check(pick() == weak, "alvo: o alvo morreu, vai para o próximo de menor vida")
+	local rat = mon("Rat", 101, 101, 5)
+	f.target = nil
+	check(pick() == weak, "alvo: menor vida respeita a lista de alvos")
+	-- respawn dividido: o mais fraco está mais perto de outro jogador
+	local other = newPlayer({ id = 131 })
+	other.pos = Position(103, 101, 7)
+	check(B.selectCombatTarget(f, {}, B.getSettings(f), { other }) == strong, "alvo: menor vida não rouba o monstro de outro jogador")
+	rat.hp, strong.hp, weak.hp = 0, 0, 0
+
+	-- magia por vida do alvo
+	local caster = fighter(132, 1)
+	caster.pos = Position(100, 100, 7)
+	B.set(caster, "chaseMode", "stand")
+	B.set(caster, "attackSpells", "exori vis;utevo lux")
+	B.set(caster, "spellHp", "exori vis=le30")
+	local t = mon("Dragon", 101, 100, 60)
+	caster.target = t
+	startOk(caster)
+	step(caster)
+	check(caster.cast[#caster.cast] == "utevo lux", "vida: magia 'até 30%' não é usada com o alvo em 60%")
+	t.hp = 25
+	step(caster)
+	check(caster.cast[#caster.cast] == "exori vis", "vida: com o alvo em 25% usa a magia de finalizar")
+	B.set(caster, "spellHp", "exori vis=ge60")
+	step(caster)
+	check(caster.cast[#caster.cast] == "utevo lux", "vida: magia 'a partir de 60%' não é usada com o alvo em 25%")
+	B.stop(caster, "teste")
+	-- runa só para finalizar
+	local runer2 = fighter(133, 1)
+	runer2.pos = Position(100, 100, 7)
+	runer2.items[3155] = 5
+	runer2.used = {}
+	function runer2:useRuneOnCreature(id, c)
+		self.items[id] = self.items[id] - 1
+		self.used[#self.used + 1] = c
+		return true
+	end
+	B.set(runer2, "chaseMode", "stand")
+	B.set(runer2, "attackRune", "sudden death rune")
+	B.set(runer2, "attackSpells", "utevo lux")
+	B.set(runer2, "spellHp", "sudden death rune=le20")
+	t.hp = 80
+	runer2.target = t
+	startOk(runer2)
+	step(runer2)
+	check(#runer2.used == 0 and runer2.cast[#runer2.cast] == "utevo lux", "vida: runa 'até 20%' guardada com o alvo em 80%")
+	t.hp = 15
+	step(runer2)
+	check(#runer2.used == 1, "vida: runa usada com o alvo em 15%")
+	B.stop(runer2, "teste")
+	t.hp = 0
+
+	-- HUD
+	check(H.apply(caster, "targetMode", "lowest") ~= false and B.getSettings(caster).targetMode == "lowest", "HUD: modo de alvo menor vida")
+	check(H.apply(caster, "targetMode", "random") == false, "HUD: recusa modo de alvo desconhecido")
+	check(H.apply(caster, "spellHp", { k = "exori vis", hp = "le35" }) ~= false and B.getSettings(caster).spellHp == "exori vis=le35", "HUD: grava 'até 35%'")
+	check(H.apply(caster, "spellHp", { k = "exori vis", hp = "le33" }) == false and H.apply(caster, "spellHp", { k = "exori vis", hp = "ge100" }) == false, "HUD: recusa vida fora dos passos de 5")
+	check(H.apply(caster, "spellHp", { k = "exori", hp = "le30" }) == false, "HUD: recusa magia que não sabe")
+	check(H.apply(caster, "spellHp", { k = "exori vis", hp = "" }) ~= false and B.getSettings(caster).spellHp == "", "HUD: tira a regra de vida")
+end
+lowHpTests()
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

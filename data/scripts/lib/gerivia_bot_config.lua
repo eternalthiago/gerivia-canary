@@ -59,6 +59,8 @@ Gerivia.BotConfig = {
 		-- Padrão de "não usar com jogador na área" para magias e runas de área (cada uma pode mudar
 		-- no painel). No modo Guerra os inimigos podem ser pegos; amigos, party e guild nunca.
 		avoidPlayers = true,
+		-- Modo "menor vida": troca de alvo só se outro monstro estiver pelo menos esses pontos de % mais fraco.
+		lowestHpGap = 25,
 	},
 	-- Guerra (PvP), para todos os jogadores. As regras do jogo continuam valendo
 	-- (modo seguro, zona protegida, tipo de mundo).

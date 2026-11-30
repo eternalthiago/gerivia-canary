@@ -69,6 +69,10 @@ local defaults = {
 	-- mínimo = monstros dentro da área que ela acerta; evitar = 1 não usa com jogador na área.
 	-- Sem entrada: mínimo 1 (a magia de área usa areaMinMonsters) e evitar = combat.avoidPlayers.
 	spellOpts = "",
+	-- Por magia ou runa: vida do alvo para usar. "palavras=le30" = só com o alvo até 30% (finalizar);
+	-- "palavras=ge60" = só com o alvo a partir de 60% (abrir). Sem entrada = sempre.
+	spellHp = "",
+	targetMode = "nearest", -- nearest (o mais perto) | lowest (o com menor % de vida)
 	trainSpell = "", -- treino de mana: magia usada quando a mana passar de trainManaAt
 	trainManaAt = 0, -- 0 = desligado
 	trainManaUnit = "percent", -- percent | points
@@ -519,7 +523,7 @@ end
 
 -- Criatura mais perto que dá para alcançar. Ordena por distância e só calcula o caminho
 -- até achar a primeira alcançável (antes calculava para quase todas as candidatas).
-local function pickTarget(player, targets, others)
+local function pickTarget(player, targets, others, mode)
 	local pos = player:getPosition()
 	local candidates = {}
 	others = others or {}
@@ -527,10 +531,14 @@ local function pickTarget(player, targets, others)
 		local sp = spec:getPosition()
 		if spec:isMonster() and sp.z == pos.z and math.abs(sp.x - pos.x) <= cfg().targetRangeX
 			and math.abs(sp.y - pos.y) <= cfg().targetRangeY and not spec:getMaster() and spec:getHealth() > 0 and isWanted(spec, targets) and not Bot.isTakenByOther(player, spec, others) then
-			candidates[#candidates + 1] = { spec = spec, d = pos:getDistance(spec:getPosition()), i = #candidates }
+			candidates[#candidates + 1] = { spec = spec, d = pos:getDistance(spec:getPosition()), hp = mode == "lowest" and math.floor(healthPercent(spec)) or 0, i = #candidates }
 		end
 	end
+	local lowest = mode == "lowest"
 	table.sort(candidates, function(a, b)
+		if lowest and a.hp ~= b.hp then
+			return a.hp < b.hp
+		end
 		if a.d ~= b.d then
 			return a.d < b.d
 		end
@@ -560,11 +568,19 @@ function Bot.selectCombatTarget(player, state, settings, others)
 	end
 	if not current or nowMs() >= (state.nextTargetReview or 0) then
 		state.nextTargetReview = nowMs() + 1000
-		local nearest = pickTarget(player, wanted, others)
+		local lowest = settings.targetMode == "lowest"
+		local best = pickTarget(player, wanted, others, lowest and "lowest" or nil)
 		if current and not player:getPathTo(current:getPosition(), 0, 1, true, true, 12) then current = nil end
-		if not current or (nearest and pos:getDistance(current:getPosition()) > 1
-			and pos:getDistance(nearest:getPosition()) < pos:getDistance(current:getPosition())) then
-			current = nearest
+		if lowest then
+			-- menor vida: só troca se o outro estiver bem mais fraco (combat.lowestHpGap pontos de %),
+			-- para não ficar pulando de alvo a cada golpe
+			local gap = (cfg().combat or {}).lowestHpGap or 25
+			if not current or (best and best ~= current and healthPercent(best) + gap <= healthPercent(current)) then
+				current = best
+			end
+		elseif not current or (best and pos:getDistance(current:getPosition()) > 1
+			and pos:getDistance(best:getPosition()) < pos:getDistance(current:getPosition())) then
+			current = best
 		end
 	end
 	return current
@@ -621,6 +637,9 @@ local function useAttackRune(player, state, s, target, others)
 	if problem then
 		Bot.alert(player, "rune-rule", problem, state)
 		return false
+	end
+	if not Bot.hpAllows(s, name, target) then
+		return false -- a runa está guardada para outra vida do alvo (ex.: finalizar)
 	end
 	-- runa de área (GFB, avalanche...): mínimo de monstros e nenhum jogador na área do alvo
 	local need, avoid = Bot.spellRule(s, name)
@@ -880,6 +899,54 @@ function Bot.encodeSpellOpts(map)
 end
 
 -- Devolve mínimo e evitar jogadores para a magia/runa. A magia de área (areaSpell) usa areaMinMonsters.
+-- Vida do alvo por magia/runa (spellHp): "le30" = até 30%, "ge60" = a partir de 60%.
+local spellHpCache = {}
+function Bot.parseSpellHp(str)
+	str = str or ""
+	local cached = spellHpCache[str]
+	if cached then
+		return cached
+	end
+	cached = {}
+	for part in string.gmatch(str, "[^;]+") do
+		local key, op, n = part:match("^%s*(.-)%s*=%s*([lg]e)(%d+)%s*$")
+		if key and key ~= "" then
+			cached[key:lower()] = op .. n
+		end
+	end
+	spellHpCache[str] = cached
+	return cached
+end
+
+function Bot.encodeSpellHp(map)
+	local keys = {}
+	for k, v in pairs(map) do
+		if v and v ~= "" then
+			keys[#keys + 1] = k
+		end
+	end
+	table.sort(keys)
+	local out = {}
+	for _, k in ipairs(keys) do
+		out[#out + 1] = k .. "=" .. map[k]
+	end
+	return table.concat(out, ";")
+end
+
+-- A magia/runa pode ser usada com o alvo nessa vida? Sem regra (ou sem alvo) pode.
+function Bot.hpAllows(s, key, target)
+	local rule = Bot.parseSpellHp(s.spellHp)[key or ""]
+	if not rule or not target or not target.getMaxHealth then
+		return true
+	end
+	local op, n = rule:sub(1, 2), tonumber(rule:sub(3)) or 0
+	local pct = healthPercent(target)
+	if op == "le" then
+		return pct <= n
+	end
+	return pct >= n
+end
+
 function Bot.spellRule(s, key)
 	local rule = Bot.parseSpellOpts(s.spellOpts)[key or ""] or {}
 	local minimum = rule.min
@@ -895,7 +962,7 @@ end
 
 local function castArea(player, state, s, others, target)
 	local words = s.areaSpell or ""
-	if words == "" or not player.castSpellByWords then
+	if words == "" or not player.castSpellByWords or not Bot.hpAllows(s, words, target) then
 		return false
 	end
 	local need, avoid = Bot.spellRule(s, words)
@@ -968,7 +1035,10 @@ local function castAttack(player, state, s, target, others)
 	end
 	for _, words in ipairs(splitCached(s.attackSpells)) do
 		local need, avoid = Bot.spellRule(s, words)
-		local aimed, _, blocker = Bot.aimAttackSpell(player, words, target, others, need, avoid)
+		local aimed, hits, blocker = false, nil, nil
+		if Bot.hpAllows(s, words, target) then
+			aimed, hits, blocker = Bot.aimAttackSpell(player, words, target, others, need, avoid)
+		end
 		if blocker then
 			blockedByPlayer(player, state, words, blocker)
 		elseif aimed and player:castSpellByWords(words) then
