@@ -54,6 +54,14 @@ function Gerivia.claimWelcomeVip(player)
 	local creation = Gerivia.accountCreation(player)
 	local isNew = creation > 0 and (os.time() - creation) < Gerivia.Config.newbie.days * 86400
 	-- marca a conta de qualquer jeito: conta antiga ou que já ganhou por um personagem não ganha de novo
+	if isNew and not legacy and Gerivia.Config.newbie.welcomeVipDays > 0 then
+        -- Registro imediato no banco: site e jogo compartilham a mesma restrição,
+        -- mesmo antes de o cache KV ser salvo. Nunca estende um prazo já gravado.
+        local untilAt = os.time() + 86400
+        if not db.query(string.format("INSERT IGNORE INTO `gerivia_market_trials` (`account_id`, `until_at`) VALUES (%d, %d)", player:getAccountId(), untilAt)) then
+            return false -- sem conceder um teste que não pôde ser registrado; tenta no próximo login
+        end
+    end
 	store:set("welcome-vip", os.time())
 	return isNew and not legacy
 end
