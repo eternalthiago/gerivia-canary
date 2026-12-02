@@ -22,6 +22,32 @@ CREATE TABLE IF NOT EXISTS `gerivia_market_config` (
     CONSTRAINT `gerivia_market_config_pk` PRIMARY KEY (`key`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]]
 
+-- Prazo imutável por conta; VIP pago não encerra antecipadamente o teste.
+T[#T + 1] = [[
+CREATE TABLE IF NOT EXISTS `gerivia_market_trials` (
+    `account_id` int(11) UNSIGNED NOT NULL PRIMARY KEY,
+    `until_at` int(11) UNSIGNED NOT NULL,
+    FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]]
+
+-- Migração dos testes já concedidos. timestamp do KV usa milissegundos.
+-- O menor marcador (global ou legado do personagem) evita reiniciar o prazo.
+T[#T + 1] = [[
+INSERT IGNORE INTO `gerivia_market_trials` (`account_id`, `until_at`)
+SELECT grants.account_id, FLOOR(MIN(grants.granted_ms) / 1000) + 86400
+FROM (
+    SELECT a.id AS account_id, k.timestamp AS granted_ms, a.creation
+    FROM accounts a JOIN kv_store k ON k.key_name = CONCAT('gerivia-account.', a.id, '.welcome-vip')
+    UNION ALL
+    SELECT p.account_id, k.timestamp, a.creation
+    FROM players p JOIN accounts a ON a.id = p.account_id
+    JOIN kv_store k ON k.key_name = CONCAT('player.', p.id, '.account.gerivia.welcome-vip')
+) AS grants
+WHERE grants.creation > 0 AND grants.creation <= FLOOR(grants.granted_ms / 1000)
+  AND grants.creation > FLOOR(grants.granted_ms / 1000) - 7 * 86400
+GROUP BY grants.account_id
+HAVING FLOOR(MIN(grants.granted_ms) / 1000) + 86400 > UNIX_TIMESTAMP()]]
+
 -- Valores padrão. Para mudar, altere no banco (o site e o jogo leem daqui).
 -- bp = pontos-base: 500 = 5%.
 T[#T + 1] = [[
@@ -192,6 +218,16 @@ END]],
 	"FUNCTION",
 }
 
+P[#P + 1] = {
+    "gerivia_market_trial_until",
+    [[CREATE FUNCTION `gerivia_market_trial_until`(p_account INT UNSIGNED) RETURNS BIGINT
+READS SQL DATA
+BEGIN
+    RETURN (SELECT COALESCE(MAX(until_at), 0) FROM gerivia_market_trials WHERE account_id = p_account);
+END]],
+    "FUNCTION",
+}
+
 -- Termina a operação com erro: desfaz a transação e grava o motivo.
 P[#P + 1] = {
 	"gerivia_market_fail",
@@ -314,6 +350,8 @@ BEGIN
         SET p_reason = 'invalid_duration';
     ELSEIF p_currency = 'brl' AND gerivia_market_cfg('brl_enabled') = 0 THEN
         SET p_reason = 'brl_disabled';
+    ELSEIF p_currency = 'brl' AND gerivia_market_trial_until(p_account) > p_now THEN
+        SET p_reason = 'trial_restricted';
     ELSEIF p_currency = 'brl' AND gerivia_market_is_vip(p_account, p_now) = 0 THEN
         SET p_reason = 'vip_required';
     ELSEIF p_price < gerivia_market_cfg(IF(p_currency = 'brl', 'min_price_brl', 'min_price_gold')) THEN
@@ -457,6 +495,10 @@ proc: BEGIN
         CALL gerivia_market_fail(p_token, 'own_listing', p_now);
         LEAVE proc;
     END IF;
+    IF v_currency = 'brl' AND (gerivia_market_trial_until(p_account) > p_now OR gerivia_market_trial_until(v_seller) > p_now) THEN
+        CALL gerivia_market_fail(p_token, 'trial_restricted', p_now);
+        LEAVE proc;
+    END IF;
     IF v_currency = 'brl' AND gerivia_market_cfg('brl_enabled') = 0 THEN
         CALL gerivia_market_fail(p_token, 'brl_disabled', p_now);
         LEAVE proc;
@@ -523,6 +565,10 @@ proc: BEGIN
     END IF;
     IF v_bidder = p_account THEN
         CALL gerivia_market_fail(p_token, 'already_winning', p_now);
+        LEAVE proc;
+    END IF;
+    IF v_currency = 'brl' AND (gerivia_market_trial_until(p_account) > p_now OR gerivia_market_trial_until(v_seller) > p_now) THEN
+        CALL gerivia_market_fail(p_token, 'trial_restricted', p_now);
         LEAVE proc;
     END IF;
     IF v_currency = 'brl' AND gerivia_market_cfg('brl_enabled') = 0 THEN

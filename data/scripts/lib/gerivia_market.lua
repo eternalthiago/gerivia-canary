@@ -14,6 +14,7 @@ M.ERRORS = {
 	invalid = "Pedido inválido.",
 	invalid_duration = "Duração inválida.",
 	brl_disabled = "Vendas em reais ainda não estão abertas.",
+	trial_restricted = "Mercado em reais: somente consulta durante as 24h de VIP de teste, mesmo comprando VIP. Aguarde o fim do prazo.",
 	vip_required = "Vender por dinheiro real é só para VIP.",
 	price_too_low = "Preço abaixo do mínimo.",
 	too_many_listings = "Você já tem o máximo de anúncios ativos.",

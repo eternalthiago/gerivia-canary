@@ -244,7 +244,7 @@ local function check(cond, label)
 end
 
 -- Banco limpo
-for _, t in ipairs({ "gerivia_market_ops", "gerivia_market_transfers", "gerivia_market_deliveries", "gerivia_market_bids", "gerivia_market_listings", "gerivia_wallet_ledger", "gerivia_wallets", "gerivia_market_config", "gerivia_online" }) do
+for _, t in ipairs({ "gerivia_market_ops", "gerivia_market_transfers", "gerivia_market_deliveries", "gerivia_market_bids", "gerivia_market_listings", "gerivia_wallet_ledger", "gerivia_wallets", "gerivia_market_config", "gerivia_market_trials", "gerivia_online" }) do
 	conn:execute("DROP TABLE IF EXISTS `" .. t .. "`")
 end
 conn:execute("CREATE TABLE IF NOT EXISTS `idle_hunts` (`id` int AUTO_INCREMENT PRIMARY KEY, `player_id` int NOT NULL, `status` varchar(16) NOT NULL)")
@@ -406,6 +406,20 @@ db.query("UPDATE `gerivia_market_config` SET `value` = 1 WHERE `key` = 'brl_enab
 check(M.call("gerivia_market_list_character", 100, 111, "brl", "fixed", 5000, 86400, now) == "vip_required", "vender em reais exige VIP")
 db.query("UPDATE `accounts` SET `lastday` = " .. (now + 86400) .. " WHERE `id` = 100")
 check(M.call("gerivia_market_list_character", 100, 111, "brl", "fixed", 5000, 86400, now) == "ok", "VIP anuncia em reais quando ligado")
+-- Prazo por conta: pago não libera; sem débito/entrega enquanto restrito.
+db.query("INSERT INTO gerivia_market_trials (account_id, until_at) VALUES (100, " .. (now + 86400) .. "), (101, " .. (now + 86400) .. ")")
+check(M.call("gerivia_market_list_item", 100, 100, 3366, 1, 0, "Trial item", "brl", "fixed", 5000, 86400, now) == "trial_restricted", "teste VIP bloqueia anúncio em reais mesmo com VIP ativo")
+db.query("UPDATE accounts SET lastday = " .. (now + 30 * 86400) .. " WHERE id = 100")
+check(M.call("gerivia_market_list_item", 100, 100, 3366, 1, 0, "Trial item", "brl", "fixed", 5000, 86400, now) == "trial_restricted", "comprar VIP não antecipa o prazo")
+local brlListing = db.storeQuery("SELECT id FROM gerivia_market_listings WHERE currency = 'brl' AND status = 'active' LIMIT 1")
+local brlId = Result.getNumber(brlListing, "id"); Result.free(brlListing)
+check(M.call("gerivia_market_buy", brlId, 101, 101, now) == "trial_restricted", "comprador em teste não compra por chamada direta")
+db.query("UPDATE gerivia_market_listings SET mode = 'auction' WHERE id = " .. brlId)
+check(M.call("gerivia_market_bid", brlId, 101, 101, 5000, now) == "trial_restricted", "comprador em teste não dá lance por chamada direta")
+db.query("UPDATE gerivia_market_trials SET until_at = " .. now .. " WHERE account_id = 101")
+check(M.call("gerivia_market_bid", brlId, 101, 101, 5000, now) == "trial_restricted", "anúncio de vendedor ainda em teste também fica protegido")
+db.query("UPDATE gerivia_market_trials SET until_at = " .. now .. " WHERE account_id = 100")
+check(M.call("gerivia_market_list_item", 100, 100, 3366, 1, 0, "Trial item", "brl", "fixed", 5000, 86400, now) == "ok", "limite exato de 24h deixa de restringir")
 db.query("UPDATE `gerivia_market_config` SET `value` = 0 WHERE `key` = 'brl_enabled'")
 
 -- Concorrência: duas compras do mesmo anúncio por conexões diferentes ---------------------
