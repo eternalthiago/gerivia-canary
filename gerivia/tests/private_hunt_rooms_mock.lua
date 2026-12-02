@@ -39,6 +39,7 @@ end
 check(count==24 and created==6840,'bounded room allocation')
 local beginner=cfg.hunts[#cfg.hunts]
 check(beginner.id=='swamp_trolls' and beginner.minLevel==8,'level 8 beginner hunt is available')
+check(#beginner.rooms[1].spawns==3,'beginner room limits simultaneous spawn points to three')
 check(#beginner.monsters==1 and beginner.monsters[1]=='Swamp Troll','beginner hunt contains only the intended weak monster')
 check(cfg.hunts[1].id=='rotworms' and cfg.hunts[5].id=='aranhas','existing arena rows retain their IDs and positions')
 local previous = created

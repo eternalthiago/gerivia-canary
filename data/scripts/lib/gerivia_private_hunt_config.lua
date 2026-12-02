@@ -69,6 +69,7 @@ Gerivia.PrivateHuntConfig = {
             name = "Pântano dos Swamp Trolls",
             minLevel = 8,
             monsters = { "Swamp Troll" },
+            spawnPoints = 3, -- fewer simultaneous monsters for a fresh level-8 character
             rooms = {},
         },
 	},
