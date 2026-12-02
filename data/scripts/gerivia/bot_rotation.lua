@@ -513,7 +513,7 @@ function Rot.stateMsg(accountId, viewer)
 		end
 	end
 	local hunts = {}
-	for _, h in ipairs(Gerivia.PrivateHuntConfig and Gerivia.PrivateHuntConfig.hunts or {}) do
+	for _, h in ipairs(Gerivia.privateHuntsForMenu()) do
 		if #h.rooms > 0 then
 			hunts[#hunts + 1] = { id = h.id, name = h.name, minLevel = h.minLevel }
 		end

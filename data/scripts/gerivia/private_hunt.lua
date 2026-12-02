@@ -92,7 +92,7 @@ function PH.availableFor(player)
 	if not cfg().enabled then
 		return out
 	end
-	for _, h in ipairs(cfg().hunts) do
+	for _, h in ipairs(Gerivia.privateHuntsForMenu()) do
 		if #h.rooms > 0 then
 			local free = 0
 			for i = 1, #h.rooms do
