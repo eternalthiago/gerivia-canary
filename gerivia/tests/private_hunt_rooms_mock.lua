@@ -36,10 +36,14 @@ for _,hunt in ipairs(cfg.hunts) do
 		end
 	end
 end
-check(count==20 and created==5700,'bounded room allocation')
+check(count==24 and created==6840,'bounded room allocation')
+local beginner=cfg.hunts[#cfg.hunts]
+check(beginner.id=='swamp_trolls' and beginner.minLevel==8,'level 8 beginner hunt is available')
+check(#beginner.monsters==1 and beginner.monsters[1]=='Swamp Troll','beginner hunt contains only the intended weak monster')
+check(cfg.hunts[1].id=='rotworms' and cfg.hunts[5].id=='aranhas','existing arena rows retain their IDs and positions')
 local previous = created
 check(Rooms.build() and created==previous,'initialization is idempotent')
-print('Private arenas: overlap guard, 20 isolated rooms, 5700 floors, valid routes and idempotence OK')
+print('Private arenas: overlap guard, 24 isolated rooms, 6840 floors, valid routes and idempotence OK')
 -- The fifth player must not hit a fixed four-room limit. Growth also crosses
 -- rows without overlapping another hunt's reserved geometry.
 local first = cfg.hunts[1]

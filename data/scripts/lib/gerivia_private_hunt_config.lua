@@ -63,5 +63,13 @@ Gerivia.PrivateHuntConfig = {
 			monsters = { "Giant Spider" },
 			rooms = {},
 		},
+        -- Append to preserve the physical rows of all existing private arenas.
+        {
+            id = "swamp_trolls",
+            name = "Pântano dos Swamp Trolls",
+            minLevel = 8,
+            monsters = { "Swamp Troll" },
+            rooms = {},
+        },
 	},
 }
