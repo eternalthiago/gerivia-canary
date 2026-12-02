@@ -66,3 +66,15 @@ check(not Rooms.ownsPosition(Position(a.x-1,a.y,a.z)),'outside region is not pri
 local manual={id='manual',rooms={}}
 check(not Rooms.isDynamic(manual) and not Rooms.allocate(manual),'manual maps never grow without opt-in')
 print('Dynamic arenas: >250 isolated rooms, row rollover, collisions, per-hunt growth and restart recovery OK')
+
+-- Menu sorting must not move physical arena rows.
+local ordered=Gerivia.privateHuntsForMenu()
+check(ordered[1].id=='swamp_trolls' and ordered[1].minLevel==8,'beginner hunt appears first')
+check(ordered[2].id=='minotauros' and ordered[3].id=='rotworms' and ordered[3].minLevel==20,'Carrion Worm tier is level 20')
+for i=2,#ordered do check(ordered[i-1].minLevel<=ordered[i].minLevel,'menu levels ascend') end
+check(cfg.hunts[1].id=='rotworms' and cfg.hunts[6].id=='swamp_trolls','sorting leaves arena allocation order unchanged')
+dofile(root .. '/lib/gerivia_idle_areas.lua')
+local rot=Gerivia.getIdleArea('trigal')
+check(rot.minLevel==20 and rot.recLevel==20,'offline Rotworms have the same corrected level')
+for i=2,#Gerivia.IdleAreas do check(Gerivia.IdleAreas[i-1].minLevel<=Gerivia.IdleAreas[i].minLevel,'offline menu levels ascend') end
+print('Hunt catalog: ascending menus, Carrion Worm tier 20 and stable arena positions OK')

@@ -100,7 +100,7 @@ function Hud.send(player, entry)
 	if entry.huntsOpen and Gerivia.PrivateHunt then
 		snapshot.hunts = {}
 		local selected = Gerivia.PrivateHunt.chosen(player)
-		for _, h in ipairs(Gerivia.PrivateHuntConfig.hunts) do
+		for _, h in ipairs(Gerivia.privateHuntsForMenu()) do
 			local free = 0
 			for i = 1, #h.rooms do
 				if not Gerivia.PrivateHunt.rooms[h.id .. "#" .. i] then free = free + 1 end

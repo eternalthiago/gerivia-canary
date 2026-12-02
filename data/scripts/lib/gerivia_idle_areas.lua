@@ -12,9 +12,9 @@ Gerivia.IdleAreas = {
 	{
 		id = "trigal",
 		name = "Caverna dos Rotworms",
-		recLevel = 8,
+		recLevel = 20,
 		recGear = 15,
-		minLevel = 8,
+		minLevel = 20,
 		creatures = { "Rotworm", "Carrion Worm" },
 		killsPerHour = 250,
 		xpPerKill = 55,
@@ -124,6 +124,12 @@ Gerivia.IdleAreas = {
 		},
 	},
 }
+
+-- Idle areas are persisted by ID, so every menu can share this level order.
+table.sort(Gerivia.IdleAreas, function(a,b)
+	if a.minLevel ~= b.minLevel then return a.minLevel < b.minLevel end
+	return a.id < b.id
+end)
 
 function Gerivia.getIdleArea(id)
 	if not id then

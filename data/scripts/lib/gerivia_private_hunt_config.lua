@@ -31,7 +31,7 @@ Gerivia.PrivateHuntConfig = {
 		{
 			id = "rotworms",
 			name = "Caverna dos Rotworms",
-			minLevel = 8,
+			minLevel = 20,
 			monsters = { "Rotworm", "Carrion Worm" },
 			rooms = {},
 		},
@@ -74,3 +74,15 @@ Gerivia.PrivateHuntConfig = {
         },
 	},
 }
+
+-- UI order is independent of arena allocation order. Never sort .hunts in place:
+-- its indexes determine the physical rows of existing private rooms.
+function Gerivia.privateHuntsForMenu()
+    local ordered = {}
+    for _, hunt in ipairs(Gerivia.PrivateHuntConfig.hunts) do ordered[#ordered + 1] = hunt end
+    table.sort(ordered, function(a, b)
+        if a.minLevel ~= b.minLevel then return a.minLevel < b.minLevel end
+        return a.id < b.id
+    end)
+    return ordered
+end
