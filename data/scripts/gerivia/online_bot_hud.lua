@@ -41,18 +41,23 @@ end
 -- Opções que o HUD pode oferecer (só o que o jogador consegue usar) ---------------
 
 local function knownSpells(player, group)
-	local out = {}
-	for _, sp in ipairs(player:getInstantSpells() or {}) do
-		local spell = sp.words and sp.words ~= "" and Spell(sp.words)
-		local primary = spell and spell:group()
-		if (group == nil or primary == group) and Bot.canUseSpell(player, sp.words) then
-			out[#out + 1] = { name = sp.name, words = sp.words, level = sp.level or 0 }
-		end
-	end
-	table.sort(out, function(a, b)
-		return a.level < b.level
-	end)
-	return out
+    local out, seen, known = {}, {}, {}
+    local learned=player:getInstantSpells() or {}
+    for _,sp in ipairs(learned) do known[sp.words]=true end
+    local function add(name)
+        local spell=Spell(name)
+        if not spell or (group~=nil and spell:group()~=group) then return end
+        local words=spell:words()
+        if not words or words=='' or seen[words] then return end
+        seen[words]=true
+        out[#out+1]={name=spell:name(),words=words,level=spell:level() or 0,
+            available=Bot.canUseSpell(player,words,known),
+            problem=not Bot.canUseSpell(player,words,known) and 'Requisitos de nivel, vocacao, VIP ou aprendizado nao atendidos' or nil}
+    end
+    for _,name in ipairs(Gerivia.AutoSpells and Gerivia.AutoSpells.names or {}) do add(name) end
+    for _,sp in ipairs(learned) do add(sp.words) end
+    table.sort(out,function(a,b) if a.level~=b.level then return a.level<b.level end return a.words<b.words end)
+    return out
 end
 
 local function sortedKeys(t)
@@ -177,7 +182,14 @@ local function options(player)
 		attackSpells = knownSpells(player, 1),
 		healSpells = knownSpells(player, 2),
 		maxAttackSpells = cfg().maxAttackSpells,
-		attackRunes = Bot.usableAttackRunes(player),
+		attackRunes = cfg().attackRunes,
+        supplyStatus = (function()
+            local out={}
+            for _,names in ipairs({sortedKeys(cfg().healthPotions),sortedKeys(cfg().manaPotions),cfg().attackRunes or {}}) do
+                for _,name in ipairs(names) do out[name]={count=Bot.supplyCount(player,name) or 0,problem=Bot.supplyProblem(player,name)} end
+            end
+            return out
+        end)(),
 		privateRooms = privateRooms(player),
 		privateRoom = Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player) and Gerivia.PrivateHunt.chosen(player).id or "",
 		nearbyGuilds = nearbyGuilds(player),
@@ -260,6 +272,7 @@ local function settings(player)
 		manaPotion = s.manaPotion,
 		healSpellAt = s.healSpellAt,
 		healSpell = s.healSpell,
+        healRules = Bot.parseHealRules(s.healRules),
 		attackSpells = Bot.split(s.attackSpells),
 		eatEnabled = s.eatEnabled ~= 0,
 		attackRune = s.attackRune,
@@ -465,7 +478,11 @@ end
 -- Devolve true ou false, "motivo". Usado pelo HUD; o !bot continua com as regras dele.
 function Hud.apply(player, key, value)
 	local c = cfg()
-	if key == "healAt" or key == "manaAt" or key == "healSpellAt" then
+	if key == "healRules" then
+        local encoded=Bot.validateHealRules(value)
+        if encoded==nil then return false,"Regras de cura invalidas (ate 8 regras, 1 a 95%)." end
+        Bot.set(player,key,encoded)
+    elseif key == "healAt" or key == "manaAt" or key == "healSpellAt" then
 		local pct = percent(value)
 		if not pct then
 			return false, "Porcentagem inválida."
@@ -477,14 +494,10 @@ function Hud.apply(player, key, value)
 		if value == nil or (value ~= "" and not list[value]) then
 			return false, "Poção desconhecida."
 		end
-		local problem = value ~= "" and Bot.potionProblem and Bot.potionProblem(player, value)
-		if problem then
-			return false, problem
-		end
 		Bot.set(player, key, value)
 	elseif key == "healSpell" then
 		value = type(value) == "string" and value:lower() or nil
-		if value == nil or (value ~= "" and not Bot.canUseSpell(player, value)) then
+		if value == nil or (value ~= "" and not Bot.configurableSpell(value, 2)) then
 			return false, "Você não consegue usar essa magia."
 		end
 		Bot.set(player, key, value)
@@ -499,7 +512,7 @@ function Hud.apply(player, key, value)
 			return false, "Máximo de " .. c.maxAttackSpells .. " magias de ataque."
 		end
 		for _, w in ipairs(list) do
-			if not Bot.canUseSpell(player, w) then
+			if not Bot.configurableSpell(w, 1) then
 				return false, "Você não consegue usar a magia " .. w .. "."
 			end
 		end
@@ -508,10 +521,6 @@ function Hud.apply(player, key, value)
 		value = type(value) == "string" and value:lower() or nil
 		if value == nil or (value ~= "" and not Bot.isAttackRune(value)) then
 			return false, "Runa desconhecida."
-		end
-		local problem = value ~= "" and Bot.supplyProblem(player, value)
-		if problem then
-			return false, problem
 		end
 		Bot.set(player, key, value)
 	elseif key == "targets" then
@@ -589,7 +598,7 @@ function Hud.apply(player, key, value)
 		Bot.set(player, key, d <= 0 and 0 or math.max(cc.minDistance or 2, math.min(cc.maxDistance or 5, math.floor(d))))
 	elseif key == "areaSpell" or key == "trainSpell" then
 		value = type(value) == "string" and value:lower() or nil
-		if value == nil or (value ~= "" and not Bot.canUseSpell(player, value)) then
+		if value == nil or (value ~= "" and not Bot.configurableSpell(value, key=="areaSpell" and 1 or nil)) then
 			return false, "Você não consegue usar essa magia."
 		end
 		Bot.set(player, key, value)
@@ -615,7 +624,7 @@ function Hud.apply(player, key, value)
 			return false, "Valor inválido."
 		end
 		local k = value.k:lower()
-		if not (Bot.isAttackRune(k) or Bot.canUseSpell(player, k)) then
+		if not (Bot.isAttackRune(k) or Bot.configurableSpell(k, 1)) then
 			return false, "Você não consegue usar essa magia."
 		end
 		local hp = value.hp
@@ -638,7 +647,7 @@ function Hud.apply(player, key, value)
 			return false, "Valor inválido."
 		end
 		local k = value.k:lower()
-		if not Bot.hasAreaShape(k) or not (Bot.isAttackRune(k) or Bot.canUseSpell(player, k)) then
+		if not Bot.hasAreaShape(k) or not (Bot.isAttackRune(k) or Bot.configurableSpell(k, 1)) then
 			return false, "Essa magia não tem área."
 		end
 		local s = Bot.getSettings(player)

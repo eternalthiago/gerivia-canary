@@ -108,7 +108,7 @@ Result = {
 	free = function() end,
 }
 
-local ITEMS = { ["ham"] = { id = 3582, w = 300 }, ["meat"] = { id = 3577, w = 1300 }, ["sudden death rune"] = { id = 3155, w = 70 }, ["paralyse rune"] = { id = 3165, w = 70 }, ["power bolt"] = { id = 3450, w = 90 }, ["arrow"] = { id = 3447, w = 70 }, ["great spirit potion"] = { id = 7642, w = 310 }, ["great health potion"] = { id = 239, w = 310 }, ["great mana potion"] = { id = 238, w = 310 }, ["strong mana potion"] = { id = 237, w = 290 }, ["wolf paw"] = { id = 5897, w = 80 } }
+local ITEMS = { ["health potion"] = { id=266, w=270 }, ["ham"] = { id = 3582, w = 300 }, ["meat"] = { id = 3577, w = 1300 }, ["sudden death rune"] = { id = 3155, w = 70 }, ["paralyse rune"] = { id = 3165, w = 70 }, ["power bolt"] = { id = 3450, w = 90 }, ["arrow"] = { id = 3447, w = 70 }, ["great spirit potion"] = { id = 7642, w = 310 }, ["great health potion"] = { id = 239, w = 310 }, ["great mana potion"] = { id = 238, w = 310 }, ["strong mana potion"] = { id = 237, w = 290 }, ["wolf paw"] = { id = 5897, w = 80 } }
 function ItemType(name)
 	local d = ITEMS[name]
 	return {
@@ -443,6 +443,8 @@ function Spell(words)
 		return nil
 	end
 	return {
+        words = function() return words end,
+        name = function() return words end,
 		group = function()
 			return SPELL_GROUPS[words], 0
 		end,
@@ -965,7 +967,8 @@ for _, sp in ipairs(stt.options.attackSpells) do
 		onlyUsable = false
 	end
 end
-check(onlyUsable, "não oferece magia de outra vocação nem premium")
+check(not onlyUsable, "catalogo permite preparar magias indisponiveis")
+for _,sp in ipairs(stt.options.attackSpells) do if sp.words=="exori vis" then check(sp.available==false and sp.problem~=nil,"catalogo marca requisitos nao atendidos") end end
 -- painel do cliente: aba Hunt, guerra e barra do bot
 check(type(stt.options.itemIds) == "table" and stt.options.itemIds["great health potion"] == 239 and stt.options.itemIds["ham"] == 3582, "opções: ids dos itens para os ícones da barra")
 check(type(stt.options.foods) == "table" and #stt.options.foods > 0 and type(stt.options.nearbyGuilds) == "table", "opções: comidas e guilds da tela")
@@ -988,13 +991,13 @@ check(Gerivia.Bot.getSettings(h).healAt == 95, "porcentagem limitada a 95")
 say({ a = "set", k = "healPotion", v = "poção falsa" })
 check(lastHud("error") and Gerivia.Bot.getSettings(h).healPotion == "", "recusa poção desconhecida")
 say({ a = "set", k = "manaPotion", v = "great mana potion" })
-check(lastHud("error").text:find("vocação"), "HUD recusa poção de outra vocação (great mana potion para knight)")
+check(Gerivia.Bot.getSettings(h).manaPotion=="great mana potion", "HUD salva pocao de outra vocacao para preparar configuracao")
 say({ a = "set_many", values = { healPotion = "great health potion", manaAt = 40, manaPotion = "strong mana potion", attackSpells = { "exori", "exori" } } })
 local hs = Gerivia.Bot.getSettings(h)
 check(hs.healPotion == "great health potion" and hs.manaAt == 40 and hs.attackSpells == "exori", "set_many grava várias configs sem repetir magia")
 local nErr = #h.sent
 say({ a = "set", k = "attackSpells", v = { "exori vis" } })
-check(lastHud("error").text:find("não consegue"), "recusa magia que não pode usar")
+check(Gerivia.Bot.getSettings(h).attackSpells=="exori vis", "salva magia existente ainda indisponivel")
 say({ a = "set", k = "sellList", v = { "wolf paw" } })
 check(lastHud("error").text:find("VIP"), "vender pelo HUD é só VIP")
 say({ a = "set", k = "walkMode", v = "voar" })
@@ -1468,7 +1471,7 @@ press(vipEater, "Abrir", "Comer sozinho")
 check(BE.getSettings(vipEater).eatEnabled == 0, "menu desliga comer sozinho")
 -- ---------- runa de ataque ----------
 local BR = Gerivia.Bot
-local runer = newPlayer({ id = 80, vip = true, level = 60, magicLevel = 20, vocationBase = 1, items = { [239] = 0, [3155] = 3 } })
+local runer = newPlayer({ id = 80, vip = true, level = 60, magicLevel = 20, vocationBase = 1, vocationName = "Sorcerer", items = { [239] = 0, [3155] = 3 } })
 runer.used = {}
 function runer:useRuneOnCreature(id, target)
 	if (self.items[id] or 0) < 1 then
@@ -1513,7 +1516,7 @@ dragon.hp = 0
 
 -- HUD aceita só runa conhecida e usável
 check(Gerivia.BotHud.apply(runer, "attackRune", "paralyse rune") == false, "HUD recusa runa que não é de ataque")
-check(Gerivia.BotHud.apply(runer, "attackRune", "holy missile rune") == false, "HUD recusa runa de outra vocação")
+check(Gerivia.BotHud.apply(runer, "attackRune", "holy missile rune") == true, "HUD aceita configurar runa existente de outra vocacao")
 check(Gerivia.BotHud.apply(runer, "attackRune", "great fireball rune") ~= false and BR.getSettings(runer).attackRune == "great fireball rune", "HUD salva runa de ataque")
 -- menu
 Gerivia.Menu.botAttackRune(runer)
@@ -1615,7 +1618,7 @@ local a1, a2 = newMonster("Dragon", 101, 100), newMonster("Dragon", 100, 101)
 areaK.target = a1
 startOk(areaK)
 step(areaK)
-check(areaK.cast[#areaK.cast] == "exori vis", "com 2 criaturas não usa a área (mínimo 3)")
+check(#areaK.cast==0, "com 2 criaturas nao usa area nem magia de outra vocacao")
 local a3 = newMonster("Dragon", 99, 100)
 step(areaK)
 check(areaK.cast[#areaK.cast] == "exori", "com 3 criaturas usa a magia de área")
@@ -2276,7 +2279,8 @@ local function lowHpTests()
 	check(H.apply(caster, "targetMode", "random") == false, "HUD: recusa modo de alvo desconhecido")
 	check(H.apply(caster, "spellHp", { k = "exori vis", hp = "le35" }) ~= false and B.getSettings(caster).spellHp == "exori vis=le35", "HUD: grava 'até 35%'")
 	check(H.apply(caster, "spellHp", { k = "exori vis", hp = "le33" }) == false and H.apply(caster, "spellHp", { k = "exori vis", hp = "ge100" }) == false, "HUD: recusa vida fora dos passos de 5")
-	check(H.apply(caster, "spellHp", { k = "exori", hp = "le30" }) == false, "HUD: recusa magia que não sabe")
+	check(H.apply(caster, "spellHp", { k = "exori", hp = "le30" }) == true, "HUD: prepara regra para magia ainda indisponivel")
+    H.apply(caster,"spellHp",{k="exori",hp=""})
 	check(H.apply(caster, "spellHp", { k = "exori vis", hp = "" }) ~= false and B.getSettings(caster).spellHp == "", "HUD: tira a regra de vida")
 end
 lowHpTests()
@@ -2368,5 +2372,33 @@ local function lineTests()
 	check(H.apply(mage, "lineMode", "beam") ~= false and H.apply(mage, "lineMode", "zigzag") == false, "linha: HUD valida a posição")
 end
 lineTests()
+-- Independent healing rules: real runtime ordering, fallbacks and atomic validation.
+do
+    local B,H=Gerivia.Bot,Gerivia.BotHud
+    local p=newPlayer({id=199,level=80,magicLevel=20,vocationName="Sorcerer",vocationBase=1,items={[266]=3}})
+    local rules={{kind='spell',name='exura gran',pct=40,enabled=true},{kind='spell',name='exura',pct=80,enabled=true}}
+    check(H.apply(p,'healRules',rules)==true,'salva duas curas com limites independentes')
+    local encoded=B.getSettings(p).healRules
+    local state={nextHealSpell=0,nextPotion=0,potionsUsed=0,lastAlert={}}
+    p.hp=30;p.maxhp=100
+    B.heal(p,state,B.getSettings(p));check(p.cast[#p.cast]=='exura gran','emergencia tem prioridade abaixo de 40')
+    state.nextHealSpell=0;p.hp=65
+    B.heal(p,state,B.getSettings(p));check(p.cast[#p.cast]=='exura','manutencao age abaixo de 80')
+    state.nextHealSpell=0;p.hp=90;local before=#p.cast
+    B.heal(p,state,B.getSettings(p));check(#p.cast==before,'acima dos limites nao desperdiça magia')
+    rules[1].enabled=false;H.apply(p,'healRules',rules);p.hp=20;state.nextHealSpell=0
+    B.heal(p,state,B.getSettings(p));check(p.cast[#p.cast]=='exura','regra desativada e ignorada')
+    function p:getInstantSpells() return {} end
+    rules={{kind='spell',name='exura gran',pct=40,enabled=true},{kind='health',name='health potion',pct=60,enabled=true}}
+    check(H.apply(p,'healRules',rules)==true,'configura magia sem aprendizado')
+    state.nextPotion=0;local stock=p.items[266]
+    B.heal(p,state,B.getSettings(p));check(p.items[266]==stock-1,'magia indisponivel nao impede pocao seguinte')
+    local saved=B.getSettings(p).healRules
+    check(H.apply(p,'healRules',{{kind='spell',name='magia inventada',pct=30,enabled=true}})==false and B.getSettings(p).healRules==saved,'regra invalida nao altera configuracao salva')
+    for _,pct in ipairs({0,96,1/0,0/0,12.5}) do check(H.apply(p,'healRules',{{kind='health',name='health potion',pct=pct,enabled=true}})==false,'limiar invalido recusado') end
+    local tooMany={};for i=1,9 do tooMany[i]={kind='health',name='health potion',pct=60,enabled=true} end
+    check(H.apply(p,'healRules',tooMany)==false,'limite de oito regras validado no servidor')
+    check(H.apply(p,'healRules',{})==true and B.getSettings(p).healRules=='','retorno ao modo simples preservado')
+end
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

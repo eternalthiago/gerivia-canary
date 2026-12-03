@@ -84,3 +84,16 @@ Se a ação foi recusada, antes vem um `error` com o motivo.
 | `lineMode` | texto | Posição no combate: `off` (livre, padrão), `beam` (fica fora da área de quem solta beam/onda, na diagonal; monstros de `Gerivia.BotLineMonsters`, gerado por `gerivia/tools/gerar_monstros_linha.py`) ou `always` (nunca na mesma linha/coluna do alvo, até 8 sqm). Vale com `chaseMode` perseguir (fica colado no alvo, na diagonal, sem voltar a seguir) e manter distância (passo de lado mantendo a distância ±1 e a visão); no modo parado não anda. Um passo por vez, a cada `combat.lineStepMs` (1,2 s). |
 | `targetMode` | texto | Escolha do alvo: `nearest` (o mais perto, padrão) ou `lowest` (o de menor % de vida que dá para alcançar). Em `lowest` só troca de alvo quando outro está `combat.lowestHpGap` (25) pontos de % mais fraco ou quando o atual morre/sai do alcance. Continua respeitando `targets` e a divisão de respawn. |
 | `spellHp` | objeto `{k, hp}` | Vida do alvo para usar a magia ou runa `k` (de `attackSpells`, `areaSpell` ou `attackRune`): `hp` = `"le30"` (só com o alvo até 30%, para finalizar), `"ge60"` (só a partir de 60%, para abrir) ou `""` (sempre). Passos de 5, de 5 a 95. Sem a vida certa o bot passa para a próxima magia. `settings.spellHp` = `[{k, hp}]`. |
+
+
+## Catálogo e regras independentes de cura
+
+O catálogo inclui magias registradas em AutoSpells.names e as conhecidas pelo personagem. Entradas trazem available/problem; itens trazem supplyStatus com count/problem. A seleção valida existência e categoria, sem exigir estoque, nível ou vocação atuais. A execução continua validando requisitos reais e usa o cálculo nativo de mana/cooldown, inclusive descontos da Wheel.
+
+`set` com `k: "healRules"` recebe até oito entradas ordenadas: `{kind: "spell"|"health"|"mana", name: "exura", pct: 80, enabled: true}`. Porcentagem inteira de 1 a 95. O servidor valida toda a lista antes de gravar. A primeira ação elegível que tiver sucesso encerra a tentativa de cura desse tick. Regra indisponível não impede as seguintes. Regras não vazias substituem a cura simples; lista vazia volta aos campos legados. Itens dessas regras são protegidos da venda automática.
+
+Persistência usa KV gerivia-bot/healRules, preservando ordem, porcentagens e ativação por personagem. O revezamento reconhece personagens configurados só por regras novas. Não há migração de banco.
+
+Ataque mantém ordem em attackSpells e condição por magia/runa em spellHp (ex.: exori=le10); seleção não depende de já poder executar a magia.
+
+Validação: bot_mock 390, rotation_test 44 e integration_mock 33. QA isolado com banco clonado: busca por exura gran, duas curas em 40/80 e persistência após reinício.
