@@ -48,6 +48,7 @@ local defaults = {
 	manaPotion = "",
 	healSpellAt = 0,
 	healSpell = "",
+	healRules = "", -- ordered kind=name:percent:on; empty retains legacy healing
 	attackSpells = "", -- separadas por ;
 	eatEnabled = 1, -- come sozinho a comida da mochila
 	attackRune = "", -- runa usada no alvo (vazio = nenhuma)
@@ -196,9 +197,9 @@ Bot.parseRoute = parseRoute
 
 -- Magia que o jogador consegue lançar: aprendida, da vocação dele e, se for
 -- premium, só com conta premium/VIP (senão o bot tentaria e falharia sempre).
-function Bot.canUseSpell(player, words)
-	local known = false
-	for _, sp in ipairs(player:getInstantSpells() or {}) do
+function Bot.canUseSpell(player, words, knownWords)
+	local known = knownWords and knownWords[words] or false
+	for _, sp in ipairs(not knownWords and player:getInstantSpells() or {}) do
 		if sp.words == words then
 			known = true
 			break
@@ -227,6 +228,41 @@ function Bot.canUseSpell(player, words)
 		end
 	end
 	return false
+end
+
+-- Configuration accepts existing catalog entries even when unusable now.
+-- Execution still checks the character's actual spell/item requirements.
+function Bot.configurableSpell(words, group)
+    if type(words) ~= "string" or #words > 100 then return false end
+    local spell = Spell(words)
+    return spell and (group==nil or spell:group() == group) or false
+end
+
+function Bot.parseHealRules(encoded)
+    local out = {}
+    for kind, name, pct, enabled in (encoded or ""):gmatch("([%a]+)=([^=;:]+):(%d+):([01])") do
+        out[#out+1] = {kind=kind, name=name, pct=tonumber(pct), enabled=enabled=='1'}
+        if #out == 8 then break end
+    end
+    return out
+end
+
+function Bot.validateHealRules(rules)
+    if type(rules) ~= 'table' or #rules > 8 then return nil end
+    local out = {}
+    for i,rule in ipairs(rules) do
+        if type(rule) ~= 'table' or type(rule.name) ~= 'string' or #rule.name > 100
+            or rule.name:find('[=;:]') or type(rule.pct) ~= 'number'
+            or rule.pct ~= rule.pct or rule.pct < 1 or rule.pct > 95 or rule.pct % 1 ~= 0
+            or type(rule.enabled) ~= 'boolean' then return nil end
+        local kind, name = rule.kind, rule.name:lower()
+        if not ((kind=='spell' and Bot.configurableSpell(name,2))
+            or (kind=='health' and cfg().healthPotions[name])
+            or (kind=='mana' and cfg().manaPotions[name])) then return nil end
+        out[i] = string.format('%s=%s:%d:%d',kind,name,rule.pct,rule.enabled and 1 or 0)
+    end
+    for k in pairs(rules) do if type(k)~='number' or k%1~=0 or k<1 or k>#rules then return nil end end
+    return table.concat(out,';')
 end
 
 -- Alertas ------------------------------------------------------------------
@@ -445,8 +481,27 @@ end
 Bot.eat = eat
 
 local function heal(player, state, s)
-	local hp = healthPercent(player)
-	if s.healEnabled ~= 0 and s.healSpell ~= "" and hp < s.healSpellAt and nowMs() >= state.nextHealSpell and player.castSpellByWords then
+    local hp = healthPercent(player)
+    local rules = Bot.parseHealRules(s.healRules)
+    if #rules > 0 then
+        for _, rule in ipairs(rules) do
+            local mana = rule.kind == 'mana'
+            if rule.enabled and (mana and s.manaEnabled ~= 0 or not mana and s.healEnabled ~= 0)
+                and (mana and manaPercent(player) or hp) < rule.pct then
+                if rule.kind == 'spell' then
+                    if nowMs() >= state.nextHealSpell and player.castSpellByWords
+                        and Bot.canUseSpell(player,rule.name) then
+                        if player:castSpellByWords(rule.name) then
+                            state.nextHealSpell=nowMs()+cfg().spellAttemptMs
+                            return
+                        end
+                    end
+                elseif not Bot.potionProblem(player,rule.name) and usePotion(player,state,rule.name,mana) then return end
+            end
+        end
+        return
+    end
+	if s.healEnabled ~= 0 and s.healSpell ~= "" and hp < s.healSpellAt and nowMs() >= state.nextHealSpell and player.castSpellByWords and Bot.canUseSpell(player,s.healSpell) then
 		state.nextHealSpell = nowMs() + cfg().spellAttemptMs
 		if player:castSpellByWords(s.healSpell) then
 			return
@@ -458,6 +513,8 @@ local function heal(player, state, s)
 		usePotion(player, state, s.manaPotion, true)
 	end
 end
+
+Bot.heal = heal
 
 -- Alvos --------------------------------------------------------------------
 
@@ -1097,7 +1154,7 @@ end
 
 local function castArea(player, state, s, others, target)
 	local words = s.areaSpell or ""
-	if words == "" or not player.castSpellByWords or not Bot.hpAllows(s, words, target) then
+	if words == "" or not player.castSpellByWords or not Bot.canUseSpell(player, words) or not Bot.hpAllows(s, words, target) then
 		return false
 	end
 	local need, avoid = Bot.spellRule(s, words)
@@ -1143,7 +1200,7 @@ function Bot.trainManaReady(player, s)
 end
 
 local function trainMana(player, state, s)
-	if not player.castSpellByWords or nowMs() < (state.nextTrain or 0) or not Bot.trainManaReady(player, s) then
+	if not player.castSpellByWords or nowMs() < (state.nextTrain or 0) or not Bot.trainManaReady(player, s) or not Bot.canUseSpell(player,s.trainSpell) then
 		return
 	end
 	state.nextTrain = nowMs() + ((cfg().manaTraining or {}).checkEveryMs or 1000)
@@ -1176,7 +1233,7 @@ local function castAttack(player, state, s, target, others)
 		end
 		if blocker then
 			blockedByPlayer(player, state, words, blocker)
-		elseif aimed and player:castSpellByWords(words) then
+		elseif aimed and Bot.canUseSpell(player, words) and player:castSpellByWords(words) then
 			return
 		end
 	end
@@ -1526,6 +1583,9 @@ local function suppliesOf(s)
 		if s[k] and s[k] ~= "" then
 			keep[s[k]] = true
 		end
+	end
+	for _,rule in ipairs(Bot.parseHealRules(s.healRules)) do
+		if rule.kind ~= "spell" then keep[rule.name]=true end
 	end
 	return keep
 end
@@ -1970,7 +2030,7 @@ function Bot.tick(playerId, session)
 	if hp < c.alerts.lowHealthPercent then
 		Bot.alert(player, "low-health", string.format("Vida baixa: %d%%.", math.floor(hp)), state)
 	end
-	local potions = supplyCount(player, s.healPotion)
+	local potions = (s.healRules or "") == "" and supplyCount(player, s.healPotion) or nil
 	if potions and potions < c.alerts.lowSupplyCount then
 		Bot.alert(player, "low-supply", string.format("Restam %d %s.", potions, s.healPotion), state)
 		if potions == 0 and hp < c.stop.noSupplyAndHealthPercent and not (player:isVip() and (Bot.refillTargets(s)[s.healPotion] or 0) > 0) then
@@ -2161,10 +2221,10 @@ function Bot.start(player, options)
 		return false, "Você já usou todo o tempo de bot de hoje."
 	end
 	local s = Bot.getSettings(player)
-	if s.healPotion == "" and s.healSpell == "" then
+	if s.healPotion == "" and s.healSpell == "" and #Bot.parseHealRules(s.healRules) == 0 then
 		return false, "Configure a cura antes: escolha a poção de vida ou a magia de cura no painel do bot."
 	end
-	local potionProblem = s.healPotion ~= "" and Bot.potionProblem(player, s.healPotion)
+	local potionProblem = s.healRules == "" and s.healPotion ~= "" and Bot.potionProblem(player, s.healPotion)
 	if potionProblem and s.healSpell == "" then
 		return false, potionProblem .. " Escolha outra poção de vida antes de ligar o bot."
 	end

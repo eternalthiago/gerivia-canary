@@ -151,11 +151,11 @@ function Rot.isReady(guid)
 	local p = Player(guid)
 	if p then
 		local s = Bot.getSettings(p)
-		return s.healPotion ~= "" or s.healSpell ~= ""
+		return s.healPotion ~= "" or s.healSpell ~= "" or #Bot.parseHealRules(s.healRules)>0
 	end
 	local store = kv.scoped("player"):scoped(tostring(guid)):scoped("gerivia-bot")
 	local potion, spell = store:get("healPotion"), store:get("healSpell")
-	return (type(potion) == "string" and potion ~= "") or (type(spell) == "string" and spell ~= "")
+	return (type(potion) == "string" and potion ~= "") or (type(spell) == "string" and spell ~= "") or #Bot.parseHealRules(store:get("healRules"))>0
 end
 
 local function huntById(id)
