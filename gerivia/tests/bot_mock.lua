@@ -2014,6 +2014,11 @@ check(wv.cast[#wv.cast] == "exevo flam hur", "onda: jogador atrás (fora da onda
 behind.pos = Position(101, 97, 7)
 step(wv)
 check(wv.cast[#wv.cast] == "exori vis", "onda: jogador dentro da onda impede")
+BA.set(wv,"walkEnabled",0)
+wv.dir=2
+check(not BA.aimAttackSpell(wv,"exevo flam hur",w1,{},1,false) and wv.dir==2,"suporte: magia direcional espera sem virar jogador")
+wv.dir=0
+check(BA.aimAttackSpell(wv,"exevo flam hur",w1,{},1,false)==true,"suporte: magia direcional alinhada continua disponivel")
 BA.stop(wv, "teste")
 clear({ w1, w2, w3, behind })
 
@@ -2423,7 +2428,7 @@ do
         B.combatMove(p,state,s,mob)
         check(p.queue==5 and #p.moves==before and p.chase==false,'suporte preserva fila manual em '..mode)
     end
-    p.hp=400;p.pz=false;p.pos.z=8
+    p.hp=400;p.pz=false;p.pos=Position(100,100,8)
     local before=p.items[239]
     B.tick(p.id,state.session)
     check(B.active[p.id] and p.hp>400 and p.items[239]<before and p.queue==5,'suporte cura e preserva movimento mesmo ao trocar de andar')
