@@ -295,6 +295,7 @@ local function settings(player)
 		sellExcept = Bot.split(s.sellExcept or ""),
 		refillList = refill,
 		route = route,
+		walkEnabled = s.walkEnabled,
 		walkMode = s.walkMode,
 		exploreRadius = Bot.exploreRadius(s),
 		fightMode = s.fightMode,
@@ -751,6 +752,9 @@ function Hud.apply(player, key, value)
 			return false, problem
 		end
 		Bot.set(player, key, value)
+	elseif key == "walkEnabled" then
+		if value ~= 0 and value ~= 1 then return false,"Movimento invalido." end
+		Bot.set(player,key,value)
 	elseif key == "walkMode" then
 		if value ~= "auto" and value ~= "route" and value ~= "explore" and value ~= "stay" then
 			return false, "Modo de andar inválido."

@@ -2419,6 +2419,8 @@ do
     local s=B.getSettings(p)
     check(s.walkEnabled==0 and s.attackEnabled==1 and s.healEnabled==1 and s.manaEnabled==1,'suporte habilita cura mana ataque sem movimento')
     check(p.queue==0 and not state.followId and p.chase==false,'entrar no suporte cancela somente a fila anterior do bot')
+    check(Gerivia.BotHud.apply(p,'walkEnabled',0)==true,'painel mobile aceita movimento manual')
+    check(Gerivia.BotHud.apply(p,'walkEnabled',2)==false,'painel recusa modo de movimento invalido')
     p.queue=5
     check(B.manualInput(p) and p.queue==5 and not state.manualUntil,'suporte nao pausa ataque nem cancela passos ao receber tecla')
     local mob=newMonster('Dragon',103,100)
