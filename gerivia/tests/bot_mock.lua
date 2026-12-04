@@ -2014,6 +2014,11 @@ check(wv.cast[#wv.cast] == "exevo flam hur", "onda: jogador atrás (fora da onda
 behind.pos = Position(101, 97, 7)
 step(wv)
 check(wv.cast[#wv.cast] == "exori vis", "onda: jogador dentro da onda impede")
+BA.set(wv,"walkEnabled",0)
+wv.dir=2
+check(not BA.aimAttackSpell(wv,"exevo flam hur",w1,{},1,false) and wv.dir==2,"suporte: magia direcional espera sem virar jogador")
+wv.dir=0
+check(BA.aimAttackSpell(wv,"exevo flam hur",w1,{},1,false)==true,"suporte: magia direcional alinhada continua disponivel")
 BA.stop(wv, "teste")
 clear({ w1, w2, w3, behind })
 
@@ -2399,6 +2404,51 @@ do
     local tooMany={};for i=1,9 do tooMany[i]={kind='health',name='health potion',pct=60,enabled=true} end
     check(H.apply(p,'healRules',tooMany)==false,'limite de oito regras validado no servidor')
     check(H.apply(p,'healRules',{})==true and B.getSettings(p).healRules=='','retorno ao modo simples preservado')
+end
+-- Support owns protection/combat, never the player's movement queue.
+do
+    local p=fighter(188,4)
+    p.items[239]=50
+    function p:getAutoWalkSize() return self.queue or 0 end
+    function p:autoWalk(dirs) self.queue=#dirs end
+    B.set(p,'healPotion','great health potion');B.set(p,'healAt',60);B.set(p,'healSpell','')
+    B.start(p)
+    local state=B.active[p.id]
+    state.followId=123;p.queue=4
+    B.support(p)
+    local s=B.getSettings(p)
+    check(s.walkEnabled==0 and s.attackEnabled==1 and s.healEnabled==1 and s.manaEnabled==1,'suporte habilita cura mana ataque sem movimento')
+    check(p.queue==0 and not state.followId and p.chase==false,'entrar no suporte cancela somente a fila anterior do bot')
+    check(Gerivia.BotHud.apply(p,'walkEnabled',0)==true,'painel mobile aceita movimento manual')
+    check(Gerivia.BotHud.apply(p,'walkEnabled',2)==false,'painel recusa modo de movimento invalido')
+    p.queue=5;B.support(p)
+    check(p.queue==5,'repetir suporte nao interrompe a fila do jogador')
+    check(B.manualInput(p) and p.queue==5 and not state.manualUntil,'suporte nao pausa ataque nem cancela passos ao receber tecla')
+    local mob=newMonster('Dragon',103,100)
+    for _,mode in ipairs({'chase','distance','stand'}) do
+        s.chaseMode=mode;s.lineMode='always'
+        local before=#p.moves
+        B.combatMove(p,state,s,mob)
+        check(p.queue==5 and #p.moves==before and p.chase==false,'suporte preserva fila manual em '..mode)
+    end
+    p.hp=400;p.pz=false;p.pos=Position(100,100,8)
+    local before=p.items[239]
+    B.tick(p.id,state.session)
+    check(B.active[p.id] and p.hp>400 and p.items[239]<before and p.queue==5,'suporte cura e preserva movimento mesmo ao trocar de andar')
+    B.set(p,'walkEnabled',1);p.pos.z=state.home.z;ms=ms+2000
+    p.queue=3
+    check(B.manualInput(p) and p.queue==0,'primeira tecla interrompe rota do bot')
+    p.queue=6;ms=ms+400
+    B.manualInput(p)
+    check(p.queue==6,'renovar controle manual nao cancela fila do jogador')
+    p.hp=400;ms=ms+400
+    B.tick(p.id,state.session)
+    check(B.active[p.id] and state.phase=='manual' and p.hp>400 and p.queue==6,'teclado suspende automacao de movimento e mantem cura')
+    ms=ms+2000
+    B.tick(p.id,state.session)
+    check(state.phase~='manual','sem teclas bot retoma depois da janela manual')
+    B.stop(p,'teste')
+    check(not B.manualInput(p),'tecla nao liga bot desligado')
 end
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

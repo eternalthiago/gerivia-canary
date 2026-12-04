@@ -153,6 +153,8 @@ function Hud.request(player, buffer)
 		entry.budgetAt = nil
 	elseif action == "pause" and (rest == "1" or rest == "0") then
 		Bot.pause(player, rest == "1")
+	elseif action == "support" and rest == "" then
+		Bot.support(player)
 	elseif action == "module" then
 		local key, value = rest:match("^([%a]+)|([01])$")
 		if not moduleKeys[key] then return false end
