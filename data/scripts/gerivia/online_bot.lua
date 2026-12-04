@@ -134,9 +134,17 @@ function Bot.forgetSettings(player)
 end
 
 local function setSetting(player, key, value)
+	local previousWalkEnabled = key == "walkEnabled" and Bot.getSettings(player).walkEnabled or nil
 	kv(player):set(key, value)
 	Bot.forgetSettings(player)
 	local state = Bot.active[player:getId()]
+	if state and key == "walkEnabled" and value == 0 and previousWalkEnabled ~= 0 then
+		Bot.stopWalking(player)
+		player:setFollowCreature(nil)
+		state.followId=nil
+		state.manualUntil=nil
+		if player.setChaseMode then player:setChaseMode(false) end
+	end
 	if state and (key == "route" or key == "walkEnabled") then
 		state.waypoint, state.routeBlocked, state.stuckTicks = nil, nil, 0
 	end
@@ -747,6 +755,7 @@ end
 
 -- auto: vocações com distância padrão (magos e paladinos) kitam; as outras perseguem.
 function Bot.chaseModeNow(player, s)
+	if s.walkEnabled == 0 then return "stand" end
 	local m = s.chaseMode
 	if m == "chase" or m == "stand" or m == "distance" then
 		return m
@@ -959,6 +968,12 @@ end
 -- Movimento com alvo: persegue, fica parado ou mantém distância (recua se chegar perto,
 -- aproxima se ficar longe ou sem visão). Devolve o modo usado.
 function Bot.combatMove(player, state, s, target)
+	-- Support never cancels/replaces the player's own walking queue.
+	if s.walkEnabled == 0 then
+		if state.followId then player:setFollowCreature(nil);state.followId=nil end
+		if player.setChaseMode then player:setChaseMode(false) end
+		return "stand"
+	end
 	local mode = Bot.chaseModeNow(player, s)
 	local threats = mode ~= "stand" and Bot.lineThreats(player, s, target) or {}
 	-- perseguir com posição: colado no alvo e fora da linha, segura o lugar (não volta a seguir)
@@ -1434,6 +1449,27 @@ function Bot.walkModeNow(s, routeSize)
 	return routeSize > 0 and "route" or "explore"
 end
 Bot.walkRoute = walkRoute
+
+function Bot.manualInput(player)
+	local state=Bot.active[player:getId()]
+	if not state or state.guid~=player:getGuid() then return false end
+	if Bot.getSettings(player).walkEnabled == 0 then return true end
+	local t=nowMs()
+	if t >= (state.manualUntil or 0) then
+		Bot.stopWalking(player)
+		player:setFollowCreature(nil)
+		state.followId=nil
+		if player.setChaseMode then player:setChaseMode(false) end
+	end
+	state.manualUntil=t+1500
+	return true
+end
+
+function Bot.support(player)
+	for _, key in ipairs({"attackEnabled", "healEnabled", "manaEnabled"}) do Bot.set(player,key,1) end
+	Bot.set(player,"walkEnabled",0)
+	return true
+end
 
 function Bot.pause(player, paused)
 	local state = Bot.active[player:getId()]
@@ -2024,6 +2060,7 @@ function Bot.tick(playerId, session)
 	eat(player, state, s)
 	trainMana(player, state, s)
 	Bot.applyFightMode(player, s)
+	if s.walkEnabled == 0 and player.setChaseMode then player:setChaseMode(false) end
 
 	-- alertas e paradas de segurança
 	local hp = healthPercent(player)
@@ -2065,12 +2102,18 @@ function Bot.tick(playerId, session)
 	-- Full capacity is an inventory warning, never a reason to abandon combat
 	-- or healing. Native loot/capacity checks still reject items that do not fit.
 
-	if state.home and player:getPosition().z ~= state.home.z then
+	if s.walkEnabled ~= 0 and state.home and player:getPosition().z ~= state.home.z then
 		Bot.stop(player, "o personagem mudou de andar")
 		return
 	end
 	if potions == 0 and hp < c.stop.noSupplyAndHealthPercent and supplyCount(player, s.healPotion) == 0 then
 		Bot.stop(player, "sem pocoes de vida e sem reposicao disponivel")
+		return
+	end
+	if nowMs() < (state.manualUntil or 0) then
+		state.phase,state.mode="manual","manual"
+		if Bot.onTick then Bot.onTick(player,state) end
+		addEvent(Bot.tick,c.tickMs,playerId,session)
 		return
 	end
 	if state.paused then
@@ -2118,7 +2161,7 @@ function Bot.tick(playerId, session)
 	end
 
 	local war = Bot.War and Bot.War.tick(player, state, s)
-	if war and war.flee then
+	if war and war.flee and s.walkEnabled ~= 0 then
 		if state.followId then
 			player:setFollowCreature(nil)
 			state.followId = nil
@@ -2138,7 +2181,7 @@ function Bot.tick(playerId, session)
 	local target = s.attackEnabled ~= 0 and player:getTarget() or nil
 	if war and war.target then
 		if target ~= war.target then
-			Bot.stopWalking(player)
+			if s.walkEnabled ~= 0 then Bot.stopWalking(player) end
 			player:setTarget(war.target)
 		end
 		target = war.target
@@ -2151,7 +2194,7 @@ function Bot.tick(playerId, session)
 		local previousTarget = player:getTarget()
 		target = Bot.selectCombatTarget(player, state, s, others)
 		if target ~= previousTarget then
-			Bot.stopWalking(player)
+			if s.walkEnabled ~= 0 then Bot.stopWalking(player) end
 			player:setFollowCreature(nil)
 			state.followId = nil
 			player:setTarget(target)
@@ -2169,7 +2212,7 @@ function Bot.tick(playerId, session)
 			Bot.War.paralyze(player, state, s, target)
 		end
 		castAttack(player, state, s, target, others)
-	elseif war and Bot.War.followLeader(player, state, s, war.leader) then
+	elseif s.walkEnabled ~= 0 and war and Bot.War.followLeader(player, state, s, war.leader) then
 		state.mode = "follow"
 	elseif s.walkEnabled ~= 0 then
 		player:setFollowCreature(nil)
