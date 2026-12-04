@@ -8,4 +8,4 @@ O cliente emite `manual` no opcode 201 antes de enviar passos do teclado, no má
 
 Magias direcionais no Suporte aguardam o jogador estar virado para o alvo; o bot não o vira à força. Demais verificações de alcance e área permanecem ativas.
 
-Validação: bot_mock 406, revezamento 44, integração 33, painel 62. Casos específicos cobrem fila manual, perseguição/recuo, cura entre andares, renovação de controle e retomada. Cliente: evento real de teclado 7 checks e HUD flutuante 24.
+Validação: bot_mock 407, revezamento 44, integração 33, painel 62. Casos específicos cobrem fila manual, perseguição/recuo, cura entre andares, renovação de controle e retomada. Cliente: evento real de teclado 7 checks e HUD flutuante 24.

@@ -134,10 +134,11 @@ function Bot.forgetSettings(player)
 end
 
 local function setSetting(player, key, value)
+	local previousWalkEnabled = key == "walkEnabled" and Bot.getSettings(player).walkEnabled or nil
 	kv(player):set(key, value)
 	Bot.forgetSettings(player)
 	local state = Bot.active[player:getId()]
-	if state and key == "walkEnabled" and value == 0 then
+	if state and key == "walkEnabled" and value == 0 and previousWalkEnabled ~= 0 then
 		Bot.stopWalking(player)
 		player:setFollowCreature(nil)
 		state.followId=nil
