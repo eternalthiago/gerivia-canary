@@ -159,6 +159,8 @@ function Bot.aimAttackSpell(player, words, target, others, minimum, avoidPlayers
 		if math.abs(dx) > math.abs(dy) then best = dx > 0 and 1 or 3
 		else best = dy > 0 and 2 or 0 end
 	end
+	-- Support preserves the player's direction; directional spells wait for alignment.
+	if settings.walkEnabled == 0 and mask.directional and current ~= best then return false,0 end
 	local offsets = mask.turns[best]
 	if not offsets[dx .. "," .. dy] then return false, 0 end
 	local bestCount, blocker = scanArea(player, settings, offsets, pos, mask.radius, others, target)

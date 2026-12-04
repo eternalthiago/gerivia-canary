@@ -831,6 +831,8 @@ function Hud.handle(player, buffer)
 	elseif a == "bye" then
 		Hud.clients[player:getId()] = nil
 		return
+	elseif a == "manual" then
+		return Bot.manualInput(player)
 	elseif a == "sell_search" then
 		-- só responde a busca (sem state): o cliente digita e pede de novo
 		if not player:isVip() then
@@ -869,6 +871,8 @@ function Hud.handle(player, buffer)
 			Bot.stop(player, "desligado pelo jogador")
 		end
 		return -- Bot.stop já manda o estado
+	elseif a == "support" then
+		Bot.support(player)
 	elseif a == "set" then
 		if type(msg.k) ~= "string" then
 			ok, err = false, "Configuração desconhecida."
