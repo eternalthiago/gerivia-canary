@@ -1,0 +1,256 @@
+{
+  "schemaVersion": 1,
+  "currency": "BRL",
+  "status": "draft",
+  "purchaseEnabled": false,
+  "source": "gerivia-server/gerivia/catalog/equipment.json",
+  "categories": [
+    {
+      "id": "boots",
+      "name": "Botas e regeneracao"
+    },
+    {
+      "id": "defense",
+      "name": "Armaduras e escudos"
+    },
+    {
+      "id": "weapons",
+      "name": "Armas"
+    }
+  ],
+  "products": [
+    {
+      "id": "boots_vip",
+      "family": "boots",
+      "tier": "vip",
+      "name": "Botas da Vitalidade VIP",
+      "category": "boots",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "draft",
+      "priceCents": null,
+      "registeredItemId": null,
+      "appearanceReferenceItemId": 3079,
+      "minLevelProposal": 8,
+      "statsProposal": {
+        "healthGain": 6,
+        "manaGain": 18,
+        "tickMs": 6000
+      },
+      "requiresActiveVipProposal": false
+    },
+    {
+      "id": "boots_gerivia",
+      "family": "boots",
+      "tier": "gerivia",
+      "name": "Botas da Vitalidade Gerivia",
+      "category": "boots",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "draft",
+      "priceCents": null,
+      "registeredItemId": null,
+      "appearanceReferenceItemId": 3079,
+      "minLevelProposal": 100,
+      "statsProposal": {
+        "healthGain": 9,
+        "manaGain": 24,
+        "tickMs": 6000
+      },
+      "requiresActiveVipProposal": false
+    },
+    {
+      "id": "shield_vip",
+      "family": "shield",
+      "tier": "vip",
+      "name": "Escudo do Guardiao VIP",
+      "category": "defense",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "draft",
+      "priceCents": null,
+      "registeredItemId": null,
+      "appearanceReferenceItemId": 3414,
+      "minLevelProposal": 50,
+      "statsProposal": {
+        "defense": 40
+      },
+      "requiresActiveVipProposal": false
+    },
+    {
+      "id": "shield_gerivia",
+      "family": "shield",
+      "tier": "gerivia",
+      "name": "Escudo do Guardiao Gerivia",
+      "category": "defense",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "draft",
+      "priceCents": null,
+      "registeredItemId": null,
+      "appearanceReferenceItemId": 3414,
+      "minLevelProposal": 100,
+      "statsProposal": {
+        "defense": 44
+      },
+      "requiresActiveVipProposal": false
+    },
+    {
+      "id": "armor_vip",
+      "family": "armor",
+      "tier": "vip",
+      "name": "Armadura do Guardiao VIP",
+      "category": "defense",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "draft",
+      "priceCents": null,
+      "registeredItemId": null,
+      "appearanceReferenceItemId": 3366,
+      "minLevelProposal": 50,
+      "statsProposal": {
+        "armor": 18
+      },
+      "requiresActiveVipProposal": false
+    },
+    {
+      "id": "armor_gerivia",
+      "family": "armor",
+      "tier": "gerivia",
+      "name": "Armadura do Guardiao Gerivia",
+      "category": "defense",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "draft",
+      "priceCents": null,
+      "registeredItemId": null,
+      "appearanceReferenceItemId": 3366,
+      "minLevelProposal": 100,
+      "statsProposal": {
+        "armor": 21
+      },
+      "requiresActiveVipProposal": false
+    },
+    {
+      "id": "sword_vip",
+      "family": "sword",
+      "tier": "vip",
+      "name": "Espada VIP",
+      "category": "weapons",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "draft",
+      "priceCents": null,
+      "registeredItemId": null,
+      "appearanceReferenceItemId": 3288,
+      "minLevelProposal": 50,
+      "statsProposal": {
+        "attack": 55,
+        "defense": 35
+      },
+      "requiresActiveVipProposal": false
+    },
+    {
+      "id": "sword_gerivia",
+      "family": "sword",
+      "tier": "gerivia",
+      "name": "Espada Gerivia",
+      "category": "weapons",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "draft",
+      "priceCents": null,
+      "registeredItemId": null,
+      "appearanceReferenceItemId": 3288,
+      "minLevelProposal": 100,
+      "statsProposal": {
+        "attack": 62,
+        "defense": 38
+      },
+      "requiresActiveVipProposal": false
+    },
+    {
+      "id": "axe_vip",
+      "family": "axe",
+      "tier": "vip",
+      "name": "Machado VIP",
+      "category": "weapons",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "draft",
+      "priceCents": null,
+      "registeredItemId": null,
+      "appearanceReferenceItemId": 3319,
+      "minLevelProposal": 50,
+      "statsProposal": {
+        "attack": 55,
+        "defense": 32
+      },
+      "requiresActiveVipProposal": false
+    },
+    {
+      "id": "axe_gerivia",
+      "family": "axe",
+      "tier": "gerivia",
+      "name": "Machado Gerivia",
+      "category": "weapons",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "draft",
+      "priceCents": null,
+      "registeredItemId": null,
+      "appearanceReferenceItemId": 3319,
+      "minLevelProposal": 100,
+      "statsProposal": {
+        "attack": 62,
+        "defense": 35
+      },
+      "requiresActiveVipProposal": false
+    },
+    {
+      "id": "club_vip",
+      "family": "club",
+      "tier": "vip",
+      "name": "Martelo VIP",
+      "category": "weapons",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "draft",
+      "priceCents": null,
+      "registeredItemId": null,
+      "appearanceReferenceItemId": 3309,
+      "minLevelProposal": 50,
+      "statsProposal": {
+        "attack": 55,
+        "defense": 32
+      },
+      "requiresActiveVipProposal": false
+    },
+    {
+      "id": "club_gerivia",
+      "family": "club",
+      "tier": "gerivia",
+      "name": "Martelo Gerivia",
+      "category": "weapons",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "draft",
+      "priceCents": null,
+      "registeredItemId": null,
+      "appearanceReferenceItemId": 3309,
+      "minLevelProposal": 100,
+      "statsProposal": {
+        "attack": 62,
+        "defense": 35
+      },
+      "requiresActiveVipProposal": false
+    }
+  ],
+  "notes": [
+    "Compra permanente confirmada pelo Thiago. Precos e atributos ainda sao propostas.",
+    "appearanceReferenceItemId e referencia visual existente, nunca ID de entrega.",
+    "Soft Boots comum ativa: 3 HP e 12 mana a cada 6 s, 4 h de carga. Propostas premium sem carga e sem expiracao.",
+    "Armas de paladino, magos e monk entram apos validar dano, municao e requisitos por vocacao.",
+    "Reserva de IDs, implementacao de atributos, testes de equipar e entrega idempotente sao obrigatorios antes de habilitar compras."
+  ]
+}
