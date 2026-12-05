@@ -1,7 +1,7 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "currency": "BRL",
-  "status": "draft",
+  "status": "prototype",
   "purchaseEnabled": false,
   "source": "gerivia-server/gerivia/catalog/equipment.json",
   "categories": [
@@ -27,9 +27,9 @@
       "category": "boots",
       "ownership": "permanent",
       "expires": false,
-      "status": "draft",
-      "priceCents": null,
-      "registeredItemId": null,
+      "status": "prototype",
+      "priceCents": 1490,
+      "registeredItemId": 60000,
       "appearanceReferenceItemId": 3079,
       "minLevelProposal": 8,
       "statsProposal": {
@@ -37,7 +37,17 @@
         "manaGain": 18,
         "tickMs": 6000
       },
-      "requiresActiveVipProposal": false
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        1,
+        2,
+        3,
+        4,
+        9
+      ],
+      "clientProfessions": [],
+      "vocationRegistration": ""
     },
     {
       "id": "boots_gerivia",
@@ -47,9 +57,9 @@
       "category": "boots",
       "ownership": "permanent",
       "expires": false,
-      "status": "draft",
-      "priceCents": null,
-      "registeredItemId": null,
+      "status": "prototype",
+      "priceCents": 2490,
+      "registeredItemId": 60001,
       "appearanceReferenceItemId": 3079,
       "minLevelProposal": 100,
       "statsProposal": {
@@ -57,7 +67,17 @@
         "manaGain": 24,
         "tickMs": 6000
       },
-      "requiresActiveVipProposal": false
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        1,
+        2,
+        3,
+        4,
+        9
+      ],
+      "clientProfessions": [],
+      "vocationRegistration": ""
     },
     {
       "id": "shield_vip",
@@ -67,15 +87,25 @@
       "category": "defense",
       "ownership": "permanent",
       "expires": false,
-      "status": "draft",
-      "priceCents": null,
-      "registeredItemId": null,
+      "status": "prototype",
+      "priceCents": 790,
+      "registeredItemId": 60002,
       "appearanceReferenceItemId": 3414,
       "minLevelProposal": 50,
       "statsProposal": {
         "defense": 40
       },
-      "requiresActiveVipProposal": false
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        1,
+        2,
+        3,
+        4,
+        9
+      ],
+      "clientProfessions": [],
+      "vocationRegistration": ""
     },
     {
       "id": "shield_gerivia",
@@ -85,15 +115,25 @@
       "category": "defense",
       "ownership": "permanent",
       "expires": false,
-      "status": "draft",
-      "priceCents": null,
-      "registeredItemId": null,
+      "status": "prototype",
+      "priceCents": 1490,
+      "registeredItemId": 60003,
       "appearanceReferenceItemId": 3414,
       "minLevelProposal": 100,
       "statsProposal": {
         "defense": 44
       },
-      "requiresActiveVipProposal": false
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        1,
+        2,
+        3,
+        4,
+        9
+      ],
+      "clientProfessions": [],
+      "vocationRegistration": ""
     },
     {
       "id": "armor_vip",
@@ -103,15 +143,25 @@
       "category": "defense",
       "ownership": "permanent",
       "expires": false,
-      "status": "draft",
-      "priceCents": null,
-      "registeredItemId": null,
+      "status": "prototype",
+      "priceCents": 990,
+      "registeredItemId": 60004,
       "appearanceReferenceItemId": 3366,
       "minLevelProposal": 50,
       "statsProposal": {
         "armor": 18
       },
-      "requiresActiveVipProposal": false
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        3,
+        4
+      ],
+      "clientProfessions": [
+        1,
+        2
+      ],
+      "vocationRegistration": "Knight;true, Paladin;true, Elite Knight, Royal Paladin"
     },
     {
       "id": "armor_gerivia",
@@ -121,15 +171,25 @@
       "category": "defense",
       "ownership": "permanent",
       "expires": false,
-      "status": "draft",
-      "priceCents": null,
-      "registeredItemId": null,
+      "status": "prototype",
+      "priceCents": 1790,
+      "registeredItemId": 60005,
       "appearanceReferenceItemId": 3366,
       "minLevelProposal": 100,
       "statsProposal": {
         "armor": 21
       },
-      "requiresActiveVipProposal": false
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        3,
+        4
+      ],
+      "clientProfessions": [
+        1,
+        2
+      ],
+      "vocationRegistration": "Knight;true, Paladin;true, Elite Knight, Royal Paladin"
     },
     {
       "id": "sword_vip",
@@ -139,16 +199,24 @@
       "category": "weapons",
       "ownership": "permanent",
       "expires": false,
-      "status": "draft",
-      "priceCents": null,
-      "registeredItemId": null,
+      "status": "prototype",
+      "priceCents": 990,
+      "registeredItemId": 60006,
       "appearanceReferenceItemId": 3288,
       "minLevelProposal": 50,
       "statsProposal": {
         "attack": 55,
         "defense": 35
       },
-      "requiresActiveVipProposal": false
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        4
+      ],
+      "clientProfessions": [
+        1
+      ],
+      "vocationRegistration": "Knight;true, Elite Knight"
     },
     {
       "id": "sword_gerivia",
@@ -158,16 +226,24 @@
       "category": "weapons",
       "ownership": "permanent",
       "expires": false,
-      "status": "draft",
-      "priceCents": null,
-      "registeredItemId": null,
+      "status": "prototype",
+      "priceCents": 1990,
+      "registeredItemId": 60007,
       "appearanceReferenceItemId": 3288,
       "minLevelProposal": 100,
       "statsProposal": {
         "attack": 62,
         "defense": 38
       },
-      "requiresActiveVipProposal": false
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        4
+      ],
+      "clientProfessions": [
+        1
+      ],
+      "vocationRegistration": "Knight;true, Elite Knight"
     },
     {
       "id": "axe_vip",
@@ -177,16 +253,24 @@
       "category": "weapons",
       "ownership": "permanent",
       "expires": false,
-      "status": "draft",
-      "priceCents": null,
-      "registeredItemId": null,
+      "status": "prototype",
+      "priceCents": 990,
+      "registeredItemId": 60008,
       "appearanceReferenceItemId": 3319,
       "minLevelProposal": 50,
       "statsProposal": {
         "attack": 55,
         "defense": 32
       },
-      "requiresActiveVipProposal": false
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        4
+      ],
+      "clientProfessions": [
+        1
+      ],
+      "vocationRegistration": "Knight;true, Elite Knight"
     },
     {
       "id": "axe_gerivia",
@@ -196,16 +280,24 @@
       "category": "weapons",
       "ownership": "permanent",
       "expires": false,
-      "status": "draft",
-      "priceCents": null,
-      "registeredItemId": null,
+      "status": "prototype",
+      "priceCents": 1990,
+      "registeredItemId": 60009,
       "appearanceReferenceItemId": 3319,
       "minLevelProposal": 100,
       "statsProposal": {
         "attack": 62,
         "defense": 35
       },
-      "requiresActiveVipProposal": false
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        4
+      ],
+      "clientProfessions": [
+        1
+      ],
+      "vocationRegistration": "Knight;true, Elite Knight"
     },
     {
       "id": "club_vip",
@@ -215,16 +307,24 @@
       "category": "weapons",
       "ownership": "permanent",
       "expires": false,
-      "status": "draft",
-      "priceCents": null,
-      "registeredItemId": null,
+      "status": "prototype",
+      "priceCents": 990,
+      "registeredItemId": 60010,
       "appearanceReferenceItemId": 3309,
       "minLevelProposal": 50,
       "statsProposal": {
         "attack": 55,
         "defense": 32
       },
-      "requiresActiveVipProposal": false
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        4
+      ],
+      "clientProfessions": [
+        1
+      ],
+      "vocationRegistration": "Knight;true, Elite Knight"
     },
     {
       "id": "club_gerivia",
@@ -234,23 +334,368 @@
       "category": "weapons",
       "ownership": "permanent",
       "expires": false,
-      "status": "draft",
-      "priceCents": null,
-      "registeredItemId": null,
+      "status": "prototype",
+      "priceCents": 1990,
+      "registeredItemId": 60011,
       "appearanceReferenceItemId": 3309,
       "minLevelProposal": 100,
       "statsProposal": {
         "attack": 62,
         "defense": 35
       },
-      "requiresActiveVipProposal": false
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        4
+      ],
+      "clientProfessions": [
+        1
+      ],
+      "vocationRegistration": "Knight;true, Elite Knight"
+    },
+    {
+      "id": "bow_vip",
+      "family": "bow",
+      "tier": "vip",
+      "name": "Arco VIP",
+      "category": "weapons",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "prototype",
+      "priceCents": 990,
+      "registeredItemId": 60012,
+      "appearanceReferenceItemId": 27455,
+      "minLevelProposal": 50,
+      "statsProposal": {
+        "attack": 8,
+        "hitChance": 6
+      },
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        3
+      ],
+      "clientProfessions": [
+        2
+      ],
+      "vocationRegistration": "Paladin;true, Royal Paladin"
+    },
+    {
+      "id": "bow_gerivia",
+      "family": "bow",
+      "tier": "gerivia",
+      "name": "Arco Gerivia",
+      "category": "weapons",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "prototype",
+      "priceCents": 1990,
+      "registeredItemId": 60013,
+      "appearanceReferenceItemId": 27455,
+      "minLevelProposal": 100,
+      "statsProposal": {
+        "attack": 12,
+        "hitChance": 8
+      },
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        3
+      ],
+      "clientProfessions": [
+        2
+      ],
+      "vocationRegistration": "Paladin;true, Royal Paladin"
+    },
+    {
+      "id": "wand_vip",
+      "family": "wand",
+      "tier": "vip",
+      "name": "Wand VIP",
+      "category": "weapons",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "prototype",
+      "priceCents": 990,
+      "registeredItemId": 60014,
+      "appearanceReferenceItemId": 27457,
+      "minLevelProposal": 50,
+      "statsProposal": {
+        "minDamage": 90,
+        "maxDamage": 120,
+        "magicLevelPoints": 2
+      },
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        1
+      ],
+      "clientProfessions": [
+        3
+      ],
+      "vocationRegistration": "Sorcerer;true, Master Sorcerer",
+      "manaCost": 20
+    },
+    {
+      "id": "wand_gerivia",
+      "family": "wand",
+      "tier": "gerivia",
+      "name": "Wand Gerivia",
+      "category": "weapons",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "prototype",
+      "priceCents": 1990,
+      "registeredItemId": 60015,
+      "appearanceReferenceItemId": 27457,
+      "minLevelProposal": 100,
+      "statsProposal": {
+        "minDamage": 120,
+        "maxDamage": 155,
+        "magicLevelPoints": 4
+      },
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        1
+      ],
+      "clientProfessions": [
+        3
+      ],
+      "vocationRegistration": "Sorcerer;true, Master Sorcerer",
+      "manaCost": 20
+    },
+    {
+      "id": "rod_vip",
+      "family": "rod",
+      "tier": "vip",
+      "name": "Rod VIP",
+      "category": "weapons",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "prototype",
+      "priceCents": 990,
+      "registeredItemId": 60016,
+      "appearanceReferenceItemId": 27458,
+      "minLevelProposal": 50,
+      "statsProposal": {
+        "minDamage": 90,
+        "maxDamage": 120,
+        "magicLevelPoints": 2
+      },
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        2
+      ],
+      "clientProfessions": [
+        4
+      ],
+      "vocationRegistration": "Druid;true, Elder Druid",
+      "manaCost": 20
+    },
+    {
+      "id": "rod_gerivia",
+      "family": "rod",
+      "tier": "gerivia",
+      "name": "Rod Gerivia",
+      "category": "weapons",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "prototype",
+      "priceCents": 1990,
+      "registeredItemId": 60017,
+      "appearanceReferenceItemId": 27458,
+      "minLevelProposal": 100,
+      "statsProposal": {
+        "minDamage": 120,
+        "maxDamage": 155,
+        "magicLevelPoints": 4
+      },
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        2
+      ],
+      "clientProfessions": [
+        4
+      ],
+      "vocationRegistration": "Druid;true, Elder Druid",
+      "manaCost": 20
+    },
+    {
+      "id": "fist_vip",
+      "family": "fist",
+      "tier": "vip",
+      "name": "Drachaku VIP",
+      "category": "weapons",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "prototype",
+      "priceCents": 990,
+      "registeredItemId": 60018,
+      "appearanceReferenceItemId": 10391,
+      "minLevelProposal": 50,
+      "statsProposal": {
+        "attack": 55,
+        "defense": 28
+      },
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        9
+      ],
+      "clientProfessions": [
+        5
+      ],
+      "vocationRegistration": "Monk;true, Exalted Monk"
+    },
+    {
+      "id": "fist_gerivia",
+      "family": "fist",
+      "tier": "gerivia",
+      "name": "Drachaku Gerivia",
+      "category": "weapons",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "prototype",
+      "priceCents": 1990,
+      "registeredItemId": 60019,
+      "appearanceReferenceItemId": 10391,
+      "minLevelProposal": 100,
+      "statsProposal": {
+        "attack": 62,
+        "defense": 33
+      },
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        9
+      ],
+      "clientProfessions": [
+        5
+      ],
+      "vocationRegistration": "Monk;true, Exalted Monk"
+    },
+    {
+      "id": "robe_vip",
+      "family": "robe",
+      "tier": "vip",
+      "name": "Manto VIP",
+      "category": "defense",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "prototype",
+      "priceCents": 990,
+      "registeredItemId": 60020,
+      "appearanceReferenceItemId": 8043,
+      "minLevelProposal": 50,
+      "statsProposal": {
+        "armor": 12,
+        "magicLevelPoints": 2
+      },
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        1,
+        2
+      ],
+      "clientProfessions": [
+        3,
+        4
+      ],
+      "vocationRegistration": "Sorcerer;true, Druid;true, Master Sorcerer, Elder Druid"
+    },
+    {
+      "id": "robe_gerivia",
+      "family": "robe",
+      "tier": "gerivia",
+      "name": "Manto Gerivia",
+      "category": "defense",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "prototype",
+      "priceCents": 1790,
+      "registeredItemId": 60021,
+      "appearanceReferenceItemId": 8043,
+      "minLevelProposal": 100,
+      "statsProposal": {
+        "armor": 15,
+        "magicLevelPoints": 4
+      },
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        1,
+        2
+      ],
+      "clientProfessions": [
+        3,
+        4
+      ],
+      "vocationRegistration": "Sorcerer;true, Druid;true, Master Sorcerer, Elder Druid"
+    },
+    {
+      "id": "oyoroi_vip",
+      "family": "oyoroi",
+      "tier": "vip",
+      "name": "Oyoroi VIP",
+      "category": "defense",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "prototype",
+      "priceCents": 990,
+      "registeredItemId": 60022,
+      "appearanceReferenceItemId": 50275,
+      "minLevelProposal": 50,
+      "statsProposal": {
+        "armor": 14,
+        "skillFist": 2
+      },
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        9
+      ],
+      "clientProfessions": [
+        5
+      ],
+      "vocationRegistration": "Monk;true, Exalted Monk"
+    },
+    {
+      "id": "oyoroi_gerivia",
+      "family": "oyoroi",
+      "tier": "gerivia",
+      "name": "Oyoroi Gerivia",
+      "category": "defense",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "prototype",
+      "priceCents": 1790,
+      "registeredItemId": 60023,
+      "appearanceReferenceItemId": 50275,
+      "minLevelProposal": 100,
+      "statsProposal": {
+        "armor": 18,
+        "skillFist": 4
+      },
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        9
+      ],
+      "clientProfessions": [
+        5
+      ],
+      "vocationRegistration": "Monk;true, Exalted Monk"
     }
   ],
   "notes": [
-    "Compra permanente confirmada pelo Thiago. Precos e atributos ainda sao propostas.",
-    "appearanceReferenceItemId e referencia visual existente, nunca ID de entrega.",
-    "Soft Boots comum ativa: 3 HP e 12 mana a cada 6 s, 4 h de carga. Propostas premium sem carga e sem expiracao.",
-    "Armas de paladino, magos e monk entram apos validar dano, municao e requisitos por vocacao.",
-    "Reserva de IDs, implementacao de atributos, testes de equipar e entrega idempotente sao obrigatorios antes de habilitar compras."
-  ]
+    "Compra permanente e possibilidade de trocar/vender confirmadas pelo Thiago.",
+    "Precos e balanceamento ainda sao propostas; compras permanecem desativadas.",
+    "IDs 60000-60023 sao proprios. Aparencias usam sprites existentes, sem alterar itens comuns.",
+    "Soft Boots comum ativa: 3 HP e 12 mana a cada 6 s, 4 h de carga. Botas premium propostas sem carga e sem expiracao.",
+    "Registrar assets no cliente antes de disponibilizar as pecas. Entrega duravel e integracao de pagamento pendentes."
+  ],
+  "tradable": true
 }

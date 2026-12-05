@@ -16,11 +16,13 @@ class EquipmentDraftTest(unittest.TestCase):
         self.items = {int(x.attrib['id']) for x in ET.parse(ROOT / 'data/items/items.xml').getroot() if 'id' in x.attrib}
 
     def test_actual_catalog_has_registered_visuals_and_permanent_pairs(self):
-        self.assertEqual(module.validate(self.catalog, self.items), 12)
+        self.assertEqual(module.validate(self.catalog, self.items), 24)
 
     def test_drafts_cannot_be_purchasable_or_used_as_delivery_ids(self):
         mutations = [lambda c: c.update(purchaseEnabled=True),
-                     lambda c: c['products'][0].update(priceCents=1990),
+                     lambda c: c['products'][0].update(priceCents=0),
+                     lambda c: c['products'][0].update(priceCents=float('nan')),
+                     lambda c: c['products'][0].update(priceCents=14.90),
                      lambda c: c['products'][0].update(registeredItemId=3079),
                      lambda c: c['products'][0].update(expires=True)]
         for mutate in mutations:
