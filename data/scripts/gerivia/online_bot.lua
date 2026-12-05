@@ -849,37 +849,106 @@ function Bot.canStepOn(player, pos)
 	return (not tile.getGround or tile:getGround() ~= nil) and not (tile.getTopCreature and tile:getTopCreature())
 end
 
--- Melhor passo para longe do alvo: mais distância, longe de outras criaturas, de
--- preferência em linha reta (passo na diagonal demora 3x) e sem perder a visão do alvo.
-function Bot.retreatDirection(player, target, monsters, threats)
-	local p, t = player:getPosition(), target:getPosition()
-	local current = p:getDistance(t)
-	local best, bestScore
+-- Recuo inteligente (como o ElfBot): olha TODOS os monstros por perto, não só o alvo.
+-- Nota cada quadrado vizinho (e ficar parado) por: distância ao monstro mais perto (o mais
+-- importante), soma das distâncias aos demais, saída livre (evita beco e canto), visão e alcance
+-- do alvo, linha de beam/onda e passo na diagonal (demora mais). Nunca encosta em outro monstro
+-- para fugir de um, nem corre na direção de outro. nil = ficar é o melhor.
+local function freeAround(player, np, monsters)
+	local n = 0
+	for dir = 0, 7 do
+		local o = DIR_OFFSET[dir]
+		local q = Position(np.x + o[1], np.y + o[2], np.z)
+		local blocked = false
+		for _, m in ipairs(monsters) do
+			local mp = m:getPosition()
+			if mp.x == q.x and mp.y == q.y then
+				blocked = true
+				break
+			end
+		end
+		if not blocked and Bot.canStepOn(player, q) then
+			n = n + 1
+		end
+	end
+	return n
+end
+
+function Bot.retreatScore(player, target, monsters, threats, np, want)
+	local t = target:getPosition()
+	local minD, sum = 99, 0
+	for _, m in ipairs(monsters) do
+		local d = np:getDistance(m:getPosition())
+		minD = math.min(minD, d)
+		sum = sum + math.min(d, want + 2)
+	end
+	if #monsters == 0 then
+		minD = np:getDistance(t)
+	end
+	local score = math.min(minD, want + 1) * 20 + sum * 2
+	-- olha um passo à frente: daqui dá para continuar fugindo?
+	local future = 0
+	for dir = 0, 7 do
+		local o = DIR_OFFSET[dir]
+		local q = Position(np.x + o[1], np.y + o[2], np.z)
+		if Bot.canStepOn(player, q) then
+			local m2 = 99
+			for _, m in ipairs(monsters) do
+				m2 = math.min(m2, q:getDistance(m:getPosition()))
+			end
+			if #monsters == 0 then
+				m2 = q:getDistance(t)
+			end
+			future = math.max(future, math.min(m2, want + 1))
+		end
+	end
+	score = score + future * 8
+	local free = freeAround(player, np, monsters)
+	score = score + math.min(free, 5) * 3
+	if free <= 2 then
+		score = score - 15 -- beco ou canto: fica preso na próxima volta
+	end
+	local dt = np:getDistance(t)
+	if dt > want + 2 then
+		score = score - 10 * (dt - want - 2) -- não sai do alcance do alvo
+	end
+	if np.isSightClear and not np:isSightClear(t) then
+		score = score - 6
+	end
+	if threats and #threats > 0 and Bot.inLine(threats, np) then
+		score = score - 14
+	end
+	return score, minD
+end
+
+function Bot.retreatDirection(player, target, monsters, threats, want)
+	local p = player:getPosition()
+	want = want or 3
+	monsters = monsters or {}
+	local hasTarget = false
+	for _, m in ipairs(monsters) do
+		if m == target or (m.getId and target.getId and m:getId() == target:getId()) then
+			hasTarget = true
+			break
+		end
+	end
+	if not hasTarget then
+		monsters = { target, unpack and unpack(monsters) or table.unpack(monsters) }
+	end
+	local stay, stayMin = Bot.retreatScore(player, target, monsters, threats, p, want)
+	local best, bestScore = nil, stay
 	for dir = 0, 7 do
 		local o = DIR_OFFSET[dir]
 		local np = Position(p.x + o[1], p.y + o[2], p.z)
-		local d = np:getDistance(t)
-		if d >= current and Bot.canStepOn(player, np) then
-			local score = (d - current) * 10
-			if dir >= 4 then
-				score = score - 3
-			end
-			for _, m in ipairs(monsters or {}) do
-				if m ~= target and np:getDistance(m:getPosition()) <= 1 then
-					score = score - 6
+		if Bot.canStepOn(player, np) then
+			local score, minD = Bot.retreatScore(player, target, monsters, threats, np, want)
+			if minD >= stayMin then -- nunca fica mais perto de um monstro do que já está
+				if dir >= 4 then
+					score = score - 3 -- passo na diagonal demora mais
 				end
-			end
-			if np.isSightClear and not np:isSightClear(t) then
-				score = score - 4
-			end
-			if d == current then
-				score = score - 8 -- de lado só quando não dá para recuar
-			end
-			if threats and #threats > 0 and Bot.inLine(threats, np) then
-				score = score - 12 -- recuar para dentro da linha de um beam/onda
-			end
-			if not bestScore or score > bestScore then
-				best, bestScore = dir, score
+				if score > bestScore then
+					best, bestScore = dir, score
+				end
 			end
 		end
 	end
@@ -1068,8 +1137,14 @@ function Bot.combatMove(player, state, s, target)
 	local want = Bot.keepDistanceNow(player, s)
 	local p, tp = player:getPosition(), target:getPosition()
 	local d = p:getDistance(tp)
-	if d < want then
-		local dir = Bot.retreatDirection(player, target, nearbyMonsters(player, want + 1), threats)
+	-- recua se o alvo OU qualquer outro monstro chegou perto demais
+	local around = nearbyMonsters(player, want + 3)
+	local closest = d
+	for _, m in ipairs(around) do
+		closest = math.min(closest, p:getDistance(m:getPosition()))
+	end
+	if closest < want then
+		local dir = Bot.retreatDirection(player, target, around, threats, want)
 		if dir then
 			stepDirections(player, { dir })
 			state.phase = "retreating"
