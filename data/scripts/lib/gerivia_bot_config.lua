@@ -23,7 +23,9 @@ Gerivia.BotConfig = {
 		enabled = true,
 		checkEveryMs = 1000,
 		lostAfterMs = 12000, -- sem resposta ao ping por isso = conexão caída (o servidor manda ping a cada 5 s)
-		graceSeconds = 300, -- sem bot e fora de combate: espera o cliente voltar por até 5 min
+		autoIdle = true, -- sem bot e fora de combate: entra sozinho na hunt idle (melhor área para o nível)
+		idleAfterSeconds = 120, -- ... depois de esperar o cliente por 2 min
+		graceSeconds = 300, -- se a hunt idle não puder começar: espera o cliente por até 5 min e sai do jogo
 		botMinutes = 30, -- com bot: o bot continua caçando por até 30 min sem o cliente
 		defense = true, -- em combate sem bot: modo defesa (cura e revida no lugar, sem andar)
 		defenseHealAt = 60, -- modo defesa sem cura configurada no bot: melhor poção de vida abaixo disso (%)

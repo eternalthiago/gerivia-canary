@@ -112,7 +112,12 @@ local function checkStart(player, areaId, hours, opts)
 	if hours < 1 or hours > maxHours then
 		return nil, "Escolha entre 1 e " .. maxHours .. " horas."
 	end
-	if not opts.remote and (not player:getTile():hasFlag(TILESTATE_PROTECTIONZONE) or player:isPzLocked()) then
+	-- opts.auto: o celular saiu do app (connection_guard.lua). Vale fora da zona protegida, mas
+	-- nunca em combate.
+	if opts.auto and player:getCondition(CONDITION_INFIGHT) then
+		return nil, "Em combate."
+	end
+	if not opts.remote and not opts.auto and (not player:getTile():hasFlag(TILESTATE_PROTECTIONZONE) or player:isPzLocked()) then
 		return nil, "Você precisa estar em zona protegida e sem combate recente."
 	end
 	if activeHunt(player:getGuid()) then
@@ -160,6 +165,9 @@ local function startHunt(player, areaId, hours, group, opts)
 	end
 
 	local snap = snapshotOf(player)
+	if opts.auto then
+		snap.auto = 1 -- entrou sozinho quando o celular saiu do app
+	end
 	if group then
 		snap.groupId = group.id
 		snap.groupXp = group.xp
@@ -339,7 +347,33 @@ local function deliver(player, row, opts)
 	if (res.boost or 0) > 0 then
 		msg = msg .. string.format(" Hunt turbinada: +%d%% incluído.", res.boost)
 	end
+	if (tonumber(snap.auto) or 0) > 0 then
+		msg = "Seu celular saiu do jogo e o personagem foi para a hunt idle. " .. msg
+	end
 	msgs[1] = msg
+	-- resumo para a janela da volta (ver loginEvent)
+	local lines = {
+		"Resumo da hunt idle",
+		"",
+		"Área: " .. area.name,
+		"Tempo caçando: " .. Gerivia.formatDuration(res.seconds) .. (res.retreated and " (recuou cedo)" or ""),
+		"Criaturas: " .. res.kills,
+		"Experiência: +" .. res.xp,
+		"Ouro no banco: +" .. (res.gold + goldFromMissing) .. " gp",
+		"Supplies devolvidos: " .. res.suppliesRefund .. " gp",
+	}
+	if (res.boost or 0) > 0 then
+		lines[#lines + 1] = string.format("Hunt turbinada: +%d%%", res.boost)
+	end
+	if #delivered > 0 then
+		lines[#lines + 1] = ""
+		lines[#lines + 1] = "Itens no inbox: " .. table.concat(delivered, ", ")
+	end
+	if (tonumber(snap.auto) or 0) > 0 then
+		lines[#lines + 1] = ""
+		lines[#lines + 1] = "O personagem entrou sozinho na hunt idle porque o celular saiu do jogo."
+	end
+	msgs.summary = table.concat(lines, "\n")
 	local extras = {}
 	if (res.groupXpPercent or 0) > 0 then
 		extras[#extras + 1] = string.format("grupo +%d%% XP e +%d%% loot", res.groupXpPercent, res.groupLootPercent or 0)
@@ -373,6 +407,16 @@ function loginEvent.onLogin(player)
 	end
 	for _, m in ipairs(msgs) do
 		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, m)
+	end
+	-- janela com o resumo, depois que o cliente terminou de entrar
+	if msgs.summary then
+		local pid, text = player:getId(), msgs.summary
+		addEvent(function()
+			local p = Player(pid)
+			if p then
+				p:showTextDialog(2160, text)
+			end
+		end, 2500)
 	end
 	return true
 end

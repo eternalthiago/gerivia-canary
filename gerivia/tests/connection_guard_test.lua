@@ -25,11 +25,18 @@ check(d.lost and d.lostAt == T - 13 and d.keep, "sem pong há 13 s: caída, segu
 d = R.decide(c, { lostMs = 0, hasClient = false }, T)
 check(d.lost and d.keep, "sem cliente: caída, segura")
 
--- sem bot, fora de combate
-d = R.decide(c, { hasClient = false, lostAt = T - 299 }, T)
-check(d.keep and not d.startDefense, "sem bot: espera até 5 min")
-d = R.decide(c, { hasClient = false, lostAt = T - 300 }, T)
-check(not d.keep, "sem bot: depois de 5 min solta")
+-- sem bot, fora de combate: espera 2 min e vai para a hunt idle
+d = R.decide(c, { hasClient = false, lostAt = T - 119 }, T)
+check(d.keep and not d.goIdle and not d.startDefense, "sem bot: espera 2 min")
+d = R.decide(c, { hasClient = false, lostAt = T - 120 }, T)
+check(d.keep and d.goIdle, "sem bot: 2 min, vai para a hunt idle")
+d = R.decide(c, { hasClient = false, lostAt = T - 120, inFight = true }, T)
+check(not d.goIdle and d.startDefense, "em combate não vai para o idle: defesa primeiro")
+-- hunt idle não pôde começar: o antigo (espera até 5 min e solta)
+d = R.decide(c, { hasClient = false, lostAt = T - 299, idleFailed = "sem stamina" }, T)
+check(d.keep and not d.goIdle, "idle falhou: espera até 5 min")
+d = R.decide(c, { hasClient = false, lostAt = T - 300, idleFailed = "sem stamina" }, T)
+check(not d.keep and not d.goIdle, "idle falhou: depois de 5 min solta")
 
 -- sem bot, em combate: modo defesa
 d = R.decide(c, { hasClient = false, lostAt = T - 20, inFight = true }, T)
@@ -43,7 +50,7 @@ check(d.calmSince == T and not d.stopDefense and d.keep, "saiu do combate: conta
 d = R.decide(c, { hasClient = false, lostAt = T - 20, inFight = false, botActive = true, defenseActive = true, calmSince = T - 5 }, T)
 check(d.stopDefense and d.keep, "5 s calmo: desliga defesa, ainda no prazo")
 d = R.decide(c, { hasClient = false, lostAt = T - 600, inFight = false, botActive = true, defenseActive = true, calmSince = T - 5 }, T)
-check(d.stopDefense and not d.keep, "5 s calmo depois do prazo: desliga defesa e solta")
+check(d.stopDefense and d.keep and d.goIdle, "5 s calmo depois do prazo: desliga defesa e vai para o idle")
 
 -- com bot
 d = R.decide(c, { hasClient = false, lostAt = T - 29 * 60, botActive = true, inFight = true }, T)
@@ -51,7 +58,9 @@ check(d.keep and not d.stopBot and not d.startDefense, "bot: continua caçando a
 d = R.decide(c, { hasClient = false, lostAt = T - 30 * 60, botActive = true, inFight = true }, T)
 check(d.stopBot and d.startDefense and d.keep, "bot: 30 min, para e em combate vira defesa")
 d = R.decide(c, { hasClient = false, lostAt = T - 30 * 60, botActive = true, inFight = false }, T)
-check(d.stopBot and not d.keep, "bot: 30 min fora de combate, para e solta")
+check(d.stopBot and d.goIdle and d.keep, "bot: 30 min fora de combate, para e vai para o idle")
+d = R.decide(c, { hasClient = false, lostAt = T - 30 * 60, botActive = true, inFight = false, idleFailed = "x" }, T)
+check(d.stopBot and not d.keep, "bot: 30 min, idle falhou: solta")
 
 -- textos
 check(R.duration(42) == "42 s", "duração s")
@@ -84,6 +93,20 @@ function P:sendTextMessage(_, m) self.msgs[#self.msgs + 1] = m end
 Player = { setConnectionHold = true }
 Game = { getPlayers = function() return { P } end }
 local started, stopped = {}, {}
+local kvs = {}
+function P:kv() return { scoped = function() return { get = function(_, k) return kvs[k] end, set = function(_, k, v) kvs[k] = v end } end } end
+function P:getLevel() return 50 end
+function P:isVip() return false end
+function P:getStamina() return 2400 end
+function P:getMoney() return 0 end
+function P:getBankBalance() return 100000 end
+Gerivia.Config = { idle = { minLevel = 8, maxSessionHours = 12, vipMaxSessionHours = 24 } }
+Gerivia.IdleAreas = { { id = "a", minLevel = 10, suppliesPerHour = 100 }, { id = "b", minLevel = 40, suppliesPerHour = 100 }, { id = "c", minLevel = 80, suppliesPerHour = 1 } }
+Gerivia.IdleCalc = { estimate = function(area) return { xp = area.id == "b" and 900 or 500, risky = false } end }
+local idleCalls = {}
+local idleAnswer = { false, "Esta conta já tem um personagem em hunt idle." }
+Gerivia.Idle = { snapshot = function() return {} end, xpRate = function() return 1 end,
+	start = function(p, area, hours, group, opts) idleCalls[#idleCalls + 1] = { area = area, hours = hours, auto = opts and opts.auto } return idleAnswer[1], idleAnswer[2] end }
 Gerivia.Bot = { active = {},
 	start = function(p, o) started[#started + 1] = o; Gerivia.Bot.active[p:getId()] = { defense = o and o.defense }; return true end,
 	stop = function(p, r) stopped[#stopped + 1] = r; Gerivia.Bot.active[p:getId()] = nil end }
@@ -98,12 +121,23 @@ now = now + 30; P.fight = false
 think(1000); now = now + 6; think(1000)
 check(stopped[1] == "fora de combate" and P.held, "guard: calmo, desliga defesa e espera")
 now = now + 300; think(1000)
-check(P.held == false, "guard: prazo acabou, solta")
+check(#idleCalls == 1 and idleCalls[1].area == "b" and idleCalls[1].hours == 12 and idleCalls[1].auto, "guard: tenta a hunt idle na melhor área, 12 h")
+check(P.held == false and kvs.idleFalhou and kvs.idleFalhou:find("hunt idle"), "guard: idle recusado, solta e guarda o motivo")
+think(1000)
+check(#idleCalls == 1, "guard: não tenta de novo")
 P.client, P.lost = true, 0
 think(1000)
 check(P.held and P.msgs[1] and P.msgs[1]:find("modo defesa"), "guard: voltou, avisa o que aconteceu")
 events.GeriviaConnectionGuardLogout.onLogout(P)
 check(next(Gerivia.ConnectionGuard.players) == nil, "guard: logout limpa")
+P.msgs = {}
+events.GeriviaConnectionGuardLogin.onLogin(P)
+check(P.msgs[1] and P.msgs[1]:find("não pôde ir para a hunt idle") and kvs.idleFalhou == "", "guard: na volta conta por que não foi para o idle")
+-- idle aceito
+idleAnswer = { true }
+P.client, P.lost, P.fight = false, 0, false
+now = now + 10; think(1000); now = now + 130; think(1000)
+check(#idleCalls == 2 and P.held == true, "guard: foi para a hunt idle (segura até sair)")
 
 print(string.format("connection_guard: %d ok, %d falhas", ok, fail))
 os.exit(fail == 0 and 0 or 1)
