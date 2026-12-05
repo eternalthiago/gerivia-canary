@@ -5,6 +5,8 @@
 -- value = preço estimado de venda em NPC; usado no relatório e quando o item não cabe no inbox.
 -- Valores de referência = o que um jogador ATIVO médio faz no nível recomendado.
 -- O idle rende killsPerHour * eficiência * idleFactor.
+-- 05/12/2026: suppliesPerHour pela metade; gold e chance de itens são multiplicados por
+-- Gerivia.Config.economy na calculadora (os valores aqui continuam x1, iguais aos monstros).
 
 Gerivia = Gerivia or {}
 
@@ -20,7 +22,7 @@ Gerivia.IdleAreas = {
 		xpPerKill = 55,
 		goldMin = 0,
 		goldMax = 17,
-		suppliesPerHour = 50,
+		suppliesPerHour = 25,
 		loot = {
 			{ name = "mace", chance = 0.022, min = 1, max = 1, value = 30 },
 			{ name = "sword", chance = 0.015, min = 1, max = 1, value = 25 },
@@ -39,7 +41,7 @@ Gerivia.IdleAreas = {
 		xpPerKill = 58,
 		goldMin = 0,
 		goldMax = 20,
-		suppliesPerHour = 300,
+		suppliesPerHour = 150,
 		loot = {
 			{ name = "minotaur leather", chance = 0.014, min = 1, max = 1, value = 80 },
 			{ name = "minotaur horn", chance = 0.02, min = 1, max = 2, value = 75 },
@@ -60,7 +62,7 @@ Gerivia.IdleAreas = {
 		xpPerKill = 175,
 		goldMin = 0,
 		goldMax = 32,
-		suppliesPerHour = 900,
+		suppliesPerHour = 450,
 		loot = {
 			{ name = "cyclops toe", chance = 0.058, min = 1, max = 1, value = 55 },
 			{ name = "battle shield", chance = 0.015, min = 1, max = 1, value = 95 },
@@ -82,7 +84,7 @@ Gerivia.IdleAreas = {
 		xpPerKill = 500,
 		goldMin = 0,
 		goldMax = 70,
-		suppliesPerHour = 2000,
+		suppliesPerHour = 1000,
 		loot = {
 			{ name = "dragon ham", chance = 0.72, min = 1, max = 2, value = 4 },
 			{ name = "dragon's tail", chance = 0.07, min = 1, max = 1, value = 100 },
@@ -109,7 +111,7 @@ Gerivia.IdleAreas = {
 		xpPerKill = 900,
 		goldMin = 1,
 		goldMax = 195,
-		suppliesPerHour = 5000,
+		suppliesPerHour = 2500,
 		loot = {
 			{ name = "plate armor", chance = 0.10, min = 1, max = 1, value = 400 },
 			{ name = "plate legs", chance = 0.083, min = 1, max = 1, value = 115 },

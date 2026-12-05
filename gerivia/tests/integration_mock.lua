@@ -361,7 +361,7 @@ check(p.msgs[#p.msgs]:find("entre 1 e 24"), "VIP limitado a 24 h por sessao")
 
 -- início
 idle.onSay(p, "!idle", "bosque, 8")
-check(p.bank == 10000 - 2400, "cobra supplies (300 gp/h x 8 h)")
+check(p.bank == 10000 - 1200, "cobra supplies (150 gp/h x 8 h)")
 check(#rows == 1 and rows[1].status == "active", "grava a hunt ativa")
 runEvents()
 check(p.removed, "desloga o personagem")
@@ -403,7 +403,7 @@ local bk = c3.bank
 now = now + 5 * 60 - 5 * 3600 -- relativo ao início da hunt de c3 seria negativo; recria cenário
 rows[2].started_at = now - 5 * 60
 login(c3)
-check(rows[2].status == "cancelled" and c3.bank == bk + 100, "hunt curta cancelada com reembolso")
+check(rows[2].status == "cancelled" and c3.bank == bk + 50, "hunt curta cancelada com reembolso")
 
 -- menu da hunt idle
 local lastWindow = {}

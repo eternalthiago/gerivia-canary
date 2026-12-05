@@ -173,6 +173,40 @@ function G.results(week)
 	return out
 end
 
+-- Gold do pódio: cada personagem da guilda com pontos suficientes, uma vez por semana.
+-- Online: direto no banco do jogador (o save sobrescreveria um UPDATE); offline: UPDATE em players.
+function G.payGold(week, guildId, amount)
+	local paidKv = kv:scoped("gerivia-tourney-gold"):scoped(tostring(week))
+	local q = db.storeQuery(string.format("SELECT `s`.`player_id` FROM `gerivia_tourney_scores` `s` WHERE `s`.`week_key` = %d AND `s`.`guild_id` = %d AND `s`.`points` >= %d", week, guildId, cfg().minPointsForPrize))
+	if not q then
+		return 0
+	end
+	local ids = {}
+	repeat
+		ids[#ids + 1] = n(q, "player_id")
+	until not Result.next(q)
+	Result.free(q)
+	local paid = 0
+	for _, pid in ipairs(ids) do
+		if pid > 0 and not paidKv:get(tostring(pid)) then
+			paidKv:set(tostring(pid), os.time())
+			local online = Player(pid)
+			if not online and Game.getPlayerByGUID then
+				online = Game.getPlayerByGUID(pid)
+			end
+			if online then
+				online:setBankBalance(online:getBankBalance() + amount)
+				online:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Torneio de guildas: sua guilda ficou no pódio. +%d gp no banco.", amount))
+			else
+				db.query(string.format("UPDATE `players` SET `balance` = `balance` + %d WHERE `id` = %d", amount, pid))
+			end
+			paid = paid + 1
+		end
+	end
+	logger.info("[GeriviaTorneio] semana {}: guilda {} recebeu {} gp para {} personagens", week, guildId, amount, paid)
+	return paid
+end
+
 -- Fecha uma semana: grava o pódio e entrega os boosts. Só fecha uma vez (a 1ª linha trava).
 function G.finalize(week)
 	local resultId = db.storeQuery(string.format("SELECT COUNT(*) AS `c` FROM `gerivia_tourney_results` WHERE `week_key` = %d", week))
@@ -220,12 +254,15 @@ function G.finalize(week)
 				end
 			end
 		end
+		if prize and (prize.gold or 0) > 0 then
+			G.payGold(week, row.guildId, prize.gold)
+		end
 		db.query(string.format("INSERT IGNORE INTO `gerivia_tourney_results` (`week_key`, `place`, `guild_id`, `guild_name`, `points`, `members`, `rewarded`, `prize`, `week_start`, `week_end`, `finalized_at`) VALUES (%d, %d, %d, %s, %d, %d, %d, %s, %d, %d, %d)", week, row.rank, row.guildId, db.escapeString(row.name), row.points, row.members, rewarded, db.escapeString(prize and prize.boost or ""), from, to, t))
 		announce[#announce + 1] = string.format("%dº %s (%d pts)", row.rank, row.name, row.points)
 		logger.info("[GeriviaTorneio] semana {}: {}º {} com {} pontos, {} contas premiadas", week, row.rank, row.name, row.points, rewarded)
 	end
 	if Game.broadcastMessage then
-		Game.broadcastMessage("Torneio de guildas da semana encerrado: " .. table.concat(announce, ", ") .. ". Os membros receberam boosts no painel Gerivia, em Boosts.", MESSAGE_EVENT_ADVANCE)
+		Game.broadcastMessage("Torneio de guildas da semana encerrado: " .. table.concat(announce, ", ") .. ". Os membros receberam gold no banco e boosts no painel Gerivia, em Boosts.", MESSAGE_EVENT_ADVANCE)
 	end
 	return true
 end

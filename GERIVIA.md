@@ -139,3 +139,16 @@ reinicie/trunque a identidade de gerivia_equipment_deliveries.
 Itens permanentes são negociáveis e não exigem VIP ativo após a compra.
 No QA nativo, login/entrega/gravação/saída persistiram inbox + recibo; repetição
 não duplicou. Não há concessões automáticas para personagens de produção.
+
+## Economia (05/12/2026)
+
+Servidor de dinheiro rápido, aprovado pelo Thiago. Valores em `Gerivia.Config.economy`
+(`data/scripts/lib/gerivia_config.lua`):
+- Itens dos monstros x2: `rateLoot = 2` no `config.lua.dist` (com `sortLootByChance = true`).
+- Moedas dos monstros x3: `data/scripts/gerivia/economy.lua` (rolagens extras só de moedas).
+- Idle: `idleFactor` 0,5, supplies das áreas pela metade, gold x3 e chance de itens x2 na calculadora.
+- 20.000 gp no banco no primeiro login de um personagem novo (3 personagens por conta).
+- Missões: base x4 e prêmio x (1 + nível / 50); tasks pagam o valor dos abates (mínimos 5k/10k/20k);
+  baú do caçador x4; tutorial 33.000 gp no total; conquistas com gold pela pontuação;
+  torneio 300k/150k/75k para cada membro da guilda no pódio.
+Teste: `luajit gerivia/tests/economy_test.lua data/scripts`.

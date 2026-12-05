@@ -15,7 +15,7 @@ Tu.Config = {
 	killsGoal = 10,
 	checkSeconds = 10, -- de quanto em quanto tempo confere os passos de quem está no tutorial
 	finalBoost = "xp_30", -- id de Gerivia.Boosts.Products (uma vez por conta)
-	finalGold = 2000,
+	finalGold = 15000, -- 05/12/2026: era 2.000
 	maxPublicGroupId = 1,
 }
 
@@ -24,31 +24,31 @@ Tu.Steps = {
 		id = "menu",
 		name = "Abrir o painel",
 		text = "Quase tudo no Gerivia fica no painel. Toque no botão Gerivia em cima do mapa (no celular, na aba Mais) e veja as opções.",
-		gold = 300,
+		gold = 2000,
 	},
 	{
 		id = "kills",
 		name = "Primeira caçada",
 		text = "Derrote %d criaturas. Ataque com um clique na criatura (ou na lista de batalha). O loot vai sozinho para a mochila.",
-		gold = 500,
+		gold = 3000,
 	},
 	{
 		id = "claim",
 		name = "Primeiro prêmio",
 		text = "No painel Gerivia, abra Missões ou Tasks de caça e resgate um prêmio. A missão Presença já está cumprida: é só resgatar.",
-		gold = 500,
+		gold = 3000,
 	},
 	{
 		id = "bot",
 		name = "Ligar o bot",
 		text = "No painel do bot, escolha uma poção ou magia de cura e toque em Ligar. O bot caça por você com o personagem online.",
-		gold = 1000,
+		gold = 5000,
 	},
 	{
 		id = "idle",
 		name = "Primeira hunt idle",
 		text = "No painel Gerivia, abra Hunts idle, escolha uma área e as horas. Você sai do jogo e o personagem caça sozinho. Ao voltar, chega o relatório com XP, gold e itens.",
-		gold = 1000,
+		gold = 5000,
 	},
 }
 
