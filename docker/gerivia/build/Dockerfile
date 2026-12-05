@@ -4,6 +4,7 @@
 #   docker build -f docker/gerivia/build/Dockerfile -t gerivia-canary:build .
 FROM ubuntu:24.04 AS build
 ARG DEBIAN_FRONTEND=noninteractive
+ARG JOBS=4
 ENV TZ=Etc/UTC
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
 	--mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
@@ -32,7 +33,7 @@ WORKDIR /srv
 RUN --mount=type=cache,target=/srv/build \
 	export VCPKG_ROOT=/opt/vcpkg/ \
 	&& cmake --preset linux-release -DTOGGLE_BIN_FOLDER=ON -DVCPKG_MANIFEST_INSTALL=OFF -DVCPKG_INSTALLED_DIR=/opt/vcpkg_installed \
-	&& cmake --build --preset linux-release -j"$(nproc)" \
+	&& cmake --build --preset linux-release -j"${JOBS}" \
 	&& cp build/linux-release/bin/canary /canary-bin
 
 # Runtime: mesmo formato da imagem publicada (start.sh baixa o mapa e configura o banco)

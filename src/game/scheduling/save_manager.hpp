@@ -30,6 +30,9 @@ public:
 	void scheduleAll();
 
 	bool savePlayer(std::shared_ptr<Player> player);
+	// Durability barrier: returns only after inventory and player storage commit.
+	// Use for delivery receipts; ordinary autosaves should remain queued.
+	bool savePlayerNow(std::shared_ptr<Player> player);
 	void saveGuild(std::shared_ptr<Guild> guild);
 
 private:

@@ -351,6 +351,7 @@ void PlayerFunctions::init(lua_State* L) {
 	Lua::registerMethod(L, "Player", "addMapMark", PlayerFunctions::luaPlayerAddMapMark);
 
 	Lua::registerMethod(L, "Player", "save", PlayerFunctions::luaPlayerSave);
+	Lua::registerMethod(L, "Player", "saveNow", PlayerFunctions::luaPlayerSaveNow);
 	Lua::registerMethod(L, "Player", "popupFYI", PlayerFunctions::luaPlayerPopupFYI);
 
 	Lua::registerMethod(L, "Player", "isPzLocked", PlayerFunctions::luaPlayerIsPzLocked);
@@ -3639,6 +3640,20 @@ int PlayerFunctions::luaPlayerSave(lua_State* L) {
 	} else {
 		lua_pushnil(L);
 	}
+	return 1;
+}
+
+int PlayerFunctions::luaPlayerSaveNow(lua_State* L) {
+	// player:saveNow() -- synchronous transaction, not an autosave request.
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+	if (!player->isOffline()) {
+		player->loginPosition = player->getPosition();
+	}
+	Lua::pushBoolean(L, g_saveManager().savePlayerNow(player));
 	return 1;
 }
 
