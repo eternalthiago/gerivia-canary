@@ -1,0 +1,71 @@
+-- Dificuldade do respawn privado (baixa, média, alta): quantos monstros nascem,
+-- troca com o bot ligado e texto dos menus. Uso: lua gerivia/tests/private_hunt_difficulty_mock.lua data/scripts
+local root = arg[1] or 'data/scripts'
+local tiles, monsters, nextId = {}, {}, 1000
+local function key(p) return p.x .. ',' .. p.y .. ',' .. p.z end
+function Position(x, y, z) return { x = x, y = y, z = z, sendMagicEffect = function() end } end
+function Tile(p) return tiles[key(p)] end
+function ItemType(id) return { getId = function() return id end } end
+Game = {}
+function Game.createTile(p) tiles[key(p)] = {}; return tiles[key(p)] end
+function Game.createItem(id, count, p) return tiles[key(p)] end
+function Game.createMonster(name, pos)
+	nextId = nextId + 1
+	local m = { id = nextId, name = name, pos = pos }
+	function m:getId() return self.id end
+	function m:remove() monsters[self.id] = nil end
+	monsters[nextId] = m
+	return m
+end
+function Creature(id) return monsters[id] end
+local function alive() local n = 0 for _ in pairs(monsters) do n = n + 1 end return n end
+logger = { info = function() end, error = function() end }
+function GlobalEvent() return { register = function() end } end
+function CreatureEvent() return { register = function() end } end
+function addEvent() end
+MESSAGE_EVENT_ADVANCE = 1
+CONST_ME_TELEPORT = 1
+Gerivia = { Bot = { active = {} } }
+dofile(root .. '/lib/gerivia_private_hunt_config.lua')
+dofile(root .. '/gerivia/private_hunt_rooms.lua')
+dofile(root .. '/gerivia/private_hunt.lua')
+assert(Gerivia.PrivateHuntRooms.build())
+local PH = Gerivia.PrivateHunt
+
+local store, msgs = {}, {}
+local player = { pos = nil, vip = true }
+function player:kv() return { scoped = function() return { get = function(_, k) return store[k] end, set = function(_, k, v) store[k] = v end } end } end
+function player:isVip() return self.vip end
+function player:getLevel() return 100 end
+function player:getId() return 7 end
+function player:getGuid() return 70 end
+function player:isPzLocked() return false end
+function player:teleportTo(p) self.pos = p return true end
+function player:getPosition() return self.pos end
+function player:sendTextMessage(_, t) msgs[#msgs + 1] = t end
+function player:getTown() return { getTemplePosition = function() return Position(1, 1, 7) end } end
+
+local checks = 0
+local function check(v, m) checks = checks + 1; assert(v, m) end
+
+check(PH.difficulty(player).id == 'baixa', 'padrão é baixa')
+store.privateHunt = 'rotworms'
+local room = PH.enter(player)
+check(room and alive() == 6, 'baixa: 6 monstros')
+check(msgs[#msgs]:find('Baixa: 6 monstros', 1, true), 'mensagem de entrada diz a dificuldade')
+Gerivia.Bot.active[7] = { guid = 70, privateRoom = room }
+check(PH.setDifficulty(player, 'alta') and alive() == 18, 'alta com o bot ligado: 18 na hora')
+check(PH.setDifficulty(player, 'media') and alive() == 12, 'média: sobram 12')
+check(PH.chosenLabel(player) == 'Caverna dos Rotworms (Média, 12 monstros)', 'rótulo do HUD')
+check(not PH.setDifficulty(player, 'impossivel'), 'dificuldade inválida recusada')
+check(alive() == 12 and store.privateDifficulty == 'media', 'inválida não muda nada')
+PH.leave(player, room, true)
+check(alive() == 0, 'sair limpa a sala')
+local list = PH.availableFor(player)
+check(#list >= 50 and list[1].countsText and list[1].counts[3].count >= list[1].counts[1].count, 'menu traz as quantidades')
+for _, r in ipairs(list) do
+	if r.id == 'swamp_trolls' then check(r.countsText == 'Baixa 3 · Média 6 · Alta 9', 'swamp trolls 3/6/9') end
+end
+player.vip = false
+check(not PH.setDifficulty(player, 'alta'), 'sem VIP não escolhe dificuldade')
+print(checks .. ' verificações da dificuldade passaram')

@@ -396,6 +396,9 @@ function Menu.bot(player)
 	}
 	if vip and Gerivia.PrivateHunt then
 		items[#items + 1] = { "Respawn privado: " .. (Gerivia.PrivateHunt.chosenName(player) or "nenhum"), "private" }
+		local PHd = Gerivia.PrivateHunt
+		local chosen, d = PHd.chosen(player), PHd.difficulty(player)
+		items[#items + 1] = { "Dificuldade da sala: " .. d.name .. (chosen and string.format(" (%d monstros)", Gerivia.privateHuntMonsterCount(chosen, d.id, chosen.rooms[1] and #chosen.rooms[1].spawns or nil)) or ""), "difficulty" }
 	end
 	items[#items + 1] = { "Rota: " .. #B.parseRoute(s.route) .. " pontos", "route" }
 	items[#items + 1] = { "Andar: " .. (WALK_LABELS[s.walkMode] or WALK_LABELS.auto), "walk" }
@@ -462,6 +465,9 @@ function Menu.bot(player)
 		end,
 		private = function(p)
 			Menu.botPrivate(p)
+		end,
+		difficulty = function(p)
+			Menu.botDifficulty(p)
 		end,
 		route = function(p)
 			Menu.botRoute(p)
@@ -1105,9 +1111,9 @@ function Menu.botPrivate(player)
 	local rooms = PH.availableFor(player)
 	local choices = {}
 	for i, r in ipairs(rooms) do
-		choices[i] = r.dynamic and string.format("%s (nível %d+) - sala individual sob demanda", r.name, r.minLevel) or string.format("%s (nível %d+) - %d livres de %d", r.name, r.minLevel, r.free, r.total)
+		choices[i] = string.format("%s (nível %d+) - monstros: %s", r.name, r.minLevel, r.countsText) .. (r.dynamic and "" or string.format(" - %d livres de %d", r.free, r.total))
 	end
-	local msg = #rooms > 0 and "Escolha a hunt. Com o bot ligado, escolher outra hunt troca a sala e continua a caçada.\nAo desligar, volta para o templo." or "Nenhuma sala privada configurada no servidor."
+	local msg = #rooms > 0 and "Escolha a hunt. Cada sala é só sua. Os números são os monstros vivos ao mesmo tempo em cada dificuldade (baixa, média, alta); depois de escolher a hunt você escolhe a dificuldade.\nCom o bot ligado, escolher outra hunt troca a sala e continua a caçada. Ao desligar, volta para o templo." or "Nenhuma sala privada configurada no servidor."
 	window(player, "Respawn privado (VIP)", msg, choices, {
 		{
 			"Escolher",
@@ -1115,12 +1121,47 @@ function Menu.botPrivate(player)
 				local r = rooms[idx or 0]
 				if r then
 					local ok, err = PH.choose(p, r.id)
-					if not ok then p:sendCancelMessage(err or "Nao foi possivel trocar de hunt.") end
+					if not ok then p:sendCancelMessage(err or "Nao foi possivel trocar de hunt.")
+					else return Menu.botDifficulty(p) end
 				end
 				Menu.bot(p)
 			end,
 		},
 		{ "Voltar", Menu.bot },
+	})
+end
+
+-- Dificuldade da sala privada: mais monstros vivos ao mesmo tempo.
+-- back: para onde voltar (padrão: menu do bot).
+function Menu.botDifficulty(player, back)
+	back = back or Menu.bot
+	local PH = Gerivia.PrivateHunt
+	if not PH or not player:isVip() then
+		return back(player)
+	end
+	local h = PH.chosen(player)
+	local current = PH.difficulty(player)
+	local list = Gerivia.PrivateHuntConfig.difficulties
+	local choices = {}
+	for i, d in ipairs(list) do
+		local count = h and Gerivia.privateHuntMonsterCount(h, d.id, h.rooms[1] and #h.rooms[1].spawns or nil)
+		choices[i] = d.name .. (count and (" - " .. count .. " monstros") or "") .. (d.id == current.id and " (atual)" or "")
+	end
+	local msg = (h and ("Hunt: " .. h.name .. ".\n") or "Escolha primeiro a hunt no respawn privado.\n")
+		.. "Quanto maior a dificuldade, mais monstros vivos ao mesmo tempo na sua sala: mais XP e loot por hora, e mais dano e gasto de poções. Com o bot ligado, a sala muda na hora."
+	window(player, "Dificuldade da sala (VIP)", msg, choices, {
+		{
+			"Escolher",
+			function(p, idx)
+				local d = list[idx or 0]
+				if d then
+					local ok, err = PH.setDifficulty(p, d.id)
+					if not ok then p:sendCancelMessage(err or "Nao foi possivel trocar a dificuldade.") end
+				end
+				back(p)
+			end,
+		},
+		{ "Voltar", back },
 	})
 end
 
