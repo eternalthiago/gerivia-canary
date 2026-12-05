@@ -217,41 +217,58 @@ function Bot.preset(player, huntId)
 	end
 
 	-- Cura -------------------------------------------------------------------------------
-	local healSpell
-	for _, w in ipairs((p.healSpells or {})[voc] or {}) do
-		if Bot.canUseSpell(player, w) then
-			healSpell = w
-			break
+	local function firstUsable(list)
+		for _, w in ipairs(list or {}) do
+			if Bot.canUseSpell(player, w) then
+				return w
+			end
 		end
+		return nil
+	end
+	-- cura em camadas: forte = a melhor que o personagem tem; leve = a mais barata da lista leve
+	local healSpell = firstUsable((p.healSpells or {})[voc])
+	local lightSpell = firstUsable((p.lightHealSpells or {})[voc])
+	if lightSpell == healSpell then
+		lightSpell = nil
 	end
 	local healthPotion = bestPotion(player, botCfg().healthPotions, "health")
 	local manaPotion = bestPotion(player, botCfg().manaPotions, "mana")
 	local spellAt, potionAt, manaAt = pct(base.spell + extra), pct(base.potion + extra), pct(base.mana + (hard and 5 or 0))
+	local heavyAt = pct(((p.heavyHeal or {})[voc] or 50) + extra)
 	if not healSpell then
 		-- sem magia de cura: a poção vira a cura principal
 		potionAt = pct(base.potion + 15 + extra)
 	end
-	local rules, healLines = {}, {}
-	if healSpell then
-		rules[#rules + 1] = { kind = "spell", name = healSpell, pct = spellAt, enabled = true }
-		healLines[#healLines + 1] = string.format("Magia %s com vida abaixo de %d%%", healSpell, spellAt)
+	if healSpell and not lightSpell then
+		heavyAt = spellAt -- só uma magia: ela cura desde o limite de cima
 	end
+	potionAt = math.min(potionAt, math.max(1, heavyAt - 5))
+	-- ordem das regras = prioridade: poção (emergência), magia forte, magia leve
+	local rules, healLines = {}, {}
 	if healthPotion then
 		rules[#rules + 1] = { kind = "health", name = healthPotion, pct = potionAt, enabled = true }
+	end
+	if healSpell then
+		rules[#rules + 1] = { kind = "spell", name = healSpell, pct = heavyAt, enabled = true }
+	end
+	if lightSpell then
+		rules[#rules + 1] = { kind = "spell", name = lightSpell, pct = spellAt, enabled = true }
+		healLines[#healLines + 1] = string.format("Magia %s com vida abaixo de %d%%", lightSpell, spellAt)
+	end
+	if healSpell then
+		healLines[#healLines + 1] = string.format("Magia %s com vida abaixo de %d%%", healSpell, heavyAt)
+	end
+	if healthPotion then
 		healLines[#healLines + 1] = string.format("%s com vida abaixo de %d%%", healthPotion, potionAt)
 	end
 	if manaPotion then
 		rules[#rules + 1] = { kind = "mana", name = manaPotion, pct = manaAt, enabled = true }
 		healLines[#healLines + 1] = string.format("%s com mana abaixo de %d%%", manaPotion, manaAt)
 	end
-	-- poção de vida antes da magia quando a vida está bem baixa (a 1ª regra que serve é usada)
-	if healSpell and healthPotion then
-		rules[1], rules[2] = rules[2], rules[1]
-	end
 	local heal = {
 		healRules = rules,
-		healSpell = healSpell or "",
-		healSpellAt = healSpell and spellAt or 0,
+		healSpell = lightSpell or healSpell or "",
+		healSpellAt = (lightSpell or healSpell) and spellAt or 0,
 		healPotion = healthPotion or "",
 		healAt = healthPotion and potionAt or 0,
 		manaPotion = manaPotion or "",
