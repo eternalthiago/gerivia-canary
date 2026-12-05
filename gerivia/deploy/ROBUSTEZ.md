@@ -39,7 +39,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now gerivia-vigia.timer
 sudo /data/gerivia/scripts/vigia.sh && tail /var/lib/gerivia-vigia/vigia.log   # primeira rodada na mão
 ```
 
-A cada minuto pede o status do Canary (porta 7171). A resposta sai da thread do jogo, então um jogo travado
+A cada minuto pede o status do Canary (porta de status 7173, pelo IP do container). A resposta sai da thread do jogo, então um jogo travado
 não responde. Depois de 3 falhas seguidas, guarda as últimas 200 linhas do log e reinicia o container.
 Não age durante publicações (`deploy.lock`) nem nos 10 primeiros minutos depois do container subir.
 

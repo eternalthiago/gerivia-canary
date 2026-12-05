@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Gerivia: vigia do jogo. Roda a cada minuto (gerivia-vigia.timer) na VM.
 #
-# Pergunta o status do Canary (protocolo "info" na porta 7171). A resposta é montada na thread
+# Pergunta o status do Canary (protocolo "info" na porta de status, 7173, pelo IP do container na rede
+# do Docker: funciona mesmo sem a porta publicada no host). A resposta é montada na thread
 # do jogo, então ela também prova que o jogo não está travado (o Docker só reinicia se o
 # processo morrer; um jogo travado ficaria fora do ar sem ninguém ver).
 # Depois de FALHAS seguidas (padrão 3 = 3 minutos), reinicia o container e registra.
@@ -10,13 +11,13 @@
 set -uo pipefail
 
 CONTAINER=${GERIVIA_VIGIA_CONTAINER:-gerivia-canary}
-HOST=${GERIVIA_VIGIA_HOST:-127.0.0.1}
-PORT=${GERIVIA_VIGIA_PORT:-7171}
+HOST=${GERIVIA_VIGIA_HOST:-}
+PORT=${GERIVIA_VIGIA_PORT:-7173}
 FALHAS=${GERIVIA_VIGIA_FALHAS:-3}
 CARENCIA=${GERIVIA_VIGIA_CARENCIA_S:-600}
 ESTADO=${GERIVIA_VIGIA_ESTADO:-/var/lib/gerivia-vigia}
 TRAVA_DEPLOY=${GERIVIA_VIGIA_TRAVA:-/data/gerivia/deploy/deploy.lock}
-PONTES=${GERIVIA_VIGIA_PONTES:-"7271 7272"} # /saude da ponte WebSocket (vazio = não confere)
+PONTES=${GERIVIA_VIGIA_PONTES-"7271 7272"} # /saude da ponte WebSocket (vazio = não confere)
 
 mkdir -p "$ESTADO"
 log() { echo "$(date -u '+%F %T') $*" | tee -a "$ESTADO/vigia.log"; }
@@ -38,6 +39,10 @@ if [ "$situacao" != "running" ]; then
 	exit 0
 fi
 desde=$(( $(date +%s) - $(date -d "$inicio" +%s 2>/dev/null || echo 0) ))
+if [ -z "$HOST" ]; then
+	HOST=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$CONTAINER" 2>/dev/null | awk '{print $1}')
+	HOST=${HOST:-127.0.0.1}
+fi
 if [ "$desde" -lt "$CARENCIA" ]; then
 	echo 0 >"$ESTADO/falhas"
 	exit 0
