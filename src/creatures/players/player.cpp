@@ -2327,13 +2327,21 @@ void Player::sendPing() {
 	}
 
 	const int64_t noPongTime = timeNow - lastPong;
+	// Gerivia: conexão segura (celular em segundo plano): o bot ou o modo defesa continuam
+	// atacando e o personagem não sai por ping timeout. O Lua solta quando acaba o prazo.
+	if (geriviaHold) {
+		return;
+	}
 	const auto &attackedCreature = getAttackedCreature();
 	if ((hasLostConnection || noPongTime >= 10000) && attackedCreature) {
 		setAttackedCreature(nullptr);
 	}
 
 	if (noPongTime >= 60000 && shouldForceLogout) {
-		if (canLogout() && g_creatureEvents().playerLogout(static_self_cast<Player>())) {
+		if (!canLogout()) {
+			// Gerivia: em combate não sai agora, mas tenta de novo quando a luta acabar (antes
+			// desistia para sempre e o personagem sem cliente ficava no mundo indefinidamente).
+		} else if (g_creatureEvents().playerLogout(static_self_cast<Player>())) {
 			g_logger().info("Player {} has been kicked due to ping timeout. (has client: {})", getName(), client != nullptr);
 			if (client) {
 				client->logout(true, true);
@@ -2344,6 +2352,10 @@ void Player::sendPing() {
 			shouldForceLogout = false;
 		}
 	}
+}
+
+int64_t Player::getGeriviaLinkLostMs() const {
+	return std::max<int64_t>(0, OTSYS_TIME() - lastPong);
 }
 
 void Player::sendPingBack() const {

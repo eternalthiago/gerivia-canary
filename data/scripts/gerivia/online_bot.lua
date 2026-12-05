@@ -2033,6 +2033,16 @@ function Bot.stop(player, reason)
 		return
 	end
 	Bot.active[player:getId()] = nil
+	if state.defense then
+		player:setTarget(nil)
+		player:setFollowCreature(nil)
+		Bot.stopWalking(player)
+		Bot.restoreModes(player, state)
+		if Bot.onChange then
+			Bot.onChange(player)
+		end
+		return
+	end
 	local subscriber = Bot.Hud and Bot.Hud.sessions[player:getId()]
 	if subscriber then subscriber.budgetAt, subscriber.message = nil, "Bot desligado: " .. reason end
 	addUsage(player, now() - state.lastUsage)
@@ -2097,14 +2107,17 @@ function Bot.tick(playerId, session)
 		return
 	end
 	local s = Bot.getSettings(player)
+	if state.defense then
+		s = Bot.defenseSettings(player, s)
+	end
 	state.phase = "waiting"
 
 	if player.resetIdleTime then
 		player:resetIdleTime()
 	end
 
-	-- limite diário
-	if now() - state.lastUsage >= 60 then
+	-- limite diário (o modo defesa não conta)
+	if not state.defense and now() - state.lastUsage >= 60 then
 		addUsage(player, now() - state.lastUsage)
 		state.lastUsage = now()
 		Bot.dbUpdate(player, state)
@@ -2136,7 +2149,7 @@ function Bot.tick(playerId, session)
 	local potions = (s.healRules or "") == "" and supplyCount(player, s.healPotion) or nil
 	if potions and potions < c.alerts.lowSupplyCount then
 		Bot.alert(player, "low-supply", string.format("Restam %d %s.", potions, s.healPotion), state)
-		if potions == 0 and hp < c.stop.noSupplyAndHealthPercent and not (player:isVip() and (Bot.refillTargets(s)[s.healPotion] or 0) > 0) then
+		if not state.defense and potions == 0 and hp < c.stop.noSupplyAndHealthPercent and not (player:isVip() and (Bot.refillTargets(s)[s.healPotion] or 0) > 0) then
 			Bot.stop(player, "acabaram as poções de vida")
 			return
 		end
@@ -2146,20 +2159,21 @@ function Bot.tick(playerId, session)
 		Bot.alert(player, "low-capacity", string.format("Capacidade baixa: %d oz. O bot continua ativo.", math.floor(cap)), state)
 	end
 
-	if Bot.lootTick then
+	if Bot.lootTick and not state.defense then
 		Bot.lootTick(player, state, s)
 	end
 	-- serviço VIP (vender/repor)
 	local runningLow = false
-	if player:isVip() and c.vip.autoRefill and nowMs() >= (state.nextRefillCheck or 0) then
+	local vipService = player:isVip() and not state.defense
+	if vipService and c.vip.autoRefill and nowMs() >= (state.nextRefillCheck or 0) then
 		state.nextRefillCheck = nowMs() + (c.vip.refillCheckMs or 5000)
 		runningLow = Bot.refillRunningLow(player, s)
 	end
-	if player:isVip() and runningLow and nowMs() < state.nextService then
+	if vipService and runningLow and nowMs() < state.nextService then
 		-- acabando antes do ciclo: só repõe (vender continua no ciclo normal)
 		state.suppliesSpent = (state.suppliesSpent or 0) + Bot.refill(player, s, state)
 	end
-	if player:isVip() and (nowMs() >= state.nextService or (potions == 0 and hp < c.stop.noSupplyAndHealthPercent)) then
+	if vipService and (nowMs() >= state.nextService or (potions == 0 and hp < c.stop.noSupplyAndHealthPercent)) then
 		state.nextService = nowMs() + c.vip.serviceEveryMs
 		if c.vip.autoSell and Bot.sellEnabled(s) then
 			state.lootValue = (state.lootValue or 0) + Bot.sellLoot(player, s)
@@ -2175,7 +2189,7 @@ function Bot.tick(playerId, session)
 		Bot.stop(player, "o personagem mudou de andar")
 		return
 	end
-	if potions == 0 and hp < c.stop.noSupplyAndHealthPercent and supplyCount(player, s.healPotion) == 0 then
+	if not state.defense and potions == 0 and hp < c.stop.noSupplyAndHealthPercent and supplyCount(player, s.healPotion) == 0 then
 		Bot.stop(player, "sem pocoes de vida e sem reposicao disponivel")
 		return
 	end
@@ -2218,7 +2232,7 @@ function Bot.tick(playerId, session)
 	local nearAction = s.playerNearAction or "none"
 	local others = (c.pauseWhenPlayerNear or c.shareRespawn or nearAction ~= "none") and otherPlayers(player) or {}
 
-	if (c.pauseWhenPlayerNear or nearAction ~= "none") and not (Bot.War and Bot.War.enabled(s)) then
+	if (c.pauseWhenPlayerNear or nearAction ~= "none") and not state.defense and not (Bot.War and Bot.War.enabled(s)) then
 		local other = otherPlayerNear(player, others)
 		if other and nearAction == "stop" then
 			Bot.alert(player, "player-near", "Jogador por perto (" .. other:getName() .. "). Bot desligado, como você escolheu.", state)
@@ -2358,6 +2372,9 @@ function Bot.start(player, options)
 	if Bot.active[player:getId()] then
 		return false, "O bot já está ligado."
 	end
+	if options and options.defense then
+		return Bot.startDefense(player)
+	end
 	if not Bot.isUnlimited() and Bot.minutesLeftToday(player) <= 0 then
 		return false, "Você já usou todo o tempo de bot de hoje."
 	end
@@ -2418,6 +2435,71 @@ function Bot.start(player, options)
 		state.home = player:getPosition() -- explora dentro da sala
 	end
 	Bot.dbStart(player, state)
+	addEvent(Bot.tick, cfg().tickMs, player:getId(), Bot.sessionCounter)
+	if Bot.onChange then
+		Bot.onChange(player)
+	end
+	return true
+end
+
+-- Modo defesa ---------------------------------------------------------------
+-- Conexão caída em combate e sem bot (connection_guard.lua): cura e revida no lugar, sem
+-- andar, sem contar no limite diário e sem pausar por jogador perto. Sem cura configurada no
+-- bot, usa a melhor poção da mochila que o personagem pode beber.
+
+function Bot.defenseSettings(player, s)
+	local c = cfg().connection or {}
+	s.walkEnabled = 0
+	s.walkMode = "stay"
+	s.attackEnabled = 1
+	s.healEnabled = 1
+	s.manaEnabled = 1
+	s.targets = ""
+	s.followLeader = 0
+	s.trainManaAt = 0
+	if s.healRules == "" and s.healPotion == "" and s.healSpell == "" then
+		local R = Gerivia.ConnectionRules
+		local function usable(name)
+			local it = ItemType(name)
+			return it and it:getId() ~= 0 and player:getItemCount(it:getId()) > 0 and not Bot.potionProblem(player, name)
+		end
+		s.healPotion = R.bestPotion(cfg().healthPotions, usable)
+		s.healAt = c.defenseHealAt or 60
+		if s.manaPotion == "" then
+			s.manaPotion = R.bestPotion(cfg().manaPotions, usable)
+			s.manaAt = c.defenseManaAt or 30
+		end
+	end
+	return s
+end
+
+function Bot.startDefense(player)
+	Bot.sessionCounter = (Bot.sessionCounter or 0) + 1
+	Bot.active[player:getId()] = {
+		session = Bot.sessionCounter,
+		guid = player:getGuid(),
+		defense = true,
+		startedAt = now(),
+		lastUsage = now(),
+		startXp = player:getExperience(),
+		potionsUsed = 0,
+		nextPotion = 0,
+		nextHealSpell = 0,
+		nextAttackSpell = 0,
+		nextService = 0, -- o modo defesa não vende nem repõe (vipService no tick)
+		phase = "waiting",
+		stuckTicks = 0,
+		lastAlert = {},
+		home = player:getPosition(),
+		mode = "defense",
+		prevFightMode = player.getFightMode and player:getFightMode() or nil,
+		kills = 0,
+		lootValue = 0,
+		suppliesSpent = 0,
+	}
+	if player.hasChaseMode then
+		Bot.active[player:getId()].prevChaseMode = player:hasChaseMode()
+	end
 	addEvent(Bot.tick, cfg().tickMs, player:getId(), Bot.sessionCounter)
 	if Bot.onChange then
 		Bot.onChange(player)

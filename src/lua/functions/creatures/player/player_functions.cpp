@@ -396,6 +396,8 @@ void PlayerFunctions::init(lua_State* L) {
 	Lua::registerMethod(L, "Player", "resetIdleTime", PlayerFunctions::luaPlayerResetIdleTime);
 	Lua::registerMethod(L, "Player", "isRotationCharacter", PlayerFunctions::luaPlayerIsRotationCharacter);
 	Lua::registerMethod(L, "Player", "setRotationCharacter", PlayerFunctions::luaPlayerSetRotationCharacter);
+	Lua::registerMethod(L, "Player", "setConnectionHold", PlayerFunctions::luaPlayerSetConnectionHold);
+	Lua::registerMethod(L, "Player", "getConnectionState", PlayerFunctions::luaPlayerGetConnectionState);
 	Lua::registerMethod(L, "Player", "castSpellByWords", PlayerFunctions::luaPlayerCastSpellByWords);
 	Lua::registerMethod(L, "Player", "useRuneOnCreature", PlayerFunctions::luaPlayerUseRuneOnCreature);
 	Lua::registerMethod(L, "Player", "useRuneOnPosition", PlayerFunctions::luaPlayerUseRuneOnPosition);
@@ -4179,6 +4181,45 @@ int PlayerFunctions::luaPlayerSetRotationCharacter(lua_State* L) {
 	player->setGeriviaRotation(Lua::getBoolean(L, 2, true));
 	Lua::pushBoolean(L, true);
 	return 1;
+}
+
+/***
+ * Gerivia: segura (ou solta) o personagem no mundo quando o cliente para de responder.
+ * Segurado, o ping não tira o alvo nem expulsa por ping timeout (connection_guard.lua).
+ * @function Player:setConnectionHold
+ * @param value boolean
+ * @return boolean
+ */
+int PlayerFunctions::luaPlayerSetConnectionHold(lua_State* L) {
+	// player:setConnectionHold(value)
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	if (!player) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+	player->setGeriviaHold(Lua::getBoolean(L, 2, true));
+	Lua::pushBoolean(L, true);
+	return 1;
+}
+
+/***
+ * Gerivia: estado da conexão do cliente.
+ * @function Player:getConnectionState
+ * @return number ms desde a última resposta ao ping
+ * @return boolean true se há cliente ligado
+ * @return boolean true se o personagem está segurado (setConnectionHold)
+ */
+int PlayerFunctions::luaPlayerGetConnectionState(lua_State* L) {
+	// player:getConnectionState()
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+	lua_pushnumber(L, static_cast<lua_Number>(player->getGeriviaLinkLostMs()));
+	Lua::pushBoolean(L, player->hasGeriviaClient());
+	Lua::pushBoolean(L, player->isGeriviaHold());
+	return 3;
 }
 
 /***

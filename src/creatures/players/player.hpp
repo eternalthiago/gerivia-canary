@@ -570,6 +570,21 @@ public:
 	}
 	void markLoginWithoutClient();
 
+	// Gerivia: segura o personagem no mundo quando o cliente para de responder (celular em
+	// segundo plano). Com isto ligado, o ping não tira o alvo nem expulsa por "ping timeout";
+	// quem decide até quando segurar é o Lua (connection_guard.lua).
+	bool isGeriviaHold() const {
+		return geriviaHold;
+	}
+	void setGeriviaHold(bool value) {
+		geriviaHold = value;
+	}
+	// ms desde a última resposta do cliente ao ping.
+	int64_t getGeriviaLinkLostMs() const;
+	bool hasGeriviaClient() const {
+		return client != nullptr;
+	}
+
 	void resetIdleTime() {
 		idleTime = 0;
 	}
@@ -1881,6 +1896,7 @@ private:
 	bool isConnecting = false;
 	// Gerivia: personagem colocado no mundo pelo revezamento do bot (sem cliente no login).
 	bool geriviaRotation = false;
+	bool geriviaHold = false;
 	bool addAttackSkillPoint = false;
 	bool inventoryAbilities[CONST_SLOT_LAST + 1] = {};
 	bool quickLootFallbackToMainContainer = false;

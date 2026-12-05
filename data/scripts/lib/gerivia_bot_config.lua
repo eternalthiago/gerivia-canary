@@ -18,6 +18,18 @@ Gerivia.BotConfig = {
 	-- personagem entra de novo (dentro deste prazo, em minutos; 0 desliga). VIP volta para a hunt privada.
 	resumeAfterRestartMinutes = 120,
 	resumeDelayMs = 3000,
+	-- Conexão segura (celular em segundo plano, internet oscilando): ver lib/gerivia_connection_rules.lua.
+	connection = {
+		enabled = true,
+		checkEveryMs = 1000,
+		lostAfterMs = 12000, -- sem resposta ao ping por isso = conexão caída (o servidor manda ping a cada 5 s)
+		graceSeconds = 300, -- sem bot e fora de combate: espera o cliente voltar por até 5 min
+		botMinutes = 30, -- com bot: o bot continua caçando por até 30 min sem o cliente
+		defense = true, -- em combate sem bot: modo defesa (cura e revida no lugar, sem andar)
+		defenseHealAt = 60, -- modo defesa sem cura configurada no bot: melhor poção de vida abaixo disso (%)
+		defenseManaAt = 30, -- ... e melhor poção de mana abaixo disso (%)
+		calmSeconds = 5, -- fora de combate por isso: o modo defesa termina
+	},
 	-- Runas que o bot pode usar sozinho no alvo (precisam estar na mochila;
 	-- nível, magic level, vocação e cooldown são os do jogo).
 	attackRunes = {
