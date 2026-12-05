@@ -982,6 +982,12 @@ void ProtocolGame::login(const std::string &name, uint32_t accountId, OperatingS
 				g_logger().info("[Gerivia] revezamento: {} saiu porque a conta entrou com {}", accountPlayer->getName(), name);
 				accountPlayer->removePlayer(true);
 			}
+			// Gerivia: personagem segurado com a conexão caída (celular em segundo plano) não
+			// impede entrar em outro personagem da conta, se puder sair (fora de combate).
+			else if (accountPlayer->isGeriviaHold() && !accountPlayer->isRemoved() && (!accountPlayer->hasGeriviaClient() || accountPlayer->getGeriviaLinkLostMs() >= 12000) && accountPlayer->canLogout()) {
+				g_logger().info("[Gerivia] conexão segura: {} saiu porque a conta entrou com {}", accountPlayer->getName(), name);
+				accountPlayer->removePlayer(true);
+			}
 		}
 
 		auto onlineCount = g_game().getPlayersByAccount(player->getAccount()).size();
@@ -1127,6 +1133,7 @@ void ProtocolGame::connect(const std::string &playerName, OperatingSystem_t oper
 	player->isConnecting = false;
 
 	player->client = getThis();
+	player->receivePing(); // Gerivia: cliente novo, conexão viva de novo
 	const bool suppressPreLoginPacketsBeforeConnectBootstrap = isCipsoft860Profile(protocolProfile);
 	const bool previousSuppressPreLoginPackets = suppressPreLoginPackets;
 	if (suppressPreLoginPacketsBeforeConnectBootstrap) {
