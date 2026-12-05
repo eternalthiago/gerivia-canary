@@ -36,15 +36,24 @@ for _,hunt in ipairs(cfg.hunts) do
 		end
 	end
 end
-check(count==24 and created==6840,'bounded room allocation')
-local beginner=cfg.hunts[#cfg.hunts]
+local roomTiles = a.width*a.height
+check(count==#cfg.hunts*a.perHunt and created==count*roomTiles,'bounded room allocation')
+check(#cfg.hunts>=50,'the bot offers many dedicated hunts')
+local ids = {}
+for i,hunt in ipairs(cfg.hunts) do
+	check(type(hunt.id)=='string' and not ids[hunt.id],'hunt ids are unique: '..tostring(hunt.id))
+	ids[hunt.id] = true
+	check(#hunt.monsters>=1 and hunt.minLevel>=8,'hunt has monsters and a level: '..hunt.id)
+	check(#hunt.rooms[1].spawns>=1,'hunt room has spawns: '..hunt.id)
+end
+local beginner=cfg.hunts[6]
 check(beginner.id=='swamp_trolls' and beginner.minLevel==8,'level 8 beginner hunt is available')
 check(#beginner.rooms[1].spawns==3,'beginner room limits simultaneous spawn points to three')
 check(#beginner.monsters==1 and beginner.monsters[1]=='Swamp Troll','beginner hunt contains only the intended weak monster')
 check(cfg.hunts[1].id=='rotworms' and cfg.hunts[5].id=='aranhas','existing arena rows retain their IDs and positions')
 local previous = created
 check(Rooms.build() and created==previous,'initialization is idempotent')
-print('Private arenas: overlap guard, 24 isolated rooms, 6840 floors, valid routes and idempotence OK')
+print(string.format('Private arenas: overlap guard, %d hunts, %d isolated rooms, %d floors, valid routes and idempotence OK', #cfg.hunts, count, created))
 -- The fifth player must not hit a fixed four-room limit. Growth also crosses
 -- rows without overlapping another hunt's reserved geometry.
 local first = cfg.hunts[1]
@@ -70,7 +79,9 @@ print('Dynamic arenas: >250 isolated rooms, row rollover, collisions, per-hunt g
 -- Menu sorting must not move physical arena rows.
 local ordered=Gerivia.privateHuntsForMenu()
 check(ordered[1].id=='swamp_trolls' and ordered[1].minLevel==8,'beginner hunt appears first')
-check(ordered[2].id=='minotauros' and ordered[3].id=='rotworms' and ordered[3].minLevel==20,'Carrion Worm tier is level 20')
+local byId={} for _,h in ipairs(ordered) do byId[h.id]=h end
+check(byId.rotworms.minLevel==20,'Carrion Worm tier is level 20')
+check(byId.minotauros.minLevel>byId.rotworms.minLevel and byId.dragoes.minLevel>byId.ciclopes.minLevel,'stronger tiers need higher levels')
 for i=2,#ordered do check(ordered[i-1].minLevel<=ordered[i].minLevel,'menu levels ascend') end
 check(cfg.hunts[1].id=='rotworms' and cfg.hunts[6].id=='swamp_trolls','sorting leaves arena allocation order unchanged')
 dofile(root .. '/lib/gerivia_idle_areas.lua')
