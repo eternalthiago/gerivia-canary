@@ -156,4 +156,4 @@ Vender e comprar no NPC usam as listas sellList/sellMode/refillList e, com `cave
 - `idle`: fim da hunt idle (login). `area`/`areaId` = área da hunt idle; `gold` = ouro no banco; `supplies` = supplies devolvidos (gp); `items` = o que foi para o inbox.
 - `bot`: o celular saiu do jogo com o bot ligado (1 min ou mais). `gold` = valor do loot no período.
 - `away`: o modo defesa segurou o personagem (1 min ou mais).
-O servidor guarda o resumo (lib/gerivia_text.lua, `Gerivia.Summary`) e manda `{"t":"hello"}`; o resumo sai quando o HUD responde `{"a":"hello"}`. Sem resposta em 10 s, abre a janela de texto só de leitura.
+O servidor guarda o resumo (lib/gerivia_text.lua, `Gerivia.Summary`) e manda `{"t":"hello"}`; o resumo sai quando o HUD responde `{"a":"hello","caps":["summary"]}`. Hello sem `summary` em `caps` (cliente antigo): janela de texto só de leitura na hora. Sem resposta em 10 s, também.

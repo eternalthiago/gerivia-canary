@@ -177,7 +177,7 @@ local timers = {}
 addEvent = function(f) timers[#timers + 1] = f end
 Gerivia.Summary.show(P, { kind = "idle", title = "Resumo da hunt idle", xp = 10, items = { { id = 3031, name = "gold coin", count = 2 } } }, "texto")
 check(#hudSent == 1 and hudSent[1].t == "hello", "resumo: pede hello ao HUD")
-Gerivia.Summary.flush(P)
+Gerivia.Summary.flush(P, { "summary" })
 check(#hudSent == 2 and hudSent[2].t == "summary" and hudSent[2].kind == "idle" and hudSent[2].items[1].id == 3031, "resumo: sai no hello")
 local nd = #dialogs
 timers[1]()
@@ -185,6 +185,13 @@ check(#dialogs == nd, "resumo: entregue, sem janela de texto depois")
 Gerivia.Summary.show(P, { kind = "bot" }, "texto do bot")
 timers[2]()
 check(#dialogs == nd + 1 and dialogs[#dialogs] == "texto do bot", "resumo: sem hello, cai na janela de texto")
+-- cliente antigo: hello sem caps "summary" -> texto na hora
+Gerivia.Summary.show(P, { kind = "idle" }, "texto antigo")
+Gerivia.Summary.flush(P, nil)
+check(#hudSent == 4 and dialogs[#dialogs] == "texto antigo", "resumo: hello sem caps, janela de texto na hora")
+local nd2 = #dialogs
+timers[3]()
+check(#dialogs == nd2, "resumo: sem janela repetida depois de 10 s")
 addEvent = realAddEvent
 
 print(string.format("connection_guard: %d ok, %d falhas", ok, fail))

@@ -979,7 +979,7 @@ function Hud.handle(player, buffer)
 		local r = Hud.sendState(player)
 		-- resumo da volta guardado até o HUD existir (lib/gerivia_text.lua)
 		if a == "hello" and Gerivia.Summary then
-			Gerivia.Summary.flush(player)
+			Gerivia.Summary.flush(player, msg.caps)
 		end
 		return r
 	elseif a == "bye" then

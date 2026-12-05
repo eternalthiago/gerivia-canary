@@ -49,8 +49,8 @@ end
 -- Resumo da volta (hunt idle, bot com o app fechado, conexão caída) numa janela própria do
 -- cliente: {"t":"summary", ...} no canal do HUD do bot (online_bot_hud.lua). A janela do cliente
 -- só existe depois que o HUD respondeu "hello", então o resumo fica guardado aqui e sai no
--- próximo hello (o servidor pede um logo em seguida). Cliente sem HUD: depois de waitMs, cai
--- na janela de texto só de leitura. Formato: gerivia/docs/bot-hud-protocolo.md.
+-- próximo hello (o servidor pede um logo em seguida), se o hello trouxer caps com "summary".
+-- Hello sem essa caps: janela de texto só de leitura na hora; sem hello em waitMs, também. Formato: gerivia/docs/bot-hud-protocolo.md.
 Gerivia.Summary = Gerivia.Summary or { pending = {} }
 local S = Gerivia.Summary
 S.waitMs = S.waitMs or 10000
@@ -87,8 +87,10 @@ function S.show(player, data, text)
 	end, S.waitMs)
 end
 
--- chamado quando o HUD do cliente diz "hello"
-function S.flush(player)
+-- chamado quando o HUD do cliente diz "hello"; caps = lista do hello. Só o cliente que traz
+-- "summary" em caps tem a janela; cliente antigo também responde hello, mas ignora o summary:
+-- para ele vai a janela de texto na hora.
+function S.flush(player, caps)
 	local pid = player:getId()
 	local list = S.pending[pid]
 	if not list then
@@ -96,6 +98,17 @@ function S.flush(player)
 	end
 	S.pending[pid] = nil
 	local Hud = Gerivia.BotHud
+	local canShow = false
+	if type(caps) == "table" then
+		for _, c in ipairs(caps) do
+			if c == "summary" then
+				canShow = true
+			end
+		end
+	end
+	if not canShow then
+		return fallback(player, list)
+	end
 	local failed = {}
 	for _, e in ipairs(list) do
 		local msg = { t = "summary" }
