@@ -138,7 +138,10 @@ local function privateRooms(player)
 	local out = {}
 	for _, r in ipairs(PH.availableFor(player)) do
 		-- name leva os monstros por dificuldade para o painel mostrar sem mudar o cliente
-		out[#out + 1] = { id = r.id, name = r.countsText and (r.name .. " · " .. r.countsText) or r.name, minLevel = r.minLevel, free = r.free, total = r.total, dynamic = r.dynamic and true or false, counts = r.counts }
+		local card = Bot.huntCard and Bot.huntCard(r.id) or {}
+		out[#out + 1] = { id = r.id, name = r.countsText and (r.name .. " · " .. r.countsText) or r.name, minLevel = r.minLevel, free = r.free, total = r.total, dynamic = r.dynamic and true or false, counts = r.counts,
+			-- cartão no celular (cliente 0041): nome sem os números, monstros com aparência e loot que mais vale
+			label = r.name, countsText = r.countsText, monsters = card.monsters, loot = card.loot }
 	end
 	return out
 end
@@ -224,6 +227,18 @@ local function options(player)
         end)(),
 		privateRooms = privateRooms(player),
 		privateRoom = Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player) and Gerivia.PrivateHunt.chosen(player).id or "",
+		privateDifficulty = (function()
+			local PH = Gerivia.PrivateHunt
+			local d = PH and PH.difficulty and player:isVip() and PH.difficulty(player)
+			return d and d.id or ""
+		end)(),
+		difficulties = (function()
+			local out = {}
+			for _, d in ipairs(((Gerivia.PrivateHuntConfig or {}).difficulties) or {}) do
+				out[#out + 1] = { id = d.id, name = d.name }
+			end
+			return out
+		end)(),
 		nearbyGuilds = nearbyGuilds(player),
 		itemIds = itemIds(),
 		foods = (function()

@@ -50,7 +50,7 @@ local LOOT = {
 }
 function MonsterType(name)
 	local l = LOOT[name:lower()]
-	return l and { getLoot = function() return l end } or nil
+	return l and { getLoot = function() return l end, getOutfit = function() return { lookType = name:lower() == "wolf" and 27 or 26 } end } or nil
 end
 Gerivia.PrivateHuntConfig = { hunts = {
 	{ id = "wolves", name = "Lobos", minLevel = 1, monsters = { "Wolf" } },
@@ -97,6 +97,10 @@ check(loot[1].price ~= nil, "o que vende vem primeiro")
 check(names["worm junk"].price == nil, "item sem preço")
 check(names["wolf paw"].chance == 5 and names["mace"].weight == 38, "chance em % e peso em oz")
 check(Bot.huntLoot("nada") == nil, "hunt desconhecida")
+
+local card = Bot.huntCard("rots")
+check(#card.monsters == 2 and card.monsters[2].look.t == 27, "cartão: aparência dos monstros")
+check(#card.loot >= 2 and card.loot[1] ~= 9999, "cartão: itens que valem")
 
 -- 2. marcar vender / guardar / não lootear
 local p = newChar({ vip = true })

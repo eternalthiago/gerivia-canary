@@ -126,6 +126,35 @@ function Bot.huntLoot(huntId)
 	return out
 end
 
+-- cartão da hunt no painel: aparência dos monstros e os itens que mais valem
+local cardCache = {}
+function Bot.huntCard(huntId)
+	if cardCache[huntId] then
+		return cardCache[huntId]
+	end
+	local h = findHunt(huntId)
+	if not h then
+		return nil
+	end
+	local monsters = {}
+	for _, m in ipairs(h.monsters or {}) do
+		local mt = MonsterType(m)
+		local o = mt and mt.getOutfit and mt:getOutfit() or {}
+		monsters[#monsters + 1] = {
+			name = m,
+			look = { t = o.lookType or 0, h = o.lookHead or 0, b = o.lookBody or 0, l = o.lookLegs or 0, f = o.lookFeet or 0, a = o.lookAddons or 0, x = o.lookTypeEx or 0 },
+		}
+	end
+	local loot = {}
+	for _, e in ipairs(Bot.huntLoot(huntId) or {}) do
+		if e.price and #loot < 6 and e.name ~= "gold coin" and e.name ~= "platinum coin" then
+			loot[#loot + 1] = e.id
+		end
+	end
+	cardCache[huntId] = { monsters = monsters, loot = loot }
+	return cardCache[huntId]
+end
+
 local function isMoney(name)
 	return name == "gold coin" or name == "platinum coin" or name == "crystal coin"
 end
