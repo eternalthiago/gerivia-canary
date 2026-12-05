@@ -39,6 +39,39 @@ function PH.chosenName(player)
 	return h and h.name or nil
 end
 
+-- Dificuldade (baixa, média, alta): quantos monstros a sala mantém vivos.
+function PH.difficulty(player)
+	local id = kv(player):get("privateDifficulty")
+	local d = Gerivia.privateHuntDifficulty(id) or Gerivia.privateHuntDifficulty(cfg().defaultDifficulty)
+	return d
+end
+
+local function roomPoints(room)
+	return room and room.spawns and #room.spawns or nil
+end
+
+-- Quantos monstros esta hunt tem em cada dificuldade: { {id, name, count}, ... }
+function PH.counts(h)
+	local out = {}
+	local points = roomPoints(h.rooms[1])
+	for _, d in ipairs(cfg().difficulties) do
+		out[#out + 1] = { id = d.id, name = d.name, count = Gerivia.privateHuntMonsterCount(h, d.id, points) }
+	end
+	return out
+end
+
+function PH.countsText(h)
+	return Gerivia.privateHuntCountsText(h, roomPoints(h.rooms[1]))
+end
+
+-- "Caverna dos Rotworms (Média, 12 monstros)"
+function PH.chosenLabel(player)
+	local h = PH.chosen(player)
+	if not h then return nil end
+	local d = PH.difficulty(player)
+	return string.format("%s (%s, %d monstros)", h.name, d.name, Gerivia.privateHuntMonsterCount(h, d.id, roomPoints(h.rooms[1])))
+end
+
 function PH.choose(player, huntId)
 	if not cfg().enabled or not player:isVip() then return false, "Hunt dedicada exige VIP ativo." end
 	local public = huntId == "public"
@@ -79,7 +112,7 @@ function PH.choose(player, huntId)
 	kv(player):set("privateHunt", h and h.id or "")
 	if Bot and Bot.forgetSettings then Bot.forgetSettings(player) end
 	local subscriber = Bot and Bot.Hud and Bot.Hud.sessions[player:getId()]
-	if subscriber then subscriber.chosenName = h and h.name or "" end
+	if subscriber then subscriber.chosenName = h and h.name or ""; subscriber.chosenLabel = nil end
 	if state and Bot.dbUpdate then Bot.dbUpdate(player, state) end
 	if Bot and Bot.onChange then Bot.onChange(player) end
 	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] " .. (state and "Hunt alterada: " or "Hunt escolhida: ") .. (h and h.name or "mapa aberto") .. (state and "." or ". Ligue o bot para iniciar."))
@@ -100,10 +133,15 @@ function PH.availableFor(player)
 					free = free + 1
 				end
 			end
-			out[#out + 1] = { id = h.id, name = h.name, minLevel = h.minLevel, free = free, total = #h.rooms, dynamic = Gerivia.PrivateHuntRooms and Gerivia.PrivateHuntRooms.isDynamic(h) or false }
+			out[#out + 1] = { id = h.id, name = h.name, minLevel = h.minLevel, free = free, total = #h.rooms, dynamic = Gerivia.PrivateHuntRooms and Gerivia.PrivateHuntRooms.isDynamic(h) or false,
+				counts = PH.counts(h), countsText = PH.countsText(h) }
 		end
 	end
 	return out
+end
+
+local function entryCount(entry)
+	return math.min(entry.count or #entry.room.spawns, #entry.room.spawns)
 end
 
 local function spawnAt(entry, index)
@@ -135,7 +173,7 @@ function PH.check(key, session)
 		PH.rooms[key] = nil
 		return
 	end
-	for index in ipairs(entry.room.spawns) do
+	for index = 1, entryCount(entry) do
 		local m = entry.monsters[index]
 		local alive = m and m.id ~= 0 and Creature(m.id)
 		if not alive then
@@ -147,6 +185,40 @@ function PH.check(key, session)
 		end
 	end
 	addEvent(PH.check, cfg().checkEveryMs, key, session)
+end
+
+-- Troca a dificuldade. Se o VIP já está na sala, ajusta os monstros na hora:
+-- sobe = nascem os que faltam; desce = somem os que passaram do novo número.
+function PH.setDifficulty(player, id)
+	if not cfg().enabled or not player:isVip() then return false, "Dificuldade da hunt dedicada exige VIP ativo." end
+	local d = Gerivia.privateHuntDifficulty(id)
+	if not d then return false, "Dificuldade desconhecida." end
+	kv(player):set("privateDifficulty", d.id)
+	local Bot = Gerivia.Bot
+	local state = Bot and Bot.active[player:getId()]
+	local entry = state and state.privateRoom and PH.rooms[state.privateRoom.key]
+	if entry and entry.playerGuid == player:getGuid() then
+		local old = entryCount(entry)
+		entry.count = Gerivia.privateHuntMonsterCount(entry.hunt, d.id, #entry.room.spawns)
+		entry.difficulty = d.id
+		for index = entry.count + 1, old do
+			local m = entry.monsters[index]
+			local creature = m and m.id ~= 0 and Creature(m.id)
+			if creature then creature:remove() end
+			entry.monsters[index] = nil
+		end
+		for index = old + 1, entry.count do
+			spawnAt(entry, index)
+		end
+	end
+	local h = PH.chosen(player)
+	local count = h and Gerivia.privateHuntMonsterCount(h, d.id, roomPoints(h.rooms[1]))
+	local subscriber = Bot and Bot.Hud and Bot.Hud.sessions[player:getId()]
+	if subscriber then subscriber.chosenLabel = nil end
+	if Bot and Bot.forgetSettings then Bot.forgetSettings(player) end
+	if Bot and Bot.onChange then Bot.onChange(player) end
+	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Dificuldade " .. d.name .. (count and (": " .. count .. " monstros na sala.") or "."))
+	return true
 end
 
 function PH.enter(player, huntId)
@@ -171,18 +243,20 @@ function PH.enter(player, huntId)
 		local key = roomKey(h.id, i)
 		if not PH.rooms[key] then
 			PH.sessionCounter = (PH.sessionCounter or 0) + 1
-			local entry = { playerId = player:getId(), playerGuid = player:getGuid(), hunt = h, room = room, monsters = {}, session = PH.sessionCounter, key = key }
+			local d = PH.difficulty(player)
+			local entry = { playerId = player:getId(), playerGuid = player:getGuid(), hunt = h, room = room, monsters = {}, session = PH.sessionCounter, key = key,
+				count = Gerivia.privateHuntMonsterCount(h, d.id, #room.spawns), difficulty = d.id }
 			PH.rooms[key] = entry
 			if not player:teleportTo(room.entry) then
 				PH.rooms[key] = nil
 				return nil, "Nao foi possivel entrar na sala. Sua hunt anterior foi mantida."
 			end
-			for index in ipairs(room.spawns) do
+			for index = 1, entryCount(entry) do
 				spawnAt(entry, index)
 			end
 			room.entry:sendMagicEffect(CONST_ME_TELEPORT)
 			addEvent(PH.check, cfg().checkEveryMs, key, entry.session)
-			player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Você entrou no seu respawn privado: " .. h.name .. ".")
+			player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Você entrou no seu respawn privado: %s. Dificuldade %s: %d monstros.", h.name, d.name, entryCount(entry)))
 			return { key = key, route = room.route, name = h.name, huntId = h.id }
 		end
 	end

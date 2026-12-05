@@ -61,6 +61,11 @@ function Hud.snapshot(player, entry)
 	if entry.chosenName == nil then
 		entry.chosenName = Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosenName(player) or ""
 	end
+	if entry.chosenLabel == nil then
+		-- nome da hunt + dificuldade, ex.: "Caverna dos Rotworms (Média, 12 monstros)"
+		entry.chosenLabel = Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosenLabel and Gerivia.PrivateHunt.chosenLabel(player) or entry.chosenName
+		entry.difficulty = Gerivia.PrivateHunt and Gerivia.PrivateHunt.difficulty and Gerivia.PrivateHunt.difficulty(player).id or ""
+	end
 	if not entry.budgetAt or now - entry.budgetAt >= 60 then
 		entry.budgetAt = now
 		entry.budget = math.max(0, math.floor(Bot.minutesLeftToday(player) * 60))
@@ -84,7 +89,8 @@ function Hud.snapshot(player, entry)
 		mana = s.manaPotion ~= "" and (s.manaPotion .. " / " .. s.manaAt .. "%") or "Configure a mana",
 		routeCount = #route,
 		waypoint = state and state.waypoint or 0,
-		privateHunt = state and state.privateRoom and state.privateRoom.name or entry.chosenName,
+		privateHunt = entry.chosenLabel ~= "" and entry.chosenLabel or (state and state.privateRoom and state.privateRoom.name) or "",
+		difficulty = entry.difficulty or "",
 		target = target and target:isMonster() and target:getHealth() > 0 and target:getName() or "",
 		kills = state and state.kills or 0,
 		xp = state and math.max(0, player:getExperience() - state.startXp) or 0,
@@ -105,7 +111,11 @@ function Hud.send(player, entry)
 			for i = 1, #h.rooms do
 				if not Gerivia.PrivateHunt.rooms[h.id .. "#" .. i] then free = free + 1 end
 			end
-			snapshot.hunts[#snapshot.hunts + 1] = { id = h.id, name = h.name, minLevel = h.minLevel, monsters = table.concat(h.monsters, ", "), free = free, total = #h.rooms, dynamic = Gerivia.PrivateHuntRooms and Gerivia.PrivateHuntRooms.isDynamic(h) or false, selected = selected and selected.id == h.id or false }
+			-- A quantidade de monstros por dificuldade vem na frente do texto, que o HUD já mostra.
+			local countsText = Gerivia.PrivateHunt.countsText and Gerivia.PrivateHunt.countsText(h)
+			snapshot.hunts[#snapshot.hunts + 1] = { id = h.id, name = h.name, minLevel = h.minLevel,
+				monsters = (countsText and ("Monstros: " .. countsText .. " | ") or "") .. table.concat(h.monsters, ", "),
+				counts = Gerivia.PrivateHunt.counts and Gerivia.PrivateHunt.counts(h) or nil, free = free, total = #h.rooms, dynamic = Gerivia.PrivateHuntRooms and Gerivia.PrivateHuntRooms.isDynamic(h) or false, selected = selected and selected.id == h.id or false }
 		end
 	end
 	player:sendExtendedOpcode(Hud.opcode, Gerivia.toJson(snapshot))
@@ -180,7 +190,16 @@ function Hud.request(player, buffer)
 	elseif action == "hunt" and Gerivia.PrivateHunt then
 		local ok, err = Gerivia.PrivateHunt.choose(player, rest)
 		if not ok then entry.message = err or "Nao foi possivel trocar de hunt."
-		else entry.message = Bot.active[id] and "Hunt alterada. O bot continua ligado." or "Hunt escolhida." end
+		else
+			entry.message = Bot.active[id] and "Hunt alterada. O bot continua ligado." or "Hunt escolhida."
+			-- Depois da hunt, a janela de dificuldade (baixa, média, alta) com os monstros de cada uma.
+			if rest ~= "public" and Gerivia.Menu and Gerivia.Menu.botDifficulty then
+				Gerivia.Menu.botDifficulty(player, function() end)
+			end
+		end
+	elseif action == "difficulty" and Gerivia.PrivateHunt and Gerivia.PrivateHunt.setDifficulty then
+		local ok, err = Gerivia.PrivateHunt.setDifficulty(player, rest)
+		entry.message = ok and "Dificuldade alterada." or (err or "Nao foi possivel trocar a dificuldade.")
 	elseif action == "config" and Gerivia.Menu then
 		local menus = { general = Gerivia.Menu.bot, heal = function(p) Gerivia.Menu.botPotion(p, false) end, mana = function(p) Gerivia.Menu.botPotion(p, true) end, attack = Gerivia.Menu.botAttackSpells, targets = Gerivia.Menu.botTargets }
 		if not menus[rest] then return false end

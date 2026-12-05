@@ -26,7 +26,19 @@ Gerivia.PrivateHuntConfig = {
 	checkEveryMs = 2000,
 	-- Empty map region reserved for isolated server-created rooms. Existing map
 	-- tiles are never replaced. Disable when providing hand-built map rooms.
-	autoRooms = { enabled = true, dynamic = true, x = 59000, y = 59000, z = 7, width = 19, height = 15, gap = 8, perHunt = 4, groundId = 416 },
+	-- 05/12/2026: salas 25x19 (eram 19x15) para caber a dificuldade alta.
+	autoRooms = { enabled = true, dynamic = true, x = 59000, y = 59000, z = 7, width = 25, height = 19, gap = 8, perHunt = 4, groundId = 416 },
+	-- Dificuldade escolhida pelo VIP: quantos monstros ficam vivos na sala ao mesmo tempo.
+	-- Baixa = spawnPoints da hunt (6 quando não definido); média e alta multiplicam isso,
+	-- até o máximo de pontos da sala (18). XP e loot por monstro não mudam: rende mais
+	-- porque há mais monstros, e o risco sobe junto.
+	defaultSpawnPoints = 6,
+	defaultDifficulty = "baixa",
+	difficulties = {
+		{ id = "baixa", name = "Baixa", multiplier = 1 },
+		{ id = "media", name = "Média", multiplier = 2 },
+		{ id = "alta", name = "Alta", multiplier = 3 },
+	},
 	hunts = {
 		{
 			id = "rotworms",
@@ -463,4 +475,30 @@ function Gerivia.privateHuntsForMenu()
         return a.id < b.id
     end)
     return ordered
+end
+
+function Gerivia.privateHuntDifficulty(id)
+    for _, d in ipairs(Gerivia.PrivateHuntConfig.difficulties) do
+        if d.id == id then return d end
+    end
+end
+
+-- Monstros vivos ao mesmo tempo numa sala desta hunt, na dificuldade pedida.
+-- maxPoints: pontos de spawn da sala (salas automáticas têm 18).
+function Gerivia.privateHuntMonsterCount(hunt, difficultyId, maxPoints)
+    local cfg = Gerivia.PrivateHuntConfig
+    local d = Gerivia.privateHuntDifficulty(difficultyId) or Gerivia.privateHuntDifficulty(cfg.defaultDifficulty)
+    local base = math.max(1, math.floor(tonumber(hunt.spawnPoints) or cfg.defaultSpawnPoints))
+    local n = base * d.multiplier
+    if maxPoints then n = math.min(n, maxPoints) end
+    return math.max(1, n)
+end
+
+-- "Baixa 6 · Média 12 · Alta 18"
+function Gerivia.privateHuntCountsText(hunt, maxPoints)
+    local parts = {}
+    for _, d in ipairs(Gerivia.PrivateHuntConfig.difficulties) do
+        parts[#parts + 1] = d.name .. " " .. Gerivia.privateHuntMonsterCount(hunt, d.id, maxPoints)
+    end
+    return table.concat(parts, " · ")
 end

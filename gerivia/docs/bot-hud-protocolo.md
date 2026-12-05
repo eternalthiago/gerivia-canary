@@ -53,6 +53,7 @@ send({ a = "hello" })
 | `route_clear` | | Apaga a rota. |
 | `sell_search` | `q` (2 a 40 letras) | **VIP**. Busca na tabela de venda por parte do nome. Responde só com `sell_search` (sem `state`). |
 | `private_choose` | `id` (hunt ou `"public"`) | **VIP**. Escolhe o respawn privado (`options.privateRooms`) ou volta para o mapa aberto. Com o bot ligado troca de sala na hora (`Gerivia.PrivateHunt.choose`). |
+| `private_difficulty` | `id` (`"baixa"`, `"media"` ou `"alta"`) | **VIP**. Dificuldade da sala privada: baixa = `spawnPoints` da hunt (6 padrão), média x2, alta x3 (máx. 18). Com o bot ligado a sala muda na hora (`Gerivia.PrivateHunt.setDifficulty`). Cada item de `options.privateRooms` traz `counts` e o nome já vem com "Baixa 6 · Média 12 · Alta 18". |
 
 Depois de toda ação (menos `bye`, `off` e `sell_search`), o servidor responde com um `state`.
 Se a ação foi recusada, antes vem um `error` com o motivo.

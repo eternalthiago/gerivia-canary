@@ -137,7 +137,8 @@ local function privateRooms(player)
 	end
 	local out = {}
 	for _, r in ipairs(PH.availableFor(player)) do
-		out[#out + 1] = { id = r.id, name = r.name, minLevel = r.minLevel, free = r.free, total = r.total, dynamic = r.dynamic and true or false }
+		-- name leva os monstros por dificuldade para o painel mostrar sem mudar o cliente
+		out[#out + 1] = { id = r.id, name = r.countsText and (r.name .. " · " .. r.countsText) or r.name, minLevel = r.minLevel, free = r.free, total = r.total, dynamic = r.dynamic and true or false, counts = r.counts }
 	end
 	return out
 end
@@ -993,6 +994,15 @@ function Hud.handle(player, buffer)
 			ok, err = false, "Hunt desconhecida."
 		else
 			ok, err = Gerivia.PrivateHunt.choose(player, msg.id)
+			if ok and msg.id ~= "public" and Gerivia.Menu and Gerivia.Menu.botDifficulty then
+				Gerivia.Menu.botDifficulty(player, function() end)
+			end
+		end
+	elseif a == "private_difficulty" then
+		if type(msg.id) ~= "string" or #msg.id > 10 or not Gerivia.PrivateHunt or not Gerivia.PrivateHunt.setDifficulty then
+			ok, err = false, "Dificuldade desconhecida."
+		else
+			ok, err = Gerivia.PrivateHunt.setDifficulty(player, msg.id)
 		end
 	else
 		ok, err = false, "Ação desconhecida."

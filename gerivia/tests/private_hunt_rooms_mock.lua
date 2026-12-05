@@ -48,7 +48,27 @@ for i,hunt in ipairs(cfg.hunts) do
 end
 local beginner=cfg.hunts[6]
 check(beginner.id=='swamp_trolls' and beginner.minLevel==8,'level 8 beginner hunt is available')
-check(#beginner.rooms[1].spawns==3,'beginner room limits simultaneous spawn points to three')
+check(Gerivia.privateHuntMonsterCount(beginner,'baixa',#beginner.rooms[1].spawns)==3,'beginner room keeps three monsters on low difficulty')
+-- Dificuldade: baixa = spawnPoints (6 padrão), média x2, alta x3, até os 18 pontos da sala.
+local rot=cfg.hunts[1]
+check(#rot.rooms[1].spawns==18,'generated rooms have 18 spawn points')
+local n={}
+for _,d in ipairs(cfg.difficulties) do n[d.id]=Gerivia.privateHuntMonsterCount(rot,d.id,#rot.rooms[1].spawns) end
+check(n.baixa==6 and n.media==12 and n.alta==18,'default difficulty counts 6/12/18')
+check(Gerivia.privateHuntMonsterCount(beginner,'alta',18)==9,'beginner high difficulty is 9')
+check(Gerivia.privateHuntMonsterCount(rot,'xx',18)==6,'unknown difficulty falls back to low')
+check(Gerivia.privateHuntCountsText(rot,18)=='Baixa 6 · Média 12 · Alta 18','counts text')
+for _,hunt in ipairs(cfg.hunts) do
+	local seen={}
+	for _,sp in ipairs(hunt.rooms[1].spawns) do
+		local k=key(sp)
+		check(not seen[k] and k~=key(hunt.rooms[1].entry),'spawn points distinct and off the entry: '..hunt.id)
+		seen[k]=true
+	end
+	check(Gerivia.privateHuntMonsterCount(hunt,'alta',#hunt.rooms[1].spawns)<=18,'high difficulty fits the room: '..hunt.id)
+end
+-- Sala de formato antigo (19x15) depois de um reinício ainda é reconhecida.
+check(Rooms.ownsPosition(Position(a.x+19+8+3,a.y+15+8+3,a.z)),'old-format room positions are recovered')
 check(#beginner.monsters==1 and beginner.monsters[1]=='Swamp Troll','beginner hunt contains only the intended weak monster')
 check(cfg.hunts[1].id=='rotworms' and cfg.hunts[5].id=='aranhas','existing arena rows retain their IDs and positions')
 local previous = created
