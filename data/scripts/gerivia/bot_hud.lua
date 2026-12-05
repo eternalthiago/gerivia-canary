@@ -188,14 +188,17 @@ function Hud.request(player, buffer)
 	elseif action == "hunts" and (rest == "1" or rest == "0") then
 		entry.huntsOpen = rest == "1"
 	elseif action == "hunt" and Gerivia.PrivateHunt then
-		local ok, err = Gerivia.PrivateHunt.choose(player, rest)
-		if not ok then entry.message = err or "Nao foi possivel trocar de hunt."
+		local hunt, diff = rest:match("^([%w_]+)|(%a+)$")
+		if rest ~= "public" and not hunt and player:isVip() and Gerivia.Menu and Gerivia.Menu.botDifficulty then
+			-- Antes de entrar: janela de dificuldade (baixa, média, alta) com os monstros de cada uma.
+			Gerivia.Menu.botDifficulty(player, function() end, rest)
+			entry.message = "Escolha a dificuldade para entrar na hunt."
 		else
-			entry.message = Bot.active[id] and "Hunt alterada. O bot continua ligado." or "Hunt escolhida."
-			-- Depois da hunt, a janela de dificuldade (baixa, média, alta) com os monstros de cada uma.
-			if rest ~= "public" and Gerivia.Menu and Gerivia.Menu.botDifficulty then
-				Gerivia.Menu.botDifficulty(player, function() end)
-			end
+			local ok, err
+			if hunt then ok, err = Gerivia.PrivateHunt.chooseWith(player, hunt, diff)
+			else ok, err = Gerivia.PrivateHunt.choose(player, rest) end
+			if not ok then entry.message = err or "Nao foi possivel trocar de hunt."
+			else entry.message = Bot.active[id] and "Hunt alterada. O bot continua ligado." or "Hunt escolhida." end
 		end
 	elseif action == "difficulty" and Gerivia.PrivateHunt and Gerivia.PrivateHunt.setDifficulty then
 		local ok, err = Gerivia.PrivateHunt.setDifficulty(player, rest)

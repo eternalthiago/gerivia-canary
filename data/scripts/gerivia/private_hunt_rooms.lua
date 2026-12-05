@@ -27,19 +27,20 @@ local function makeRoom(plan, a)
 		end
 	end
 	local function p(dx, dy) return Position(x + dx, y + dy, a.z) end
-	for _, light in ipairs({ {1,1}, {23,1}, {1,17}, {23,17}, {5,9}, {19,9} }) do
+	for _, light in ipairs({ {1,1}, {23,1}, {1,17}, {23,17}, {1,9}, {23,9} }) do
 		Game.createItem(2110, 1, p(light[1], light[2]))
 	end
-	-- 18 pontos em ordem: os primeiros ficam espalhados pela sala, então qualquer
-	-- quantidade (dificuldade baixa, média ou alta) cobre a sala inteira.
+	-- 18 pontos em ordem, TODOS dentro da tela de quem está na entrada (12,9):
+	-- a tela vai de x 5..19 e y 4..14. Assim baixa, média e alta mudam o que o
+	-- jogador vê (antes os pontos da média ficavam fora da tela e pareciam iguais).
 	local room = {
 		entry = p(12, 9),
 		area = { from = p(0, 0), to = p(a.width - 1, a.height - 1) },
-		route = { p(4, 5), p(12, 5), p(20, 5), p(21, 9), p(20, 13), p(12, 13), p(4, 13), p(3, 9) },
+		route = { p(6, 5), p(12, 4), p(18, 5), p(20, 9), p(18, 13), p(12, 14), p(6, 13), p(4, 9) },
 		spawns = {
-			p(4, 4), p(20, 4), p(4, 14), p(20, 14), p(12, 3), p(12, 15),
-			p(2, 9), p(22, 9), p(8, 2), p(16, 2), p(8, 16), p(16, 16),
-			p(8, 7), p(16, 7), p(8, 11), p(16, 11), p(12, 6), p(12, 12),
+			p(7, 6), p(17, 6), p(7, 12), p(17, 12), p(12, 5), p(12, 13),
+			p(5, 9), p(19, 9), p(9, 5), p(15, 5), p(9, 13), p(15, 13),
+			p(9, 9), p(15, 9), p(12, 7), p(12, 11), p(10, 11), p(14, 7),
 		},
 	}
 	plan.hunt.rooms[#plan.hunt.rooms + 1] = room

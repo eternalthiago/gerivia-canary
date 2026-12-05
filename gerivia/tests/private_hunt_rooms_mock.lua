@@ -66,6 +66,10 @@ for _,hunt in ipairs(cfg.hunts) do
 		seen[k]=true
 	end
 	check(Gerivia.privateHuntMonsterCount(hunt,'alta',#hunt.rooms[1].spawns)<=18,'high difficulty fits the room: '..hunt.id)
+	local e=hunt.rooms[1].entry
+	for _,sp in ipairs(hunt.rooms[1].spawns) do
+		check(math.abs(sp.x-e.x)<=7 and math.abs(sp.y-e.y)<=5,'every spawn point is on screen from the entry: '..hunt.id)
+	end
 end
 -- Sala de formato antigo (19x15) depois de um reinício ainda é reconhecida.
 check(Rooms.ownsPosition(Position(a.x+19+8+3,a.y+15+8+3,a.z)),'old-format room positions are recovered')

@@ -1119,11 +1119,8 @@ function Menu.botPrivate(player)
 			"Escolher",
 			function(p, idx)
 				local r = rooms[idx or 0]
-				if r then
-					local ok, err = PH.choose(p, r.id)
-					if not ok then p:sendCancelMessage(err or "Nao foi possivel trocar de hunt.")
-					else return Menu.botDifficulty(p) end
-				end
+				-- primeiro a dificuldade, depois entra na sala (já com os monstros certos)
+				if r then return Menu.botDifficulty(p, Menu.bot, r.id) end
 				Menu.bot(p)
 			end,
 		},
@@ -1133,13 +1130,19 @@ end
 
 -- Dificuldade da sala privada: mais monstros vivos ao mesmo tempo.
 -- back: para onde voltar (padrão: menu do bot).
-function Menu.botDifficulty(player, back)
+-- huntId: hunt ainda não escolhida; a escolha da dificuldade grava e SÓ ENTÃO entra nela.
+function Menu.botDifficulty(player, back, huntId)
 	back = back or Menu.bot
 	local PH = Gerivia.PrivateHunt
 	if not PH or not player:isVip() then
 		return back(player)
 	end
 	local h = PH.chosen(player)
+	if huntId then
+		for _, x in ipairs(Gerivia.PrivateHuntConfig.hunts) do
+			if x.id == huntId then h = x end
+		end
+	end
 	local current = PH.difficulty(player)
 	local list = Gerivia.PrivateHuntConfig.difficulties
 	local choices = {}
@@ -1148,6 +1151,7 @@ function Menu.botDifficulty(player, back)
 		choices[i] = d.name .. (count and (" - " .. count .. " monstros") or "") .. (d.id == current.id and " (atual)" or "")
 	end
 	local msg = (h and ("Hunt: " .. h.name .. ".\n") or "Escolha primeiro a hunt no respawn privado.\n")
+		.. (huntId and "Escolha a dificuldade para entrar na hunt.\n" or "")
 		.. "Quanto maior a dificuldade, mais monstros vivos ao mesmo tempo na sua sala: mais XP e loot por hora, e mais dano e gasto de poções. Com o bot ligado, a sala muda na hora."
 	window(player, "Dificuldade da sala (VIP)", msg, choices, {
 		{
@@ -1155,7 +1159,9 @@ function Menu.botDifficulty(player, back)
 			function(p, idx)
 				local d = list[idx or 0]
 				if d then
-					local ok, err = PH.setDifficulty(p, d.id)
+					local ok, err
+					if huntId then ok, err = PH.chooseWith(p, huntId, d.id)
+					else ok, err = PH.setDifficulty(p, d.id) end
 					if not ok then p:sendCancelMessage(err or "Nao foi possivel trocar a dificuldade.") end
 				end
 				back(p)

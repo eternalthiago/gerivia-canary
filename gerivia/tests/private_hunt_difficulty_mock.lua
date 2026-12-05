@@ -66,6 +66,15 @@ check(#list >= 50 and list[1].countsText and list[1].counts[3].count >= list[1].
 for _, r in ipairs(list) do
 	if r.id == 'swamp_trolls' then check(r.countsText == 'Baixa 3 · Média 6 · Alta 9', 'swamp trolls 3/6/9') end
 end
+-- Escolher hunt + dificuldade juntas: a sala já nasce com a quantidade certa.
+Gerivia.Bot.active[7] = nil
+store.privateHunt = ''
+check(PH.chooseWith(player, 'rotworms', 'alta') and store.privateDifficulty == 'alta' and store.privateHunt == 'rotworms', 'chooseWith grava dificuldade e hunt')
+local r2 = PH.enter(player)
+check(r2 and alive() == 18, 'entra já na alta: 18 monstros')
+PH.leave(player, r2, true)
+check(not PH.chooseWith(player, 'rotworms', 'x') and store.privateDifficulty == 'alta', 'dificuldade inválida não troca nada')
+check(not PH.chooseWith(player, 'naoexiste', 'baixa') and store.privateDifficulty == 'alta', 'hunt inválida não grava dificuldade')
 player.vip = false
 check(not PH.setDifficulty(player, 'alta'), 'sem VIP não escolhe dificuldade')
 print(checks .. ' verificações da dificuldade passaram')

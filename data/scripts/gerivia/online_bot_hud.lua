@@ -1087,9 +1087,16 @@ function Hud.handle(player, buffer)
 		if type(msg.id) ~= "string" or #msg.id > 40 or not Gerivia.PrivateHunt then
 			ok, err = false, "Hunt desconhecida."
 		else
-			ok, err = Gerivia.PrivateHunt.choose(player, msg.id)
-			if ok and msg.id ~= "public" and Gerivia.Menu and Gerivia.Menu.botDifficulty then
-				Gerivia.Menu.botDifficulty(player, function() end)
+			local PH = Gerivia.PrivateHunt
+			if type(msg.difficulty) == "string" and #msg.difficulty <= 10 and PH.chooseWith then
+				-- cliente novo: dificuldade escolhida no cartão, entra direto com ela
+				ok, err = PH.chooseWith(player, msg.id, msg.difficulty)
+			elseif msg.id ~= "public" and player:isVip() and Gerivia.Menu and Gerivia.Menu.botDifficulty then
+				-- cliente antigo: pergunta a dificuldade ANTES de trocar de sala
+				Gerivia.Menu.botDifficulty(player, function() end, msg.id)
+				ok = true
+			else
+				ok, err = PH.choose(player, msg.id)
 			end
 		end
 	elseif a == "private_difficulty" then
