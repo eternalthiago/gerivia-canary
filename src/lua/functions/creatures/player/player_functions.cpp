@@ -399,6 +399,7 @@ void PlayerFunctions::init(lua_State* L) {
 	Lua::registerMethod(L, "Player", "castSpellByWords", PlayerFunctions::luaPlayerCastSpellByWords);
 	Lua::registerMethod(L, "Player", "useRuneOnCreature", PlayerFunctions::luaPlayerUseRuneOnCreature);
 	Lua::registerMethod(L, "Player", "useRuneOnPosition", PlayerFunctions::luaPlayerUseRuneOnPosition);
+	Lua::registerMethod(L, "Player", "setQuickLootSkipList", PlayerFunctions::luaPlayerSetQuickLootSkipList);
 	Lua::registerMethod(L, "Player", "autoWalk", PlayerFunctions::luaPlayerAutoWalk);
 	Lua::registerMethod(L, "Player", "getAutoWalkSize", PlayerFunctions::luaPlayerGetAutoWalkSize);
 	Lua::registerMethod(L, "Player", "getFreeBackpackSlots", PlayerFunctions::luaPlayerGetFreeBackpackSlots);
@@ -4295,6 +4296,38 @@ int PlayerFunctions::luaPlayerUseRuneOnPosition(lua_State* L) {
 
 	const bool used = g_actions().useItemEx(player, item->getPosition(), toPos, 0, item, false);
 	Lua::pushBoolean(L, used);
+	return 1;
+}
+
+/***
+ * @function Player:setQuickLootSkipList
+ * Sets the item ids that automatic/quick loot leaves in the corpse (Gerivia bot:
+ * "nao lootear"). An empty list loots everything again. Same effect as the client's
+ * quick loot skip list; it is not saved and is set again on login.
+ * @param itemIds table
+ * @return boolean
+ */
+int PlayerFunctions::luaPlayerSetQuickLootSkipList(lua_State* L) {
+	// player:setQuickLootSkipList(itemIds)
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	if (!player || !lua_istable(L, 2)) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	std::vector<uint16_t> itemIds;
+	const auto size = static_cast<int>(lua_objlen(L, 2));
+	for (int i = 1; i <= size && i <= 500; ++i) {
+		lua_rawgeti(L, 2, i);
+		const auto id = static_cast<int64_t>(lua_tonumber(L, -1));
+		lua_pop(L, 1);
+		if (id > 0 && id <= std::numeric_limits<uint16_t>::max()) {
+			itemIds.push_back(static_cast<uint16_t>(id));
+		}
+	}
+
+	g_game().playerQuickLootBlackWhitelist(player->getID(), QUICKLOOTFILTER_SKIPPEDLOOT, itemIds);
+	Lua::pushBoolean(L, true);
 	return 1;
 }
 

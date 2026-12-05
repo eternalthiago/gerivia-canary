@@ -57,6 +57,8 @@ local defaults = {
 	sellList = "", -- itens separados por ; (modo list: só esses)
 	sellMode = "list", -- list (vende só sellList) | all (vende todo item com preço, menos sellExcept e supplies)
 	sellExcept = "", -- itens separados por ; que o modo all nunca vende
+	lootSkip = "", -- itens separados por ; que o loot automático deixa no corpo (online_bot_loot.lua)
+	lootLowCap = 1, -- com a cap abaixo da reserva, só lootear o que vale a pena por oz
 	refillAmount = 0, -- formato antigo: mesma quantidade para as poções de cura e mana
 	refillList = "", -- "nome=quantidade;nome=quantidade" (VIP)
 	walkMode = "auto", -- auto (rota se tiver, senão explorar) | route | explore | stay
@@ -2144,6 +2146,9 @@ function Bot.tick(playerId, session)
 		Bot.alert(player, "low-capacity", string.format("Capacidade baixa: %d oz. O bot continua ativo.", math.floor(cap)), state)
 	end
 
+	if Bot.lootTick then
+		Bot.lootTick(player, state, s)
+	end
 	-- serviço VIP (vender/repor)
 	local runningLow = false
 	if player:isVip() and c.vip.autoRefill and nowMs() >= (state.nextRefillCheck or 0) then

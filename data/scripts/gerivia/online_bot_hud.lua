@@ -902,6 +902,24 @@ function Hud.handle(player, buffer)
 		-- sugestão de cura e ataque para uma hunt (online_bot_presets.lua); só responde
 		Hud.clients[player:getId()] = true
 		return Hud.sendPreset(player, msg.hunt)
+	elseif (a == "loot_hunt" or a == "loot_set" or a == "loot_bulk") and Bot.lootMessage then
+		-- loot por hunt (online_bot_loot.lua): o que dropa e vender/guardar/não lootear; responde "loot"
+		Hud.clients[player:getId()] = true
+		local hunt = type(msg.hunt) == "string" and #msg.hunt <= 40 and msg.hunt or nil
+		local lok, lerr = true, nil
+		if a == "loot_set" then
+			lok, lerr = Bot.setLootStatus(player, msg.name, msg.status)
+		elseif a == "loot_bulk" then
+			lok, lerr = Bot.lootBulk(player, hunt, msg.what)
+		end
+		if not lok then
+			sendError(player, lerr, a)
+		end
+		Hud.send(player, Bot.lootMessage(player, hunt))
+		if a ~= "loot_hunt" then
+			Hud.sendState(player)
+		end
+		return
 	elseif a:sub(1, 5) == "cave_" and Bot.Cave then
 		-- cavebot (online_bot_cavebot.lua): hunts salvas e trajeto; responde com "cavebot"
 		Hud.clients[player:getId()] = true

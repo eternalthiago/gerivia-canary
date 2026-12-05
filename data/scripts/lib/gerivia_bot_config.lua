@@ -194,6 +194,14 @@ Gerivia.BotConfig = {
 
 	-- Suporte automático (online_bot_support.lua): haste, mana shield, curar paralyze e condições,
 	-- buffs e anel/amuleto. Tudo opcional por personagem; o jogo valida mana, cooldown e vocação.
+	-- loot por hunt e capacidade (online_bot_loot.lua)
+	loot = {
+		capReserveOz = 100, -- cap guardada além do peso da reposição
+		capHysteresisOz = 50, -- volta ao loot normal com a cap esta folga acima da reserva
+		lowCapMinGpPerOz = 20, -- com a cap baixa, só pega item que vale ao menos isto por oz
+		checkMs = 3000,
+		capSellEveryMs = 15000, -- VIP com a cap baixa: vende na hora, no máximo a cada 15 s
+	},
 	-- cavebot (online_bot_cavebot.lua): hunts salvas com trajeto, troca de andar e ida à cidade
 	cavebot = {
 		maxScripts = 10, -- hunts salvas por personagem

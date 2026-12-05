@@ -140,3 +140,11 @@ Todas as ações respondem com `{"t":"cavebot","names":[...],"active":"nome","wp
 
 Tipos: walk, stand, lure (anda sem atacar, ataca com vida < 50%), floor, rope, ladder, shovel, label/goto (`arg` = rótulo), check (`arg` = rótulo para ir repor), sell, buy, deposit (NPC a até 4 sqm), wait (`arg` = segundos).
 Vender e comprar no NPC usam as listas sellList/sellMode/refillList e, com `cavebot.tradeForAll`, valem para todos; a reposição remota sem sair da hunt segue só VIP. Na zona protegida o cavebot continua andando (sem atacar). Ponto que não dá para alcançar é pulado com aviso `route-blocked`; 3 seguidos param o cavebot.
+
+## Loot por hunt e capacidade
+
+- `{"a":"loot_hunt","hunt":"id"}` → `{"t":"loot","hunt","huntName","hunts":[{id,name,minLevel}],"items":[{name,id,weight(oz),chance(%),price|null,monsters,status}],"canSell","vip","sellMode","lowCap","freeCap","capReserve"}`. Sem `hunt` usa a hunt privada escolhida ou a do nível.
+- `{"a":"loot_set","hunt","name","status":"sell|keep|skip"}`: vender (sellList, ou tira de sellExcept no modo tudo), guardar, não lootear (`lootSkip`). Responde `loot` e `state`.
+- `{"a":"loot_bulk","hunt","what":"junk|sellAll|reset"}`: não lootear tudo que não vende / vender tudo que vende / guardar tudo.
+- Chave `lootLowCap` (bool, padrão ligado): com a cap abaixo da reserva (peso que falta para a reposição + `loot.capReserveOz`), deixa de lootear o que vale menos de `loot.lowCapMinGpPerOz` gp/oz e, se VIP, vende na hora e repõe.
+- "Não lootear" usa `player:setQuickLootSkipList(ids)` (C++ novo), aplicado ao entrar no jogo.
