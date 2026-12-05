@@ -239,8 +239,10 @@ if #raidList > 0 then
 	raidTick:register()
 end
 
--- Gravação geral forçada (CARGA_SAVE_EVERY segundos): mede quanto o jogo para na limpeza do
--- mapa e na gravação de todos os jogadores, que em produção rodam de hora em hora.
+-- Gravação geral forçada (CARGA_SAVE_EVERY segundos): limpeza do mapa + saveServer(), a gravação de todos
+-- os jogadores de uma vez (o que rodava de hora em hora antes da gravação espalhada). A parada aparece
+-- no atraso_max_ms do [Carga]. Para medir a gravação espalhada, deixe CARGA_SAVE_EVERY vazio e use
+-- GERIVIA_ROLLING_SAVE_MINUTES (ex.: 3 = cada jogador gravado a cada 3 min) e GERIVIA_WORLD_SAVE_MINUTES.
 local saveEvery = tonumber(os.getenv("CARGA_SAVE_EVERY") or "")
 if saveEvery and saveEvery > 0 then
 	local saveTick = GlobalEvent("GeriviaCargaSave")
@@ -248,12 +250,10 @@ if saveEvery and saveEvery > 0 then
 		if Game.getPlayerCount() < 10 then
 			return true
 		end
-		local t0 = systemTime()
 		local cleaned = cleanMap()
-		local t1 = systemTime()
 		saveServer()
-		local t2 = systemTime()
-		logger.info("[CargaSave] jogadores={} limpeza_ms={} itens_limpos={} gravacao_ms={}", Game.getPlayerCount(), t1 - t0, tostring(cleaned), t2 - t1)
+		-- systemTime() fica parado dentro do mesmo ciclo do jogo: a duração real é o atraso_max_ms do [Carga]
+		logger.info("[CargaSave] jogadores={} itens_limpos={} (gravação geral feita; ver atraso_max_ms)", Game.getPlayerCount(), tostring(cleaned))
 		return true
 	end
 	saveTick:interval(saveEvery * 1000)

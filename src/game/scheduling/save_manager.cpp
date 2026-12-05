@@ -96,6 +96,16 @@ void SaveManager::saveAll() {
 	}
 }
 
+void SaveManager::saveWorld() {
+	Benchmark bm_saveWorld;
+	for (const auto &[_, guild] : game.getGuilds()) {
+		saveGuild(guild);
+	}
+	saveMap();
+	saveKV();
+	logger.info("[Gerivia] World saved (guilds, map, kv) in {} milliseconds.", bm_saveWorld.duration());
+}
+
 void SaveManager::scheduleAll() {
 	auto scheduledAt = std::chrono::steady_clock::now();
 	m_scheduledAt = scheduledAt;
