@@ -20,6 +20,14 @@ function save.onTime(interval)
 		return true
 	end
 
+	-- Gerivia: com a gravação espalhada (gerivia/rolling_save.lua) não para o jogo para gravar todos de uma vez.
+	if Gerivia and Gerivia.RollingSave and Gerivia.RollingSave.available() then
+		if configManager.getBoolean(configKeys.TOGGLE_SAVE_INTERVAL_CLEAN_MAP) then
+			cleanMap()
+		end
+		return true
+	end
+
 	if isSaveScheduled then
 		return true
 	end

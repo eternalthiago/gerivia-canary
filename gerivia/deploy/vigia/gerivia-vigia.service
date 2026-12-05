@@ -1,0 +1,8 @@
+[Unit]
+Description=Gerivia: vigia do jogo (reinicia o Canary se travar)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/data/gerivia/scripts/vigia.sh
+Nice=5

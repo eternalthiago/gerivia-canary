@@ -1,0 +1,14 @@
+# Gerivia: ajustes do MariaDB para a VM (Oracle ARM, 2 vCPU, 10 GB).
+# Vai para /etc/mysql/conf.d/ do container gerivia-db (ver mariadb/aplicar.sh).
+[mariadb]
+# Grava o log de transações no disco 1x por segundo, não a cada COMMIT.
+# Cada gravação de jogador é uma transação: isso deixa cada uma várias vezes mais rápida.
+# Risco: se a VM inteira cair (não só o MariaDB), perde até ~1 s de gravações.
+innodb_flush_log_at_trx_commit = 2
+# O banco do jogo + site cabe inteiro na memória.
+innodb_buffer_pool_size = 1G
+innodb_log_file_size = 256M
+# Sem consulta de DNS a cada conexão.
+skip-name-resolve
+# Instrumentação que ninguém lê: ~200-400 MB de memória a menos.
+performance_schema = OFF

@@ -39,6 +39,7 @@ private:
 	static int luaIsMovable(lua_State* L);
 	static int luaIsValidUID(lua_State* L);
 	static int luaSaveServer(lua_State* L);
+	static int luaSaveServerWorld(lua_State* L);
 	static int luaSendChannelMessage(lua_State* L);
 	static int luaSendGuildChannelMessage(lua_State* L);
 	static int luaStopEvent(lua_State* L);

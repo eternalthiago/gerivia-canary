@@ -370,7 +370,9 @@ maxAllowedOnADummy = 1
 toggleSaveAsync = false
 toggleSaveInterval = true
 saveIntervalType = "hour"
-toggleSaveIntervalCleanMap = true
+-- Gerivia: false. Com loot automático e corpos que somem sozinhos quase não há o que limpar,
+-- e a limpeza parava o jogo de hora em hora. A parada diária (globalServerSave) continua.
+toggleSaveIntervalCleanMap = false
 saveIntervalTime = 1
 
 -- Imbuement
@@ -527,8 +529,9 @@ dispatcherEmergencyMs = 100
 -- Zero worker threads selects the hardware-aware default; hosts with up to two CPUs run inline.
 -- Capacity may be lowered but is hard-capped at 2048 outstanding request/completion tokens.
 -- Gerivia: 1 = um worker mesmo na Oracle de 2 núcleos (o automático lá é inline).
--- Fica 0 até o teste de carga com worker (rodada C) confirmar o ganho; ver GERIVIA.md.
-monsterComputeThreads = 0
+-- Rodada C do teste de carga (28/11/2026, 500 jogadores): 7,8 ms médio / 409 ms máx com 1 worker,
+-- contra 12,5 / 497 inline. CANARY_MONSTER_COMPUTE_THREADS no gerivia.env tem precedência.
+monsterComputeThreads = 1
 monsterComputeQueueCapacity = 2048
 minElementalResistance = -200
 maxElementalResistance = 200

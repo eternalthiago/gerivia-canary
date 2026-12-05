@@ -52,6 +52,7 @@ void GlobalFunctions::init(lua_State* L) {
 	lua_register(L, "isMovable", GlobalFunctions::luaIsMovable);
 	lua_register(L, "isValidUID", GlobalFunctions::luaIsValidUID);
 	lua_register(L, "saveServer", GlobalFunctions::luaSaveServer);
+	lua_register(L, "saveServerWorld", GlobalFunctions::luaSaveServerWorld);
 	lua_register(L, "sendChannelMessage", GlobalFunctions::luaSendChannelMessage);
 	lua_register(L, "sendGuildChannelMessage", GlobalFunctions::luaSendGuildChannelMessage);
 	lua_register(L, "stopEvent", GlobalFunctions::luaStopEvent);
@@ -761,6 +762,14 @@ int GlobalFunctions::luaStopEvent(lua_State* L) {
 int GlobalFunctions::luaSaveServer(lua_State* L) {
 	g_globalEvents().save();
 	g_saveManager().scheduleAll();
+	Lua::pushBoolean(L, true);
+	return 1;
+}
+
+int GlobalFunctions::luaSaveServerWorld(lua_State* L) {
+	// saveServerWorld() -- Gerivia: guildas, casas e KV agora, na thread do jogo; jogadores não.
+	g_globalEvents().save();
+	g_saveManager().saveWorld();
 	Lua::pushBoolean(L, true);
 	return 1;
 }

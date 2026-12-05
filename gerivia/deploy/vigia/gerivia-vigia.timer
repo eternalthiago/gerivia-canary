@@ -1,0 +1,10 @@
+[Unit]
+Description=Gerivia: vigia do jogo a cada minuto
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1min
+AccuracySec=10s
+
+[Install]
+WantedBy=timers.target

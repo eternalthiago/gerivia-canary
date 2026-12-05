@@ -110,7 +110,12 @@ a valer em `data-otservbr-global/raids/raids.xml` (marcadas com "Gerivia: religa
 
 - Na Oracle de 2 núcleos o Canary roda o cálculo dos monstros (caminho, alvo, magias) no mesmo
   núcleo do jogo (inline). Com `monsterComputeThreads = 1` (ou `CANARY_MONSTER_COMPUTE_THREADS=1`
-  no start.sh) ele passa a usar 1 worker. Fica em 0 até o teste de carga com worker confirmar.
+  no start.sh) ele passa a usar 1 worker. Ligado por padrão desde 12/2026 (rodada C de 28/11: 500 jogadores,
+  7,8 ms médio / 409 ms máx contra 12,5 / 497 inline).
+- Gravação espalhada (12/2026): em vez de `saveServer()` de hora em hora (o jogo parava 1,4 s com 100 jogadores e
+  10,4 s com 500), `gerivia/rolling_save.lua` grava 1 a 4 jogadores a cada 2 s e `saveServerWorld()` grava guildas,
+  casas e KV a cada hora. Teste: `luajit gerivia/tests/rolling_save_test.lua data/scripts`. Aplicar na VM e o resto
+  da robustez (MariaDB, vigia, logs, backup): [`gerivia/deploy/ROBUSTEZ.md`](gerivia/deploy/ROBUSTEZ.md).
 - Teste de carga de 26/11 (2 núcleos de verdade, raids grandes forçadas): antes, 500 jogadores com
   atraso médio de 492 ms e picos de 5 a 12 s nas raids; depois (lotes + refresh espalhado + bot),
   500 jogadores com 12,5 ms de média e pico máximo de 541 ms.

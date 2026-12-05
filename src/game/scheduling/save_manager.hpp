@@ -28,6 +28,9 @@ public:
 
 	void saveAll();
 	void scheduleAll();
+	// Gerivia: grava guildas, mapa (casas) e KV, sem os jogadores. Os jogadores
+	// são gravados aos poucos pelo script de gravação espalhada (gerivia_rolling_save).
+	void saveWorld();
 
 	bool savePlayer(std::shared_ptr<Player> player);
 	// Durability barrier: returns only after inventory and player storage commit.
