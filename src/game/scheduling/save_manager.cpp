@@ -179,6 +179,10 @@ bool SaveManager::savePlayer(std::shared_ptr<Player> player) {
 	return doSavePlayer(player);
 }
 
+bool SaveManager::savePlayerNow(std::shared_ptr<Player> player) {
+	return doSavePlayer(std::move(player));
+}
+
 void SaveManager::saveGuild(std::shared_ptr<Guild> guild) {
 	if (!guild) {
 		logger.debug("Failed to save guild because guild is null.");
