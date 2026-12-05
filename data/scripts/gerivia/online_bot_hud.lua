@@ -38,6 +38,29 @@ local function sendError(player, text, action)
 	Hud.send(player, { t = "error", text = text, action = action })
 end
 
+-- Sugestão de cura e ataque (online_bot_presets.lua): {"t":"preset"} com a hunt, a lista
+-- de hunts para o jogador trocar e o que seria aplicado.
+function Hud.sendPreset(player, huntId)
+	if not Bot.preset then
+		return sendError(player, "Sugestões indisponíveis.", "preset")
+	end
+	if huntId ~= nil and (type(huntId) ~= "string" or #huntId > 40) then
+		huntId = nil
+	end
+	local preset, err = Bot.preset(player, huntId)
+	if not preset then
+		return sendError(player, err, "preset")
+	end
+	local hunts = {}
+	for _, h in ipairs(Bot.presetHunts()) do
+		hunts[#hunts + 1] = { id = h.id, name = h.name, minLevel = h.minLevel }
+	end
+	preset.t = "preset"
+	preset.hunts = hunts
+	preset.suggested = Bot.presetDefaultHunt(player)
+	return Hud.send(player, preset)
+end
+
 -- Opções que o HUD pode oferecer (só o que o jogador consegue usar) ---------------
 
 local function knownSpells(player, group)
@@ -848,6 +871,10 @@ function Hud.handle(player, buffer)
 		end
 		local items, more = Bot.searchSellable(q, cfg().vip.maxSellSearch or 40)
 		return Hud.send(player, { t = "sell_search", q = q, items = items, more = more })
+	elseif a == "preset" then
+		-- sugestão de cura e ataque para uma hunt (online_bot_presets.lua); só responde
+		Hud.clients[player:getId()] = true
+		return Hud.sendPreset(player, msg.hunt)
 	elseif a:sub(1, 4) == "rot_" then
 		-- revezamento de personagens (bot_rotation.lua); responde com "rotation"
 		Hud.clients[player:getId()] = true
@@ -892,6 +919,17 @@ function Hud.handle(player, buffer)
 				if not ok then
 					break
 				end
+			end
+		end
+	elseif a == "preset_apply" then
+		local hunt = type(msg.hunt) == "string" and #msg.hunt <= 40 and msg.hunt or nil
+		if not Bot.applyPreset then
+			ok, err = false, "Sugestões indisponíveis."
+		else
+			ok, err = Bot.applyPreset(player, hunt, msg.part)
+			if ok then
+				Hud.sendPreset(player, hunt)
+				Hud.send(player, { t = "alert", text = msg.part == "heal" and "Cura sugerida aplicada." or (msg.part == "attack" and "Ataque sugerido aplicado." or "Cura e ataque sugeridos aplicados.") })
 			end
 		end
 	elseif a == "route_add" or a == "route_remove" or a == "route_clear" then

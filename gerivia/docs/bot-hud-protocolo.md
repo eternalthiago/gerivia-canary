@@ -97,3 +97,25 @@ Persistência usa KV gerivia-bot/healRules, preservando ordem, porcentagens e at
 Ataque mantém ordem em attackSpells e condição por magia/runa em spellHp (ex.: exori=le10); seleção não depende de já poder executar a magia.
 
 Validação: bot_mock 390, rotation_test 44 e integration_mock 33. QA isolado com banco clonado: busca por exura gran, duas curas em 40/80 e persistência após reinício.
+
+## Presets de cura e ataque (sugestão do bot)
+
+`{"a":"preset","hunt":"dragoes"}` (hunt opcional) responde só com a sugestão, sem mudar nada:
+
+```json
+{"t":"preset","hunt":"dragoes","huntName":"Ninho dos Dragões","minLevel":45,"hard":false,
+ "suggested":"dragoes","hunts":[{"id":"rotworms","name":"...","minLevel":20}],
+ "heal":{"healRules":[{"kind":"health","name":"great health potion","pct":55,"enabled":true}],"healSpell":"exura gran ico","healSpellAt":85,...},
+ "attack":{"attackSpells":["exori gran ico"],"areaSpell":"exori gran","areaMinMonsters":2,"attackRune":"","fightMode":"offensive","chaseMode":"auto"},
+ "healLines":["..."],"attackLines":["..."],"notes":["..."]}
+```
+
+Sem `hunt`: a sala privada escolhida ou a hunt de maior nível mínimo que o personagem já tem.
+`{"a":"preset_apply","hunt":"dragoes","part":"heal"|"attack"|"all"}` aplica pelas mesmas validações do `set`
+(liga cura/mana/ataque), responde com `preset`, um `alert` e o `state`.
+
+Como monta (`online_bot_presets.lua`, dados em `lib/gerivia_bot_presets.lua`): só o que o personagem consegue usar
+agora; magias por força (tier) × quanto do elemento chega nos monstros da hunt (`getElementList` e imunidades);
+magia que perde mais de 50% para os monstros só entra se não houver outra. Hunt "puxada" (personagem a menos de
+15 níveis do mínimo) cura 10 pontos mais cedo e usa o modo balanceado.
+Teste: `luajit gerivia/tests/preset_mock.lua data/scripts --tabela` (mostra a sugestão de cada hunt × vocação).
