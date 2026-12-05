@@ -4,6 +4,13 @@
 --   !idle <área>, <horas> inicia a hunt e desloga o personagem
 -- O resultado é calculado no próximo login (ver evento GeriviaIdleLogin abaixo).
 
+-- janela só de leitura (lib/gerivia_text.lua manda em Latin-1 para o cliente não abrir "Editar texto")
+local function showReadOnlyText(p, text)
+	if Gerivia.Text and Gerivia.Text.show then
+		return Gerivia.Text.show(p, 2160, text)
+	end
+	return p:showTextDialog(2160, text)
+end
 local function cfg()
 	return Gerivia.Config.idle
 end
@@ -92,7 +99,7 @@ local function listAreas(player)
 		end
 	end
 	lines[#lines + 1] = "Use: !idle <área>, <horas>   ex.: !idle bosque, 8"
-	player:showTextDialog(2160, table.concat(lines, "\n"))
+	showReadOnlyText(player, table.concat(lines, "\n"))
 end
 
 -- Confere se o personagem pode partir agora. Retorna area, horas e custo, ou nil e o motivo.
@@ -256,7 +263,7 @@ talk:register()
 local function deliverItems(player, items)
 	local inbox = player:getInbox()
 	local goldFromMissing = 0
-	local delivered = {}
+	local delivered, list = {}, {}
 	for _, it in ipairs(items) do
 		local itemType = ItemType(it.name)
 		local id = itemType and itemType:getId() or 0
@@ -276,10 +283,11 @@ local function deliverItems(player, items)
 			goldFromMissing = goldFromMissing + left * it.value
 			if left < it.count then
 				delivered[#delivered + 1] = string.format("%dx %s", it.count - left, it.name)
+				list[#list + 1] = { id = itemType.getClientId and itemType:getClientId() or id, name = it.name, count = it.count - left }
 			end
 		end
 	end
-	return goldFromMissing, delivered
+	return goldFromMissing, delivered, list
 end
 
 local function finish(row, status, result)
@@ -321,7 +329,7 @@ local function deliver(player, row, opts)
 		xpRate = xpRate(player),
 	})
 
-	local goldFromMissing, delivered = deliverItems(player, res.items)
+	local goldFromMissing, delivered, itemList = deliverItems(player, res.items)
 	res.goldFromMissingItems = goldFromMissing
 	player:addExperience(res.xp, true)
 	player:setBankBalance(player:getBankBalance() + res.gold + res.suppliesRefund + goldFromMissing)
@@ -374,6 +382,26 @@ local function deliver(player, row, opts)
 		lines[#lines + 1] = "O personagem entrou sozinho na hunt idle porque o celular saiu do jogo."
 	end
 	msgs.summary = table.concat(lines, "\n")
+	-- a mesma coisa em campos, para a janela de resumo do cliente ({"t":"summary"})
+	local auto = (tonumber(snap.auto) or 0) > 0
+	msgs.summaryData = {
+		kind = "idle",
+		title = "Resumo da hunt idle",
+		area = area.name,
+		areaId = area.id,
+		seconds = res.seconds,
+		minutes = math.floor(res.seconds / 60),
+		xp = res.xp,
+		gold = res.gold + goldFromMissing,
+		creatures = res.kills,
+		supplies = res.suppliesRefund,
+		xpHour = res.seconds > 0 and math.floor(res.xp * 3600 / res.seconds) or 0,
+		boost = (res.boost or 0) > 0 and res.boost or nil,
+		retreated = res.retreated and true or nil,
+		items = #itemList > 0 and itemList or nil,
+		itemsWhere = #itemList > 0 and "Os itens estão no inbox do depot." or nil,
+		reason = auto and "O personagem entrou sozinho na hunt idle porque o celular saiu do jogo." or nil,
+	}
 	local extras = {}
 	if (res.groupXpPercent or 0) > 0 then
 		extras[#extras + 1] = string.format("grupo +%d%% XP e +%d%% loot", res.groupXpPercent, res.groupLootPercent or 0)
@@ -410,13 +438,17 @@ function loginEvent.onLogin(player)
 	end
 	-- janela com o resumo, depois que o cliente terminou de entrar
 	if msgs.summary then
-		local pid, text = player:getId(), msgs.summary
-		addEvent(function()
-			local p = Player(pid)
-			if p then
-				p:showTextDialog(2160, text)
-			end
-		end, 2500)
+		if Gerivia.Summary and msgs.summaryData then
+			Gerivia.Summary.show(player, msgs.summaryData, msgs.summary)
+		else
+			local pid, text = player:getId(), msgs.summary
+			addEvent(function()
+				local p = Player(pid)
+				if p then
+					showReadOnlyText(p, text)
+				end
+			end, 2500)
+		end
 	end
 	return true
 end

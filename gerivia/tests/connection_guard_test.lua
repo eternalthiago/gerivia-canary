@@ -3,6 +3,7 @@
 local root = arg[1] or "data/scripts"
 dofile(root .. "/lib/gerivia_bot_config.lua")
 dofile(root .. "/lib/gerivia_connection_rules.lua")
+dofile(root .. "/lib/gerivia_text.lua")
 local R = Gerivia.ConnectionRules
 local c = Gerivia.BotConfig.connection
 local ok, fail = 0, 0
@@ -155,7 +156,43 @@ P.client = false; think(1000)
 check(P.held, "guard: bot ligado, caiu e segue segurado")
 Gerivia.Bot.active[P:getId()].kills = 17; P.xp = 4000
 now = now + 200; P.client = true; think(1000)
-check(dialogs[1] and dialogs[1]:find("Criaturas mortas pelo bot: 12") and dialogs[1]:find("+3000", 1, true), "guard: janela com mortes e XP do período fora")
+check(dialogs[#dialogs] and dialogs[#dialogs]:find("Criaturas mortas pelo bot: 12") and dialogs[#dialogs]:find("+3000", 1, true), "guard: janela com mortes e XP do período fora")
+
+-- janela só de leitura: texto vai em Latin-1 e sem permissão de escrever
+local T = Gerivia.Text
+check(T.latin1("Experiência +3000 ção") == "Experi\234ncia +3000 \231\227o", "texto: UTF-8 vira Latin-1")
+check(T.latin1("abc") == "abc" and T.latin1("x \226\128\148 y") == "x ? y", "texto: ASCII igual, fora do Latin-1 vira ?")
+check(T.latin1("j\225 Latin-1") == "j\225 Latin-1", "texto: Latin-1 inválido como UTF-8 fica igual")
+local sent
+T.show({ showTextDialog = function(_, id, t, w) sent = { id, t, w } end }, 2160, "Resumo é")
+check(sent[1] == 2160 and sent[2] == "Resumo \233" and sent[3] == false, "texto: janela só de leitura")
+check(dialogs[#dialogs]:find("Experi\234ncia", 1, true), "guard: janela do bot chega em Latin-1")
+
+check(#dialogs == 2 and dialogs[1]:find("modo defesa", 1, true), "guard: volta do modo defesa também tem resumo")
+-- resumo pela janela do cliente: guarda até o hello do HUD
+local hudSent = {}
+Gerivia.BotHud = { send = function(_, m) hudSent[#hudSent + 1] = m return true end }
+local realAddEvent = addEvent
+local timers = {}
+addEvent = function(f) timers[#timers + 1] = f end
+Gerivia.Summary.show(P, { kind = "idle", title = "Resumo da hunt idle", xp = 10, items = { { id = 3031, name = "gold coin", count = 2 } } }, "texto")
+check(#hudSent == 1 and hudSent[1].t == "hello", "resumo: pede hello ao HUD")
+Gerivia.Summary.flush(P, { "summary" })
+check(#hudSent == 2 and hudSent[2].t == "summary" and hudSent[2].kind == "idle" and hudSent[2].items[1].id == 3031, "resumo: sai no hello")
+local nd = #dialogs
+timers[1]()
+check(#dialogs == nd, "resumo: entregue, sem janela de texto depois")
+Gerivia.Summary.show(P, { kind = "bot" }, "texto do bot")
+timers[2]()
+check(#dialogs == nd + 1 and dialogs[#dialogs] == "texto do bot", "resumo: sem hello, cai na janela de texto")
+-- cliente antigo: hello sem caps "summary" -> texto na hora
+Gerivia.Summary.show(P, { kind = "idle" }, "texto antigo")
+Gerivia.Summary.flush(P, nil)
+check(#hudSent == 4 and dialogs[#dialogs] == "texto antigo", "resumo: hello sem caps, janela de texto na hora")
+local nd2 = #dialogs
+timers[3]()
+check(#dialogs == nd2, "resumo: sem janela repetida depois de 10 s")
+addEvent = realAddEvent
 
 print(string.format("connection_guard: %d ok, %d falhas", ok, fail))
 os.exit(fail == 0 and 0 or 1)

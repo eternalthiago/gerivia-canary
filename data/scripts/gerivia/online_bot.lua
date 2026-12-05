@@ -17,6 +17,13 @@
 
 Gerivia = Gerivia or {}
 Gerivia.Bot = Gerivia.Bot or { active = {} }
+-- janela só de leitura (lib/gerivia_text.lua manda em Latin-1 para o cliente não abrir "Editar texto")
+local function showReadOnlyText(p, text)
+	if Gerivia.Text and Gerivia.Text.show then
+		return Gerivia.Text.show(p, 2160, text)
+	end
+	return p:showTextDialog(2160, text)
+end
 local Bot = Gerivia.Bot
 
 local function cfg()
@@ -2649,7 +2656,7 @@ local function status(player)
 		"",
 		"Comandos: !bot on/off | cura <%> <poção> | mana <%> <poção> | curamagia <%> <palavras> | magia <palavras>/limpar | ataque ofensivo/balanceado/defensivo | distancia <2-5>/auto/perseguir/parado | treino <mana ou %> <palavras>/off | guerra on/off | lider <nome> | amigo/inimigo/guildinimiga add <nome> | alvo todos/add <nome>/limpar | rota add/limpar | vender add/exceto <item>/tudo/lista/limpar | repor <qtd>",
 	}
-	player:showTextDialog(2160, table.concat(lines, "\n"))
+	showReadOnlyText(player, table.concat(lines, "\n"))
 end
 
 local function appendList(current, value, max)

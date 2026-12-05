@@ -5,6 +5,13 @@
 
 Gerivia = Gerivia or {}
 Gerivia.ConnectionGuard = Gerivia.ConnectionGuard or { players = {} }
+-- janela só de leitura (lib/gerivia_text.lua manda em Latin-1 para o cliente não abrir "Editar texto")
+local function showReadOnlyText(p, text)
+	if Gerivia.Text and Gerivia.Text.show then
+		return Gerivia.Text.show(p, 2160, text)
+	end
+	return p:showTextDialog(2160, text)
+end
 local Guard = Gerivia.ConnectionGuard
 local R = Gerivia.ConnectionRules
 
@@ -29,6 +36,7 @@ local function welcomeBack(player, g)
 	local state = Bot and Bot.active and Bot.active[player:getId()]
 	local kills = math.max(0, (g.killsEnd or (state and state.kills) or 0) - (g.kills0 or 0))
 	local xp = math.max(0, player:getExperience() - (g.xp0 or player:getExperience()))
+	local loot = math.max(0, (g.lootEnd or (state and state.lootValue) or 0) - (g.loot0 or 0))
 	if g.defended then
 		what = "O modo defesa curou e revidou por você enquanto isso."
 	elseif g.bot then
@@ -38,23 +46,41 @@ local function welcomeBack(player, g)
 	end
 	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Conexão] Sua conexão caiu por %s. %s", R.duration(lostFor), what))
 	logger.info("[Gerivia] conexão voltou: {} após {} s (bot: {}, mortes: {}, xp: {}, fase: {}, modo: {}, pausado: {})", player:getName(), lostFor, tostring(g.bot), kills, xp, tostring(state and state.phase), tostring(state and state.mode), tostring(state and state.paused))
-	if g.bot and lostFor >= 60 then
-		local text = table.concat({
+	if (g.bot or g.defended) and lostFor >= 60 then
+		local lines = {
 			"Resumo enquanto você esteve fora",
 			"",
 			"Tempo fora: " .. R.duration(lostFor),
-			"Criaturas mortas pelo bot: " .. kills,
+			"Criaturas mortas" .. (g.bot and " pelo bot" or "") .. ": " .. kills,
 			"Experiência: +" .. xp,
-			"",
-			what,
-		}, "\n")
-		local pid = player:getId()
-		addEvent(function()
-			local p = Player(pid)
-			if p then
-				p:showTextDialog(2160, text)
-			end
-		end, 1500)
+		}
+		if loot > 0 then
+			lines[#lines + 1] = "Loot: " .. loot .. " gp"
+		end
+		lines[#lines + 1] = ""
+		lines[#lines + 1] = what
+		local text = table.concat(lines, "\n")
+		if Gerivia.Summary then
+			Gerivia.Summary.show(player, {
+				kind = g.bot and "bot" or "away",
+				title = "Resumo enquanto você esteve fora",
+				seconds = lostFor,
+				minutes = math.floor(lostFor / 60),
+				xp = xp,
+				creatures = kills,
+				gold = loot > 0 and loot or nil,
+				xpHour = math.floor(xp * 3600 / lostFor),
+				reason = what,
+			}, text)
+		else
+			local pid = player:getId()
+			addEvent(function()
+				local p = Player(pid)
+				if p then
+					showReadOnlyText(p, text)
+				end
+			end, 1500)
+		end
 	end
 end
 
@@ -138,7 +164,7 @@ function Guard.check(player)
 		end
 	else
 		if not g then
-			g = { lostAt = d.lostAt, bot = state ~= nil and not state.defense, kills0 = state and state.kills or 0, xp0 = player:getExperience() }
+			g = { lostAt = d.lostAt, bot = state ~= nil and not state.defense, kills0 = state and state.kills or 0, loot0 = state and state.lootValue or 0, xp0 = player:getExperience() }
 			Guard.players[pid] = g
 			logger.info("[Gerivia] conexão caída: {} (bot: {}, combate: {})", player:getName(), tostring(g.bot), tostring(inFight(player)))
 		end
@@ -146,6 +172,7 @@ function Guard.check(player)
 		if d.stopBot and Bot then
 			g.botStopped = true
 			g.killsEnd = state and state.kills
+			g.lootEnd = state and state.lootValue
 			Bot.stop(player, "sem conexão há " .. R.duration(os.time() - g.lostAt))
 		end
 		if d.startDefense and Bot then
