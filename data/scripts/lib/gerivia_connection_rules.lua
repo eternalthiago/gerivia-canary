@@ -7,15 +7,17 @@
 -- Agora, enquanto a conexão está caída:
 --   * com bot ligado: o bot continua caçando até `botMinutes`;
 --   * em combate sem bot: o modo defesa cura e revida no lugar, sem andar;
---   * fora de combate e sem bot: o personagem fica parado esperando o cliente até `graceSeconds`.
--- Passado o prazo, o servidor solta o personagem e o Canary tira do jogo assim que a luta acabar.
+--   * fora de combate e sem bot: o personagem espera o cliente por `idleAfterSeconds` e então
+--     entra sozinho na hunt idle (`autoIdle`), para seguir caçando sem o celular.
+-- Se a hunt idle não puder começar (stamina, ouro, limite da conta), vale o antigo: espera até
+-- `graceSeconds` e o Canary tira do jogo assim que a luta acabar.
 
 Gerivia = Gerivia or {}
 local R = {}
 Gerivia.ConnectionRules = R
 
--- c: config; info: { lostMs, hasClient, inFight, botActive, defenseActive, lostAt, calmSince }; t: agora (s)
--- Devolve { lost, lostAt, keep, stopBot, startDefense, stopDefense, calmSince, back }
+-- c: config; info: { lostMs, hasClient, inFight, botActive, defenseActive, lostAt, calmSince, idleFailed }; t: agora (s)
+-- Devolve { lost, lostAt, keep, stopBot, startDefense, stopDefense, calmSince, back, goIdle }
 function R.decide(c, info, t)
 	local out = {}
 	local lost = not info.hasClient or (info.lostMs or 0) >= c.lostAfterMs
@@ -46,7 +48,11 @@ function R.decide(c, info, t)
 			out.calmSince = nil
 		end
 	end
-	out.keep = bot or defense or lostFor < c.graceSeconds
+	local autoIdle = c.autoIdle and not info.idleFailed
+	if autoIdle and not bot and not defense and not info.inFight and lostFor >= (c.idleAfterSeconds or 120) then
+		out.goIdle = true
+	end
+	out.keep = bot or defense or autoIdle or lostFor < c.graceSeconds
 	return out
 end
 

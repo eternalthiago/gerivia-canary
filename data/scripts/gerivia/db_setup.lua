@@ -139,6 +139,48 @@ CREATE TABLE IF NOT EXISTS `gerivia_web_tickets` (
 
 	-- Sessões que ficaram abertas quando o servidor caiu ou reiniciou.
 	db.query(string.format("UPDATE `gerivia_bot_sessions` SET `status` = 'stopped', `ended_at` = `updated_at`, `stop_reason` = 'restart' WHERE `status` = 'running' AND `updated_at` <= %d", os.time()))
+	-- Hunt idle pelo site/app (idle_remote.lua): pedidos, áreas publicadas e estimativas por personagem
+	db.query([[
+CREATE TABLE IF NOT EXISTS `gerivia_idle_requests` (
+    `id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `player_id` int(11) NOT NULL,
+    `action` enum('start','stop') NOT NULL,
+    `area_id` varchar(32) NOT NULL DEFAULT '',
+    `hours` tinyint(3) UNSIGNED NOT NULL DEFAULT 0,
+    `status` enum('pending','done','failed') NOT NULL DEFAULT 'pending',
+    `message` varchar(500) NOT NULL DEFAULT '',
+    `created_at` int(11) UNSIGNED NOT NULL,
+    `done_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_idle_requests_pk` PRIMARY KEY (`id`),
+    INDEX `gerivia_idle_requests_status` (`status`, `id`),
+    INDEX `gerivia_idle_requests_player` (`player_id`, `id`),
+    CONSTRAINT `gerivia_idle_requests_players_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4]])
+	db.query([[
+CREATE TABLE IF NOT EXISTS `gerivia_idle_areas` (
+    `id` varchar(32) NOT NULL,
+    `sort` int(11) NOT NULL DEFAULT 0,
+    `name` varchar(100) NOT NULL,
+    `min_level` int(11) NOT NULL DEFAULT 0,
+    `rec_level` int(11) NOT NULL DEFAULT 0,
+    `supplies_per_hour` int(11) NOT NULL DEFAULT 0,
+    `creatures` varchar(255) NOT NULL DEFAULT '',
+    CONSTRAINT `gerivia_idle_areas_pk` PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4]])
+	db.query([[
+CREATE TABLE IF NOT EXISTS `gerivia_idle_estimates` (
+    `player_id` int(11) NOT NULL,
+    `area_id` varchar(32) NOT NULL,
+    `efficiency` int(11) NOT NULL DEFAULT 0,
+    `xp_hour` bigint(20) NOT NULL DEFAULT 0,
+    `gold_hour` bigint(20) NOT NULL DEFAULT 0,
+    `items_hour` bigint(20) NOT NULL DEFAULT 0,
+    `risky` tinyint(1) NOT NULL DEFAULT 0,
+    `updated_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_idle_estimates_pk` PRIMARY KEY (`player_id`, `area_id`),
+    CONSTRAINT `gerivia_idle_estimates_players_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4]])
 	return true
 end
 

@@ -130,10 +130,19 @@ function db.storeQuery(q)
 	if q:find("FROM `accounts`") then
 		local a = accounts[tonumber(q:match("`id` = (%d+)"))]
 		found = a and { creation = a.creation }
+	elseif q:find("COUNT%(%*%)") then
+		local c = 0
+		for _, r in ipairs(rows) do
+			if r.account_id == tonumber(acc) and r.status == "active" then
+				c = c + 1
+			end
+		end
+		found = { c = c }
 	elseif q:find("COUNT") then
 		local seen, c = {}, 0
 		for _, r in ipairs(rows) do
-			if r.ip == tonumber(ip) and r.status == "active" and not seen[r.account_id] then
+			local except = tonumber(q:match("`account_id` <> (%d+)"))
+			if r.ip == tonumber(ip) and r.status == "active" and not seen[r.account_id] and r.account_id ~= except then
 				seen[r.account_id] = true
 				c = c + 1
 			end
@@ -369,8 +378,12 @@ idle.onSay(p, "!idle", "bosque, 8")
 
 -- mesma conta, outro personagem: bloqueado
 local alt = newPlayer({ guid = 3, acc = 1, level = 30, bank = 10000, kvs = p.kvs })
+alt.premium, alt.vip = 0, false
 idle.onSay(alt, "!idle", "bosque, 2")
-check(alt.msgs[#alt.msgs]:find("já tem um personagem"), "uma hunt por conta")
+check(alt.msgs[#alt.msgs]:find("já tem um personagem"), "conta grátis: uma hunt por conta")
+alt.vip = true
+check(Gerivia.Idle.check(alt, "bosque", 2) ~= nil, "conta VIP: outro personagem da conta pode ir junto")
+alt.vip = false
 
 -- limite por IP: 2 contas
 local c3 = newPlayer({ guid = 4, acc = 3, level = 20, bank = 10000 })
@@ -462,6 +475,163 @@ function dayPlayer:isVip() return true end
 local previousRows=#rows
 idle.onSay(dayPlayer,"!idle","bosque, 24")
 check(#rows==previousRows+1 and rows[#rows].max_seconds==86400,"VIP inicia sessao offline de exatamente 24h")
+
+-- Hunt idle pelo site/app (idle_remote.lua): pedidos com o personagem fora do jogo
+do
+	local globals = {}
+	function GlobalEvent(name)
+		local e = { name = name }
+		function e:interval() end
+		function e:register()
+			globals[self.name] = self
+		end
+		return e
+	end
+	configKeys.STAMINA_SYSTEM = "staminaSystem"
+	Game = Game or {}
+	function Game.getOfflinePlayer(guid)
+		return players[guid]
+	end
+	local reqs, reqId, saved, lastlogout, rotation = {}, 1, {}, {}, {}
+	local baseQuery, baseStore = db.query, db.storeQuery
+	function db.query(q)
+		if q:find("`gerivia_idle_requests`") and q:find("^UPDATE") then
+			local st, msg, id = q:match("`status` = '(%w+)', `message` = '(.-)', `done_at` = %d+ WHERE `id` = (%d+)")
+			local r = reqs[tonumber(id)]
+			if r and r.status == "pending" then
+				r.status, r.message = st, msg
+			end
+			return true
+		elseif q:find("^UPDATE `players` SET `lastlogout`") then
+			local t, id = q:match("= (%d+) WHERE `id` = (%d+)")
+			lastlogout[tonumber(id)] = tonumber(t)
+			return true
+		elseif q:find("gerivia_idle_estimates") or q:find("gerivia_idle_areas") then
+			return true
+		end
+		return baseQuery(q)
+	end
+	function db.storeQuery(q)
+		if q:find("FROM `gerivia_idle_requests`") then
+			local list = {}
+			for _, r in pairs(reqs) do
+				if r.status == "pending" then
+					list[#list + 1] = r
+				end
+			end
+			table.sort(list, function(x, y)
+				return x.id < y.id
+			end)
+			if #list == 0 then
+				return false
+			end
+			local cur = { i = 1, list = list }
+			results[nextRes] = setmetatable({}, { __index = function(_, k)
+				return cur.list[cur.i][k]
+			end })
+			results[nextRes].__cur = cur
+			nextRes = nextRes + 1
+			return nextRes - 1
+		elseif q:find("SELECT `lastip` FROM `players`") then
+			results[nextRes] = { lastip = 77 }
+			nextRes = nextRes + 1
+			return nextRes - 1
+		elseif q:find("FROM `gerivia_bot_rotation`") then
+			local st = rotation[tonumber(q:match("`account_id` = (%d+)"))]
+			if not st then
+				return false
+			end
+			results[nextRes] = { status = st }
+			nextRes = nextRes + 1
+			return nextRes - 1
+		end
+		return baseStore(q)
+	end
+	local baseNext = Result.next
+	function Result.next(id)
+		local r = results[id]
+		local cur = r and rawget(r, "__cur")
+		if cur then
+			cur.i = cur.i + 1
+			return cur.i <= #cur.list
+		end
+		return baseNext and baseNext(id) or false
+	end
+	dofile(root .. "/gerivia/idle_remote.lua")
+	local tick = globals.GeriviaIdleRemote
+	local function ask(acc, pid, action, area, hours)
+		reqs[reqId] = { id = reqId, account_id = acc, player_id = pid, action = action, area_id = area or "", hours = hours or 0, created_at = now, status = "pending" }
+		reqId = reqId + 1
+		tick.onThink(5000)
+		return reqs[reqId - 1]
+	end
+	local function offline(o)
+		accounts[o.acc] = accounts[o.acc] or { creation = now - 40 * 86400 }
+		local pl = newPlayer(o)
+		pl.removed = true
+		pl.lastLogout = now - 3 * 3600
+		function pl:getLastLogout()
+			return self.lastLogout
+		end
+		function pl:saveNow()
+			saved[self.guid] = (saved[self.guid] or 0) + 1
+			return true
+		end
+		return pl
+	end
+
+	-- conta grátis: um personagem vai, o segundo não
+	local r1 = offline({ guid = 90, acc = 90, level = 30, bank = 10000, stamina = 2000 })
+	local r2 = offline({ guid = 91, acc = 90, level = 30, bank = 10000, stamina = 2000 })
+	local q = ask(90, 90, "start", "bosque", 2)
+	check(q.status == "done", "site: inicia hunt com o personagem fora do jogo (" .. tostring(q.message) .. ")")
+	check(r1.bank == 10000 - 600, "site: cobra os supplies do banco")
+	check(r1.stamina == 2056, "site: conta a stamina recuperada fora do jogo antes de partir")
+	check(lastlogout[90] == now and saved[90] == 1, "site: salva o personagem e marca o início")
+	check(rows[#rows].player_id == 90 and rows[#rows].status == "active" and rows[#rows].ip == 77, "site: hunt ativa com o último IP")
+	q = ask(90, 91, "start", "bosque", 2)
+	check(q.status == "failed" and q.message:find("já tem um personagem"), "site: conta grátis só com 1 em idle")
+	q = ask(90, 90, "start", "bosque", 2)
+	check(q.status == "failed" and q.message:find("já está em hunt"), "site: personagem já em hunt recusa")
+	q = ask(91, 90, "start", "bosque", 2)
+	check(q.status == "failed" and q.message:find("não encontrado"), "site: personagem de outra conta recusa")
+
+	-- conta VIP: todos os personagens juntos
+	local v1 = offline({ guid = 92, acc = 92, level = 30, bank = 10000, stamina = 2520, vip = true })
+	local v2 = offline({ guid = 93, acc = 92, level = 30, bank = 10000, stamina = 2520, vip = true })
+	local v3 = offline({ guid = 94, acc = 92, level = 30, bank = 10000, stamina = 2520, vip = true })
+	check(ask(92, 92, "start", "bosque", 3).status == "done" and ask(92, 93, "start", "bosque", 3).status == "done", "site: VIP põe 2 personagens juntos")
+	-- o IP 77 já tem 2 contas: a terceira conta no mesmo IP é barrada, mas a mesma conta VIP não conta de novo
+	check(ask(92, 94, "start", "bosque", 3).status == "done", "site: VIP põe o 3º personagem (mesma conta no IP)")
+	local o1 = offline({ guid = 95, acc = 95, level = 30, bank = 10000, stamina = 2520 })
+	q = ask(95, 95, "start", "bosque", 2)
+	check(q.status == "failed" and q.message:find("Limite"), "site: limite de contas por IP vale")
+
+	-- personagem no jogo e revezamento ligado
+	local on = offline({ guid = 96, acc = 96, level = 30, bank = 10000, stamina = 2520 })
+	on.removed = false
+	q = ask(96, 96, "start", "bosque", 2)
+	check(q.status == "failed" and q.message:find("no jogo"), "site: personagem online não é mexido")
+	on.removed = true
+	rotation[96] = "running"
+	q = ask(96, 96, "start", "bosque", 2)
+	check(q.status == "failed" and q.message:find("revezamento"), "site: revezamento ligado bloqueia")
+
+	-- resgatar: entrega na hora, sem logar
+	now = now + 3600
+	local xp0, bank0 = r1.xp, r1.bank
+	q = ask(90, 90, "stop", nil, nil)
+	check(q.status == "done" and q.message:find("Hunt idle em"), "site: resgata a hunt (" .. tostring(q.message) .. ")")
+	check(r1.xp > xp0 and r1.bank > bank0, "site: XP e ouro entregues fora do jogo")
+	check(r1.stamina == 2056 - 60, "site: stamina gravada direto (1 h de hunt)")
+	check(lastlogout[90] == now and saved[90] == 2, "site: salva e zera a recuperação de stamina")
+	check(ask(90, 90, "stop").status == "failed", "site: resgatar sem hunt recusa")
+	-- pedido velho expira
+	reqs[reqId] = { id = reqId, account_id = 90, player_id = 91, action = "start", area_id = "bosque", hours = 1, created_at = now - 3600, status = "pending" }
+	reqId = reqId + 1
+	tick.onThink(5000)
+	check(reqs[reqId - 1].status == "failed", "site: pedido velho expira")
+end
 
 print(string.format("%d/%d verificações de integração passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)
