@@ -971,11 +971,11 @@ for _, sp in ipairs(stt.options.attackSpells) do
 	end
 end
 check(not onlyUsable, "catalogo permite preparar magias indisponiveis")
-for _,sp in ipairs(stt.options.attackSpells) do if sp.words=="exori vis" then check(sp.available==false and sp.problem~=nil,"catalogo marca requisitos nao atendidos") end end
+for _,sp in ipairs(stt.options.attackSpells) do if sp.words=="exori vis" then check(not sp.available,"catalogo marca requisitos nao atendidos") end end
 -- painel do cliente: aba Hunt, guerra e barra do bot
 check(type(stt.options.itemIds) == "table" and stt.options.itemIds["great health potion"] == 239 and stt.options.itemIds["ham"] == 3582, "opções: ids dos itens para os ícones da barra")
 check(type(stt.options.foods) == "table" and #stt.options.foods > 0 and type(stt.options.nearbyGuilds) == "table", "opções: comidas e guilds da tela")
-check(stt.options.privateRoom == "" and #stt.options.privateRooms == 0, "sem VIP: nenhuma sala privada oferecida")
+check(stt.options.privateRoom == "" and #lastHud("rooms").rooms == 0, "sem VIP: nenhuma sala privada oferecida")
 check(type(stt.food) == "number" and stt.runes == nil, "status: comida na mochila; runa só com runa escolhida")
 say({ a = "set", k = "eatEnabled", v = false })
 check(Gerivia.Bot.getSettings(h).eatEnabled == 0 and lastHud("state").settings.eatEnabled == false, "HUD desliga o comer sozinho")

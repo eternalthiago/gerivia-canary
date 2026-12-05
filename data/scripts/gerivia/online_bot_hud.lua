@@ -28,11 +28,34 @@ local function nowMs()
 	return systemTime()
 end
 
+local MAX_MESSAGE = 60000
+
 function Hud.send(player, msg)
 	if not hudCfg().enabled or not player.sendExtendedOpcode then
 		return false
 	end
-	return player:sendExtendedOpcode(hudCfg().opcode, Gerivia.toJson(msg))
+	local json = Gerivia.toJson(msg)
+	-- o Canary só manda até ~65 KB por mensagem; acima disso o cliente não recebe nada.
+	-- No state, tira as listas maiores (o painel continua funcionando sem elas).
+	if #json > MAX_MESSAGE and msg.t == "state" and type(msg.options) == "table" then
+		for _, k in ipairs({ "sellable", "trainSpells", "supplyStatus", "itemIds", "attackSpells" }) do
+			if msg.options[k] ~= nil then
+				msg.options[k] = nil
+				json = Gerivia.toJson(msg)
+				if #json <= MAX_MESSAGE then
+					break
+				end
+			end
+		end
+	end
+	if #json > MAX_MESSAGE then
+		logger.error(string.format("[Bot HUD] mensagem %s de %d bytes para %s passou do limite", tostring(msg.t), #json, player:getName()))
+		if msg.t ~= "error" then
+			return Hud.send(player, { t = "error", text = "Painel do bot: dados grandes demais. Avise o suporte." })
+		end
+		return false
+	end
+	return player:sendExtendedOpcode(hudCfg().opcode, json)
 end
 
 local function sendError(player, text, action)
@@ -64,6 +87,35 @@ end
 
 -- Opções que o HUD pode oferecer (só o que o jogador consegue usar) ---------------
 
+-- a magia é da vocação do personagem? (spell:vocation() = { "Sorcerer;true", ... })
+local function spellForVocation(spell, player)
+	local ok, vocs = pcall(function() return spell:vocation() end)
+	if not ok or type(vocs) ~= "table" then
+		return true
+	end
+	local voc = player:getVocation()
+	local names = {}
+	local v = voc
+	for _ = 1, 3 do
+		if not v then
+			break
+		end
+		names[#names + 1] = v:getName():lower()
+		v = v.getDemotion and v:getDemotion() or nil
+	end
+	local any = false
+	for _, entry in pairs(vocs) do
+		any = true
+		local name = tostring(entry):lower():gsub(";.*$", "")
+		for _, n in ipairs(names) do
+			if name == n then
+				return true
+			end
+		end
+	end
+	return not any
+end
+
 local function knownSpells(player, group)
     local out, seen, known = {}, {}, {}
     local learned=player:getInstantSpells() or {}
@@ -74,9 +126,13 @@ local function knownSpells(player, group)
         local words=spell:words()
         if not words or words=='' or seen[words] then return end
         seen[words]=true
-        out[#out+1]={name=spell:name(),words=words,level=spell:level() or 0,
-            available=Bot.canUseSpell(player,words,known),
-            problem=not Bot.canUseSpell(player,words,known) and 'Requisitos de nivel, vocacao, VIP ou aprendizado nao atendidos' or nil}
+        local available=Bot.canUseSpell(player,words,known)
+        -- o estado tem limite de 64 KB: magia de outra vocação fica de fora e o texto do
+        -- motivo não vai mais (o cliente mostra "Indisponivel agora; pode configurar")
+        if not available and not spellForVocation(spell, player) then return end
+        local spellName=spell:name()
+        out[#out+1]={name=spellName~=words and spellName or nil,words=words,level=spell:level() or 0,
+            available=available or nil}
     end
     for _,name in ipairs(Gerivia.AutoSpells and Gerivia.AutoSpells.names or {}) do add(name) end
     for _,sp in ipairs(learned) do add(sp.words) end
@@ -225,7 +281,7 @@ local function options(player)
             end
             return out
         end)(),
-		privateRooms = privateRooms(player),
+		privateRooms = nil, -- vai separado em {"t":"rooms"} (limite de 64 KB por mensagem)
 		privateRoom = Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player) and Gerivia.PrivateHunt.chosen(player).id or "",
 		privateDifficulty = (function()
 			local PH = Gerivia.PrivateHunt
@@ -471,6 +527,26 @@ function Hud.sendState(player)
 			end
 		end
 	end
+	Hud.sendRooms(player, msg.options)
+	return Hud.send(player, msg)
+end
+
+-- salas privadas com os cartões (monstros e loot), fora do state por causa do tamanho.
+-- Só manda de novo quando mudou (vagas, sala escolhida, dificuldade).
+Hud.lastRooms = Hud.lastRooms or {}
+function Hud.sendRooms(player, options)
+	local msg = {
+		t = "rooms",
+		rooms = privateRooms(player),
+		privateRoom = options and options.privateRoom or "",
+		privateDifficulty = options and options.privateDifficulty or "",
+		difficulties = options and options.difficulties or {},
+	}
+	local json = Gerivia.toJson(msg)
+	if Hud.lastRooms[player:getId()] == json then
+		return true
+	end
+	Hud.lastRooms[player:getId()] = json
 	return Hud.send(player, msg)
 end
 
@@ -897,6 +973,9 @@ function Hud.handle(player, buffer)
 	local a = msg.a
 	if a == "hello" or a == "get" then
 		Hud.clients[player:getId()] = true
+		if a == "hello" then
+			Hud.lastRooms[player:getId()] = nil
+		end
 		return Hud.sendState(player)
 	elseif a == "bye" then
 		Hud.clients[player:getId()] = nil
@@ -1050,6 +1129,7 @@ function logout.onLogout(player)
 	Hud.clients[player:getId()] = nil
 	Hud.rate[player:getId()] = nil
 	Hud.rotationOpen[player:getId()] = nil
+	Hud.lastRooms[player:getId()] = nil
 	return true
 end
 logout:register()
