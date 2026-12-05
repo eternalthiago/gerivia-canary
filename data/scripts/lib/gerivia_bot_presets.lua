@@ -19,6 +19,17 @@ Gerivia.BotPresets = {
 		[9] = { "exura gran tio", "exura gran", "exura", "exura infir" },
 	},
 
+	-- Cura em camadas (05/12, pedido do Thiago): magia leve com a vida um pouco baixa e a
+	-- forte (a melhor de healSpells) mais embaixo. Ex.: exura gran 85% e exura vita 45%;
+	-- knight exura ico 85% e exura gran ico 50%.
+	lightHealSpells = {
+		[1] = { "exura gran", "exura", "exura infir" },
+		[2] = { "exura gran", "exura", "exura infir" },
+		[3] = { "exura san", "exura gran", "exura", "exura infir" },
+		[4] = { "exura ico", "exura infir ico" },
+		[9] = { "exura gran", "exura", "exura infir" },
+	},
+
 	-- Magias de ataque num alvo só.
 	single = {
 		[1] = {
@@ -135,6 +146,8 @@ Gerivia.BotPresets = {
 		[4] = { spell = 85, potion = 45, mana = 20 },
 		[9] = { spell = 80, potion = 45, mana = 30 },
 	},
+	-- % de vida da magia forte (a leve usa heal[voc].spell).
+	heavyHeal = { [1] = 45, [2] = 45, [3] = 50, [4] = 55, [9] = 50 },
 	-- Hunt "puxada" para o nível (personagem até X níveis acima do mínimo): cura mais cedo.
 	hardMargin = 15,
 	hardExtra = 10,
