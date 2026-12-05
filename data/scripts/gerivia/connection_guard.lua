@@ -37,7 +37,7 @@ local function welcomeBack(player, g)
 		what = "Seu personagem ficou esperando no mesmo lugar."
 	end
 	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Conexão] Sua conexão caiu por %s. %s", R.duration(lostFor), what))
-	logger.info("[Gerivia] conexão voltou: {} após {} s (bot: {}, mortes: {}, xp: {})", player:getName(), lostFor, tostring(g.bot), kills, xp)
+	logger.info("[Gerivia] conexão voltou: {} após {} s (bot: {}, mortes: {}, xp: {}, fase: {}, modo: {}, pausado: {})", player:getName(), lostFor, tostring(g.bot), kills, xp, tostring(state and state.phase), tostring(state and state.mode), tostring(state and state.paused))
 	if g.bot and lostFor >= 60 then
 		local text = table.concat({
 			"Resumo enquanto você esteve fora",
