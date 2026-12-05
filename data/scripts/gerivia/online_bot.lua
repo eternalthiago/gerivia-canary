@@ -447,6 +447,10 @@ local function healthPercent(c)
 	return c:getHealth() * 100 / math.max(1, c:getMaxHealth())
 end
 
+local function economyCfg()
+	return cfg().economy or {}
+end
+
 local function manaPercent(p)
 	return p:getMana() * 100 / math.max(1, p:getMaxMana())
 end
@@ -516,14 +520,43 @@ local function eat(player, state, s)
 end
 Bot.eat = eat
 
+-- Poupar poção: com a vida acima do limite de emergência, a magia de cura (que só gasta mana)
+-- vem antes da poção de vida. Antes a regra da poção vinha primeiro e o bot bebia poção
+-- mesmo podendo curar com magia (82 gp por ciclope nos dados de produção).
+local function healSpellFirst(player, state, rules, hp)
+	local e = economyCfg()
+	if hp < (e.potionEmergencyPct or 35) or nowMs() < state.nextHealSpell or not player.castSpellByWords then
+		return false
+	end
+	for _, rule in ipairs(rules) do
+		if rule.kind == "spell" and rule.enabled and hp < rule.pct and Bot.canUseSpell(player, rule.name) then
+			state.nextHealSpell = nowMs() + cfg().spellAttemptMs
+			return player:castSpellByWords(rule.name) and true or false
+		end
+	end
+	return false
+end
+
+-- Poção de mana fora de luta: sem monstro por perto a mana volta sozinha; só bebe bem mais baixo.
+local function manaLimit(player, state, pct)
+	if Bot.inFight and not Bot.inFight(player, state) then
+		return math.max(5, pct - (economyCfg().idleManaDrop or 20))
+	end
+	return pct
+end
+Bot.manaLimit = manaLimit
+
 local function heal(player, state, s)
     local hp = healthPercent(player)
     local rules = Bot.parseHealRules(s.healRules)
     if #rules > 0 then
+        if healSpellFirst(player, state, rules, hp) then
+            return
+        end
         for _, rule in ipairs(rules) do
             local mana = rule.kind == 'mana'
             if rule.enabled and (mana and s.manaEnabled ~= 0 or not mana and s.healEnabled ~= 0)
-                and (mana and manaPercent(player) or hp) < rule.pct then
+                and (mana and manaPercent(player) or hp) < (mana and manaLimit(player, state, rule.pct) or rule.pct) then
                 if rule.kind == 'spell' then
                     if nowMs() >= state.nextHealSpell and player.castSpellByWords
                         and Bot.canUseSpell(player,rule.name) then
@@ -545,7 +578,7 @@ local function heal(player, state, s)
 	end
 	if s.healEnabled ~= 0 and hp < s.healAt then
 		usePotion(player, state, s.healPotion, false)
-	elseif s.manaEnabled ~= 0 and manaPercent(player) < s.manaAt then
+	elseif s.manaEnabled ~= 0 and manaPercent(player) < manaLimit(player, state, s.manaAt) then
 		usePotion(player, state, s.manaPotion, true)
 	end
 end
@@ -974,6 +1007,14 @@ local function nearbyMonsters(player, radius)
 end
 Bot.nearbyMonsters = nearbyMonsters
 
+-- Em luta: com alvo ou monstro por perto (usado para não beber poção de mana à toa).
+function Bot.inFight(player, state)
+	if player:getTarget() then
+		return true
+	end
+	return #nearbyMonsters(player, (cfg().economy or {}).fightRadius or 7) > 0
+end
+
 -- Posição no combate: fora da linha de quem solta beam/onda -----------------------------
 -- Gerivia.BotLineMonsters (lib/gerivia_bot_line_monsters.lua, gerado do datapack) traz os
 -- ataques com length/spread. No Canary a área começa um sqm à frente do monstro, na direção
@@ -1368,6 +1409,12 @@ local function castAttack(player, state, s, target, others)
 	local spells = splitCached(s.attackSpells)
 	if Bot.orderByElement and (tonumber(s.smartElement) or 0) ~= 0 and target:isMonster() then
 		spells = Bot.orderByElement(spells, target) -- melhor elemento contra este monstro primeiro
+	end
+	-- knight, paladin e monk: magia de ataque de alvo único não gasta a mana guardada para curar
+	-- (senão a mana acaba no ataque e o bot compra/bebe poção de mana para bater)
+	local keep = (economyCfg().keepManaVocations or {})[vocationBase(player)]
+	if keep and (tonumber(s.manaAt) or 0) > 0 and manaPercent(player) < (tonumber(s.manaAt) or 0) + keep then
+		return
 	end
 	for _, words in ipairs(spells) do
 		local need, avoid = Bot.spellRule(s, words)

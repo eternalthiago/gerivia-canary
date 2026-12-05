@@ -128,11 +128,12 @@ Gerivia.BotPresets = {
 
 	-- Cura: % de vida para a magia e para a poção, % de mana para a poção de mana.
 	heal = {
-		[1] = { spell = 85, potion = 45, mana = 60 },
-		[2] = { spell = 85, potion = 45, mana = 60 },
-		[3] = { spell = 80, potion = 50, mana = 45 },
-		[4] = { spell = 85, potion = 55, mana = 30 },
-		[9] = { spell = 80, potion = 50, mana = 40 },
+		-- 05/12: poção mais baixa (a magia cura antes; poção é para emergência)
+		[1] = { spell = 85, potion = 40, mana = 45 },
+		[2] = { spell = 85, potion = 40, mana = 45 },
+		[3] = { spell = 80, potion = 45, mana = 35 },
+		[4] = { spell = 85, potion = 45, mana = 20 },
+		[9] = { spell = 80, potion = 45, mana = 30 },
 	},
 	-- Hunt "puxada" para o nível (personagem até X níveis acima do mínimo): cura mais cedo.
 	hardMargin = 15,
