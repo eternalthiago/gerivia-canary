@@ -4,6 +4,13 @@
 --   !idle <área>, <horas> inicia a hunt e desloga o personagem
 -- O resultado é calculado no próximo login (ver evento GeriviaIdleLogin abaixo).
 
+-- janela só de leitura (lib/gerivia_text.lua manda em Latin-1 para o cliente não abrir "Editar texto")
+local function showReadOnlyText(p, text)
+	if Gerivia.Text and Gerivia.Text.show then
+		return Gerivia.Text.show(p, 2160, text)
+	end
+	return p:showTextDialog(2160, text)
+end
 local function cfg()
 	return Gerivia.Config.idle
 end
@@ -92,7 +99,7 @@ local function listAreas(player)
 		end
 	end
 	lines[#lines + 1] = "Use: !idle <área>, <horas>   ex.: !idle bosque, 8"
-	player:showTextDialog(2160, table.concat(lines, "\n"))
+	showReadOnlyText(player, table.concat(lines, "\n"))
 end
 
 -- Confere se o personagem pode partir agora. Retorna area, horas e custo, ou nil e o motivo.
@@ -414,7 +421,7 @@ function loginEvent.onLogin(player)
 		addEvent(function()
 			local p = Player(pid)
 			if p then
-				p:showTextDialog(2160, text)
+				showReadOnlyText(p, text)
 			end
 		end, 2500)
 	end

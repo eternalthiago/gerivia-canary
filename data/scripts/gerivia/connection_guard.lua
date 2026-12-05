@@ -5,6 +5,13 @@
 
 Gerivia = Gerivia or {}
 Gerivia.ConnectionGuard = Gerivia.ConnectionGuard or { players = {} }
+-- janela só de leitura (lib/gerivia_text.lua manda em Latin-1 para o cliente não abrir "Editar texto")
+local function showReadOnlyText(p, text)
+	if Gerivia.Text and Gerivia.Text.show then
+		return Gerivia.Text.show(p, 2160, text)
+	end
+	return p:showTextDialog(2160, text)
+end
 local Guard = Gerivia.ConnectionGuard
 local R = Gerivia.ConnectionRules
 
@@ -52,7 +59,7 @@ local function welcomeBack(player, g)
 		addEvent(function()
 			local p = Player(pid)
 			if p then
-				p:showTextDialog(2160, text)
+				showReadOnlyText(p, text)
 			end
 		end, 1500)
 	end

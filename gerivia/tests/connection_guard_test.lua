@@ -3,6 +3,7 @@
 local root = arg[1] or "data/scripts"
 dofile(root .. "/lib/gerivia_bot_config.lua")
 dofile(root .. "/lib/gerivia_connection_rules.lua")
+dofile(root .. "/lib/gerivia_text.lua")
 local R = Gerivia.ConnectionRules
 local c = Gerivia.BotConfig.connection
 local ok, fail = 0, 0
@@ -156,6 +157,16 @@ check(P.held, "guard: bot ligado, caiu e segue segurado")
 Gerivia.Bot.active[P:getId()].kills = 17; P.xp = 4000
 now = now + 200; P.client = true; think(1000)
 check(dialogs[1] and dialogs[1]:find("Criaturas mortas pelo bot: 12") and dialogs[1]:find("+3000", 1, true), "guard: janela com mortes e XP do período fora")
+
+-- janela só de leitura: texto vai em Latin-1 e sem permissão de escrever
+local T = Gerivia.Text
+check(T.latin1("Experiência +3000 ção") == "Experi\234ncia +3000 \231\227o", "texto: UTF-8 vira Latin-1")
+check(T.latin1("abc") == "abc" and T.latin1("x \226\128\148 y") == "x ? y", "texto: ASCII igual, fora do Latin-1 vira ?")
+check(T.latin1("j\225 Latin-1") == "j\225 Latin-1", "texto: Latin-1 inválido como UTF-8 fica igual")
+local sent
+T.show({ showTextDialog = function(_, id, t, w) sent = { id, t, w } end }, 2160, "Resumo é")
+check(sent[1] == 2160 and sent[2] == "Resumo \233" and sent[3] == false, "texto: janela só de leitura")
+check(dialogs[1]:find("Experi\234ncia", 1, true), "guard: janela do bot chega em Latin-1")
 
 print(string.format("connection_guard: %d ok, %d falhas", ok, fail))
 os.exit(fail == 0 and 0 or 1)
