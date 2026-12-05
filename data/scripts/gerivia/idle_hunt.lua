@@ -35,12 +35,13 @@ local function activeHunt(guid)
 	return row
 end
 
-local function countActiveByIp(ip)
+-- Outras contas (fora a do personagem) com hunt idle ativa neste IP.
+local function countActiveByIp(ip, exceptAccountId)
 	if ip == 0 then
 		return 0
 	end
 	local count = 0
-	local resultId = db.storeQuery("SELECT COUNT(DISTINCT `account_id`) AS `c` FROM `idle_hunts` WHERE `ip` = " .. ip .. " AND `status` = 'active'")
+	local resultId = db.storeQuery("SELECT COUNT(DISTINCT `account_id`) AS `c` FROM `idle_hunts` WHERE `ip` = " .. ip .. " AND `status` = 'active' AND `account_id` <> " .. (exceptAccountId or 0))
 	if resultId then
 		count = Result.getNumber(resultId, "c")
 		Result.free(resultId)
@@ -48,13 +49,23 @@ local function countActiveByIp(ip)
 	return count
 end
 
-local function accountHasActive(accountId)
-	local resultId = db.storeQuery("SELECT 1 FROM `idle_hunts` WHERE `account_id` = " .. accountId .. " AND `status` = 'active' LIMIT 1")
+local function countActiveByAccount(accountId)
+	local count = 0
+	local resultId = db.storeQuery("SELECT COUNT(*) AS `c` FROM `idle_hunts` WHERE `account_id` = " .. accountId .. " AND `status` = 'active'")
 	if resultId then
+		count = Result.getNumber(resultId, "c")
 		Result.free(resultId)
-		return true
 	end
-	return false
+	return count
+end
+
+-- Quantos personagens da conta podem estar em hunt idle ao mesmo tempo.
+local function accountLimit(player)
+	local c = cfg()
+	if player:isVip() then
+		return c.vipMaxActivePerAccount or c.maxActivePerAccount or 1 -- 0 = sem limite
+	end
+	return c.maxActivePerAccount or 1
 end
 
 local function snapshotOf(player)
@@ -85,7 +96,9 @@ local function listAreas(player)
 end
 
 -- Confere se o personagem pode partir agora. Retorna area, horas e custo, ou nil e o motivo.
-local function checkStart(player, areaId, hours)
+-- opts.remote: pedido do site com o personagem fora do jogo (sem zona protegida; opts.ip = último IP).
+local function checkStart(player, areaId, hours, opts)
+	opts = opts or {}
 	local c = cfg()
 	local area = Gerivia.getIdleArea(areaId)
 	if not area then
@@ -99,13 +112,20 @@ local function checkStart(player, areaId, hours)
 	if hours < 1 or hours > maxHours then
 		return nil, "Escolha entre 1 e " .. maxHours .. " horas."
 	end
-	if not player:getTile():hasFlag(TILESTATE_PROTECTIONZONE) or player:isPzLocked() then
+	if not opts.remote and (not player:getTile():hasFlag(TILESTATE_PROTECTIONZONE) or player:isPzLocked()) then
 		return nil, "Você precisa estar em zona protegida e sem combate recente."
 	end
-	if accountHasActive(player:getAccountId()) then
-		return nil, "Esta conta já tem um personagem em hunt idle."
+	if activeHunt(player:getGuid()) then
+		return nil, "Este personagem já está em hunt idle."
 	end
-	if countActiveByIp(player:getIp()) >= c.maxActiveHuntsPerIp then
+	local limit = accountLimit(player)
+	if limit > 0 and countActiveByAccount(player:getAccountId()) >= limit then
+		if limit == 1 then
+			return nil, "Esta conta já tem um personagem em hunt idle."
+		end
+		return nil, "Esta conta já tem " .. limit .. " personagens em hunt idle."
+	end
+	if countActiveByIp(opts.ip or player:getIp(), player:getAccountId()) + 1 > c.maxActiveHuntsPerIp then
 		return nil, "Limite de hunts idle simultâneas para esta conexão atingido."
 	end
 	if player:getStamina() < 60 then
@@ -119,16 +139,24 @@ local function checkStart(player, areaId, hours)
 end
 
 -- group (opcional): { id, xp, loot } da hunt em grupo.
-local function startHunt(player, areaId, hours, group)
-	local area, h, cost = checkStart(player, areaId, hours)
+-- opts.remote: pedido do site com o personagem fora do jogo (quem chama salva o personagem).
+-- Devolve true, ou false e o motivo.
+local function startHunt(player, areaId, hours, group, opts)
+	opts = opts or {}
+	local area, h, cost = checkStart(player, areaId, hours, opts)
 	if not area then
-		player:sendCancelMessage(h)
-		return false
+		if not opts.remote then
+			player:sendCancelMessage(h)
+		end
+		return false, h
 	end
 	hours = h
 	if not player:removeMoneyBank(cost) then
-		player:sendCancelMessage("Você precisa de " .. cost .. " gp (mochila ou banco) para os supplies.")
-		return false
+		local why = "Você precisa de " .. cost .. " gp (mochila ou banco) para os supplies."
+		if not opts.remote then
+			player:sendCancelMessage(why)
+		end
+		return false, why
 	end
 
 	local snap = snapshotOf(player)
@@ -138,11 +166,16 @@ local function startHunt(player, areaId, hours, group)
 		snap.groupLoot = group.loot
 	end
 	local seed = math.random(1, 2147483646)
-	db.query(string.format("INSERT INTO `idle_hunts` (`player_id`, `account_id`, `area_id`, `started_at`, `max_seconds`, `supplies_cost`, `rng_seed`, `ip`, `snapshot`) VALUES (%d, %d, %s, %d, %d, %d, %d, %d, %s)", player:getGuid(), player:getAccountId(), db.escapeString(area.id), os.time(), hours * 3600, cost, seed, player:getIp(), db.escapeString(Gerivia.encodeSnapshot(snap))))
-	logger.info("[GeriviaIdle] {} iniciou {} por {}h (custo {}){}", player:getName(), area.id, hours, cost, group and (" em grupo " .. group.id) or "")
+	db.query(string.format("INSERT INTO `idle_hunts` (`player_id`, `account_id`, `area_id`, `started_at`, `max_seconds`, `supplies_cost`, `rng_seed`, `ip`, `snapshot`) VALUES (%d, %d, %s, %d, %d, %d, %d, %d, %s)", player:getGuid(), player:getAccountId(), db.escapeString(area.id), os.time(), hours * 3600, cost, seed, opts.ip or player:getIp(), db.escapeString(Gerivia.encodeSnapshot(snap))))
+	logger.info("[GeriviaIdle] {} iniciou {} por {}h (custo {}){}{}", player:getName(), area.id, hours, cost, group and (" em grupo " .. group.id) or "", opts.remote and " pelo site" or "")
 	if (snap.boost or 0) > 0 then
 		Gerivia.Boosts.setIdlePending(player, 0) -- o boost vai junto com esta hunt
-		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Hunt idle turbinada: +%d%% de XP, ouro e itens nesta hunt.", snap.boost))
+		if not opts.remote then
+			player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Hunt idle turbinada: +%d%% de XP, ouro e itens nesta hunt.", snap.boost))
+		end
+	end
+	if opts.remote then
+		return true, string.format("%s partiu para %s por até %d h (supplies %d gp).", player:getName(), area.name, hours, cost)
 	end
 
 	if group then
@@ -245,26 +278,25 @@ local function finish(row, status, result)
 	db.query(string.format("UPDATE `idle_hunts` SET `status` = %s, `finished_at` = %d, `result` = %s WHERE `id` = %d", db.escapeString(status), os.time(), db.escapeString(Gerivia.toJson(result)), row.id))
 end
 
-local loginEvent = CreatureEvent("GeriviaIdleLogin")
-
-function loginEvent.onLogin(player)
-	local row = activeHunt(player:getGuid())
-	if not row then
-		return true
-	end
+-- Calcula e entrega o resultado da hunt ativa. Usado no login e no resgate pelo site.
+-- opts.offline: personagem fora do jogo (stamina gravada direto; quem chama salva).
+-- Devolve a lista de mensagens (a primeira é o resumo) e o status ('done' ou 'cancelled').
+local function deliver(player, row, opts)
+	opts = opts or {}
 	local c = cfg()
 	local area = Gerivia.getIdleArea(row.areaId)
 	local elapsed = os.time() - row.startedAt
+	local msgs = {}
 
 	if not area or elapsed < c.minMinutes * 60 then
 		player:setBankBalance(player:getBankBalance() + row.suppliesCost)
 		finish(row, "cancelled", { reason = area and "too_short" or "unknown_area", refund = row.suppliesCost })
-		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "Hunt idle cancelada (menos de " .. c.minMinutes .. " minutos). Supplies devolvidos ao banco.")
+		msgs[1] = "Hunt idle cancelada (menos de " .. c.minMinutes .. " minutos). Supplies devolvidos ao banco."
 		local boost = tonumber(Gerivia.decodeSnapshot(row.snapshot).boost) or 0
 		if boost > 0 and Gerivia.Boosts then
 			Gerivia.Boosts.setIdlePending(player, boost) -- devolve o boost para a próxima hunt
 		end
-		return true
+		return msgs, "cancelled"
 	end
 
 	local snap = Gerivia.decodeSnapshot(row.snapshot)
@@ -286,29 +318,28 @@ function loginEvent.onLogin(player)
 	player:addExperience(res.xp, true)
 	player:setBankBalance(player:getBankBalance() + res.gold + res.suppliesRefund + goldFromMissing)
 
-	-- Stamina: sem regeneração offline durante a hunt. Aplicado depois dos outros
-	-- eventos de login (o RegenerateStamina do Canary também roda no login).
-	local pid = player:getId()
+	-- Stamina: sem regeneração offline durante a hunt.
 	local finalStamina = math.max(0, (snap.stamina or 0) - res.staminaUsed)
-	addEvent(function()
-		local p = Player(pid)
-		if p then
-			p:setStamina(finalStamina)
-		end
-	end, 100)
+	if opts.offline then
+		player:setStamina(finalStamina)
+	else
+		-- Aplicado depois dos outros eventos de login (o RegenerateStamina do Canary também roda no login).
+		local pid = player:getId()
+		addEvent(function()
+			local p = Player(pid)
+			if p then
+				p:setStamina(finalStamina)
+			end
+		end, 100)
+	end
 
 	finish(row, "done", res)
-	-- a hunt já está "done" no banco: salva logo o personagem com a XP, o gold e os itens
-	-- (se o servidor caísse antes do próximo save, o resultado da hunt se perdia)
-	if player.save then
-		player:save()
-	end
 
 	local msg = string.format("Hunt idle em %s: %s caçando%s, %d criaturas, +%d XP, +%d gp no banco, %d gp de supplies devolvidos.", area.name, Gerivia.formatDuration(res.seconds), res.retreated and " (recuou cedo)" or "", res.kills, res.xp, res.gold + goldFromMissing, res.suppliesRefund)
 	if (res.boost or 0) > 0 then
 		msg = msg .. string.format(" Hunt turbinada: +%d%% incluído.", res.boost)
 	end
-	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, msg)
+	msgs[1] = msg
 	local extras = {}
 	if (res.groupXpPercent or 0) > 0 then
 		extras[#extras + 1] = string.format("grupo +%d%% XP e +%d%% loot", res.groupXpPercent, res.groupLootPercent or 0)
@@ -317,10 +348,31 @@ function loginEvent.onLogin(player)
 		extras[#extras + 1] = string.format("evento durante %s (média +%d%% XP, +%d%% loot)", Gerivia.formatDuration(res.eventSeconds), res.eventXpPercent, res.eventLootPercent)
 	end
 	if #extras > 0 then
-		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "Bônus da hunt: " .. table.concat(extras, "; ") .. ".")
+		msgs[#msgs + 1] = "Bônus da hunt: " .. table.concat(extras, "; ") .. "."
 	end
 	if #delivered > 0 then
-		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "Itens no inbox: " .. table.concat(delivered, ", "))
+		msgs[#msgs + 1] = "Itens no inbox: " .. table.concat(delivered, ", ")
+	end
+	return msgs, "done"
+end
+
+Gerivia.Idle.deliver = deliver
+
+local loginEvent = CreatureEvent("GeriviaIdleLogin")
+
+function loginEvent.onLogin(player)
+	local row = activeHunt(player:getGuid())
+	if not row then
+		return true
+	end
+	local msgs, status = deliver(player, row)
+	-- a hunt já está "done" no banco: salva logo o personagem com a XP, o gold e os itens
+	-- (se o servidor caísse antes do próximo save, o resultado da hunt se perdia)
+	if status == "done" and player.save then
+		player:save()
+	end
+	for _, m in ipairs(msgs) do
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, m)
 	end
 	return true
 end

@@ -18,6 +18,15 @@ Gerivia.Config = {
 		retreatEfficiency = 0.5, -- abaixo dessa eficiência existe risco de recuo
 		retreatSlope = 1.6, -- chance de recuo = (retreatEfficiency - E) * retreatSlope
 		maxActiveHuntsPerIp = 2, -- contas com hunt idle ativa por IP
+		maxActivePerAccount = 1, -- personagens da mesma conta em hunt idle ao mesmo tempo (conta grátis)
+		vipMaxActivePerAccount = 0, -- conta VIP: 0 = todos os personagens (decisão do Thiago, 05/12)
+		-- Hunt idle pelo site/app com o personagem fora do jogo (idle_remote.lua)
+		remote = {
+			enabled = true,
+			pollSeconds = 5, -- de quanto em quanto tempo o servidor lê os pedidos do site
+			maxPerTick = 20, -- pedidos atendidos por rodada
+			expireSeconds = 600, -- pedido pendente mais velho que isso é recusado
+		},
 		minLevel = 8, -- nível mínimo para usar o idle
 		-- Hunt idle em grupo: o líder da party chama, cada membro aceita no próprio menu.
 		group = {
