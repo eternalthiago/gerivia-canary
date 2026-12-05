@@ -5,6 +5,7 @@
 -- As regras do jogo continuam valendo: modo seguro, zona protegida, tipo de mundo, skulls.
 
 Gerivia = Gerivia or {}
+Gerivia.Bot = Gerivia.Bot or { active = {} }
 local Bot = Gerivia.Bot
 Bot.War = Bot.War or {}
 local War = Bot.War

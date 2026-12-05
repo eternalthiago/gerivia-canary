@@ -2411,6 +2411,22 @@ do
     check(H.apply(p,'healRules',tooMany)==false,'limite de oito regras validado no servidor')
     check(H.apply(p,'healRules',{})==true and B.getSettings(p).healRules=='','retorno ao modo simples preservado')
 end
+-- Economia de pocao (05/12): magia antes da pocao com vida acima da emergencia; mana fora de luta.
+do
+    local B,H=Gerivia.Bot,Gerivia.BotHud
+    local p=newPlayer({id=198,level=80,magicLevel=20,vocationName="Knight",vocationBase=4,items={[266]=5,[237]=5}})
+    check(H.apply(p,'healRules',{{kind='health',name='health potion',pct=60,enabled=true},{kind='spell',name='exura',pct=80,enabled=true},{kind='mana',name='strong mana potion',pct=40,enabled=true}})==true,'economia: regras salvas')
+    local state={nextHealSpell=0,nextPotion=0,potionsUsed=0,lastAlert={}}
+    p.hp=500;local stock,before=p.items[266],#p.cast
+    B.heal(p,state,B.getSettings(p));check(p.items[266]==stock and p.cast[#p.cast]=='exura','economia: vida 50% cura com magia e nao bebe pocao')
+    state.nextHealSpell=0;p.hp=200
+    B.heal(p,state,B.getSettings(p));check(p.items[266]==stock-1,'economia: vida 20% bebe pocao antes da magia')
+    p.hp=1000;p.mana=150;state.nextPotion=0;local mstock=p.items[237]
+    B.heal(p,state,B.getSettings(p));check(p.items[237]==mstock,'economia: sem luta por perto nao bebe mana com 30%')
+    p.mana=50;state.nextPotion=0
+    B.heal(p,state,B.getSettings(p));check(p.items[237]==mstock-1,'economia: sem luta bebe mana bem baixa (10%)')
+    check(B.manaLimit(p,state,40)==20,'economia: limite de mana cai 20 pontos fora de luta')
+end
 -- Support owns protection/combat, never the player's movement queue.
 do
     local p=fighter(188,4)

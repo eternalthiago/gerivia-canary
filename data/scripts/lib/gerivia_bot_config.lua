@@ -94,6 +94,15 @@ Gerivia.BotConfig = {
 		checkEveryMs = 1000,
 	},
 	spellAttemptMs = 1000,
+	-- Economia de poções (05/12: o bot gastava ~82 gp de poção por ciclope).
+	economy = {
+		potionEmergencyPct = 35, -- abaixo disso a poção de vida vem antes da magia de cura
+		idleManaDrop = 20, -- sem luta por perto, a poção de mana só abaixo de (limite - 20)%
+		fightRadius = 7,
+		-- vocação base -> pontos de % acima do limite da poção de mana que a magia de ataque
+		-- de alvo único não gasta (knight, paladin, monk)
+		keepManaVocations = { [3] = 10, [4] = 15, [9] = 10 },
+	},
 	pauseWhenPlayerNear = false, -- true: pausa o ataque se outro jogador (fora da party) aparecer na tela
 	shareRespawn = true, -- divide o respawn: não ataca criatura que outro jogador está caçando
 

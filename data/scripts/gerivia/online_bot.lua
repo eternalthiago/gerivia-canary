@@ -447,6 +447,10 @@ local function healthPercent(c)
 	return c:getHealth() * 100 / math.max(1, c:getMaxHealth())
 end
 
+local function economyCfg()
+	return cfg().economy or {}
+end
+
 local function manaPercent(p)
 	return p:getMana() * 100 / math.max(1, p:getMaxMana())
 end
@@ -516,14 +520,43 @@ local function eat(player, state, s)
 end
 Bot.eat = eat
 
+-- Poupar poção: com a vida acima do limite de emergência, a magia de cura (que só gasta mana)
+-- vem antes da poção de vida. Antes a regra da poção vinha primeiro e o bot bebia poção
+-- mesmo podendo curar com magia (82 gp por ciclope nos dados de produção).
+local function healSpellFirst(player, state, rules, hp)
+	local e = economyCfg()
+	if hp < (e.potionEmergencyPct or 35) or nowMs() < state.nextHealSpell or not player.castSpellByWords then
+		return false
+	end
+	for _, rule in ipairs(rules) do
+		if rule.kind == "spell" and rule.enabled and hp < rule.pct and Bot.canUseSpell(player, rule.name) then
+			state.nextHealSpell = nowMs() + cfg().spellAttemptMs
+			return player:castSpellByWords(rule.name) and true or false
+		end
+	end
+	return false
+end
+
+-- Poção de mana fora de luta: sem monstro por perto a mana volta sozinha; só bebe bem mais baixo.
+local function manaLimit(player, state, pct)
+	if Bot.inFight and not Bot.inFight(player, state) then
+		return math.max(5, pct - (economyCfg().idleManaDrop or 20))
+	end
+	return pct
+end
+Bot.manaLimit = manaLimit
+
 local function heal(player, state, s)
     local hp = healthPercent(player)
     local rules = Bot.parseHealRules(s.healRules)
     if #rules > 0 then
+        if healSpellFirst(player, state, rules, hp) then
+            return
+        end
         for _, rule in ipairs(rules) do
             local mana = rule.kind == 'mana'
             if rule.enabled and (mana and s.manaEnabled ~= 0 or not mana and s.healEnabled ~= 0)
-                and (mana and manaPercent(player) or hp) < rule.pct then
+                and (mana and manaPercent(player) or hp) < (mana and manaLimit(player, state, rule.pct) or rule.pct) then
                 if rule.kind == 'spell' then
                     if nowMs() >= state.nextHealSpell and player.castSpellByWords
                         and Bot.canUseSpell(player,rule.name) then
@@ -545,7 +578,7 @@ local function heal(player, state, s)
 	end
 	if s.healEnabled ~= 0 and hp < s.healAt then
 		usePotion(player, state, s.healPotion, false)
-	elseif s.manaEnabled ~= 0 and manaPercent(player) < s.manaAt then
+	elseif s.manaEnabled ~= 0 and manaPercent(player) < manaLimit(player, state, s.manaAt) then
 		usePotion(player, state, s.manaPotion, true)
 	end
 end
@@ -849,37 +882,106 @@ function Bot.canStepOn(player, pos)
 	return (not tile.getGround or tile:getGround() ~= nil) and not (tile.getTopCreature and tile:getTopCreature())
 end
 
--- Melhor passo para longe do alvo: mais distância, longe de outras criaturas, de
--- preferência em linha reta (passo na diagonal demora 3x) e sem perder a visão do alvo.
-function Bot.retreatDirection(player, target, monsters, threats)
-	local p, t = player:getPosition(), target:getPosition()
-	local current = p:getDistance(t)
-	local best, bestScore
+-- Recuo inteligente (como o ElfBot): olha TODOS os monstros por perto, não só o alvo.
+-- Nota cada quadrado vizinho (e ficar parado) por: distância ao monstro mais perto (o mais
+-- importante), soma das distâncias aos demais, saída livre (evita beco e canto), visão e alcance
+-- do alvo, linha de beam/onda e passo na diagonal (demora mais). Nunca encosta em outro monstro
+-- para fugir de um, nem corre na direção de outro. nil = ficar é o melhor.
+local function freeAround(player, np, monsters)
+	local n = 0
+	for dir = 0, 7 do
+		local o = DIR_OFFSET[dir]
+		local q = Position(np.x + o[1], np.y + o[2], np.z)
+		local blocked = false
+		for _, m in ipairs(monsters) do
+			local mp = m:getPosition()
+			if mp.x == q.x and mp.y == q.y then
+				blocked = true
+				break
+			end
+		end
+		if not blocked and Bot.canStepOn(player, q) then
+			n = n + 1
+		end
+	end
+	return n
+end
+
+function Bot.retreatScore(player, target, monsters, threats, np, want)
+	local t = target:getPosition()
+	local minD, sum = 99, 0
+	for _, m in ipairs(monsters) do
+		local d = np:getDistance(m:getPosition())
+		minD = math.min(minD, d)
+		sum = sum + math.min(d, want + 2)
+	end
+	if #monsters == 0 then
+		minD = np:getDistance(t)
+	end
+	local score = math.min(minD, want + 1) * 20 + sum * 2
+	-- olha um passo à frente: daqui dá para continuar fugindo?
+	local future = 0
+	for dir = 0, 7 do
+		local o = DIR_OFFSET[dir]
+		local q = Position(np.x + o[1], np.y + o[2], np.z)
+		if Bot.canStepOn(player, q) then
+			local m2 = 99
+			for _, m in ipairs(monsters) do
+				m2 = math.min(m2, q:getDistance(m:getPosition()))
+			end
+			if #monsters == 0 then
+				m2 = q:getDistance(t)
+			end
+			future = math.max(future, math.min(m2, want + 1))
+		end
+	end
+	score = score + future * 8
+	local free = freeAround(player, np, monsters)
+	score = score + math.min(free, 5) * 3
+	if free <= 2 then
+		score = score - 15 -- beco ou canto: fica preso na próxima volta
+	end
+	local dt = np:getDistance(t)
+	if dt > want + 2 then
+		score = score - 10 * (dt - want - 2) -- não sai do alcance do alvo
+	end
+	if np.isSightClear and not np:isSightClear(t) then
+		score = score - 6
+	end
+	if threats and #threats > 0 and Bot.inLine(threats, np) then
+		score = score - 14
+	end
+	return score, minD
+end
+
+function Bot.retreatDirection(player, target, monsters, threats, want)
+	local p = player:getPosition()
+	want = want or 3
+	monsters = monsters or {}
+	local hasTarget = false
+	for _, m in ipairs(monsters) do
+		if m == target or (m.getId and target.getId and m:getId() == target:getId()) then
+			hasTarget = true
+			break
+		end
+	end
+	if not hasTarget then
+		monsters = { target, unpack and unpack(monsters) or table.unpack(monsters) }
+	end
+	local stay, stayMin = Bot.retreatScore(player, target, monsters, threats, p, want)
+	local best, bestScore = nil, stay
 	for dir = 0, 7 do
 		local o = DIR_OFFSET[dir]
 		local np = Position(p.x + o[1], p.y + o[2], p.z)
-		local d = np:getDistance(t)
-		if d >= current and Bot.canStepOn(player, np) then
-			local score = (d - current) * 10
-			if dir >= 4 then
-				score = score - 3
-			end
-			for _, m in ipairs(monsters or {}) do
-				if m ~= target and np:getDistance(m:getPosition()) <= 1 then
-					score = score - 6
+		if Bot.canStepOn(player, np) then
+			local score, minD = Bot.retreatScore(player, target, monsters, threats, np, want)
+			if minD >= stayMin then -- nunca fica mais perto de um monstro do que já está
+				if dir >= 4 then
+					score = score - 3 -- passo na diagonal demora mais
 				end
-			end
-			if np.isSightClear and not np:isSightClear(t) then
-				score = score - 4
-			end
-			if d == current then
-				score = score - 8 -- de lado só quando não dá para recuar
-			end
-			if threats and #threats > 0 and Bot.inLine(threats, np) then
-				score = score - 12 -- recuar para dentro da linha de um beam/onda
-			end
-			if not bestScore or score > bestScore then
-				best, bestScore = dir, score
+				if score > bestScore then
+					best, bestScore = dir, score
+				end
 			end
 		end
 	end
@@ -904,6 +1006,14 @@ local function nearbyMonsters(player, radius)
 	return out
 end
 Bot.nearbyMonsters = nearbyMonsters
+
+-- Em luta: com alvo ou monstro por perto (usado para não beber poção de mana à toa).
+function Bot.inFight(player, state)
+	if player:getTarget() then
+		return true
+	end
+	return #nearbyMonsters(player, (cfg().economy or {}).fightRadius or 7) > 0
+end
 
 -- Posição no combate: fora da linha de quem solta beam/onda -----------------------------
 -- Gerivia.BotLineMonsters (lib/gerivia_bot_line_monsters.lua, gerado do datapack) traz os
@@ -1068,8 +1178,14 @@ function Bot.combatMove(player, state, s, target)
 	local want = Bot.keepDistanceNow(player, s)
 	local p, tp = player:getPosition(), target:getPosition()
 	local d = p:getDistance(tp)
-	if d < want then
-		local dir = Bot.retreatDirection(player, target, nearbyMonsters(player, want + 1), threats)
+	-- recua se o alvo OU qualquer outro monstro chegou perto demais
+	local around = nearbyMonsters(player, want + 3)
+	local closest = d
+	for _, m in ipairs(around) do
+		closest = math.min(closest, p:getDistance(m:getPosition()))
+	end
+	if closest < want then
+		local dir = Bot.retreatDirection(player, target, around, threats, want)
 		if dir then
 			stepDirections(player, { dir })
 			state.phase = "retreating"
@@ -1293,6 +1409,12 @@ local function castAttack(player, state, s, target, others)
 	local spells = splitCached(s.attackSpells)
 	if Bot.orderByElement and (tonumber(s.smartElement) or 0) ~= 0 and target:isMonster() then
 		spells = Bot.orderByElement(spells, target) -- melhor elemento contra este monstro primeiro
+	end
+	-- knight, paladin e monk: magia de ataque de alvo único não gasta a mana guardada para curar
+	-- (senão a mana acaba no ataque e o bot compra/bebe poção de mana para bater)
+	local keep = (economyCfg().keepManaVocations or {})[vocationBase(player)]
+	if keep and (tonumber(s.manaAt) or 0) > 0 and manaPercent(player) < (tonumber(s.manaAt) or 0) + keep then
+		return
 	end
 	for _, words in ipairs(spells) do
 		local need, avoid = Bot.spellRule(s, words)
