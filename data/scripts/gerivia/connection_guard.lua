@@ -16,7 +16,7 @@ local function inFight(player)
 	if player:getTile() and player:getTile():hasFlag(TILESTATE_PROTECTIONZONE) then
 		return false
 	end
-	return player:getCondition(CONDITION_INFIGHT) ~= nil
+	return player:getCondition(CONDITION_INFIGHT, CONDITIONID_DEFAULT) ~= nil
 end
 
 local function welcomeBack(player, g)
@@ -25,6 +25,10 @@ local function welcomeBack(player, g)
 		return
 	end
 	local what
+	local Bot = Gerivia.Bot
+	local state = Bot and Bot.active and Bot.active[player:getId()]
+	local kills = math.max(0, (g.killsEnd or (state and state.kills) or 0) - (g.kills0 or 0))
+	local xp = math.max(0, player:getExperience() - (g.xp0 or player:getExperience()))
 	if g.defended then
 		what = "O modo defesa curou e revidou por você enquanto isso."
 	elseif g.bot then
@@ -33,6 +37,25 @@ local function welcomeBack(player, g)
 		what = "Seu personagem ficou esperando no mesmo lugar."
 	end
 	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Conexão] Sua conexão caiu por %s. %s", R.duration(lostFor), what))
+	logger.info("[Gerivia] conexão voltou: {} após {} s (bot: {}, mortes: {}, xp: {})", player:getName(), lostFor, tostring(g.bot), kills, xp)
+	if g.bot and lostFor >= 60 then
+		local text = table.concat({
+			"Resumo enquanto você esteve fora",
+			"",
+			"Tempo fora: " .. R.duration(lostFor),
+			"Criaturas mortas pelo bot: " .. kills,
+			"Experiência: +" .. xp,
+			"",
+			what,
+		}, "\n")
+		local pid = player:getId()
+		addEvent(function()
+			local p = Player(pid)
+			if p then
+				p:showTextDialog(2160, text)
+			end
+		end, 1500)
+	end
 end
 
 -- Hunt idle automática: a área que mais rende XP para o nível (sem risco de recuo, se houver)
@@ -115,13 +138,14 @@ function Guard.check(player)
 		end
 	else
 		if not g then
-			g = { lostAt = d.lostAt, bot = state ~= nil and not state.defense }
+			g = { lostAt = d.lostAt, bot = state ~= nil and not state.defense, kills0 = state and state.kills or 0, xp0 = player:getExperience() }
 			Guard.players[pid] = g
 			logger.info("[Gerivia] conexão caída: {} (bot: {}, combate: {})", player:getName(), tostring(g.bot), tostring(inFight(player)))
 		end
 		g.calmSince = d.calmSince
 		if d.stopBot and Bot then
 			g.botStopped = true
+			g.killsEnd = state and state.kills
 			Bot.stop(player, "sem conexão há " .. R.duration(os.time() - g.lostAt))
 		end
 		if d.startDefense and Bot then

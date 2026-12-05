@@ -88,9 +88,16 @@ function P:getName() return "Teste" end
 function P:getConnectionState() return self.lost, self.client, self.held end
 function P:setConnectionHold(v) self.held = v end
 function P:getTile() return { hasFlag = function() return false end } end
-function P:getCondition(t) return self.fight and {} or nil end
+CONDITIONID_DEFAULT, CONDITIONID_COMBAT = -1, 0
+-- o Canary cria o "em combate" com CONDITIONID_DEFAULT; sem o id, o Lua procura CONDITIONID_COMBAT e não acha
+function P:getCondition(t, id) return (self.fight and id == CONDITIONID_DEFAULT) and {} or nil end
+P.xp = 1000
+function P:getExperience() return self.xp end
+local dialogs = {}
+function P:showTextDialog(_, t) dialogs[#dialogs + 1] = t end
+addEvent = function(f) f() end
 function P:sendTextMessage(_, m) self.msgs[#self.msgs + 1] = m end
-Player = { setConnectionHold = true }
+Player = setmetatable({ setConnectionHold = true }, { __call = function() return P end })
 Game = { getPlayers = function() return { P } end }
 local started, stopped = {}, {}
 local kvs = {}
@@ -138,6 +145,17 @@ idleAnswer = { true }
 P.client, P.lost, P.fight = false, 0, false
 now = now + 10; think(1000); now = now + 130; think(1000)
 check(#idleCalls == 2 and P.held == true, "guard: foi para a hunt idle (segura até sair)")
+
+-- bot ligado: volta com resumo em janela
+events.GeriviaConnectionGuardLogout.onLogout(P)
+P.client, P.lost, P.held, P.msgs = true, 0, false, {}
+Gerivia.Bot.active[P:getId()] = { kills = 5 }
+think(1000)
+P.client = false; think(1000)
+check(P.held, "guard: bot ligado, caiu e segue segurado")
+Gerivia.Bot.active[P:getId()].kills = 17; P.xp = 4000
+now = now + 200; P.client = true; think(1000)
+check(dialogs[1] and dialogs[1]:find("Criaturas mortas pelo bot: 12") and dialogs[1]:find("+3000", 1, true), "guard: janela com mortes e XP do período fora")
 
 print(string.format("connection_guard: %d ok, %d falhas", ok, fail))
 os.exit(fail == 0 and 0 or 1)

@@ -114,7 +114,7 @@ local function checkStart(player, areaId, hours, opts)
 	end
 	-- opts.auto: o celular saiu do app (connection_guard.lua). Vale fora da zona protegida, mas
 	-- nunca em combate.
-	if opts.auto and player:getCondition(CONDITION_INFIGHT) then
+	if opts.auto and player:getCondition(CONDITION_INFIGHT, CONDITIONID_DEFAULT) then
 		return nil, "Em combate."
 	end
 	if not opts.remote and not opts.auto and (not player:getTile():hasFlag(TILESTATE_PROTECTIONZONE) or player:isPzLocked()) then
