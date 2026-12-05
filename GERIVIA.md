@@ -120,3 +120,22 @@ a valer em `data-otservbr-global/raids/raids.xml` (marcadas com "Gerivia: religa
 PRs vão para a `main`. Depois do merge, o painel do site (`/admin/publicar`) mostra o que falta aplicar e publica com
 um clique: a VM compila, faz backup, troca o container e volta sozinha se não subir. Detalhes, instalação e testes em
 [`gerivia/deploy/LEIA-ME.md`](gerivia/deploy/LEIA-ME.md).
+
+## Equipamentos permanentes (preparação)
+
+Catálogo: `gerivia/catalog/equipment.json`, 24 IDs nativos 60000–60023.
+Preços aprovados em centavos; ofertas permanecem desativadas até liberação.
+Geração: `python3 gerivia/tools/register_equipment.py --client ../client-interface-fixes`
+e `python3 gerivia/tools/equipment_catalog.py --site ../site-market-vip`.
+
+Validação: `python3 gerivia/tests/equipment_catalog_test.py`,
+`python3 gerivia/tests/equipment_native_test.py` e
+`luajit gerivia/tests/equipment_delivery_mock.lua data/scripts`.
+Entrega requer `Player.saveNow` e comprovante em player_storage 950600.
+O site deve serializar INSERT/commit por conta e personagem: os IDs de entrega
+precisam se tornar visíveis em ordem para o comprovante crescente. Nunca
+reinicie/trunque a identidade de gerivia_equipment_deliveries.
+
+Itens permanentes são negociáveis e não exigem VIP ativo após a compra.
+No QA nativo, login/entrega/gravação/saída persistiram inbox + recibo; repetição
+não duplicou. Não há concessões automáticas para personagens de produção.
