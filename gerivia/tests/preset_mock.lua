@@ -15,6 +15,9 @@ dofile(root .. "/lib/gerivia_bot_presets.lua")
 dofile(root .. "/gerivia/online_bot_presets.lua")
 dofile(root .. "/gerivia/online_bot_support.lua")
 dofile(root .. "/gerivia/online_bot_targeting.lua")
+dofile(root .. "/gerivia/online_bot_alarms.lua")
+dofile(root .. "/gerivia/online_bot_runemaker.lua")
+dofile(root .. "/gerivia/online_bot_stats.lua")
 
 local Bot, Hud = Gerivia.Bot, Gerivia.BotHud
 local checks, fails = 0, 0
@@ -28,7 +31,7 @@ end
 
 -- Magias de verdade (data/scripts/spells) -------------------------------------------------
 local SPELLS = {}
-for _, dir in ipairs({ "attack", "healing", "support" }) do
+for _, dir in ipairs({ "attack", "healing", "support", "conjuring" }) do
 	local p = io.popen('ls "' .. root .. "/spells/" .. dir .. '"')
 	for file in p:lines() do
 		local f = io.open(root .. "/spells/" .. dir .. "/" .. file)
@@ -46,6 +49,7 @@ for _, dir in ipairs({ "attack", "healing", "support" }) do
 				level = tonumber(src:match("spell:level%((%d+)%)")) or 0,
 				ml = tonumber(src:match("spell:magicLevel%((%d+)%)")) or 0,
 				premium = src:find("spell:isPremium%(true%)") ~= nil,
+				soul = tonumber(src:match("spell:soul%((%d+)%)")) or 0,
 				vocs = vocs,
 			}
 		end
@@ -64,6 +68,7 @@ function Spell(words)
 		isPremium = function() return s.premium end,
 		level = function() return s.level end,
 		magicLevel = function() return s.ml end,
+		soul = function() return s.soul end,
 		vocation = function()
 			local t = {}
 			for i, v in ipairs(s.vocs) do
@@ -163,6 +168,7 @@ local function newChar(base, level, ml, vip)
 	p.kvStore = kv
 	p.hp, p.maxhp, p.conds, p.cast, p.slots, p.bag = 1000, 1000, {}, {}, {}, {}
 	function p:getHealth() return self.hp end
+	function p:sendTextMessage() end
 	function p:getMaxHealth() return self.maxhp end
 	function p:hasCondition(c) return self.conds[c] == true end
 	function p:castSpellByWords(w) self.cast[#self.cast + 1] = w; return true end
@@ -361,6 +367,30 @@ check(Bot.getSettings(tk).monsterRules == "dragon lord=5", "regra tirada")
 local dragon = { getName = function() return "Dragon" end }
 local ord = Bot.orderByElement({ "exori flam", "exori tera", "exori frigo" }, dragon)
 check(ord[1] == "exori frigo" and #ord == 2, "contra dragão: gelo primeiro e fogo (imune) fora: " .. table.concat(ord, ","))
+
+-- 10. runemaker, alarmes e lucro
+local rm = newChar(1, 60, 40, true)
+function rm:getSoul() return 100 end
+Bot.set(rm, "trainSpell", "adori gran mort")
+local rs = Bot.getSettings(rm)
+check(Bot.runeMakerWords(rm, { lastAlert = {} }, rs) == "adori blank", "sem runa em branco: faz a runa em branco primeiro")
+ITEM_IDS["blank rune"] = 3147
+rm.give("blank rune")
+check(Bot.runeMakerWords(rm, { lastAlert = {} }, rs) == "adori gran mort", "com runa em branco: faz SD")
+function rm:getSoul() return 2 end
+check(Bot.runeMakerWords(rm, { lastAlert = {} }, rs) == nil, "sem alma: espera")
+Bot.set(rm, "trainSpell", "exura")
+check(Bot.runeMakerWords(rm, { lastAlert = {} }, Bot.getSettings(rm)) == "exura", "treino normal não muda")
+check(Hud.apply(rm, "alarmKinds", { "death", "enemy" }) and Bot.getSettings(rm).alarmKinds == "death;enemy", "alarmes escolhidos")
+check(not Hud.apply(rm, "alarmKinds", { "xyz" }), "alarme desconhecido recusado")
+check(Hud.apply(rm, "playerNearAction", "stop") and not Hud.apply(rm, "playerNearAction", "fugir"), "ação com jogador perto")
+local corpse = { getItems = function() return {
+	{ getId = function() return 3031 end, getCount = function() return 50 end, getName = function() return "gold coin" end },
+	{ getId = function() return 3035 end, getCount = function() return 2 end, getName = function() return "platinum coin" end },
+} end }
+check(Bot.corpseValue(corpse) == 250, "valor do loot em moedas: " .. Bot.corpseValue(corpse))
+local stt = Bot.sessionStats(rm, { startedAt = os.time() - 3600, lootDropped = 1000, supplyCost = 400 })
+check(stt.profit == 600 and stt.profitPerHour == 600, "lucro por hora")
 
 -- 7. todas as hunts x vocações montam um preset sem erro
 local hunts = Bot.presetHunts()

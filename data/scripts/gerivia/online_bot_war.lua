@@ -271,8 +271,78 @@ function War.tick(player, state, s)
 	return out
 end
 
+-- Parede (magic wall / wild growth) no quadrado entre você e o inimigo, ao fugir.
+function War.wallBetween(player, state, s, enemy)
+	if (s.wallRune or "") == "" or not enemy or not player.useRuneOnPosition or nowMs() < (state.nextWall or 0) then
+		return false
+	end
+	local id = runeId(s.wallRune)
+	if id == 0 or player:getItemCount(id) < 1 then
+		return false
+	end
+	local p, e = player:getPosition(), enemy:getPosition()
+	if p.z ~= e.z or p:getDistance(e) > 4 then
+		return false
+	end
+	local dx = e.x > p.x and 1 or (e.x < p.x and -1 or 0)
+	local dy = e.y > p.y and 1 or (e.y < p.y and -1 or 0)
+	local pos = Position(p.x + dx, p.y + dy, p.z)
+	if pos.x == e.x and pos.y == e.y then
+		return false -- o inimigo já está colado: a parede não cabe
+	end
+	local tile = Tile(pos)
+	if not tile or tile:getCreatureCount() > 0 then
+		return false
+	end
+	state.nextWall = nowMs() + (warCfg().wallMs or 2000)
+	return player:useRuneOnPosition(id, pos)
+end
+
+-- Voltar ao lugar quando um inimigo empurra (antiPush). O bot guarda onde estava parado;
+-- se andou 1 quadrado sem ele mesmo mandar andar, com jogador não amigo colado, volta.
+function War.antiPush(player, state, s)
+	if (tonumber(s.antiPush) or 0) == 0 or not War.enabled(s) then
+		state.pushAnchor = nil
+		return false
+	end
+	local pos = player:getPosition()
+	local walking = (player.getAutoWalkSize and player:getAutoWalkSize() > 0) or state.followId ~= nil or nowMs() < (state.manualUntil or 0)
+	local anchor = state.pushAnchor
+	if walking or not anchor or anchor.z ~= pos.z then
+		state.pushAnchor = Position(pos.x, pos.y, pos.z)
+		return false
+	end
+	local moved = math.max(math.abs(anchor.x - pos.x), math.abs(anchor.y - pos.y))
+	if moved == 0 then
+		return false
+	end
+	if moved > 1 or nowMs() < (state.nextAntiPush or 0) or (state.lastBotStep or 0) > nowMs() - 1500 then
+		state.pushAnchor = Position(pos.x, pos.y, pos.z)
+		return false
+	end
+	local pusher = false
+	for _, spec in ipairs(Game.getSpectators(pos, false, true, 1, 1, 1, 1) or {}) do
+		if spec ~= player and spec:isPlayer() and not War.isFriend(player, s, spec) then
+			pusher = true
+		end
+	end
+	if not pusher then
+		state.pushAnchor = Position(pos.x, pos.y, pos.z)
+		return false
+	end
+	state.nextAntiPush = nowMs() + (warCfg().antiPushMs or 1000)
+	local path = player:getPathTo(anchor, 0, 0, true, true, 3)
+	if path and #path > 0 and player.autoWalk then
+		player:autoWalk(Bot.forwardPath(path))
+		state.phase = "anti-push"
+		return true
+	end
+	return false
+end
+
 -- Recua do inimigo mais perto (fugir com vida baixa).
 function War.flee(player, state, enemy, enemies)
+	War.wallBetween(player, state, Bot.getSettings(player), enemy)
 	if player.getAutoWalkSize and player:getAutoWalkSize() > 0 then
 		return
 	end
@@ -300,3 +370,35 @@ function War.followLeader(player, state, s, leader)
 	state.phase = "following"
 	return true
 end
+
+-- Painel: parede ao fugir e voltar se empurrado (chaves novas de 05/12/2026)
+Gerivia.BotHud = Gerivia.BotHud or { clients = {}, rate = {}, rotationOpen = {} }
+Gerivia.BotHud.extra = Gerivia.BotHud.extra or {}
+Gerivia.BotHud.extra.war = {
+	keys = { wallRune = true, antiPush = true },
+	settings = function(player, s)
+		return { wallRune = s.wallRune or "", antiPush = (tonumber(s.antiPush) or 0) ~= 0 }
+	end,
+	options = function()
+		return { wallRunes = warCfg().wallRunes or {} }
+	end,
+	apply = function(player, key, value)
+		if key == "antiPush" then
+			if value ~= true and value ~= false and value ~= 0 and value ~= 1 then
+				return false, "Valor inválido."
+			end
+			Bot.set(player, key, (value == true or value == 1) and 1 or 0)
+			return true
+		end
+		value = type(value) == "string" and value:lower() or nil
+		local ok = value == ""
+		for _, r in ipairs(warCfg().wallRunes or {}) do
+			ok = ok or r == value
+		end
+		if value == nil or not ok then
+			return false, "Runa inválida."
+		end
+		Bot.set(player, key, value)
+		return true
+	end,
+}

@@ -110,6 +110,16 @@ local defaults = {
 	-- Regras por monstro (online_bot_targeting.lua): "nome=prioridade;nome=prioridade" (0 = não atacar, 1 a 5)
 	monsterRules = "",
 	smartElement = 1, -- escolhe entre as magias da lista a de melhor elemento contra o alvo
+	-- Alarmes (online_bot_alarms.lua)
+	playerNearAction = "none", -- none (só avisa) | pause (pausa o ataque) | stop (desliga o bot)
+	alarmKinds = "death;stop;low-health;low-supply;enemy;player-near", -- avisos que tocam/vibram/notificam
+	alarmSound = 1,
+	alarmVibrate = 1,
+	alarmNotify = 0, -- notificação do navegador/celular com o jogo em segundo plano
+	-- Guerra, extras: magic wall / wild growth entre você e o inimigo ao fugir; voltar ao lugar se empurrado
+	wallRune = "", -- "" | magic wall rune | wild growth rune
+	antiPush = 0,
+	runeBlankAuto = 1, -- runemaker: faz a runa em branco (adori blank) quando acabar
 }
 
 -- O KV do Canary não guarda em cache chave inexistente: cada opção nunca configurada virava
@@ -427,6 +437,7 @@ local function usePotion(player, state, name, isMana)
 	player:getPosition():sendMagicEffect(CONST_ME_MAGIC_BLUE)
 	state.nextPotion = nowMs() + cfg().potionCooldownMs
 	state.potionsUsed = state.potionsUsed + 1
+	state.supplyCost = (state.supplyCost or 0) + (Bot.supplyPrice and Bot.supplyPrice(name) or 0)
 	return true
 end
 
@@ -749,6 +760,7 @@ local function useAttackRune(player, state, s, target, others)
 	end
 	if player:useRuneOnCreature(id, target) then
 		state.runesUsed = (state.runesUsed or 0) + 1
+		state.supplyCost = (state.supplyCost or 0) + (Bot.supplyPrice and Bot.supplyPrice(name) or 0)
 		return true
 	end
 	return false
@@ -1247,7 +1259,15 @@ local function trainMana(player, state, s)
 		return
 	end
 	state.nextTrain = nowMs() + ((cfg().manaTraining or {}).checkEveryMs or 1000)
-	if player:castSpellByWords(s.trainSpell) then
+	-- runemaker: magia de fazer runa precisa de runa em branco e alma (online_bot_runemaker.lua)
+	local words = s.trainSpell
+	if Bot.runeMakerWords then
+		words = Bot.runeMakerWords(player, state, s)
+		if not words then
+			return
+		end
+	end
+	if player:castSpellByWords(words) then
 		state.trainCasts = (state.trainCasts or 0) + 1
 	end
 end
@@ -2015,6 +2035,9 @@ function Bot.stop(player, reason)
 	Bot.restoreModes(player, state)
 	Bot.lastStop = Bot.lastStop or {}
 	Bot.lastStop[player:getId()] = reason
+	if Bot.recordSession then
+		Bot.recordSession(player, state, reason)
+	end
 	if state.privateRoom and Gerivia.PrivateHunt then
 		Gerivia.PrivateHunt.leave(player, state.privateRoom, reason ~= "morte")
 	end
@@ -2170,10 +2193,16 @@ function Bot.tick(playerId, session)
 	end
 
 	-- jogadores por perto: uma busca só por tick (antes eram até 3)
-	local others = (c.pauseWhenPlayerNear or c.shareRespawn) and otherPlayers(player) or {}
+	local nearAction = s.playerNearAction or "none"
+	local others = (c.pauseWhenPlayerNear or c.shareRespawn or nearAction ~= "none") and otherPlayers(player) or {}
 
-	if c.pauseWhenPlayerNear and not (Bot.War and Bot.War.enabled(s)) then
+	if (c.pauseWhenPlayerNear or nearAction ~= "none") and not (Bot.War and Bot.War.enabled(s)) then
 		local other = otherPlayerNear(player, others)
+		if other and nearAction == "stop" then
+			Bot.alert(player, "player-near", "Jogador por perto (" .. other:getName() .. "). Bot desligado, como você escolheu.", state)
+			Bot.stop(player, "jogador por perto")
+			return
+		end
 		if other then
 			player:setTarget(nil)
 			player:setFollowCreature(nil)
@@ -2249,6 +2278,9 @@ function Bot.tick(playerId, session)
 		castAttack(player, state, s, target, others)
 	elseif s.walkEnabled ~= 0 and war and Bot.War.followLeader(player, state, s, war.leader) then
 		state.mode = "follow"
+	elseif war and Bot.War.antiPush and (s.walkEnabled == 0 or Bot.walkModeNow(s, #(state.privateRoom and state.privateRoom.route or parseRoute(s.route))) == "stay")
+		and Bot.War.antiPush(player, state, s) then
+		state.mode = "anti-push"
 	elseif s.walkEnabled ~= 0 then
 		player:setFollowCreature(nil)
 		state.followId = nil
@@ -2747,6 +2779,9 @@ function kill.monsterPostDropLoot(monster, corpse)
 	local state = Bot.active[owner]
 	if state then
 		state.kills = (state.kills or 0) + 1
+		if Bot.corpseValue then
+			state.lootDropped = (state.lootDropped or 0) + Bot.corpseValue(corpse)
+		end
 	end
 end
 kill:register()

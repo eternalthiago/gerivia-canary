@@ -73,6 +73,9 @@ Gerivia.BotConfig = {
 		friendHealSpells = { "exura sio", "exura gran sio" },
 		friendHealRunes = { "ultimate healing rune", "intense healing rune" },
 		paralyzeRunes = { "paralyse rune" },
+		wallRunes = { "magic wall rune", "wild growth rune" }, -- usadas entre você e o inimigo ao fugir
+		wallMs = 2000, -- intervalo entre runas de parede
+		antiPushMs = 1000, -- depois de ser empurrado, espera isto para voltar
 	},
 	-- Treino de mana: usa a magia escolhida quando a mana passar do valor (pontos ou %).
 	manaTraining = {
