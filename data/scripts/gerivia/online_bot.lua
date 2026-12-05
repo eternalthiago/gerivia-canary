@@ -107,6 +107,9 @@ local defaults = {
 	amuletNormal = "",
 	amuletLow = "",
 	amuletLowAt = 0,
+	-- Regras por monstro (online_bot_targeting.lua): "nome=prioridade;nome=prioridade" (0 = não atacar, 1 a 5)
+	monsterRules = "",
+	smartElement = 1, -- escolhe entre as magias da lista a de melhor elemento contra o alvo
 }
 
 -- O KV do Canary não guarda em cache chave inexistente: cada opção nunca configurada virava
@@ -539,6 +542,9 @@ Bot.heal = heal
 -- Alvos --------------------------------------------------------------------
 
 local function isWanted(monster, targets)
+	if Bot.monsterPriority and Bot.monsterPriority(monster:getName()) == 0 then
+		return false -- regra do monstro: não atacar
+	end
 	if #targets == 0 then
 		return true
 	end
@@ -611,11 +617,15 @@ local function pickTarget(player, targets, others, mode)
 		local sp = spec:getPosition()
 		if spec:isMonster() and sp.z == pos.z and math.abs(sp.x - pos.x) <= cfg().targetRangeX
 			and math.abs(sp.y - pos.y) <= cfg().targetRangeY and not spec:getMaster() and spec:getHealth() > 0 and isWanted(spec, targets) and not Bot.isTakenByOther(player, spec, others) then
-			candidates[#candidates + 1] = { spec = spec, d = pos:getDistance(spec:getPosition()), hp = mode == "lowest" and math.floor(healthPercent(spec)) or 0, i = #candidates }
+			candidates[#candidates + 1] = { spec = spec, d = pos:getDistance(spec:getPosition()), hp = mode == "lowest" and math.floor(healthPercent(spec)) or 0, i = #candidates,
+				prio = Bot.monsterPriority and Bot.monsterPriority(spec:getName()) or 1 }
 		end
 	end
 	local lowest = mode == "lowest"
 	table.sort(candidates, function(a, b)
+		if a.prio ~= b.prio then
+			return a.prio > b.prio -- regra por monstro: prioridade maior primeiro
+		end
 		if lowest and a.hp ~= b.hp then
 			return a.hp < b.hp
 		end
@@ -635,6 +645,9 @@ end
 -- Revalida perseguições; manter um alvo vivo não garante que continue acessível.
 function Bot.selectCombatTarget(player, state, settings, others)
 	if settings.attackEnabled == 0 then return nil end
+	if Bot.useMonsterRules then
+		Bot.useMonsterRules(settings) -- regras por monstro deste personagem valem neste tick
+	end
 	local current = player:getTarget()
 	local pos, wanted = player:getPosition(), splitCached(settings.targets)
 	if current then
@@ -651,7 +664,10 @@ function Bot.selectCombatTarget(player, state, settings, others)
 		local lowest = settings.targetMode == "lowest"
 		local best = pickTarget(player, wanted, others, lowest and "lowest" or nil)
 		if current and not player:getPathTo(current:getPosition(), 0, 1, true, true, 12) then current = nil end
-		if lowest then
+		local prioOf = Bot.monsterPriority or function() return 1 end
+		if current and best and best ~= current and prioOf(best:getName()) > prioOf(current:getName()) then
+			current = best -- apareceu um monstro de prioridade maior
+		elseif lowest then
 			-- menor vida: só troca se o outro estiver bem mais fraco (combat.lowestHpGap pontos de %),
 			-- para não ficar pulando de alvo a cada golpe
 			local gap = (cfg().combat or {}).lowestHpGap or 25
@@ -1252,7 +1268,11 @@ local function castAttack(player, state, s, target, others)
 	if useAttackRune(player, state, s, target, others) or not player.castSpellByWords then
 		return
 	end
-	for _, words in ipairs(splitCached(s.attackSpells)) do
+	local spells = splitCached(s.attackSpells)
+	if Bot.orderByElement and (tonumber(s.smartElement) or 0) ~= 0 and target:isMonster() then
+		spells = Bot.orderByElement(spells, target) -- melhor elemento contra este monstro primeiro
+	end
+	for _, words in ipairs(spells) do
 		local need, avoid = Bot.spellRule(s, words)
 		local aimed, hits, blocker = false, nil, nil
 		if Bot.hpAllows(s, words, target) then

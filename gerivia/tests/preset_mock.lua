@@ -14,6 +14,7 @@ os.exit, print = realExit, realPrint
 dofile(root .. "/lib/gerivia_bot_presets.lua")
 dofile(root .. "/gerivia/online_bot_presets.lua")
 dofile(root .. "/gerivia/online_bot_support.lua")
+dofile(root .. "/gerivia/online_bot_targeting.lua")
 
 local Bot, Hud = Gerivia.Bot, Gerivia.BotHud
 local checks, fails = 0, 0
@@ -84,7 +85,7 @@ function MonsterType(name)
 	if monsterCache[name] ~= nil then
 		return monsterCache[name] or nil
 	end
-	local p = io.popen("grep -rl 'createMonsterType(\"" .. name .. "\")' " .. datapack .. " 2>/dev/null | head -1")
+	local p = io.popen("grep -ril 'createMonsterType(\"" .. name .. "\")' " .. datapack .. " 2>/dev/null | head -1")
 	local file = p:read("*l")
 	p:close()
 	if not file then
@@ -345,6 +346,21 @@ check(not Hud.apply(kn, "hasteSpell", "exori"), "recusa magia fora da lista de h
 check(not Hud.apply(kn, "ringNormal", "gold coin"), "recusa item que não é anel da lista")
 check(Hud.apply(kn, "buffSpells", { "utito tempo", "utura" }), "aceita buffs")
 check(not Hud.apply(kn, "buffSpells", { "utito tempo", "utura", "utura gran", "utamo tempo" }), "máximo de buffs")
+
+-- 9. regras por monstro e elemento do alvo
+local tk = newChar(2, 120, 70, true)
+check(Hud.apply(tk, "monsterRule", { name = "Dragon Lord", prio = 5 }), "regra de prioridade")
+check(Hud.apply(tk, "monsterRule", { name = "dragon", prio = 0 }), "regra não atacar")
+check(not Hud.apply(tk, "monsterRule", { name = "dragon", prio = 9 }), "prioridade fora de 0-5")
+local ts = Bot.getSettings(tk)
+check(ts.monsterRules == "dragon=0;dragon lord=5", "regras gravadas: " .. ts.monsterRules)
+Bot.useMonsterRules(ts)
+check(Bot.monsterPriority("Dragon") == 0 and Bot.monsterPriority("Dragon Lord") == 5 and Bot.monsterPriority("Rat") == 1, "prioridades")
+check(Hud.apply(tk, "monsterRule", { name = "dragon" }), "tira regra")
+check(Bot.getSettings(tk).monsterRules == "dragon lord=5", "regra tirada")
+local dragon = { getName = function() return "Dragon" end }
+local ord = Bot.orderByElement({ "exori flam", "exori tera", "exori frigo" }, dragon)
+check(ord[1] == "exori frigo" and #ord == 2, "contra dragão: gelo primeiro e fogo (imune) fora: " .. table.concat(ord, ","))
 
 -- 7. todas as hunts x vocações montam um preset sem erro
 local hunts = Bot.presetHunts()
