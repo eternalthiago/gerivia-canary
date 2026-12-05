@@ -585,7 +585,8 @@ do
 	local r2 = offline({ guid = 91, acc = 90, level = 30, bank = 10000, stamina = 2000 })
 	local q = ask(90, 90, "start", "bosque", 2)
 	check(q.status == "done", "site: inicia hunt com o personagem fora do jogo (" .. tostring(q.message) .. ")")
-	check(r1.bank == 10000 - 600, "site: cobra os supplies do banco")
+	-- 05/12: economia (#50) cortou suppliesPerHour pela metade: bosque 150/h x 2 h
+	check(r1.bank == 10000 - 300, "site: cobra os supplies do banco")
 	check(r1.stamina == 2056, "site: conta a stamina recuperada fora do jogo antes de partir")
 	check(lastlogout[90] == now and saved[90] == 1, "site: salva o personagem e marca o início")
 	check(rows[#rows].player_id == 90 and rows[#rows].status == "active" and rows[#rows].ip == 77, "site: hunt ativa com o último IP")
