@@ -115,7 +115,7 @@ function PH.choose(player, huntId)
 	if subscriber then subscriber.chosenName = h and h.name or ""; subscriber.chosenLabel = nil end
 	if state and Bot.dbUpdate then Bot.dbUpdate(player, state) end
 	if Bot and Bot.onChange then Bot.onChange(player) end
-	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] " .. (state and "Hunt alterada: " or "Hunt escolhida: ") .. (h and h.name or "mapa aberto") .. (state and "." or ". Ligue o bot para iniciar."))
+	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] " .. (state and "Hunt alterada: " or "Hunt escolhida: ") .. (h and PH.chosenLabel(player) or "mapa aberto") .. (state and "." or ". Ligue o bot para iniciar."))
 	return true
 end
 
@@ -189,7 +189,7 @@ end
 
 -- Troca a dificuldade. Se o VIP já está na sala, ajusta os monstros na hora:
 -- sobe = nascem os que faltam; desce = somem os que passaram do novo número.
-function PH.setDifficulty(player, id)
+function PH.setDifficulty(player, id, quiet)
 	if not cfg().enabled or not player:isVip() then return false, "Dificuldade da hunt dedicada exige VIP ativo." end
 	local d = Gerivia.privateHuntDifficulty(id)
 	if not d then return false, "Dificuldade desconhecida." end
@@ -217,8 +217,24 @@ function PH.setDifficulty(player, id)
 	if subscriber then subscriber.chosenLabel = nil end
 	if Bot and Bot.forgetSettings then Bot.forgetSettings(player) end
 	if Bot and Bot.onChange then Bot.onChange(player) end
-	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Dificuldade " .. d.name .. (count and (": " .. count .. " monstros na sala.") or "."))
+	if not quiet then
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Dificuldade " .. d.name .. (count and (": " .. count .. " monstros na sala.") or "."))
+	end
 	return true
+end
+
+-- Escolhe hunt e dificuldade juntas: grava a dificuldade ANTES de entrar na sala,
+-- para a sala já nascer com a quantidade certa de monstros.
+function PH.chooseWith(player, huntId, difficultyId)
+	if huntId ~= "public" and difficultyId and difficultyId ~= "" then
+		if not player:isVip() then return false, "Hunt dedicada exige VIP ativo." end
+		local h = huntById(huntId)
+		if not h then return false, "Hunt desconhecida." end
+		if player:getLevel() < h.minLevel then return false, "Voce precisa de nivel " .. h.minLevel .. " para esta hunt." end
+		local ok, err = PH.setDifficulty(player, difficultyId, true)
+		if not ok then return false, err end
+	end
+	return PH.choose(player, huntId)
 end
 
 function PH.enter(player, huntId)
