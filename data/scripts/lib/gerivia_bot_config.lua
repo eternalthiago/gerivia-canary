@@ -189,6 +189,36 @@ Gerivia.BotConfig = {
 		saveToDatabase = true, -- grava em gerivia_alerts para o site mostrar/notificar
 	},
 
+	-- Suporte automático (online_bot_support.lua): haste, mana shield, curar paralyze e condições,
+	-- buffs e anel/amuleto. Tudo opcional por personagem; o jogo valida mana, cooldown e vocação.
+	support = {
+		checkMs = 500, -- de quanto em quanto tempo confere
+		attemptMs = 1000, -- depois de tentar uma magia de suporte, espera isto para a próxima
+		hasteSpells = { "utani hur", "utani gran hur", "utani tempo hur", "utamo tempo san" },
+		manaShieldSpell = "utamo vita",
+		-- condição -> magia que cura (só usa se o personagem consegue)
+		cures = {
+			{ condition = "CONDITION_POISON", words = "exana pox", label = "veneno" },
+			{ condition = "CONDITION_FIRE", words = "exana flam", label = "fogo" },
+			{ condition = "CONDITION_ENERGY", words = "exana vis", label = "eletrificado" },
+			{ condition = "CONDITION_BLEEDING", words = "exana kor", label = "sangramento" },
+			{ condition = "CONDITION_CURSED", words = "exana mort", label = "maldição" },
+		},
+		-- buffs: magia e duração (s); recast quando acaba, só com monstro perto e fora da zona protegida
+		buffs = {
+			["utura"] = 60,
+			["utura gran"] = 60,
+			["utito tempo"] = 10,
+			["utamo tempo"] = 13,
+			["utito tempo san"] = 10,
+		},
+		maxBuffs = 3,
+		-- anel e amuleto: os que o bot pode trocar sozinho (o "normal" e o de emergência por % de vida)
+		rings = { "might ring", "life ring", "ring of healing", "energy ring", "time ring", "sword ring", "axe ring", "club ring", "power ring", "stealth ring", "dwarven ring", "prismatic ring", "ring of blue plasma", "ring of green plasma", "ring of red plasma" },
+		amulets = { "stone skin amulet", "platinum amulet", "elven amulet", "protection amulet", "dragon necklace", "garlic necklace", "silver amulet", "strange talisman", "bronze amulet", "magma amulet", "glacier amulet", "lightning pendant", "terra amulet", "sacred tree amulet", "leviathan's amulet", "shockwave amulet", "prismatic necklace" },
+		swapBackMargin = 15, -- volta ao normal com a vida X pontos acima do % de emergência
+	},
+
 	stop = {
 		noSupplyAndHealthPercent = 40, -- para se acabar a poção e a vida estiver abaixo disso
 		minCapacity = 5, -- para se a capacidade acabar

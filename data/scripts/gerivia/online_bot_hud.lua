@@ -8,6 +8,7 @@ Gerivia.Bot = Gerivia.Bot or { active = {} }
 Gerivia.BotHud = Gerivia.BotHud or { clients = {}, rate = {}, rotationOpen = {} }
 local Hud = Gerivia.BotHud
 local Bot = Gerivia.Bot
+Hud.extra = Hud.extra or {}
 
 local PROTOCOL_VERSION = 1
 
@@ -433,6 +434,19 @@ function Hud.sendState(player)
 	msg.v = PROTOCOL_VERSION
 	msg.settings = settings(player)
 	msg.options = options(player)
+	-- módulos do bot acrescentam as próprias chaves (Hud.extra[nome] = { settings, options, apply })
+	for _, ext in pairs(Hud.extra) do
+		if ext.settings then
+			for k, v in pairs(ext.settings(player, Bot.getSettings(player)) or {}) do
+				msg.settings[k] = v
+			end
+		end
+		if ext.options then
+			for k, v in pairs(ext.options(player) or {}) do
+				msg.options[k] = v
+			end
+		end
+	end
 	return Hud.send(player, msg)
 end
 
@@ -790,6 +804,11 @@ function Hud.apply(player, key, value)
 		end
 		Bot.set(player, key, math.max(3, math.min(c.walk.maxExploreRadius, math.floor(r))))
 	else
+		for _, ext in pairs(Hud.extra) do
+			if ext.keys and ext.keys[key] then
+				return ext.apply(player, key, value)
+			end
+		end
 		return false, "Configuração desconhecida."
 	end
 	return true

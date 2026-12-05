@@ -95,6 +95,18 @@ local defaults = {
 	paralyzeRune = "", -- paralyse rune no inimigo atacado
 	enemyAlert = 1, -- aviso de inimigo na tela
 	fleeAt = 0, -- com inimigo perto e vida abaixo dessa %, recua (0 = desligado)
+	-- Suporte automático (online_bot_support.lua)
+	hasteSpell = "", -- magia de haste mantida fora da zona protegida (vazio = nenhuma)
+	manaShieldAt = 0, -- utamo vita: 0 = nunca, 100 = sempre, X = com vida abaixo de X%
+	antiParalyze = 1, -- paralisado: usa a magia de cura (tira o paralyze)
+	cureConditions = 1, -- veneno, fogo, eletrificado, sangramento, maldição: usa a exana certa
+	buffSpells = "", -- buffs mantidos com monstro perto (separados por ;)
+	ringNormal = "", -- anel usado normalmente
+	ringLow = "", -- anel de emergência
+	ringLowAt = 0, -- vida abaixo de X% troca para o de emergência (0 = desligado)
+	amuletNormal = "",
+	amuletLow = "",
+	amuletLowAt = 0,
 }
 
 -- O KV do Canary não guarda em cache chave inexistente: cada opção nunca configurada virava
@@ -2057,6 +2069,9 @@ function Bot.tick(playerId, session)
 	end
 
 	heal(player, state, s)
+	if Bot.supportTick then
+		Bot.supportTick(player, state, s)
+	end
 	eat(player, state, s)
 	trainMana(player, state, s)
 	Bot.applyFightMode(player, s)

@@ -13,6 +13,7 @@ dofile(root:gsub("data/scripts$", "") .. "gerivia/tests/bot_mock.lua")
 os.exit, print = realExit, realPrint
 dofile(root .. "/lib/gerivia_bot_presets.lua")
 dofile(root .. "/gerivia/online_bot_presets.lua")
+dofile(root .. "/gerivia/online_bot_support.lua")
 
 local Bot, Hud = Gerivia.Bot, Gerivia.BotHud
 local checks, fails = 0, 0
@@ -159,6 +160,43 @@ local function newChar(base, level, ml, vip)
 		return out
 	end
 	p.kvStore = kv
+	p.hp, p.maxhp, p.conds, p.cast, p.slots, p.bag = 1000, 1000, {}, {}, {}, {}
+	function p:getHealth() return self.hp end
+	function p:getMaxHealth() return self.maxhp end
+	function p:hasCondition(c) return self.conds[c] == true end
+	function p:castSpellByWords(w) self.cast[#self.cast + 1] = w; return true end
+	function p:getTile() local pl = self; return { hasFlag = function() return pl.pz == true end } end
+	function p:getPosition() return Position(100, 100, 7) end
+	local function mkItem(name, owner)
+		local it = { name = name }
+		function it:getId() return ItemType(self.name):getId() end
+		function it:moveTo(bp)
+			for slot, x in pairs(owner.slots) do if x == self then owner.slots[slot] = nil end end
+			owner.bag[#owner.bag + 1] = self
+			return true
+		end
+		function it:moveToSlot(pl, slot)
+			for i, x in ipairs(owner.bag) do if x == self then table.remove(owner.bag, i) end end
+			if owner.slots[slot] then return false end
+			owner.slots[slot] = self
+			return true
+		end
+		return it
+	end
+	p.give = function(name) p.bag[#p.bag + 1] = mkItem(name, p) end
+	function p:getSlotItem(slot)
+		if slot == CONST_SLOT_BACKPACK then return { backpack = true } end
+		return self.slots[slot]
+	end
+	function p:getItemById(id)
+		for _, x in ipairs(self.bag) do if x:getId() == id then return x end end
+		return nil
+	end
+	function p:getItemCount(id)
+		local n = 0
+		for _, x in ipairs(self.bag) do if x:getId() == id then n = n + 1 end end
+		return n
+	end
 	return p
 end
 
@@ -223,6 +261,90 @@ check(s.areaSpell == "exevo gran mas frigo" and s.fightMode ~= "", "área e modo
 local ok2 = Bot.applyPreset(druid, "dragoes", "nada")
 check(not ok2, "parte inválida recusada")
 check(Bot.preset(druid, "nao-existe") ~= nil, "hunt desconhecida cai na sugerida")
+
+-- 8. suporte automático
+local fakeMs = 0
+function systemTime() return 2000000000000 + fakeMs end
+CONDITION_POISON, CONDITION_HASTE, CONDITION_PARALYZE, CONDITION_MANASHIELD = 1, 5, 6, 10
+CONDITION_FIRE, CONDITION_ENERGY, CONDITION_BLEEDING, CONDITION_CURSED = 2, 3, 4, 23
+CONST_SLOT_RING, CONST_SLOT_NECKLACE, CONST_SLOT_BACKPACK = 9, 2, 3
+TILESTATE_PROTECTIONZONE = 1
+local ITEM_IDS = { ["might ring"] = 3048, ["life ring"] = 3052, ["stone skin amulet"] = 3081, ["platinum amulet"] = 3055 }
+local oldItemType = ItemType
+function ItemType(x)
+	if type(x) == "number" then
+		for n, id in pairs(ITEM_IDS) do
+			if id == x then
+				return { getId = function() return id end, getName = function() return n end }
+			end
+		end
+	end
+	if ITEM_IDS[x] then
+		return { getId = function() return ITEM_IDS[x] end, getName = function() return x end }
+	end
+	return oldItemType(x)
+end
+local sorc = newChar(1, 60, 40, true)
+local st = { }
+Bot.set(sorc, "healSpell", "exura vita")
+sorc.conds[CONDITION_PARALYZE] = true
+Bot.supportTick(sorc, st, Bot.getSettings(sorc))
+check(sorc.cast[1] == "exura vita", "paralisado usa a magia de cura: " .. tostring(sorc.cast[1]))
+sorc.conds[CONDITION_PARALYZE] = nil
+sorc.conds[CONDITION_POISON] = true
+fakeMs = fakeMs + 2000
+Bot.supportTick(sorc, st, Bot.getSettings(sorc))
+check(sorc.cast[2] == "exana pox", "envenenado usa exana pox: " .. tostring(sorc.cast[2]))
+sorc.conds[CONDITION_POISON] = nil
+Bot.set(sorc, "manaShieldAt", 100)
+Bot.set(sorc, "hasteSpell", "utani gran hur")
+fakeMs = fakeMs + 2000
+Bot.supportTick(sorc, st, Bot.getSettings(sorc))
+check(sorc.cast[3] == "utamo vita", "mana shield sempre: " .. tostring(sorc.cast[3]))
+sorc.conds[CONDITION_MANASHIELD] = true
+fakeMs = fakeMs + 2000
+Bot.supportTick(sorc, st, Bot.getSettings(sorc))
+check(sorc.cast[4] == "utani gran hur", "haste: " .. tostring(sorc.cast[4]))
+sorc.conds[CONDITION_HASTE] = true
+fakeMs = fakeMs + 2000
+local before = #sorc.cast
+Bot.supportTick(sorc, st, Bot.getSettings(sorc))
+check(#sorc.cast == before, "com tudo ativo não lança nada")
+sorc.pz = true
+sorc.conds[CONDITION_HASTE] = nil
+fakeMs = fakeMs + 2000
+Bot.supportTick(sorc, st, Bot.getSettings(sorc))
+check(#sorc.cast == before, "zona protegida: sem haste")
+sorc.pz = false
+-- anel: normal e de emergência
+local kn = newChar(4, 100, 9, true)
+local ks = {}
+kn.give("life ring")
+kn.give("might ring")
+Bot.set(kn, "ringNormal", "life ring")
+Bot.set(kn, "ringLow", "might ring")
+Bot.set(kn, "ringLowAt", 40)
+Bot.supportTick(kn, ks, Bot.getSettings(kn))
+check(kn.slots[CONST_SLOT_RING] and kn.slots[CONST_SLOT_RING].name == "life ring", "equipa o anel normal")
+kn.hp = 300
+fakeMs = fakeMs + 2000
+Bot.supportTick(kn, ks, Bot.getSettings(kn))
+check(kn.slots[CONST_SLOT_RING].name == "might ring", "vida baixa: anel de emergência")
+kn.hp = 500
+fakeMs = fakeMs + 2000
+Bot.supportTick(kn, ks, Bot.getSettings(kn))
+check(kn.slots[CONST_SLOT_RING].name == "might ring", "volta só com folga acima do %")
+kn.hp = 900
+fakeMs = fakeMs + 2000
+Bot.supportTick(kn, ks, Bot.getSettings(kn))
+check(kn.slots[CONST_SLOT_RING].name == "life ring", "vida boa: volta o anel normal")
+-- painel
+local okA = Hud.apply(kn, "hasteSpell", "utani hur")
+check(okA, "aceita haste da lista")
+check(not Hud.apply(kn, "hasteSpell", "exori"), "recusa magia fora da lista de haste")
+check(not Hud.apply(kn, "ringNormal", "gold coin"), "recusa item que não é anel da lista")
+check(Hud.apply(kn, "buffSpells", { "utito tempo", "utura" }), "aceita buffs")
+check(not Hud.apply(kn, "buffSpells", { "utito tempo", "utura", "utura gran", "utamo tempo" }), "máximo de buffs")
 
 -- 7. todas as hunts x vocações montam um preset sem erro
 local hunts = Bot.presetHunts()
