@@ -998,8 +998,11 @@ check(hs.healPotion == "great health potion" and hs.manaAt == 40 and hs.attackSp
 local nErr = #h.sent
 say({ a = "set", k = "attackSpells", v = { "exori vis" } })
 check(Gerivia.Bot.getSettings(h).attackSpells=="exori vis", "salva magia existente ainda indisponivel")
+-- com o cavebot (venda no NPC da cidade) a lista de venda vale para todos; sem ele, só VIP
+Gerivia.BotConfig.cavebot.tradeForAll = false
 say({ a = "set", k = "sellList", v = { "wolf paw" } })
 check(lastHud("error").text:find("VIP"), "vender pelo HUD é só VIP")
+Gerivia.BotConfig.cavebot.tradeForAll = true
 say({ a = "set", k = "walkMode", v = "voar" })
 check(lastHud("error").text:find("andar"), "recusa modo de andar inválido")
 say({ a = "set", k = "exploreRadius", v = 99 })

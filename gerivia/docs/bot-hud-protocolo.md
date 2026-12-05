@@ -119,3 +119,24 @@ agora; magias por força (tier) × quanto do elemento chega nos monstros da hunt
 magia que perde mais de 50% para os monstros só entra se não houver outra. Hunt "puxada" (personagem a menos de
 15 níveis do mínimo) cura 10 pontos mais cedo e usa o modo balanceado.
 Teste: `luajit gerivia/tests/preset_mock.lua data/scripts --tabela` (mostra a sugestão de cada hunt × vocação).
+
+## Cavebot (hunts salvas com trajeto)
+
+Modo de andar `walkMode = "cave"`. Guardado por personagem em kv `gerivia-cavebot` (até 10 hunts, 120 pontos cada).
+Todas as ações respondem com `{"t":"cavebot","names":[...],"active":"nome","wp":[{t,x,y,z,arg}],"leave":{potions,mana,cap},"current":n,"blocked":bool,"maxWaypoints":120,"maxScripts":10}` (e `error` antes, se falhar).
+
+| Ação | Campos | O que faz |
+|---|---|---|
+| `cave_list` | | só responde |
+| `cave_new` | `name` | cria e deixa ativa |
+| `cave_select` | `name` (`""` = nenhuma) | troca a hunt ativa |
+| `cave_delete` | `name` | apaga |
+| `cave_add` | `kind`, `dir` (here/n/s/e/w), `arg`, `at` | grava ponto na posição do personagem (+ direção). `kind="floor"` descobre sozinho escada/buraco (floor), corda (rope), escada de mão/bueiro (ladder) ou pedra para cavar (shovel) |
+| `cave_remove` | `index` | apaga ponto |
+| `cave_move` | `index`, `delta` (±1) | troca ponto de lugar |
+| `cave_clear` | | apaga o trajeto |
+| `cave_leave` | `potions`, `mana`, `cap` | quando o ponto `check` manda ir repor |
+| `cave_start` | `index` | com o bot ligado, continua a partir do ponto |
+
+Tipos: walk, stand, lure (anda sem atacar, ataca com vida < 50%), floor, rope, ladder, shovel, label/goto (`arg` = rótulo), check (`arg` = rótulo para ir repor), sell, buy, deposit (NPC a até 4 sqm), wait (`arg` = segundos).
+Vender e comprar no NPC usam as listas sellList/sellMode/refillList e, com `cavebot.tradeForAll`, valem para todos; a reposição remota sem sair da hunt segue só VIP. Na zona protegida o cavebot continua andando (sem atacar). Ponto que não dá para alcançar é pulado com aviso `route-blocked`; 3 seguidos param o cavebot.

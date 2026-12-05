@@ -194,6 +194,16 @@ Gerivia.BotConfig = {
 
 	-- Suporte automático (online_bot_support.lua): haste, mana shield, curar paralyze e condições,
 	-- buffs e anel/amuleto. Tudo opcional por personagem; o jogo valida mana, cooldown e vocação.
+	-- cavebot (online_bot_cavebot.lua): hunts salvas com trajeto, troca de andar e ida à cidade
+	cavebot = {
+		maxScripts = 10, -- hunts salvas por personagem
+		maxWaypoints = 120, -- pontos por hunt (cabe no limite de 8 KB do JSON)
+		stuckTicks = 12, -- ticks parado antes de pular o ponto
+		maxSkips = 3, -- pontos pulados seguidos antes de parar o cavebot
+		lureMinHealth = 50, -- no lure, ataca se a vida cair abaixo disto (%)
+		npcRange = 4, -- distância do NPC nos pontos de venda/compra/depósito
+		tradeForAll = true, -- vender/comprar no NPC indo até a cidade vale para todos (reposição remota segue VIP)
+	},
 	support = {
 		checkMs = 500, -- de quanto em quanto tempo confere
 		attemptMs = 1000, -- depois de tentar uma magia de suporte, espera isto para a próxima

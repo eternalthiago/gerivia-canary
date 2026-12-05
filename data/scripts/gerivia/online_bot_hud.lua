@@ -198,8 +198,15 @@ local function itemIds()
 	return out
 end
 
+-- vender/comprar no NPC pelo cavebot vale para todos (cavebot.tradeForAll); o resto é VIP
+local function tradeAllowed(player)
+	return player:isVip() or (((cfg().cavebot or {}).tradeForAll) and true or false)
+end
+Hud.tradeAllowed = tradeAllowed
+
 local function options(player)
 	local vip = player:isVip()
+	local trade = tradeAllowed(player)
 	return {
 		healthPotions = sortedKeys(cfg().healthPotions),
 		manaPotions = sortedKeys(cfg().manaPotions),
@@ -227,7 +234,7 @@ local function options(player)
 		end)(),
 		maxWaypoints = cfg().maxWaypoints,
 		maxTargets = hudCfg().maxTargets,
-		walkModes = { "auto", "route", "explore", "stay" },
+		walkModes = { "auto", "route", "explore", "stay", "cave" },
 		exploreRadius = { min = 3, max = cfg().walk.maxExploreRadius, default = cfg().walk.exploreRadius },
 		fightModes = { "", "offensive", "balanced", "defensive" },
 		chaseModes = Bot.CHASE_MODES,
@@ -267,11 +274,12 @@ local function options(player)
 		maxNames = (cfg().war or {}).maxNames or 50,
 		maxPercent = 95,
 		vip = vip,
-		sellable = vip and sellableOptions(player) or {},
-		sellTotal = vip and #(select(2, Bot.sellIndex())) or 0,
+		sellable = trade and sellableOptions(player) or {},
+		sellTotal = trade and #(select(2, Bot.sellIndex())) or 0,
 		maxSellList = cfg().vip.maxSellList,
 		maxSellSearch = cfg().vip.maxSellSearch,
-		supplies = vip and usableSupplies(player) or {},
+		supplies = trade and usableSupplies(player) or {},
+		tradeAllowed = trade,
 		maxRefillPerItem = cfg().vip.maxRefillPerItem,
 	}
 end
@@ -573,7 +581,7 @@ function Hud.apply(player, key, value)
 		end
 		Bot.set(player, key, table.concat(list, ";"))
 	elseif key == "sellList" or key == "sellExcept" then
-		if not player:isVip() then
+		if not tradeAllowed(player) then
 			return false, "Vender loot na hunt é benefício VIP."
 		end
 		local max = c.vip.maxSellList or 200
@@ -588,7 +596,7 @@ function Hud.apply(player, key, value)
 		end
 		Bot.set(player, key, table.concat(list, ";"))
 	elseif key == "sellMode" then
-		if not player:isVip() then
+		if not tradeAllowed(player) then
 			return false, "Vender loot na hunt é benefício VIP."
 		end
 		if value ~= "list" and value ~= "all" then
@@ -596,7 +604,7 @@ function Hud.apply(player, key, value)
 		end
 		Bot.set(player, key, value)
 	elseif key == "refillList" then
-		if not player:isVip() then
+		if not tradeAllowed(player) then
 			return false, "Repor supplies na hunt é benefício VIP."
 		end
 		if type(value) ~= "table" then
@@ -793,7 +801,7 @@ function Hud.apply(player, key, value)
 		if value ~= 0 and value ~= 1 then return false,"Movimento invalido." end
 		Bot.set(player,key,value)
 	elseif key == "walkMode" then
-		if value ~= "auto" and value ~= "route" and value ~= "explore" and value ~= "stay" then
+		if value ~= "auto" and value ~= "route" and value ~= "explore" and value ~= "stay" and value ~= "cave" then
 			return false, "Modo de andar inválido."
 		end
 		Bot.set(player, key, value)
@@ -881,7 +889,7 @@ function Hud.handle(player, buffer)
 		return Bot.manualInput(player)
 	elseif a == "sell_search" then
 		-- só responde a busca (sem state): o cliente digita e pede de novo
-		if not player:isVip() then
+		if not tradeAllowed(player) then
 			return sendError(player, "Vender loot na hunt é benefício VIP.", a)
 		end
 		local q = type(msg.q) == "string" and msg.q:lower():gsub("^%s+", ""):gsub("%s+$", "") or ""
@@ -894,6 +902,14 @@ function Hud.handle(player, buffer)
 		-- sugestão de cura e ataque para uma hunt (online_bot_presets.lua); só responde
 		Hud.clients[player:getId()] = true
 		return Hud.sendPreset(player, msg.hunt)
+	elseif a:sub(1, 5) == "cave_" and Bot.Cave then
+		-- cavebot (online_bot_cavebot.lua): hunts salvas e trajeto; responde com "cavebot"
+		Hud.clients[player:getId()] = true
+		local cok, cerr = Bot.Cave.handle(player, msg)
+		if not cok then
+			sendError(player, cerr, a)
+		end
+		return Hud.send(player, Bot.Cave.message(player))
 	elseif a:sub(1, 4) == "rot_" then
 		-- revezamento de personagens (bot_rotation.lua); responde com "rotation"
 		Hud.clients[player:getId()] = true

@@ -1375,6 +1375,8 @@ local function walkTowards(player, state, pos)
 	return true
 end
 
+Bot.walkTowards = walkTowards
+
 function Bot.stopWalking(player)
 	if player.autoWalk and player.getAutoWalkSize and player:getAutoWalkSize() > 0 then
 		player:autoWalk({})
@@ -1492,6 +1494,9 @@ end
 -- Qual modo de andar vale agora: route, explore ou stay.
 function Bot.walkModeNow(s, routeSize)
 	local m = s.walkMode
+	if m == "cave" then
+		return "cave"
+	end
 	if m == "route" or m == "explore" or m == "stay" then
 		if m == "route" and routeSize == 0 then
 			return "stay"
@@ -2068,6 +2073,7 @@ local function supplyCount(player, name)
 	end
 	return id ~= 0 and player:getItemCount(id) or 0
 end
+Bot.supplyCount = supplyCount
 
 function Bot.tick(playerId, session)
 	local player = Player(playerId)
@@ -2160,7 +2166,7 @@ function Bot.tick(playerId, session)
 	-- Full capacity is an inventory warning, never a reason to abandon combat
 	-- or healing. Native loot/capacity checks still reject items that do not fit.
 
-	if s.walkEnabled ~= 0 and state.home and player:getPosition().z ~= state.home.z then
+	if s.walkEnabled ~= 0 and s.walkMode ~= "cave" and state.home and player:getPosition().z ~= state.home.z then
 		Bot.stop(player, "o personagem mudou de andar")
 		return
 	end
@@ -2184,6 +2190,17 @@ function Bot.tick(playerId, session)
 	-- não ataca em zona protegida
 	if player:getTile():hasFlag(TILESTATE_PROTECTIONZONE) then
 		state.mode, state.phase = "protection-zone", "protected"
+		-- cavebot: na cidade (zona protegida) continua o trajeto até o NPC e de volta
+		if s.walkEnabled ~= 0 and s.walkMode == "cave" and Bot.caveTick then
+			player:setTarget(nil)
+			Bot.caveTick(player, state, s)
+			state.mode = "cave"
+			if Bot.onTick then
+				Bot.onTick(player, state)
+			end
+			addEvent(Bot.tick, c.tickMs, playerId, session)
+			return
+		end
 		if Bot.onTick then
 			Bot.onTick(player, state)
 		end
@@ -2254,7 +2271,14 @@ function Bot.tick(playerId, session)
 		player:setTarget(nil)
 		target = nil
 	end
-	if not (war and war.target) then
+	local luring = not (war and war.target) and s.walkEnabled ~= 0 and Bot.caveLuring and Bot.caveLuring(player, state, s)
+	if luring then
+		-- lure do cavebot: junta os monstros sem parar para atacar
+		if player:getTarget() then
+			player:setTarget(nil)
+		end
+		target = nil
+	elseif not (war and war.target) then
 		local previousTarget = player:getTarget()
 		target = Bot.selectCombatTarget(player, state, s, others)
 		if target ~= previousTarget then
@@ -2286,7 +2310,9 @@ function Bot.tick(playerId, session)
 		state.followId = nil
 		local route = state.privateRoom and state.privateRoom.route or parseRoute(s.route)
 		local mode = Bot.walkModeNow(s, #route)
-		if mode == "route" then
+		if mode == "cave" and Bot.caveTick then
+			Bot.caveTick(player, state, s)
+		elseif mode == "route" then
 			walkRoute(player, state, route)
 		elseif mode == "explore" then
 			if not explore(player, state, s) then
