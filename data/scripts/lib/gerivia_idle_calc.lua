@@ -62,6 +62,12 @@ function Calc.effectiveSeconds(elapsed, maxSeconds, staminaMinutes)
 	return math.max(0, math.min(elapsed, maxSeconds, (staminaMinutes or 0) * 60))
 end
 
+-- Multiplicadores da economia (Gerivia.Config.economy). Ausentes = 1.
+function Calc.economy(cfg)
+	local e = cfg and cfg.economy or {}
+	return tonumber(e.goldMultiplier) or 1, tonumber(e.idleItemMultiplier) or 1
+end
+
 local function dropsFor(rng, kills, chance, exact)
 	if chance <= 0 or kills <= 0 then
 		return 0
@@ -142,10 +148,11 @@ function Calc.simulate(p)
 		local sd = (area.goldMax - area.goldMin) / math.sqrt(12)
 		gold = math.max(0, math.floor(kills * mean + math.sqrt(kills) * sd * rng.gauss() + 0.5))
 	end
-	gold = math.floor(gold * boostMult)
+	local goldEco, itemEco = Calc.economy(cfg)
+	gold = math.floor(gold * boostMult * goldEco)
 
 	-- itens
-	local lootMult = boostMult
+	local lootMult = boostMult * itemEco
 	if snap.newbie and cfg.newbie.enabled then
 		lootMult = lootMult * (1 + cfg.newbie.lootBonus)
 	end
@@ -232,7 +239,8 @@ function Calc.estimate(area, snapshot, hours, cfg, xpRate)
 	local boostMult = 1 + (tonumber(snapshot.boost) or 0) / 100
 	xpMult = xpMult * boostMult
 	xpMult = xpMult * (1 + (tonumber(snapshot.groupXp) or 0) / 100)
-	local lootMult = ((snapshot.newbie and cfg.newbie.enabled) and (1 + cfg.newbie.lootBonus) or 1) * boostMult
+	local goldEco, itemEco = Calc.economy(cfg)
+	local lootMult = ((snapshot.newbie and cfg.newbie.enabled) and (1 + cfg.newbie.lootBonus) or 1) * boostMult * itemEco
 	lootMult = lootMult * (1 + (tonumber(snapshot.groupLoot) or 0) / 100)
 	local itemsValue = 0
 	for _, entry in ipairs(area.loot) do
@@ -247,7 +255,7 @@ function Calc.estimate(area, snapshot, hours, cfg, xpRate)
 		kills = kills,
 		itemsValue = math.floor(itemsValue),
 		xp = math.floor(kills * area.xpPerKill * xpMult),
-		gold = math.floor(kills * (area.goldMin + area.goldMax) / 2 * boostMult),
+		gold = math.floor(kills * (area.goldMin + area.goldMax) / 2 * boostMult * goldEco),
 		suppliesCost = math.floor(area.suppliesPerHour * hours),
 		risky = E < cfg.idle.retreatEfficiency,
 	}

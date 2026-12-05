@@ -12,7 +12,8 @@
 --   description o que fazer
 --   stat        chave de Gerivia.Missions.emptyStats()
 --   goal        valor a atingir no período
---   rewardGold  ouro no banco ao resgatar
+--   rewardGold  ouro base no banco ao resgatar; o prêmio é rewardGold * (1 + nível / 50)
+--               (Gerivia.Config.economy.rewardLevelDivisor), fixado no início do período
 --   rewardXpPercent  XP extra: % da XP entre o nível atual e o próximo
 --   always      (só diárias) entra todo dia, fora do sorteio
 --   vipOnly     só é sorteada para contas VIP
@@ -32,24 +33,24 @@ M.Config = {
 }
 
 M.Daily = {
-	{ id = "d_login", name = "Presença", description = "Entre no jogo hoje.", stat = "logins", goal = 1, rewardGold = 500, always = true },
-	{ id = "d_idle1", name = "Expedição do dia", description = "Termine 1 hunt idle.", stat = "idleHunts", goal = 1, rewardGold = 2000, rewardXpPercent = 2 },
-	{ id = "d_idle4h", name = "Meio turno", description = "Some 4 horas de hunt idle.", stat = "idleHours", goal = 4, rewardGold = 3000, rewardXpPercent = 3 },
-	{ id = "d_idlek500", name = "Limpeza à distância", description = "Derrote 500 criaturas na hunt idle.", stat = "idleKills", goal = 500, rewardGold = 3000, rewardXpPercent = 3 },
-	{ id = "d_bot1h", name = "Hora no automático", description = "Use o bot de hunt por 1 hora.", stat = "botHours", goal = 1, rewardGold = 2000, rewardXpPercent = 2 },
-	{ id = "d_kills150", name = "Caçada", description = "Derrote 150 criaturas online (com ou sem bot).", stat = "kills", goal = 150, rewardGold = 2500, rewardXpPercent = 3 },
-	{ id = "d_kills400", name = "Caçada pesada", description = "Derrote 400 criaturas online (com ou sem bot).", stat = "kills", goal = 400, rewardGold = 5000, rewardXpPercent = 5 },
-	{ id = "d_hunt3h", name = "Rotina de caçador", description = "Some 3 horas de hunt entre idle e bot.", stat = "huntHours", goal = 3, rewardGold = 2500, rewardXpPercent = 2 },
+	{ id = "d_login", name = "Presença", description = "Entre no jogo hoje.", stat = "logins", goal = 1, rewardGold = 2000, always = true },
+	{ id = "d_idle1", name = "Expedição do dia", description = "Termine 1 hunt idle.", stat = "idleHunts", goal = 1, rewardGold = 8000, rewardXpPercent = 2 },
+	{ id = "d_idle4h", name = "Meio turno", description = "Some 4 horas de hunt idle.", stat = "idleHours", goal = 4, rewardGold = 12000, rewardXpPercent = 3 },
+	{ id = "d_idlek500", name = "Limpeza à distância", description = "Derrote 500 criaturas na hunt idle.", stat = "idleKills", goal = 500, rewardGold = 12000, rewardXpPercent = 3 },
+	{ id = "d_bot1h", name = "Hora no automático", description = "Use o bot de hunt por 1 hora.", stat = "botHours", goal = 1, rewardGold = 8000, rewardXpPercent = 2 },
+	{ id = "d_kills150", name = "Caçada", description = "Derrote 150 criaturas online (com ou sem bot).", stat = "kills", goal = 150, rewardGold = 10000, rewardXpPercent = 3 },
+	{ id = "d_kills400", name = "Caçada pesada", description = "Derrote 400 criaturas online (com ou sem bot).", stat = "kills", goal = 400, rewardGold = 20000, rewardXpPercent = 5 },
+	{ id = "d_hunt3h", name = "Rotina de caçador", description = "Some 3 horas de hunt entre idle e bot.", stat = "huntHours", goal = 3, rewardGold = 10000, rewardXpPercent = 2 },
 }
 
 M.Weekly = {
-	{ id = "w_days5", name = "Frequentador", description = "Entre no jogo em 5 dias diferentes da semana.", stat = "loginDays", goal = 5, rewardGold = 15000, rewardXpPercent = 10 },
-	{ id = "w_daily12", name = "Disciplina", description = "Resgate 12 missões diárias na semana.", stat = "dailyClaims", goal = 12, rewardGold = 20000, rewardXpPercent = 15 },
-	{ id = "w_idle10", name = "Dez expedições", description = "Termine 10 hunts idle.", stat = "idleHunts", goal = 10, rewardGold = 15000, rewardXpPercent = 10 },
-	{ id = "w_idle30h", name = "Trinta horas fora", description = "Some 30 horas de hunt idle.", stat = "idleHours", goal = 30, rewardGold = 20000, rewardXpPercent = 12 },
-	{ id = "w_bot10h", name = "Semana no automático", description = "Use o bot de hunt por 10 horas.", stat = "botHours", goal = 10, rewardGold = 20000, rewardXpPercent = 12 },
-	{ id = "w_kills2500", name = "Terror do respawn", description = "Derrote 2.500 criaturas online (com ou sem bot).", stat = "kills", goal = 2500, rewardGold = 25000, rewardXpPercent = 15 },
-	{ id = "w_idlek5000", name = "Exército de um só", description = "Derrote 5.000 criaturas na hunt idle.", stat = "idleKills", goal = 5000, rewardGold = 20000, rewardXpPercent = 12 },
+	{ id = "w_days5", name = "Frequentador", description = "Entre no jogo em 5 dias diferentes da semana.", stat = "loginDays", goal = 5, rewardGold = 60000, rewardXpPercent = 10 },
+	{ id = "w_daily12", name = "Disciplina", description = "Resgate 12 missões diárias na semana.", stat = "dailyClaims", goal = 12, rewardGold = 80000, rewardXpPercent = 15 },
+	{ id = "w_idle10", name = "Dez expedições", description = "Termine 10 hunts idle.", stat = "idleHunts", goal = 10, rewardGold = 60000, rewardXpPercent = 10 },
+	{ id = "w_idle30h", name = "Trinta horas fora", description = "Some 30 horas de hunt idle.", stat = "idleHours", goal = 30, rewardGold = 80000, rewardXpPercent = 12 },
+	{ id = "w_bot10h", name = "Semana no automático", description = "Use o bot de hunt por 10 horas.", stat = "botHours", goal = 10, rewardGold = 80000, rewardXpPercent = 12 },
+	{ id = "w_kills2500", name = "Terror do respawn", description = "Derrote 2.500 criaturas online (com ou sem bot).", stat = "kills", goal = 2500, rewardGold = 100000, rewardXpPercent = 15 },
+	{ id = "w_idlek5000", name = "Exército de um só", description = "Derrote 5.000 criaturas na hunt idle.", stat = "idleKills", goal = 5000, rewardGold = 80000, rewardXpPercent = 12 },
 }
 
 M.ScopeNames = { daily = "Diária", weekly = "Semanal" }
@@ -173,6 +174,17 @@ end
 
 -- XP do prêmio: % da XP entre o nível atual e o próximo (vale igual para nível baixo e alto).
 -- expForLevel(level) devolve a XP total para chegar ao nível.
+-- Ouro do prêmio no nível do personagem (economia de 05/12/2026).
+function M.rewardGold(m, level)
+	local base = m.rewardGold or 0
+	local eco = Gerivia.Config and Gerivia.Config.economy or {}
+	local div = tonumber(eco.rewardLevelDivisor) or 0
+	if base <= 0 or div <= 0 then
+		return base
+	end
+	return math.floor(base * (1 + math.max(1, level or 1) / div) / 100 + 0.5) * 100
+end
+
 function M.rewardXp(m, level, expForLevel)
 	local pct = m.rewardXpPercent or 0
 	if pct <= 0 or not expForLevel then

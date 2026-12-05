@@ -27,25 +27,26 @@ T.Config = {
 }
 
 T.Tiers = {
-	-- hours = tempo de hunt ativa que a meta representa; goldPerKill = gp do prêmio por abate da meta
-	-- (sobre a média de gold da criatura); minGold = prêmio mínimo; xpPercent = % da XP do nível atual
-	{ id = "easy", name = "Fácil", hours = 0.5, goldPerKill = 1, minGold = 500, xpPercent = 2 },
-	{ id = "medium", name = "Média", hours = 1, goldPerKill = 1, minGold = 1000, xpPercent = 4 },
-	{ id = "hard", name = "Difícil", hours = 2, goldPerKill = 1.5, minGold = 2000, xpPercent = 8 },
+	-- hours = tempo de hunt ativa que a meta representa; goldPerKill = quantas vezes o prêmio paga
+	-- o valor que os abates da meta rendem (gold + itens, já com os multiplicadores da economia);
+	-- minGold = prêmio mínimo; xpPercent = % da XP do nível atual. Economia nova de 05/12/2026.
+	{ id = "easy", name = "Fácil", hours = 0.5, goldPerKill = 1, minGold = 5000, xpPercent = 2 },
+	{ id = "medium", name = "Média", hours = 1, goldPerKill = 1, minGold = 10000, xpPercent = 4 },
+	{ id = "hard", name = "Difícil", hours = 2, goldPerKill = 1.5, minGold = 20000, xpPercent = 8 },
 }
 
 -- Baú do caçador: prêmio por dia seguido com as 3 tasks resgatadas (ciclo de 7 dias).
 -- boost = id de Gerivia.Boosts.Products; só 1 boost do baú por conta por dia (o resto vira gold).
 T.Streak = {
-	{ gold = 3000 },
-	{ gold = 5000 },
-	{ gold = 2000, boost = "loot_30" },
-	{ gold = 8000 },
-	{ gold = 3000, boost = "xp_30" },
-	{ gold = 10000 },
-	{ gold = 5000, boost = "combo_90" },
+	{ gold = 12000 },
+	{ gold = 20000 },
+	{ gold = 8000, boost = "loot_30" },
+	{ gold = 32000 },
+	{ gold = 12000, boost = "xp_30" },
+	{ gold = 40000 },
+	{ gold = 20000, boost = "combo_90" },
 }
-T.StreakBoostFallbackGold = 5000
+T.StreakBoostFallbackGold = 20000
 
 local DAY = 86400
 
@@ -126,6 +127,20 @@ T.key = key
 
 -- Monta a task de um nível de dificuldade. salt muda o sorteio (troca de task).
 -- taken = { ["area|criatura"] = true } a evitar (as outras tasks do dia e, na troca, a atual).
+-- Quanto um abate da área rende, em gp: gold médio e itens (chance x valor), com os
+-- multiplicadores de Gerivia.Config.economy (iguais aos da hunt online).
+function T.valuePerKill(area)
+	local eco = Gerivia.Config and Gerivia.Config.economy or {}
+	local goldMult = tonumber(eco.goldMultiplier) or 1
+	local itemMult = tonumber(eco.idleItemMultiplier) or 1
+	local value = ((area.goldMin or 0) + (area.goldMax or 0)) / 2 * goldMult
+	for _, e in ipairs(area.loot or {}) do
+		local chance = math.min(1, (e.chance or 0) * itemMult)
+		value = value + chance * ((e.min or 1) + (e.max or 1)) / 2 * (e.value or 0)
+	end
+	return value
+end
+
 function T.build(tierId, guid, dayKey, level, salt, taken, areas)
 	local tier = T.tier(tierId)
 	local list = T.candidates(level, areas)
@@ -177,8 +192,7 @@ function T.build(tierId, guid, dayKey, level, salt, taken, areas)
 	local area = pick.area
 	local share = 1 / math.max(1, #(area.creatures or {}))
 	local goal = math.max(20, round(area.killsPerHour * tier.hours * share, 10))
-	local avgGold = ((area.goldMin or 0) + (area.goldMax or 0)) / 2
-	local gold = math.max(tier.minGold or 0, round(goal * avgGold * tier.goldPerKill, 100))
+	local gold = math.max(tier.minGold or 0, round(goal * T.valuePerKill(area) * tier.goldPerKill, 100))
 	return {
 		tier = tierId,
 		tierName = tier.name,

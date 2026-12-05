@@ -12,7 +12,7 @@ Gerivia.Config = {
 		maxSessionHours = 12, -- teto de uma sessão para conta grátis
 		vipMaxSessionHours = 24, -- teto de uma sessão para conta VIP
 		minMinutes = 10, -- hunts mais curtas que isso são canceladas com reembolso total
-		idleFactor = 0.4, -- fator k: fração do ritmo de um jogador ativo (0,3 a 0,5)
+		idleFactor = 0.5, -- fator k: fração do ritmo de um jogador ativo (05/12/2026: 0,4 -> 0,5)
 		rareChanceMultiplier = 0.5, -- itens raros caem com metade da chance no idle
 		exactRollMaxKills = 500, -- acima disso o loot usa aproximação estatística
 		retreatEfficiency = 0.5, -- abaixo dessa eficiência existe risco de recuo
@@ -38,6 +38,17 @@ Gerivia.Config = {
 		xpBonus = 0.50, -- +50% de XP (hunt ativa e idle)
 		lootBonus = 0.20, -- 20% de chance de uma rolagem extra de loot (ativa); +20% na chance (idle)
 		welcomeVipDays = 1, -- 24h de VIP grátis no primeiro login da conta
+	},
+
+	-- Economia (aprovada pelo Thiago em 05/12/2026): servidor de dinheiro rápido.
+	-- XP está em stages x3 a x10; com loot x1 o gold não acompanhava o nível.
+	economy = {
+		goldMultiplier = 3, -- moedas dos monstros (online, via eventcallback, e idle)
+		idleItemMultiplier = 2, -- chance de itens no idle (no online quem faz isso é rateLoot = 2 no config.lua)
+		startingGold = 20000, -- gp no banco no primeiro login de um personagem novo
+		startingGoldPerAccount = 3, -- quantos personagens por conta ganham o dinheiro inicial
+		-- prêmios de missões: rewardGold * (1 + nível / rewardLevelDivisor)
+		rewardLevelDivisor = 50,
 	},
 
 	vip = {

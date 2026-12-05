@@ -76,8 +76,28 @@ check(rE.suppliesRefund == math.floor(rE.suppliesCost * 0.75), "reembolso propor
 local big = { area = Gerivia.getIdleArea("trigal"), snapshot = { level = 200, gear = 300, stamina = 2520 }, elapsed = 12 * 3600, maxSeconds = 12 * 3600, seed = 7, config = cfg }
 local rB = C.simulate(big)
 check(rB.kills > cfg.idle.exactRollMaxKills, "cenário com aproximação estatística")
-local expectedGold = rB.kills * (big.area.goldMin + big.area.goldMax) / 2
+local expectedGold = rB.kills * (big.area.goldMin + big.area.goldMax) / 2 * (C.economy(cfg))
 check(math.abs(rB.gold - expectedGold) / expectedGold < 0.05, "ouro perto da média no caminho estatístico")
+
+-- 7b. economia (05/12/2026): sem o bloco economy o gold cai a 1/3 e os itens caem
+do
+	local plain = {}
+	for k, v in pairs(cfg) do
+		plain[k] = v
+	end
+	plain.economy = nil
+	local base = { area = Gerivia.getIdleArea("bosque"), snapshot = { level = 25, gear = 40, stamina = 2520 }, elapsed = 8 * 3600, maxSeconds = 8 * 3600, seed = 99 }
+	base.config = plain
+	local rPlain = C.simulate(base)
+	base.config = cfg
+	local rEco = C.simulate(base)
+	check(rEco.kills == rPlain.kills, "economia não muda as kills")
+	check(rEco.gold >= rPlain.gold * 2.5, "economia: gold do idle ~x3")
+	check(rEco.itemsValue > rPlain.itemsValue * 1.5, "economia: itens do idle ~x2")
+	local eEco = C.estimate(base.area, base.snapshot, 1, cfg)
+	local ePlain = C.estimate(base.area, base.snapshot, 1, plain)
+	check(eEco.gold == math.floor(ePlain.gold * 3) or math.abs(eEco.gold - ePlain.gold * 3) <= 3, "estimativa usa o gold x3")
+end
 
 -- 8. risco de recuo só abaixo da eficiência limite
 local retreats = 0

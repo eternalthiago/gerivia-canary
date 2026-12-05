@@ -13,7 +13,8 @@
 --   goal      valor a atingir
 --   points    pontos de conquista (ranking)
 --   rewards   boosts guardados na conta ao desbloquear: { { produto, quantidade } }
---             (produtos em data/scripts/lib/gerivia_boosts.lua; ouro opcional em rewardGold)
+--             (produtos em data/scripts/lib/gerivia_boosts.lua; ouro em rewardGold, pela pontuação:
+--             5 = 10k, 10 = 25k, 15 = 50k, 20 = 75k, 25 = 100k, 30 = 200k, 40 = 400k, 50 = 1kk; 05/12/2026)
 
 Gerivia = Gerivia or {}
 Gerivia.Achievements = Gerivia.Achievements or {}
@@ -28,28 +29,28 @@ A.Config = {
 
 A.List = {
 	-- Hunt idle
-	{ id = "idle_first", category = "idle", name = "Primeira expedição", description = "Termine 1 hunt idle.", stat = "idleHunts", goal = 1, points = 5, rewards = { { "xp_30", 1 } } },
-	{ id = "idle_25", category = "idle", name = "Expedicionário", description = "Termine 25 hunts idle.", stat = "idleHunts", goal = 25, points = 10, rewards = { { "idle_25", 1 } } },
-	{ id = "idle_100", category = "idle", name = "Veterano das expedições", description = "Termine 100 hunts idle.", stat = "idleHunts", goal = 100, points = 25, rewards = { { "combo_90", 2 } } },
-	{ id = "idle_long", category = "idle", name = "Turno completo", description = "Fique 12 horas seguidas numa hunt idle.", stat = "idleLongestHours", goal = 12, points = 10, rewards = { { "idle_25", 1 } } },
-	{ id = "idle_h50", category = "idle", name = "Cinquenta horas fora", description = "Some 50 horas de hunt idle.", stat = "idleHours", goal = 50, points = 10, rewards = { { "loot_30", 1 }, { "idle_25", 1 } } },
-	{ id = "idle_h500", category = "idle", name = "Mestre da paciência", description = "Some 500 horas de hunt idle.", stat = "idleHours", goal = 500, points = 30, rewards = { { "combo_90", 3 } } },
-	{ id = "idle_areas", category = "idle", name = "Explorador", description = "Termine hunts idle em 5 áreas diferentes.", stat = "idleAreas", goal = 5, points = 15, rewards = { { "loot_90", 1 } } },
-	{ id = "idle_k10k", category = "idle", name = "Caçador incansável", description = "Derrote 10.000 criaturas na hunt idle.", stat = "idleKills", goal = 10000, points = 20, rewards = { { "xp_90", 1 } } },
+	{ id = "idle_first", category = "idle", name = "Primeira expedição", description = "Termine 1 hunt idle.", stat = "idleHunts", goal = 1, points = 5, rewardGold = 10000, rewards = { { "xp_30", 1 } } },
+	{ id = "idle_25", category = "idle", name = "Expedicionário", description = "Termine 25 hunts idle.", stat = "idleHunts", goal = 25, points = 10, rewardGold = 25000, rewards = { { "idle_25", 1 } } },
+	{ id = "idle_100", category = "idle", name = "Veterano das expedições", description = "Termine 100 hunts idle.", stat = "idleHunts", goal = 100, points = 25, rewardGold = 100000, rewards = { { "combo_90", 2 } } },
+	{ id = "idle_long", category = "idle", name = "Turno completo", description = "Fique 12 horas seguidas numa hunt idle.", stat = "idleLongestHours", goal = 12, points = 10, rewardGold = 25000, rewards = { { "idle_25", 1 } } },
+	{ id = "idle_h50", category = "idle", name = "Cinquenta horas fora", description = "Some 50 horas de hunt idle.", stat = "idleHours", goal = 50, points = 10, rewardGold = 25000, rewards = { { "loot_30", 1 }, { "idle_25", 1 } } },
+	{ id = "idle_h500", category = "idle", name = "Mestre da paciência", description = "Some 500 horas de hunt idle.", stat = "idleHours", goal = 500, points = 30, rewardGold = 200000, rewards = { { "combo_90", 3 } } },
+	{ id = "idle_areas", category = "idle", name = "Explorador", description = "Termine hunts idle em 5 áreas diferentes.", stat = "idleAreas", goal = 5, points = 15, rewardGold = 50000, rewards = { { "loot_90", 1 } } },
+	{ id = "idle_k10k", category = "idle", name = "Caçador incansável", description = "Derrote 10.000 criaturas na hunt idle.", stat = "idleKills", goal = 10000, points = 20, rewardGold = 75000, rewards = { { "xp_90", 1 } } },
 
 	-- Bot online
-	{ id = "bot_first", category = "bot", name = "Piloto automático", description = "Use o bot de hunt pela primeira vez.", stat = "botSessions", goal = 1, points = 5, rewards = { { "xp_30", 1 } } },
-	{ id = "bot_h10", category = "bot", name = "Mãos livres", description = "Some 10 horas de bot.", stat = "botHours", goal = 10, points = 10, rewards = { { "bot_120", 1 } } },
-	{ id = "bot_h100", category = "bot", name = "Rotina de ferro", description = "Some 100 horas de bot.", stat = "botHours", goal = 100, points = 25, rewards = { { "combo_90", 2 }, { "bot_120", 2 } } },
-	{ id = "bot_k1000", category = "bot", name = "Mil abates", description = "Derrote 1.000 criaturas com o bot.", stat = "botKills", goal = 1000, points = 10, rewards = { { "loot_30", 1 } } },
-	{ id = "bot_k20k", category = "bot", name = "Exterminador", description = "Derrote 20.000 criaturas com o bot.", stat = "botKills", goal = 20000, points = 30, rewards = { { "xp_180", 1 } } },
-	{ id = "bot_trader", category = "bot", name = "Comerciante", description = "Venda 1.000.000 gp em loot pelo bot (VIP).", stat = "botLoot", goal = 1000000, points = 15, rewards = { { "loot_90", 1 } } },
+	{ id = "bot_first", category = "bot", name = "Piloto automático", description = "Use o bot de hunt pela primeira vez.", stat = "botSessions", goal = 1, points = 5, rewardGold = 10000, rewards = { { "xp_30", 1 } } },
+	{ id = "bot_h10", category = "bot", name = "Mãos livres", description = "Some 10 horas de bot.", stat = "botHours", goal = 10, points = 10, rewardGold = 25000, rewards = { { "bot_120", 1 } } },
+	{ id = "bot_h100", category = "bot", name = "Rotina de ferro", description = "Some 100 horas de bot.", stat = "botHours", goal = 100, points = 25, rewardGold = 100000, rewards = { { "combo_90", 2 }, { "bot_120", 2 } } },
+	{ id = "bot_k1000", category = "bot", name = "Mil abates", description = "Derrote 1.000 criaturas com o bot.", stat = "botKills", goal = 1000, points = 10, rewardGold = 25000, rewards = { { "loot_30", 1 } } },
+	{ id = "bot_k20k", category = "bot", name = "Exterminador", description = "Derrote 20.000 criaturas com o bot.", stat = "botKills", goal = 20000, points = 30, rewardGold = 200000, rewards = { { "xp_180", 1 } } },
+	{ id = "bot_trader", category = "bot", name = "Comerciante", description = "Venda 1.000.000 gp em loot pelo bot (VIP).", stat = "botLoot", goal = 1000000, points = 15, rewardGold = 50000, rewards = { { "loot_90", 1 } } },
 
 	-- Geral (idle + bot)
-	{ id = "xp_1m", category = "geral", name = "Um milhão", description = "Ganhe 1.000.000 de XP somando idle e bot.", stat = "totalXp", goal = 1000000, points = 10, rewards = { { "stamina_120", 1 } } },
-	{ id = "xp_50m", category = "geral", name = "Cinquenta milhões", description = "Ganhe 50.000.000 de XP somando idle e bot.", stat = "totalXp", goal = 50000000, points = 30, rewards = { { "combo_90", 2 } } },
-	{ id = "kills_50k", category = "geral", name = "Lenda das hunts", description = "Derrote 50.000 criaturas somando idle e bot.", stat = "totalKills", goal = 50000, points = 40, rewards = { { "xp_180", 2 }, { "loot_180", 1 } } },
-	{ id = "hours_1000", category = "geral", name = "Mil horas de caçada", description = "Some 1.000 horas de hunt entre idle e bot.", stat = "totalHours", goal = 1000, points = 50, rewards = { { "combo_90", 5 } } },
+	{ id = "xp_1m", category = "geral", name = "Um milhão", description = "Ganhe 1.000.000 de XP somando idle e bot.", stat = "totalXp", goal = 1000000, points = 10, rewardGold = 25000, rewards = { { "stamina_120", 1 } } },
+	{ id = "xp_50m", category = "geral", name = "Cinquenta milhões", description = "Ganhe 50.000.000 de XP somando idle e bot.", stat = "totalXp", goal = 50000000, points = 30, rewardGold = 200000, rewards = { { "combo_90", 2 } } },
+	{ id = "kills_50k", category = "geral", name = "Lenda das hunts", description = "Derrote 50.000 criaturas somando idle e bot.", stat = "totalKills", goal = 50000, points = 40, rewardGold = 400000, rewards = { { "xp_180", 2 }, { "loot_180", 1 } } },
+	{ id = "hours_1000", category = "geral", name = "Mil horas de caçada", description = "Some 1.000 horas de hunt entre idle e bot.", stat = "totalHours", goal = 1000, points = 50, rewardGold = 1000000, rewards = { { "combo_90", 5 } } },
 }
 
 A.CategoryNames = { idle = "Hunt idle", bot = "Bot", geral = "Geral" }

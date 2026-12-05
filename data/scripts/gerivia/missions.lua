@@ -209,7 +209,7 @@ function M.refresh(player, quiet)
 			local old = before[m.id]
 			local claimedAt = old and old.claimedAt or 0
 			-- o prêmio fica fixo no primeiro registro do período (o nível pode subir antes do resgate)
-			local rewardGold = old and old.rewardGold or (m.rewardGold or 0)
+			local rewardGold = old and old.rewardGold or M.rewardGold(m, level)
 			local rewardXp = old and old.rewardXp or M.rewardXp(m, level, M.expForLevel)
 			if claimedAt > 0 then
 				cur = goal

@@ -27,9 +27,10 @@ G.Config = {
 }
 
 G.Prizes = {
-	{ place = 1, boost = "combo_90", title = "Campeã" },
-	{ place = 2, boost = "xp_90", title = "Vice" },
-	{ place = 3, boost = "loot_90", title = "Terceira" },
+	-- gold = gp no banco de CADA personagem da guilda que pontuou (economia de 05/12/2026)
+	{ place = 1, boost = "combo_90", gold = 300000, title = "Campeã" },
+	{ place = 2, boost = "xp_90", gold = 150000, title = "Vice" },
+	{ place = 3, boost = "loot_90", gold = 75000, title = "Terceira" },
 }
 
 -- Pontos totais do personagem na semana a partir das estatísticas.
