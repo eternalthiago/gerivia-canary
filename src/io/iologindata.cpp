@@ -78,13 +78,18 @@ uint32_t IOLoginData::resolveWebTicket(const std::string &code, bool loginStage)
 			"WHERE `id` = {} AND `used_at` IS NULL AND `expires` >= {}",
 			now, now + WEB_TICKET_GAME_SECONDS, claim, escapedHash, now
 		));
-		if (!updated) {
-			return 0;
+		if (updated) {
+			const DBResult_ptr result = g_database().storeQuery(fmt::format(
+				"SELECT `account_id` FROM `gerivia_web_tickets` WHERE `id` = {} AND `claim` = {}", escapedHash, claim
+			));
+			if (result) {
+				return result->getNumber<uint32_t>("account_id");
+			}
 		}
-		const DBResult_ptr result = g_database().storeQuery(fmt::format(
-			"SELECT `account_id` FROM `gerivia_web_tickets` WHERE `id` = {} AND `claim` = {}", escapedHash, claim
-		));
-		return result ? result->getNumber<uint32_t>("account_id") : 0;
+		// Ingresso ja usado e ainda valido: o cliente web recarregou a pagina (celular voltando do
+		// segundo plano, WebGL perdido) e guardou o codigo so naquela aba. Volta para a lista de
+		// personagens com as mesmas regras da entrada no mundo (prazo renovado, limite de 24 h).
+		// Nao amplia o acesso: um ingresso usado e valido ja entra direto no mundo.
 	}
 
 	const DBResult_ptr result = g_database().storeQuery(fmt::format(
