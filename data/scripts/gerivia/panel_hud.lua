@@ -285,7 +285,7 @@ function S.boosts(player)
 	local GB = Gerivia.Boosts
 	local inv = {}
 	for _, it in ipairs(GB.inventory(player:getAccountId())) do
-		inv[#inv + 1] = { id = it.product.id, name = it.product.name, count = it.count, description = GB.describe(it.product), blocked = GB.cannotUse(player, it.product) }
+		inv[#inv + 1] = { id = it.product.id, kind = it.product.kind, name = it.product.name, count = it.count, description = GB.describe(it.product), blocked = GB.cannotUse(player, it.product) }
 	end
 	local active = {}
 	local state = GB.activeState(player)
