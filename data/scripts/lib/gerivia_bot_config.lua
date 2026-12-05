@@ -18,6 +18,18 @@ Gerivia.BotConfig = {
 	-- personagem entra de novo (dentro deste prazo, em minutos; 0 desliga). VIP volta para a hunt privada.
 	resumeAfterRestartMinutes = 120,
 	resumeDelayMs = 3000,
+	-- Conexão segura (celular em segundo plano, internet oscilando): ver lib/gerivia_connection_rules.lua.
+	connection = {
+		enabled = true,
+		checkEveryMs = 1000,
+		lostAfterMs = 12000, -- sem resposta ao ping por isso = conexão caída (o servidor manda ping a cada 5 s)
+		graceSeconds = 300, -- sem bot e fora de combate: espera o cliente voltar por até 5 min
+		botMinutes = 30, -- com bot: o bot continua caçando por até 30 min sem o cliente
+		defense = true, -- em combate sem bot: modo defesa (cura e revida no lugar, sem andar)
+		defenseHealAt = 60, -- modo defesa sem cura configurada no bot: melhor poção de vida abaixo disso (%)
+		defenseManaAt = 30, -- ... e melhor poção de mana abaixo disso (%)
+		calmSeconds = 5, -- fora de combate por isso: o modo defesa termina
+	},
 	-- Runas que o bot pode usar sozinho no alvo (precisam estar na mochila;
 	-- nível, magic level, vocação e cooldown são os do jogo).
 	attackRunes = {
@@ -73,6 +85,9 @@ Gerivia.BotConfig = {
 		friendHealSpells = { "exura sio", "exura gran sio" },
 		friendHealRunes = { "ultimate healing rune", "intense healing rune" },
 		paralyzeRunes = { "paralyse rune" },
+		wallRunes = { "magic wall rune", "wild growth rune" }, -- usadas entre você e o inimigo ao fugir
+		wallMs = 2000, -- intervalo entre runas de parede
+		antiPushMs = 1000, -- depois de ser empurrado, espera isto para voltar
 	},
 	-- Treino de mana: usa a magia escolhida quando a mana passar do valor (pontos ou %).
 	manaTraining = {
@@ -187,6 +202,54 @@ Gerivia.BotConfig = {
 		repeatSeconds = 30, -- intervalo mínimo entre alertas iguais na tela
 		saveRepeatSeconds = 600, -- intervalo mínimo entre alertas iguais gravados no banco (0 = sem limite)
 		saveToDatabase = true, -- grava em gerivia_alerts para o site mostrar/notificar
+	},
+
+	-- Suporte automático (online_bot_support.lua): haste, mana shield, curar paralyze e condições,
+	-- buffs e anel/amuleto. Tudo opcional por personagem; o jogo valida mana, cooldown e vocação.
+	-- loot por hunt e capacidade (online_bot_loot.lua)
+	loot = {
+		capReserveOz = 100, -- cap guardada além do peso da reposição
+		capHysteresisOz = 50, -- volta ao loot normal com a cap esta folga acima da reserva
+		lowCapMinGpPerOz = 20, -- com a cap baixa, só pega item que vale ao menos isto por oz
+		checkMs = 3000,
+		capSellEveryMs = 15000, -- VIP com a cap baixa: vende na hora, no máximo a cada 15 s
+	},
+	-- cavebot (online_bot_cavebot.lua): hunts salvas com trajeto, troca de andar e ida à cidade
+	cavebot = {
+		maxScripts = 10, -- hunts salvas por personagem
+		maxWaypoints = 120, -- pontos por hunt (cabe no limite de 8 KB do JSON)
+		stuckTicks = 12, -- ticks parado antes de pular o ponto
+		maxSkips = 3, -- pontos pulados seguidos antes de parar o cavebot
+		lureMinHealth = 50, -- no lure, ataca se a vida cair abaixo disto (%)
+		npcRange = 4, -- distância do NPC nos pontos de venda/compra/depósito
+		tradeForAll = true, -- vender/comprar no NPC indo até a cidade vale para todos (reposição remota segue VIP)
+	},
+	support = {
+		checkMs = 500, -- de quanto em quanto tempo confere
+		attemptMs = 1000, -- depois de tentar uma magia de suporte, espera isto para a próxima
+		hasteSpells = { "utani hur", "utani gran hur", "utani tempo hur", "utamo tempo san" },
+		manaShieldSpell = "utamo vita",
+		-- condição -> magia que cura (só usa se o personagem consegue)
+		cures = {
+			{ condition = "CONDITION_POISON", words = "exana pox", label = "veneno" },
+			{ condition = "CONDITION_FIRE", words = "exana flam", label = "fogo" },
+			{ condition = "CONDITION_ENERGY", words = "exana vis", label = "eletrificado" },
+			{ condition = "CONDITION_BLEEDING", words = "exana kor", label = "sangramento" },
+			{ condition = "CONDITION_CURSED", words = "exana mort", label = "maldição" },
+		},
+		-- buffs: magia e duração (s); recast quando acaba, só com monstro perto e fora da zona protegida
+		buffs = {
+			["utura"] = 60,
+			["utura gran"] = 60,
+			["utito tempo"] = 10,
+			["utamo tempo"] = 13,
+			["utito tempo san"] = 10,
+		},
+		maxBuffs = 3,
+		-- anel e amuleto: os que o bot pode trocar sozinho (o "normal" e o de emergência por % de vida)
+		rings = { "might ring", "life ring", "ring of healing", "energy ring", "time ring", "sword ring", "axe ring", "club ring", "power ring", "stealth ring", "dwarven ring", "prismatic ring", "ring of blue plasma", "ring of green plasma", "ring of red plasma" },
+		amulets = { "stone skin amulet", "platinum amulet", "elven amulet", "protection amulet", "dragon necklace", "garlic necklace", "silver amulet", "strange talisman", "bronze amulet", "magma amulet", "glacier amulet", "lightning pendant", "terra amulet", "sacred tree amulet", "leviathan's amulet", "shockwave amulet", "prismatic necklace" },
+		swapBackMargin = 15, -- volta ao normal com a vida X pontos acima do % de emergência
 	},
 
 	stop = {

@@ -57,6 +57,8 @@ local defaults = {
 	sellList = "", -- itens separados por ; (modo list: só esses)
 	sellMode = "list", -- list (vende só sellList) | all (vende todo item com preço, menos sellExcept e supplies)
 	sellExcept = "", -- itens separados por ; que o modo all nunca vende
+	lootSkip = "", -- itens separados por ; que o loot automático deixa no corpo (online_bot_loot.lua)
+	lootLowCap = 1, -- com a cap abaixo da reserva, só lootear o que vale a pena por oz
 	refillAmount = 0, -- formato antigo: mesma quantidade para as poções de cura e mana
 	refillList = "", -- "nome=quantidade;nome=quantidade" (VIP)
 	walkMode = "auto", -- auto (rota se tiver, senão explorar) | route | explore | stay
@@ -95,6 +97,31 @@ local defaults = {
 	paralyzeRune = "", -- paralyse rune no inimigo atacado
 	enemyAlert = 1, -- aviso de inimigo na tela
 	fleeAt = 0, -- com inimigo perto e vida abaixo dessa %, recua (0 = desligado)
+	-- Suporte automático (online_bot_support.lua)
+	hasteSpell = "", -- magia de haste mantida fora da zona protegida (vazio = nenhuma)
+	manaShieldAt = 0, -- utamo vita: 0 = nunca, 100 = sempre, X = com vida abaixo de X%
+	antiParalyze = 1, -- paralisado: usa a magia de cura (tira o paralyze)
+	cureConditions = 1, -- veneno, fogo, eletrificado, sangramento, maldição: usa a exana certa
+	buffSpells = "", -- buffs mantidos com monstro perto (separados por ;)
+	ringNormal = "", -- anel usado normalmente
+	ringLow = "", -- anel de emergência
+	ringLowAt = 0, -- vida abaixo de X% troca para o de emergência (0 = desligado)
+	amuletNormal = "",
+	amuletLow = "",
+	amuletLowAt = 0,
+	-- Regras por monstro (online_bot_targeting.lua): "nome=prioridade;nome=prioridade" (0 = não atacar, 1 a 5)
+	monsterRules = "",
+	smartElement = 1, -- escolhe entre as magias da lista a de melhor elemento contra o alvo
+	-- Alarmes (online_bot_alarms.lua)
+	playerNearAction = "none", -- none (só avisa) | pause (pausa o ataque) | stop (desliga o bot)
+	alarmKinds = "death;stop;low-health;low-supply;enemy;player-near", -- avisos que tocam/vibram/notificam
+	alarmSound = 1,
+	alarmVibrate = 1,
+	alarmNotify = 0, -- notificação do navegador/celular com o jogo em segundo plano
+	-- Guerra, extras: magic wall / wild growth entre você e o inimigo ao fugir; voltar ao lugar se empurrado
+	wallRune = "", -- "" | magic wall rune | wild growth rune
+	antiPush = 0,
+	runeBlankAuto = 1, -- runemaker: faz a runa em branco (adori blank) quando acabar
 }
 
 -- O KV do Canary não guarda em cache chave inexistente: cada opção nunca configurada virava
@@ -412,6 +439,7 @@ local function usePotion(player, state, name, isMana)
 	player:getPosition():sendMagicEffect(CONST_ME_MAGIC_BLUE)
 	state.nextPotion = nowMs() + cfg().potionCooldownMs
 	state.potionsUsed = state.potionsUsed + 1
+	state.supplyCost = (state.supplyCost or 0) + (Bot.supplyPrice and Bot.supplyPrice(name) or 0)
 	return true
 end
 
@@ -527,6 +555,9 @@ Bot.heal = heal
 -- Alvos --------------------------------------------------------------------
 
 local function isWanted(monster, targets)
+	if Bot.monsterPriority and Bot.monsterPriority(monster:getName()) == 0 then
+		return false -- regra do monstro: não atacar
+	end
 	if #targets == 0 then
 		return true
 	end
@@ -599,11 +630,15 @@ local function pickTarget(player, targets, others, mode)
 		local sp = spec:getPosition()
 		if spec:isMonster() and sp.z == pos.z and math.abs(sp.x - pos.x) <= cfg().targetRangeX
 			and math.abs(sp.y - pos.y) <= cfg().targetRangeY and not spec:getMaster() and spec:getHealth() > 0 and isWanted(spec, targets) and not Bot.isTakenByOther(player, spec, others) then
-			candidates[#candidates + 1] = { spec = spec, d = pos:getDistance(spec:getPosition()), hp = mode == "lowest" and math.floor(healthPercent(spec)) or 0, i = #candidates }
+			candidates[#candidates + 1] = { spec = spec, d = pos:getDistance(spec:getPosition()), hp = mode == "lowest" and math.floor(healthPercent(spec)) or 0, i = #candidates,
+				prio = Bot.monsterPriority and Bot.monsterPriority(spec:getName()) or 1 }
 		end
 	end
 	local lowest = mode == "lowest"
 	table.sort(candidates, function(a, b)
+		if a.prio ~= b.prio then
+			return a.prio > b.prio -- regra por monstro: prioridade maior primeiro
+		end
 		if lowest and a.hp ~= b.hp then
 			return a.hp < b.hp
 		end
@@ -623,6 +658,9 @@ end
 -- Revalida perseguições; manter um alvo vivo não garante que continue acessível.
 function Bot.selectCombatTarget(player, state, settings, others)
 	if settings.attackEnabled == 0 then return nil end
+	if Bot.useMonsterRules then
+		Bot.useMonsterRules(settings) -- regras por monstro deste personagem valem neste tick
+	end
 	local current = player:getTarget()
 	local pos, wanted = player:getPosition(), splitCached(settings.targets)
 	if current then
@@ -639,7 +677,10 @@ function Bot.selectCombatTarget(player, state, settings, others)
 		local lowest = settings.targetMode == "lowest"
 		local best = pickTarget(player, wanted, others, lowest and "lowest" or nil)
 		if current and not player:getPathTo(current:getPosition(), 0, 1, true, true, 12) then current = nil end
-		if lowest then
+		local prioOf = Bot.monsterPriority or function() return 1 end
+		if current and best and best ~= current and prioOf(best:getName()) > prioOf(current:getName()) then
+			current = best -- apareceu um monstro de prioridade maior
+		elseif lowest then
 			-- menor vida: só troca se o outro estiver bem mais fraco (combat.lowestHpGap pontos de %),
 			-- para não ficar pulando de alvo a cada golpe
 			local gap = (cfg().combat or {}).lowestHpGap or 25
@@ -721,6 +762,7 @@ local function useAttackRune(player, state, s, target, others)
 	end
 	if player:useRuneOnCreature(id, target) then
 		state.runesUsed = (state.runesUsed or 0) + 1
+		state.supplyCost = (state.supplyCost or 0) + (Bot.supplyPrice and Bot.supplyPrice(name) or 0)
 		return true
 	end
 	return false
@@ -1219,7 +1261,15 @@ local function trainMana(player, state, s)
 		return
 	end
 	state.nextTrain = nowMs() + ((cfg().manaTraining or {}).checkEveryMs or 1000)
-	if player:castSpellByWords(s.trainSpell) then
+	-- runemaker: magia de fazer runa precisa de runa em branco e alma (online_bot_runemaker.lua)
+	local words = s.trainSpell
+	if Bot.runeMakerWords then
+		words = Bot.runeMakerWords(player, state, s)
+		if not words then
+			return
+		end
+	end
+	if player:castSpellByWords(words) then
 		state.trainCasts = (state.trainCasts or 0) + 1
 	end
 end
@@ -1240,7 +1290,11 @@ local function castAttack(player, state, s, target, others)
 	if useAttackRune(player, state, s, target, others) or not player.castSpellByWords then
 		return
 	end
-	for _, words in ipairs(splitCached(s.attackSpells)) do
+	local spells = splitCached(s.attackSpells)
+	if Bot.orderByElement and (tonumber(s.smartElement) or 0) ~= 0 and target:isMonster() then
+		spells = Bot.orderByElement(spells, target) -- melhor elemento contra este monstro primeiro
+	end
+	for _, words in ipairs(spells) do
 		local need, avoid = Bot.spellRule(s, words)
 		local aimed, hits, blocker = false, nil, nil
 		if Bot.hpAllows(s, words, target) then
@@ -1322,6 +1376,8 @@ local function walkTowards(player, state, pos)
 	end
 	return true
 end
+
+Bot.walkTowards = walkTowards
 
 function Bot.stopWalking(player)
 	if player.autoWalk and player.getAutoWalkSize and player:getAutoWalkSize() > 0 then
@@ -1440,6 +1496,9 @@ end
 -- Qual modo de andar vale agora: route, explore ou stay.
 function Bot.walkModeNow(s, routeSize)
 	local m = s.walkMode
+	if m == "cave" then
+		return "cave"
+	end
 	if m == "route" or m == "explore" or m == "stay" then
 		if m == "route" and routeSize == 0 then
 			return "stay"
@@ -1974,6 +2033,16 @@ function Bot.stop(player, reason)
 		return
 	end
 	Bot.active[player:getId()] = nil
+	if state.defense then
+		player:setTarget(nil)
+		player:setFollowCreature(nil)
+		Bot.stopWalking(player)
+		Bot.restoreModes(player, state)
+		if Bot.onChange then
+			Bot.onChange(player)
+		end
+		return
+	end
 	local subscriber = Bot.Hud and Bot.Hud.sessions[player:getId()]
 	if subscriber then subscriber.budgetAt, subscriber.message = nil, "Bot desligado: " .. reason end
 	addUsage(player, now() - state.lastUsage)
@@ -1983,6 +2052,9 @@ function Bot.stop(player, reason)
 	Bot.restoreModes(player, state)
 	Bot.lastStop = Bot.lastStop or {}
 	Bot.lastStop[player:getId()] = reason
+	if Bot.recordSession then
+		Bot.recordSession(player, state, reason)
+	end
 	if state.privateRoom and Gerivia.PrivateHunt then
 		Gerivia.PrivateHunt.leave(player, state.privateRoom, reason ~= "morte")
 	end
@@ -2013,6 +2085,7 @@ local function supplyCount(player, name)
 	end
 	return id ~= 0 and player:getItemCount(id) or 0
 end
+Bot.supplyCount = supplyCount
 
 function Bot.tick(playerId, session)
 	local player = Player(playerId)
@@ -2034,14 +2107,17 @@ function Bot.tick(playerId, session)
 		return
 	end
 	local s = Bot.getSettings(player)
+	if state.defense then
+		s = Bot.defenseSettings(player, s)
+	end
 	state.phase = "waiting"
 
 	if player.resetIdleTime then
 		player:resetIdleTime()
 	end
 
-	-- limite diário
-	if now() - state.lastUsage >= 60 then
+	-- limite diário (o modo defesa não conta)
+	if not state.defense and now() - state.lastUsage >= 60 then
 		addUsage(player, now() - state.lastUsage)
 		state.lastUsage = now()
 		Bot.dbUpdate(player, state)
@@ -2057,6 +2133,9 @@ function Bot.tick(playerId, session)
 	end
 
 	heal(player, state, s)
+	if Bot.supportTick then
+		Bot.supportTick(player, state, s)
+	end
 	eat(player, state, s)
 	trainMana(player, state, s)
 	Bot.applyFightMode(player, s)
@@ -2070,7 +2149,7 @@ function Bot.tick(playerId, session)
 	local potions = (s.healRules or "") == "" and supplyCount(player, s.healPotion) or nil
 	if potions and potions < c.alerts.lowSupplyCount then
 		Bot.alert(player, "low-supply", string.format("Restam %d %s.", potions, s.healPotion), state)
-		if potions == 0 and hp < c.stop.noSupplyAndHealthPercent and not (player:isVip() and (Bot.refillTargets(s)[s.healPotion] or 0) > 0) then
+		if not state.defense and potions == 0 and hp < c.stop.noSupplyAndHealthPercent and not (player:isVip() and (Bot.refillTargets(s)[s.healPotion] or 0) > 0) then
 			Bot.stop(player, "acabaram as poções de vida")
 			return
 		end
@@ -2080,17 +2159,21 @@ function Bot.tick(playerId, session)
 		Bot.alert(player, "low-capacity", string.format("Capacidade baixa: %d oz. O bot continua ativo.", math.floor(cap)), state)
 	end
 
+	if Bot.lootTick and not state.defense then
+		Bot.lootTick(player, state, s)
+	end
 	-- serviço VIP (vender/repor)
 	local runningLow = false
-	if player:isVip() and c.vip.autoRefill and nowMs() >= (state.nextRefillCheck or 0) then
+	local vipService = player:isVip() and not state.defense
+	if vipService and c.vip.autoRefill and nowMs() >= (state.nextRefillCheck or 0) then
 		state.nextRefillCheck = nowMs() + (c.vip.refillCheckMs or 5000)
 		runningLow = Bot.refillRunningLow(player, s)
 	end
-	if player:isVip() and runningLow and nowMs() < state.nextService then
+	if vipService and runningLow and nowMs() < state.nextService then
 		-- acabando antes do ciclo: só repõe (vender continua no ciclo normal)
 		state.suppliesSpent = (state.suppliesSpent or 0) + Bot.refill(player, s, state)
 	end
-	if player:isVip() and (nowMs() >= state.nextService or (potions == 0 and hp < c.stop.noSupplyAndHealthPercent)) then
+	if vipService and (nowMs() >= state.nextService or (potions == 0 and hp < c.stop.noSupplyAndHealthPercent)) then
 		state.nextService = nowMs() + c.vip.serviceEveryMs
 		if c.vip.autoSell and Bot.sellEnabled(s) then
 			state.lootValue = (state.lootValue or 0) + Bot.sellLoot(player, s)
@@ -2102,11 +2185,11 @@ function Bot.tick(playerId, session)
 	-- Full capacity is an inventory warning, never a reason to abandon combat
 	-- or healing. Native loot/capacity checks still reject items that do not fit.
 
-	if s.walkEnabled ~= 0 and state.home and player:getPosition().z ~= state.home.z then
+	if s.walkEnabled ~= 0 and s.walkMode ~= "cave" and state.home and player:getPosition().z ~= state.home.z then
 		Bot.stop(player, "o personagem mudou de andar")
 		return
 	end
-	if potions == 0 and hp < c.stop.noSupplyAndHealthPercent and supplyCount(player, s.healPotion) == 0 then
+	if not state.defense and potions == 0 and hp < c.stop.noSupplyAndHealthPercent and supplyCount(player, s.healPotion) == 0 then
 		Bot.stop(player, "sem pocoes de vida e sem reposicao disponivel")
 		return
 	end
@@ -2126,6 +2209,17 @@ function Bot.tick(playerId, session)
 	-- não ataca em zona protegida
 	if player:getTile():hasFlag(TILESTATE_PROTECTIONZONE) then
 		state.mode, state.phase = "protection-zone", "protected"
+		-- cavebot: na cidade (zona protegida) continua o trajeto até o NPC e de volta
+		if s.walkEnabled ~= 0 and s.walkMode == "cave" and Bot.caveTick then
+			player:setTarget(nil)
+			Bot.caveTick(player, state, s)
+			state.mode = "cave"
+			if Bot.onTick then
+				Bot.onTick(player, state)
+			end
+			addEvent(Bot.tick, c.tickMs, playerId, session)
+			return
+		end
 		if Bot.onTick then
 			Bot.onTick(player, state)
 		end
@@ -2135,10 +2229,16 @@ function Bot.tick(playerId, session)
 	end
 
 	-- jogadores por perto: uma busca só por tick (antes eram até 3)
-	local others = (c.pauseWhenPlayerNear or c.shareRespawn) and otherPlayers(player) or {}
+	local nearAction = s.playerNearAction or "none"
+	local others = (c.pauseWhenPlayerNear or c.shareRespawn or nearAction ~= "none") and otherPlayers(player) or {}
 
-	if c.pauseWhenPlayerNear and not (Bot.War and Bot.War.enabled(s)) then
+	if (c.pauseWhenPlayerNear or nearAction ~= "none") and not state.defense and not (Bot.War and Bot.War.enabled(s)) then
 		local other = otherPlayerNear(player, others)
+		if other and nearAction == "stop" then
+			Bot.alert(player, "player-near", "Jogador por perto (" .. other:getName() .. "). Bot desligado, como você escolheu.", state)
+			Bot.stop(player, "jogador por perto")
+			return
+		end
 		if other then
 			player:setTarget(nil)
 			player:setFollowCreature(nil)
@@ -2190,7 +2290,14 @@ function Bot.tick(playerId, session)
 		player:setTarget(nil)
 		target = nil
 	end
-	if not (war and war.target) then
+	local luring = not (war and war.target) and s.walkEnabled ~= 0 and Bot.caveLuring and Bot.caveLuring(player, state, s)
+	if luring then
+		-- lure do cavebot: junta os monstros sem parar para atacar
+		if player:getTarget() then
+			player:setTarget(nil)
+		end
+		target = nil
+	elseif not (war and war.target) then
 		local previousTarget = player:getTarget()
 		target = Bot.selectCombatTarget(player, state, s, others)
 		if target ~= previousTarget then
@@ -2214,12 +2321,17 @@ function Bot.tick(playerId, session)
 		castAttack(player, state, s, target, others)
 	elseif s.walkEnabled ~= 0 and war and Bot.War.followLeader(player, state, s, war.leader) then
 		state.mode = "follow"
+	elseif war and Bot.War.antiPush and (s.walkEnabled == 0 or Bot.walkModeNow(s, #(state.privateRoom and state.privateRoom.route or parseRoute(s.route))) == "stay")
+		and Bot.War.antiPush(player, state, s) then
+		state.mode = "anti-push"
 	elseif s.walkEnabled ~= 0 then
 		player:setFollowCreature(nil)
 		state.followId = nil
 		local route = state.privateRoom and state.privateRoom.route or parseRoute(s.route)
 		local mode = Bot.walkModeNow(s, #route)
-		if mode == "route" then
+		if mode == "cave" and Bot.caveTick then
+			Bot.caveTick(player, state, s)
+		elseif mode == "route" then
 			walkRoute(player, state, route)
 		elseif mode == "explore" then
 			if not explore(player, state, s) then
@@ -2259,6 +2371,9 @@ function Bot.start(player, options)
 	if not cfg().enabled then return false, "Bot indisponivel." end
 	if Bot.active[player:getId()] then
 		return false, "O bot já está ligado."
+	end
+	if options and options.defense then
+		return Bot.startDefense(player)
 	end
 	if not Bot.isUnlimited() and Bot.minutesLeftToday(player) <= 0 then
 		return false, "Você já usou todo o tempo de bot de hoje."
@@ -2320,6 +2435,71 @@ function Bot.start(player, options)
 		state.home = player:getPosition() -- explora dentro da sala
 	end
 	Bot.dbStart(player, state)
+	addEvent(Bot.tick, cfg().tickMs, player:getId(), Bot.sessionCounter)
+	if Bot.onChange then
+		Bot.onChange(player)
+	end
+	return true
+end
+
+-- Modo defesa ---------------------------------------------------------------
+-- Conexão caída em combate e sem bot (connection_guard.lua): cura e revida no lugar, sem
+-- andar, sem contar no limite diário e sem pausar por jogador perto. Sem cura configurada no
+-- bot, usa a melhor poção da mochila que o personagem pode beber.
+
+function Bot.defenseSettings(player, s)
+	local c = cfg().connection or {}
+	s.walkEnabled = 0
+	s.walkMode = "stay"
+	s.attackEnabled = 1
+	s.healEnabled = 1
+	s.manaEnabled = 1
+	s.targets = ""
+	s.followLeader = 0
+	s.trainManaAt = 0
+	if s.healRules == "" and s.healPotion == "" and s.healSpell == "" then
+		local R = Gerivia.ConnectionRules
+		local function usable(name)
+			local it = ItemType(name)
+			return it and it:getId() ~= 0 and player:getItemCount(it:getId()) > 0 and not Bot.potionProblem(player, name)
+		end
+		s.healPotion = R.bestPotion(cfg().healthPotions, usable)
+		s.healAt = c.defenseHealAt or 60
+		if s.manaPotion == "" then
+			s.manaPotion = R.bestPotion(cfg().manaPotions, usable)
+			s.manaAt = c.defenseManaAt or 30
+		end
+	end
+	return s
+end
+
+function Bot.startDefense(player)
+	Bot.sessionCounter = (Bot.sessionCounter or 0) + 1
+	Bot.active[player:getId()] = {
+		session = Bot.sessionCounter,
+		guid = player:getGuid(),
+		defense = true,
+		startedAt = now(),
+		lastUsage = now(),
+		startXp = player:getExperience(),
+		potionsUsed = 0,
+		nextPotion = 0,
+		nextHealSpell = 0,
+		nextAttackSpell = 0,
+		nextService = 0, -- o modo defesa não vende nem repõe (vipService no tick)
+		phase = "waiting",
+		stuckTicks = 0,
+		lastAlert = {},
+		home = player:getPosition(),
+		mode = "defense",
+		prevFightMode = player.getFightMode and player:getFightMode() or nil,
+		kills = 0,
+		lootValue = 0,
+		suppliesSpent = 0,
+	}
+	if player.hasChaseMode then
+		Bot.active[player:getId()].prevChaseMode = player:hasChaseMode()
+	end
 	addEvent(Bot.tick, cfg().tickMs, player:getId(), Bot.sessionCounter)
 	if Bot.onChange then
 		Bot.onChange(player)
@@ -2712,6 +2892,9 @@ function kill.monsterPostDropLoot(monster, corpse)
 	local state = Bot.active[owner]
 	if state then
 		state.kills = (state.kills or 0) + 1
+		if Bot.corpseValue then
+			state.lootDropped = (state.lootDropped or 0) + Bot.corpseValue(corpse)
+		end
 	end
 end
 kill:register()

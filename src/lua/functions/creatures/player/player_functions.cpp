@@ -396,8 +396,12 @@ void PlayerFunctions::init(lua_State* L) {
 	Lua::registerMethod(L, "Player", "resetIdleTime", PlayerFunctions::luaPlayerResetIdleTime);
 	Lua::registerMethod(L, "Player", "isRotationCharacter", PlayerFunctions::luaPlayerIsRotationCharacter);
 	Lua::registerMethod(L, "Player", "setRotationCharacter", PlayerFunctions::luaPlayerSetRotationCharacter);
+	Lua::registerMethod(L, "Player", "setConnectionHold", PlayerFunctions::luaPlayerSetConnectionHold);
+	Lua::registerMethod(L, "Player", "getConnectionState", PlayerFunctions::luaPlayerGetConnectionState);
 	Lua::registerMethod(L, "Player", "castSpellByWords", PlayerFunctions::luaPlayerCastSpellByWords);
 	Lua::registerMethod(L, "Player", "useRuneOnCreature", PlayerFunctions::luaPlayerUseRuneOnCreature);
+	Lua::registerMethod(L, "Player", "useRuneOnPosition", PlayerFunctions::luaPlayerUseRuneOnPosition);
+	Lua::registerMethod(L, "Player", "setQuickLootSkipList", PlayerFunctions::luaPlayerSetQuickLootSkipList);
 	Lua::registerMethod(L, "Player", "autoWalk", PlayerFunctions::luaPlayerAutoWalk);
 	Lua::registerMethod(L, "Player", "getAutoWalkSize", PlayerFunctions::luaPlayerGetAutoWalkSize);
 	Lua::registerMethod(L, "Player", "getFreeBackpackSlots", PlayerFunctions::luaPlayerGetFreeBackpackSlots);
@@ -4180,6 +4184,45 @@ int PlayerFunctions::luaPlayerSetRotationCharacter(lua_State* L) {
 }
 
 /***
+ * Gerivia: segura (ou solta) o personagem no mundo quando o cliente para de responder.
+ * Segurado, o ping não tira o alvo nem expulsa por ping timeout (connection_guard.lua).
+ * @function Player:setConnectionHold
+ * @param value boolean
+ * @return boolean
+ */
+int PlayerFunctions::luaPlayerSetConnectionHold(lua_State* L) {
+	// player:setConnectionHold(value)
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	if (!player) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+	player->setGeriviaHold(Lua::getBoolean(L, 2, true));
+	Lua::pushBoolean(L, true);
+	return 1;
+}
+
+/***
+ * Gerivia: estado da conexão do cliente.
+ * @function Player:getConnectionState
+ * @return number ms desde a última resposta ao ping
+ * @return boolean true se há cliente ligado
+ * @return boolean true se o personagem está segurado (setConnectionHold)
+ */
+int PlayerFunctions::luaPlayerGetConnectionState(lua_State* L) {
+	// player:getConnectionState()
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+	lua_pushnumber(L, static_cast<lua_Number>(player->getGeriviaLinkLostMs()));
+	Lua::pushBoolean(L, player->hasGeriviaClient());
+	Lua::pushBoolean(L, player->isGeriviaHold());
+	return 3;
+}
+
+/***
  * @function Player:resetIdleTime
  * Resets the idle timer so the player is not kicked for inactivity.
  * @return boolean
@@ -4257,6 +4300,75 @@ int PlayerFunctions::luaPlayerUseRuneOnCreature(lua_State* L) {
 
 	const bool used = g_actions().useItemEx(player, item->getPosition(), toPos, parent->getThingIndex(creature), item, false, creature);
 	Lua::pushBoolean(L, used);
+	return 1;
+}
+
+/***
+ * @function Player:useRuneOnPosition
+ * Uses a rune from the player's inventory on a map position (field runes such as
+ * magic wall and wild growth), as if the player had used it with the mouse: level,
+ * magic level, vocation, cooldown, range, line of sight and tile checks all apply,
+ * and one rune is consumed. Gerivia bot (war).
+ * @param itemId number
+ * @param position Position
+ * @return boolean true only when the rune was used
+ */
+int PlayerFunctions::luaPlayerUseRuneOnPosition(lua_State* L) {
+	// player:useRuneOnPosition(itemId, position)
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	const auto itemId = Lua::getNumber<uint16_t>(L, 2, 0);
+	if (!player || itemId == 0 || !g_spells().getRuneSpell(itemId) || !lua_istable(L, 3)) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	const Position toPos = Lua::getPosition(L, 3);
+	if (!Position::areInRange<7, 5, 0>(toPos, player->getPosition()) || !player->canDoAction()) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	const auto &item = g_game().findItemOfType(player, itemId, true, -1);
+	const auto &tile = g_game().map.getTile(toPos);
+	if (!item || !tile || g_actions().canUse(player, toPos, item) != RETURNVALUE_NOERROR) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	const bool used = g_actions().useItemEx(player, item->getPosition(), toPos, 0, item, false);
+	Lua::pushBoolean(L, used);
+	return 1;
+}
+
+/***
+ * @function Player:setQuickLootSkipList
+ * Sets the item ids that automatic/quick loot leaves in the corpse (Gerivia bot:
+ * "nao lootear"). An empty list loots everything again. Same effect as the client's
+ * quick loot skip list; it is not saved and is set again on login.
+ * @param itemIds table
+ * @return boolean
+ */
+int PlayerFunctions::luaPlayerSetQuickLootSkipList(lua_State* L) {
+	// player:setQuickLootSkipList(itemIds)
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	if (!player || !lua_istable(L, 2)) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	std::vector<uint16_t> itemIds;
+	const auto size = static_cast<int>(lua_objlen(L, 2));
+	for (int i = 1; i <= size && i <= 500; ++i) {
+		lua_rawgeti(L, 2, i);
+		const auto id = static_cast<int64_t>(lua_tonumber(L, -1));
+		lua_pop(L, 1);
+		if (id > 0 && id <= std::numeric_limits<uint16_t>::max()) {
+			itemIds.push_back(static_cast<uint16_t>(id));
+		}
+	}
+
+	g_game().playerQuickLootBlackWhitelist(player->getID(), QUICKLOOTFILTER_SKIPPEDLOOT, itemIds);
+	Lua::pushBoolean(L, true);
 	return 1;
 }
 

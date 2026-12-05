@@ -1,0 +1,422 @@
+-- Teste dos presets de cura e ataque do bot (online_bot_presets.lua).
+-- Usa as magias e os monstros de verdade do datapack (lê os arquivos) e o resto do
+-- ambiente do bot_mock.lua. Uso: luajit gerivia/tests/preset_mock.lua [data/scripts] [--tabela]
+local root = arg[1] or "data/scripts"
+local showTable = arg[2] == "--tabela"
+local datapack = root:gsub("data/scripts$", "") .. "data-otservbr-global/monster"
+
+-- carrega o ambiente do bot_mock (mocks do Canary + scripts do bot) sem rodar o os.exit dele
+local realExit, realPrint = os.exit, print
+os.exit = function() end
+print = function() end
+dofile(root:gsub("data/scripts$", "") .. "gerivia/tests/bot_mock.lua")
+os.exit, print = realExit, realPrint
+dofile(root .. "/lib/gerivia_bot_presets.lua")
+dofile(root .. "/gerivia/online_bot_presets.lua")
+dofile(root .. "/gerivia/online_bot_support.lua")
+dofile(root .. "/gerivia/online_bot_targeting.lua")
+dofile(root .. "/gerivia/online_bot_alarms.lua")
+dofile(root .. "/gerivia/online_bot_runemaker.lua")
+dofile(root .. "/gerivia/online_bot_stats.lua")
+
+local Bot, Hud = Gerivia.Bot, Gerivia.BotHud
+local checks, fails = 0, 0
+local function check(c, m)
+	checks = checks + 1
+	if not c then
+		fails = fails + 1
+		print("FALHOU: " .. m)
+	end
+end
+
+-- Magias de verdade (data/scripts/spells) -------------------------------------------------
+local SPELLS = {}
+for _, dir in ipairs({ "attack", "healing", "support", "conjuring" }) do
+	local p = io.popen('ls "' .. root .. "/spells/" .. dir .. '"')
+	for file in p:lines() do
+		local f = io.open(root .. "/spells/" .. dir .. "/" .. file)
+		local src = f:read("*a")
+		f:close()
+		local words = src:match('spell:words%("([^"]+)"%)')
+		if words then
+			local vocs = {}
+			local v = src:match("spell:vocation%(([^)]*)%)") or ""
+			for name in v:gmatch('"([%a ]+);true"') do
+				vocs[#vocs + 1] = name
+			end
+			SPELLS[words] = {
+				group = dir == "attack" and 1 or (dir == "healing" and 2 or 3),
+				level = tonumber(src:match("spell:level%((%d+)%)")) or 0,
+				ml = tonumber(src:match("spell:magicLevel%((%d+)%)")) or 0,
+				premium = src:find("spell:isPremium%(true%)") ~= nil,
+				soul = tonumber(src:match("spell:soul%((%d+)%)")) or 0,
+				vocs = vocs,
+			}
+		end
+	end
+	p:close()
+end
+function Spell(words)
+	local s = SPELLS[words]
+	if not s then
+		return nil
+	end
+	return {
+		words = function() return words end,
+		name = function() return words end,
+		group = function() return s.group, 0 end,
+		isPremium = function() return s.premium end,
+		level = function() return s.level end,
+		magicLevel = function() return s.ml end,
+		soul = function() return s.soul end,
+		vocation = function()
+			local t = {}
+			for i, v in ipairs(s.vocs) do
+				t[tostring(i)] = v
+			end
+			return t
+		end,
+	}
+end
+
+-- Monstros de verdade (data-otservbr-global/monster) --------------------------------------
+COMBAT_PHYSICALDAMAGE, COMBAT_ENERGYDAMAGE, COMBAT_EARTHDAMAGE, COMBAT_FIREDAMAGE = 1, 2, 4, 8
+COMBAT_ICEDAMAGE, COMBAT_HOLYDAMAGE, COMBAT_DEATHDAMAGE = 512, 1024, 2048
+COMBAT_LIFEDRAIN, COMBAT_MANADRAIN, COMBAT_HEALING, COMBAT_DROWNDAMAGE = 128, 256, 32, 64
+COMBAT_UNDEFINEDDAMAGE = 16
+local IMMUNE_INDEX = { physical = 0, energy = 1, earth = 2, fire = 3, ice = 9, holy = 10, death = 11 }
+local monsterCache, missing = {}, {}
+function MonsterType(name)
+	if monsterCache[name] ~= nil then
+		return monsterCache[name] or nil
+	end
+	local p = io.popen("grep -ril 'createMonsterType(\"" .. name .. "\")' " .. datapack .. " 2>/dev/null | head -1")
+	local file = p:read("*l")
+	p:close()
+	if not file then
+		missing[#missing + 1] = name
+		monsterCache[name] = false
+		return nil
+	end
+	local f = io.open(file)
+	local src = f:read("*a")
+	f:close()
+	local elements, immune = {}, {}
+	local block = src:match("monster%.elements%s*=%s*(%b{})") or ""
+	for t, pct in block:gmatch("type%s*=%s*([%u_]+),%s*percent%s*=%s*(%-?%d+)") do
+		local v = _G[t]
+		if v then
+			elements[v] = tonumber(pct)
+		end
+	end
+	local iblock = src:match("monster%.immunities%s*=%s*(%b{})") or ""
+	for t, c in iblock:gmatch('type%s*=%s*"(%a+)",%s*combat%s*=%s*(%a+)') do
+		if c == "true" and IMMUNE_INDEX[t] then
+			immune[IMMUNE_INDEX[t]] = 1
+		end
+	end
+	local mt = {
+		getElementList = function() return elements end,
+		combatImmunities = function() return immune end,
+	}
+	monsterCache[name] = mt
+	return mt
+end
+
+-- Personagem de teste ---------------------------------------------------------------------
+local VOC = {
+	[1] = { "Sorcerer", "sorcerer" }, [2] = { "Druid", "druid" }, [3] = { "Paladin", "paladin" },
+	[4] = { "Knight", "knight" }, [9] = { "Monk", "monk" },
+}
+local nextId = 5000
+local function newChar(base, level, ml, vip)
+	nextId = nextId + 1
+	local kv = {}
+	local p = { id = nextId, guid = nextId }
+	local store = {
+		get = function(_, k) return kv[k] end,
+		set = function(_, k, v) kv[k] = v end,
+		scoped = function(self) return self end,
+		remove = function(_, k) kv[k] = nil end,
+	}
+	function p:getId() return self.id end
+	function p:getGuid() return self.guid end
+	function p:getName() return "Teste" .. self.id end
+	function p:getLevel() return level end
+	function p:getMagicLevel() return ml end
+	function p:isPremium() return vip end
+	function p:isVip() return vip end
+	function p:getMaxMana() return 1000 end
+	function p:kv() return store end
+	function p:getVocation()
+		return { getName = function() return VOC[base][1] end, getBaseId = function() return base end, getId = function() return base end }
+	end
+	function p:getInstantSpells()
+		local out = {}
+		for words, s in pairs(SPELLS) do
+			if s.level <= level then
+				for _, v in ipairs(s.vocs) do
+					if v == VOC[base][2] then
+						out[#out + 1] = { words = words, name = words, level = s.level }
+						break
+					end
+				end
+			end
+		end
+		return out
+	end
+	p.kvStore = kv
+	p.hp, p.maxhp, p.conds, p.cast, p.slots, p.bag = 1000, 1000, {}, {}, {}, {}
+	function p:getHealth() return self.hp end
+	function p:sendTextMessage() end
+	function p:getMaxHealth() return self.maxhp end
+	function p:hasCondition(c) return self.conds[c] == true end
+	function p:castSpellByWords(w) self.cast[#self.cast + 1] = w; return true end
+	function p:getTile() local pl = self; return { hasFlag = function() return pl.pz == true end } end
+	function p:getPosition() return Position(100, 100, 7) end
+	local function mkItem(name, owner)
+		local it = { name = name }
+		function it:getId() return ItemType(self.name):getId() end
+		function it:moveTo(bp)
+			for slot, x in pairs(owner.slots) do if x == self then owner.slots[slot] = nil end end
+			owner.bag[#owner.bag + 1] = self
+			return true
+		end
+		function it:moveToSlot(pl, slot)
+			for i, x in ipairs(owner.bag) do if x == self then table.remove(owner.bag, i) end end
+			if owner.slots[slot] then return false end
+			owner.slots[slot] = self
+			return true
+		end
+		return it
+	end
+	p.give = function(name) p.bag[#p.bag + 1] = mkItem(name, p) end
+	function p:getSlotItem(slot)
+		if slot == CONST_SLOT_BACKPACK then return { backpack = true } end
+		return self.slots[slot]
+	end
+	function p:getItemById(id)
+		for _, x in ipairs(self.bag) do if x:getId() == id then return x end end
+		return nil
+	end
+	function p:getItemCount(id)
+		local n = 0
+		for _, x in ipairs(self.bag) do if x:getId() == id then n = n + 1 end end
+		return n
+	end
+	return p
+end
+
+local function has(list, v)
+	for _, x in ipairs(list or {}) do
+		if x == v then
+			return true
+		end
+	end
+	return false
+end
+
+-- 1. druid contra dragões: gelo (dragão leva +10%), nunca fogo nem terra (80% de resistência)
+local druid = newChar(2, 120, 70, true)
+local pr = Bot.preset(druid, "dragoes")
+check(pr and pr.hunt == "dragoes", "preset da hunt pedida")
+check(pr.heal.healSpell == "exura vita", "druid 120 cura com exura vita: " .. tostring(pr.heal.healSpell))
+check(pr.attack.attackSpells[1] == "exori max frigo", "druid contra dragão: 1ª magia exori max frigo: " .. tostring(pr.attack.attackSpells[1]))
+check(not has(pr.attack.attackSpells, "exori max tera") and not has(pr.attack.attackSpells, "exori flam"), "druid contra dragão sem terra nem fogo")
+check(pr.attack.areaSpell == "exevo gran mas frigo", "área de gelo contra dragões: " .. tostring(pr.attack.areaSpell))
+check(pr.heal.manaPotion ~= "ultimate mana potion" and pr.heal.manaPotion == "great mana potion", "druid 120 usa great mana potion")
+check(pr.attack.attackRune == "sudden death rune", "druid ML 70 usa SD: " .. tostring(pr.attack.attackRune))
+
+-- 2. knight: cura por magia + poção, sem runa, área com 2 monstros
+local knight = newChar(4, 100, 9, true)
+local pk = Bot.preset(knight, "minotauros")
+check(pk.heal.healSpell == "exura gran ico", "knight 100 cura com exura gran ico")
+check(pk.heal.healPotion == "great health potion", "knight 100 com great health potion: " .. tostring(pk.heal.healPotion))
+check(pk.attack.attackRune == "", "knight sem runa")
+check(pk.attack.areaMinMonsters == 2, "knight usa área com 2 monstros")
+check(pk.heal.healRules[1].kind == "health" and pk.heal.healRules[2].kind == "spell", "poção de vida (mais baixa) antes da magia na lista de regras")
+
+-- 3. hunt puxada: cura mais cedo e modo balanceado
+local low = newChar(4, 40, 5, true)
+local hard = Bot.preset(low, "ciclopes")
+check(hard.hard and hard.attack.fightMode == "balanced", "hunt puxada = balanceado")
+check(hard.heal.healSpellAt > pk.heal.healSpellAt or hard.heal.healSpellAt == 90, "hunt puxada cura mais cedo")
+
+-- 4. sem magia: só poção e ataque com arma
+local newbie = newChar(4, 8, 0, false)
+local pn = Bot.preset(newbie, "swamp_trolls")
+check(pn.heal.healPotion == "health potion", "nível 8 com health potion")
+check(#pn.heal.healRules >= 1, "nível 8 com pelo menos uma regra de cura")
+
+-- 5. hunt padrão: maior nível mínimo que o personagem tem
+local def = Bot.presetDefaultHunt(newChar(3, 46, 20, false))
+local h = nil
+for _, x in ipairs(Bot.presetHunts()) do
+	if x.id == def then
+		h = x
+	end
+end
+check(h and h.minLevel <= 46, "hunt padrão dentro do nível")
+
+-- 6. aplicar pelo painel grava as mesmas validações do HUD
+local ok, err = Bot.applyPreset(druid, "dragoes", "all")
+check(ok, "aplica tudo: " .. tostring(err))
+local s = Bot.getSettings(druid)
+check(s.attackSpells:find("exori max frigo", 1, true) == 1, "magias gravadas")
+check(s.healRules ~= "" and s.healSpell == "exura vita", "cura gravada")
+check(s.areaSpell == "exevo gran mas frigo" and s.fightMode ~= "", "área e modo gravados")
+local ok2 = Bot.applyPreset(druid, "dragoes", "nada")
+check(not ok2, "parte inválida recusada")
+check(Bot.preset(druid, "nao-existe") ~= nil, "hunt desconhecida cai na sugerida")
+
+-- 8. suporte automático
+local fakeMs = 0
+function systemTime() return 2000000000000 + fakeMs end
+CONDITION_POISON, CONDITION_HASTE, CONDITION_PARALYZE, CONDITION_MANASHIELD = 1, 5, 6, 10
+CONDITION_FIRE, CONDITION_ENERGY, CONDITION_BLEEDING, CONDITION_CURSED = 2, 3, 4, 23
+CONST_SLOT_RING, CONST_SLOT_NECKLACE, CONST_SLOT_BACKPACK = 9, 2, 3
+TILESTATE_PROTECTIONZONE = 1
+local ITEM_IDS = { ["might ring"] = 3048, ["life ring"] = 3052, ["stone skin amulet"] = 3081, ["platinum amulet"] = 3055 }
+local oldItemType = ItemType
+function ItemType(x)
+	if type(x) == "number" then
+		for n, id in pairs(ITEM_IDS) do
+			if id == x then
+				return { getId = function() return id end, getName = function() return n end }
+			end
+		end
+	end
+	if ITEM_IDS[x] then
+		return { getId = function() return ITEM_IDS[x] end, getName = function() return x end }
+	end
+	return oldItemType(x)
+end
+local sorc = newChar(1, 60, 40, true)
+local st = { }
+Bot.set(sorc, "healSpell", "exura vita")
+sorc.conds[CONDITION_PARALYZE] = true
+Bot.supportTick(sorc, st, Bot.getSettings(sorc))
+check(sorc.cast[1] == "exura vita", "paralisado usa a magia de cura: " .. tostring(sorc.cast[1]))
+sorc.conds[CONDITION_PARALYZE] = nil
+sorc.conds[CONDITION_POISON] = true
+fakeMs = fakeMs + 2000
+Bot.supportTick(sorc, st, Bot.getSettings(sorc))
+check(sorc.cast[2] == "exana pox", "envenenado usa exana pox: " .. tostring(sorc.cast[2]))
+sorc.conds[CONDITION_POISON] = nil
+Bot.set(sorc, "manaShieldAt", 100)
+Bot.set(sorc, "hasteSpell", "utani gran hur")
+fakeMs = fakeMs + 2000
+Bot.supportTick(sorc, st, Bot.getSettings(sorc))
+check(sorc.cast[3] == "utamo vita", "mana shield sempre: " .. tostring(sorc.cast[3]))
+sorc.conds[CONDITION_MANASHIELD] = true
+fakeMs = fakeMs + 2000
+Bot.supportTick(sorc, st, Bot.getSettings(sorc))
+check(sorc.cast[4] == "utani gran hur", "haste: " .. tostring(sorc.cast[4]))
+sorc.conds[CONDITION_HASTE] = true
+fakeMs = fakeMs + 2000
+local before = #sorc.cast
+Bot.supportTick(sorc, st, Bot.getSettings(sorc))
+check(#sorc.cast == before, "com tudo ativo não lança nada")
+sorc.pz = true
+sorc.conds[CONDITION_HASTE] = nil
+fakeMs = fakeMs + 2000
+Bot.supportTick(sorc, st, Bot.getSettings(sorc))
+check(#sorc.cast == before, "zona protegida: sem haste")
+sorc.pz = false
+-- anel: normal e de emergência
+local kn = newChar(4, 100, 9, true)
+local ks = {}
+kn.give("life ring")
+kn.give("might ring")
+Bot.set(kn, "ringNormal", "life ring")
+Bot.set(kn, "ringLow", "might ring")
+Bot.set(kn, "ringLowAt", 40)
+Bot.supportTick(kn, ks, Bot.getSettings(kn))
+check(kn.slots[CONST_SLOT_RING] and kn.slots[CONST_SLOT_RING].name == "life ring", "equipa o anel normal")
+kn.hp = 300
+fakeMs = fakeMs + 2000
+Bot.supportTick(kn, ks, Bot.getSettings(kn))
+check(kn.slots[CONST_SLOT_RING].name == "might ring", "vida baixa: anel de emergência")
+kn.hp = 500
+fakeMs = fakeMs + 2000
+Bot.supportTick(kn, ks, Bot.getSettings(kn))
+check(kn.slots[CONST_SLOT_RING].name == "might ring", "volta só com folga acima do %")
+kn.hp = 900
+fakeMs = fakeMs + 2000
+Bot.supportTick(kn, ks, Bot.getSettings(kn))
+check(kn.slots[CONST_SLOT_RING].name == "life ring", "vida boa: volta o anel normal")
+-- painel
+local okA = Hud.apply(kn, "hasteSpell", "utani hur")
+check(okA, "aceita haste da lista")
+check(not Hud.apply(kn, "hasteSpell", "exori"), "recusa magia fora da lista de haste")
+check(not Hud.apply(kn, "ringNormal", "gold coin"), "recusa item que não é anel da lista")
+check(Hud.apply(kn, "buffSpells", { "utito tempo", "utura" }), "aceita buffs")
+check(not Hud.apply(kn, "buffSpells", { "utito tempo", "utura", "utura gran", "utamo tempo" }), "máximo de buffs")
+
+-- 9. regras por monstro e elemento do alvo
+local tk = newChar(2, 120, 70, true)
+check(Hud.apply(tk, "monsterRule", { name = "Dragon Lord", prio = 5 }), "regra de prioridade")
+check(Hud.apply(tk, "monsterRule", { name = "dragon", prio = 0 }), "regra não atacar")
+check(not Hud.apply(tk, "monsterRule", { name = "dragon", prio = 9 }), "prioridade fora de 0-5")
+local ts = Bot.getSettings(tk)
+check(ts.monsterRules == "dragon=0;dragon lord=5", "regras gravadas: " .. ts.monsterRules)
+Bot.useMonsterRules(ts)
+check(Bot.monsterPriority("Dragon") == 0 and Bot.monsterPriority("Dragon Lord") == 5 and Bot.monsterPriority("Rat") == 1, "prioridades")
+check(Hud.apply(tk, "monsterRule", { name = "dragon" }), "tira regra")
+check(Bot.getSettings(tk).monsterRules == "dragon lord=5", "regra tirada")
+local dragon = { getName = function() return "Dragon" end }
+local ord = Bot.orderByElement({ "exori flam", "exori tera", "exori frigo" }, dragon)
+check(ord[1] == "exori frigo" and #ord == 2, "contra dragão: gelo primeiro e fogo (imune) fora: " .. table.concat(ord, ","))
+
+-- 10. runemaker, alarmes e lucro
+local rm = newChar(1, 60, 40, true)
+function rm:getSoul() return 100 end
+Bot.set(rm, "trainSpell", "adori gran mort")
+local rs = Bot.getSettings(rm)
+check(Bot.runeMakerWords(rm, { lastAlert = {} }, rs) == "adori blank", "sem runa em branco: faz a runa em branco primeiro")
+ITEM_IDS["blank rune"] = 3147
+rm.give("blank rune")
+check(Bot.runeMakerWords(rm, { lastAlert = {} }, rs) == "adori gran mort", "com runa em branco: faz SD")
+function rm:getSoul() return 2 end
+check(Bot.runeMakerWords(rm, { lastAlert = {} }, rs) == nil, "sem alma: espera")
+Bot.set(rm, "trainSpell", "exura")
+check(Bot.runeMakerWords(rm, { lastAlert = {} }, Bot.getSettings(rm)) == "exura", "treino normal não muda")
+check(Hud.apply(rm, "alarmKinds", { "death", "enemy" }) and Bot.getSettings(rm).alarmKinds == "death;enemy", "alarmes escolhidos")
+check(not Hud.apply(rm, "alarmKinds", { "xyz" }), "alarme desconhecido recusado")
+check(Hud.apply(rm, "playerNearAction", "stop") and not Hud.apply(rm, "playerNearAction", "fugir"), "ação com jogador perto")
+local corpse = { getItems = function() return {
+	{ getId = function() return 3031 end, getCount = function() return 50 end, getName = function() return "gold coin" end },
+	{ getId = function() return 3035 end, getCount = function() return 2 end, getName = function() return "platinum coin" end },
+} end }
+check(Bot.corpseValue(corpse) == 250, "valor do loot em moedas: " .. Bot.corpseValue(corpse))
+local stt = Bot.sessionStats(rm, { startedAt = os.time() - 3600, lootDropped = 1000, supplyCost = 400 })
+check(stt.profit == 600 and stt.profitPerHour == 600, "lucro por hora")
+
+-- 7. todas as hunts x vocações montam um preset sem erro
+local hunts = Bot.presetHunts()
+check(#hunts >= 50, "lista de hunts com as hunts novas: " .. #hunts)
+local lines = {}
+for _, hh in ipairs(hunts) do
+	local lvl = math.max(8, hh.minLevel + 20)
+	for _, base in ipairs({ 1, 2, 3, 4, 9 }) do
+		local ml = ({ [1] = 0.45, [2] = 0.45, [3] = 0.15, [4] = 0.05, [9] = 0.12 })[base] * lvl
+		local c = newChar(base, lvl, math.floor(ml), true)
+		local okP, p = pcall(Bot.preset, c, hh.id)
+		check(okP and p, "preset " .. hh.id .. " voc " .. base .. ": " .. tostring(p))
+		if okP and p then
+			check(#p.heal.healRules >= 1, "preset " .. hh.id .. " voc " .. base .. " tem cura")
+			lines[#lines + 1] = string.format("%-28s nv%-4d %-8s cura: %-16s ataque: %s | área: %s | runa: %s", hh.name, lvl, VOC[base][2],
+				tostring(p.heal.healSpell), table.concat(p.attack.attackSpells, ", "), p.attack.areaSpell, p.attack.attackRune)
+		end
+	end
+end
+if #missing > 0 then
+	print("Monstros sem arquivo (fator neutro): " .. table.concat(missing, ", "))
+end
+if showTable then
+	for _, l in ipairs(lines) do
+		print(l)
+	end
+end
+print(string.format("%d/%d verificações dos presets passaram", checks - fails, checks))
+os.exit(fails == 0 and 0 or 1)

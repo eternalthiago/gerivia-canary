@@ -8,6 +8,7 @@ Gerivia.Bot = Gerivia.Bot or { active = {} }
 Gerivia.BotHud = Gerivia.BotHud or { clients = {}, rate = {}, rotationOpen = {} }
 local Hud = Gerivia.BotHud
 local Bot = Gerivia.Bot
+Hud.extra = Hud.extra or {}
 
 local PROTOCOL_VERSION = 1
 
@@ -27,18 +28,93 @@ local function nowMs()
 	return systemTime()
 end
 
+local MAX_MESSAGE = 60000
+
 function Hud.send(player, msg)
 	if not hudCfg().enabled or not player.sendExtendedOpcode then
 		return false
 	end
-	return player:sendExtendedOpcode(hudCfg().opcode, Gerivia.toJson(msg))
+	local json = Gerivia.toJson(msg)
+	-- o Canary só manda até ~65 KB por mensagem; acima disso o cliente não recebe nada.
+	-- No state, tira as listas maiores (o painel continua funcionando sem elas).
+	if #json > MAX_MESSAGE and msg.t == "state" and type(msg.options) == "table" then
+		for _, k in ipairs({ "sellable", "trainSpells", "supplyStatus", "itemIds", "attackSpells" }) do
+			if msg.options[k] ~= nil then
+				msg.options[k] = nil
+				json = Gerivia.toJson(msg)
+				if #json <= MAX_MESSAGE then
+					break
+				end
+			end
+		end
+	end
+	if #json > MAX_MESSAGE then
+		logger.error(string.format("[Bot HUD] mensagem %s de %d bytes para %s passou do limite", tostring(msg.t), #json, player:getName()))
+		if msg.t ~= "error" then
+			return Hud.send(player, { t = "error", text = "Painel do bot: dados grandes demais. Avise o suporte." })
+		end
+		return false
+	end
+	return player:sendExtendedOpcode(hudCfg().opcode, json)
 end
 
 local function sendError(player, text, action)
 	Hud.send(player, { t = "error", text = text, action = action })
 end
 
+-- Sugestão de cura e ataque (online_bot_presets.lua): {"t":"preset"} com a hunt, a lista
+-- de hunts para o jogador trocar e o que seria aplicado.
+function Hud.sendPreset(player, huntId)
+	if not Bot.preset then
+		return sendError(player, "Sugestões indisponíveis.", "preset")
+	end
+	if huntId ~= nil and (type(huntId) ~= "string" or #huntId > 40) then
+		huntId = nil
+	end
+	local preset, err = Bot.preset(player, huntId)
+	if not preset then
+		return sendError(player, err, "preset")
+	end
+	local hunts = {}
+	for _, h in ipairs(Bot.presetHunts()) do
+		hunts[#hunts + 1] = { id = h.id, name = h.name, minLevel = h.minLevel }
+	end
+	preset.t = "preset"
+	preset.hunts = hunts
+	preset.suggested = Bot.presetDefaultHunt(player)
+	return Hud.send(player, preset)
+end
+
 -- Opções que o HUD pode oferecer (só o que o jogador consegue usar) ---------------
+
+-- a magia é da vocação do personagem? (spell:vocation() = { "Sorcerer;true", ... })
+local function spellForVocation(spell, player)
+	local ok, vocs = pcall(function() return spell:vocation() end)
+	if not ok or type(vocs) ~= "table" then
+		return true
+	end
+	local voc = player:getVocation()
+	local names = {}
+	local v = voc
+	for _ = 1, 3 do
+		if not v then
+			break
+		end
+		names[#names + 1] = v:getName():lower()
+		v = v.getDemotion and v:getDemotion() or nil
+	end
+	local any = false
+	for _, entry in pairs(vocs) do
+		any = true
+		local name = tostring(entry):lower():gsub(";.*$", "")
+		for _, n in ipairs(names) do
+			if name == n then
+				return true
+			end
+		end
+	end
+	return not any
+end
 
 local function knownSpells(player, group)
     local out, seen, known = {}, {}, {}
@@ -50,9 +126,13 @@ local function knownSpells(player, group)
         local words=spell:words()
         if not words or words=='' or seen[words] then return end
         seen[words]=true
-        out[#out+1]={name=spell:name(),words=words,level=spell:level() or 0,
-            available=Bot.canUseSpell(player,words,known),
-            problem=not Bot.canUseSpell(player,words,known) and 'Requisitos de nivel, vocacao, VIP ou aprendizado nao atendidos' or nil}
+        local available=Bot.canUseSpell(player,words,known)
+        -- o estado tem limite de 64 KB: magia de outra vocação fica de fora e o texto do
+        -- motivo não vai mais (o cliente mostra "Indisponivel agora; pode configurar")
+        if not available and not spellForVocation(spell, player) then return end
+        local spellName=spell:name()
+        out[#out+1]={name=spellName~=words and spellName or nil,words=words,level=spell:level() or 0,
+            available=available or nil}
     end
     for _,name in ipairs(Gerivia.AutoSpells and Gerivia.AutoSpells.names or {}) do add(name) end
     for _,sp in ipairs(learned) do add(sp.words) end
@@ -114,7 +194,10 @@ local function privateRooms(player)
 	local out = {}
 	for _, r in ipairs(PH.availableFor(player)) do
 		-- name leva os monstros por dificuldade para o painel mostrar sem mudar o cliente
-		out[#out + 1] = { id = r.id, name = r.countsText and (r.name .. " · " .. r.countsText) or r.name, minLevel = r.minLevel, free = r.free, total = r.total, dynamic = r.dynamic and true or false, counts = r.counts }
+		local card = Bot.huntCard and Bot.huntCard(r.id) or {}
+		out[#out + 1] = { id = r.id, name = r.countsText and (r.name .. " · " .. r.countsText) or r.name, minLevel = r.minLevel, free = r.free, total = r.total, dynamic = r.dynamic and true or false, counts = r.counts,
+			-- cartão no celular (cliente 0041): nome sem os números, monstros com aparência e loot que mais vale
+			label = r.name, countsText = r.countsText, monsters = card.monsters, loot = card.loot }
 	end
 	return out
 end
@@ -175,8 +258,15 @@ local function itemIds()
 	return out
 end
 
+-- vender/comprar no NPC pelo cavebot vale para todos (cavebot.tradeForAll); o resto é VIP
+local function tradeAllowed(player)
+	return player:isVip() or (((cfg().cavebot or {}).tradeForAll) and true or false)
+end
+Hud.tradeAllowed = tradeAllowed
+
 local function options(player)
 	local vip = player:isVip()
+	local trade = tradeAllowed(player)
 	return {
 		healthPotions = sortedKeys(cfg().healthPotions),
 		manaPotions = sortedKeys(cfg().manaPotions),
@@ -191,8 +281,20 @@ local function options(player)
             end
             return out
         end)(),
-		privateRooms = privateRooms(player),
+		privateRooms = nil, -- vai separado em {"t":"rooms"} (limite de 64 KB por mensagem)
 		privateRoom = Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player) and Gerivia.PrivateHunt.chosen(player).id or "",
+		privateDifficulty = (function()
+			local PH = Gerivia.PrivateHunt
+			local d = PH and PH.difficulty and player:isVip() and PH.difficulty(player)
+			return d and d.id or ""
+		end)(),
+		difficulties = (function()
+			local out = {}
+			for _, d in ipairs(((Gerivia.PrivateHuntConfig or {}).difficulties) or {}) do
+				out[#out + 1] = { id = d.id, name = d.name }
+			end
+			return out
+		end)(),
 		nearbyGuilds = nearbyGuilds(player),
 		itemIds = itemIds(),
 		foods = (function()
@@ -204,7 +306,7 @@ local function options(player)
 		end)(),
 		maxWaypoints = cfg().maxWaypoints,
 		maxTargets = hudCfg().maxTargets,
-		walkModes = { "auto", "route", "explore", "stay" },
+		walkModes = { "auto", "route", "explore", "stay", "cave" },
 		exploreRadius = { min = 3, max = cfg().walk.maxExploreRadius, default = cfg().walk.exploreRadius },
 		fightModes = { "", "offensive", "balanced", "defensive" },
 		chaseModes = Bot.CHASE_MODES,
@@ -244,11 +346,12 @@ local function options(player)
 		maxNames = (cfg().war or {}).maxNames or 50,
 		maxPercent = 95,
 		vip = vip,
-		sellable = vip and sellableOptions(player) or {},
-		sellTotal = vip and #(select(2, Bot.sellIndex())) or 0,
+		sellable = trade and sellableOptions(player) or {},
+		sellTotal = trade and #(select(2, Bot.sellIndex())) or 0,
 		maxSellList = cfg().vip.maxSellList,
 		maxSellSearch = cfg().vip.maxSellSearch,
-		supplies = vip and usableSupplies(player) or {},
+		supplies = trade and usableSupplies(player) or {},
+		tradeAllowed = trade,
 		maxRefillPerItem = cfg().vip.maxRefillPerItem,
 	}
 end
@@ -411,6 +514,39 @@ function Hud.sendState(player)
 	msg.v = PROTOCOL_VERSION
 	msg.settings = settings(player)
 	msg.options = options(player)
+	-- módulos do bot acrescentam as próprias chaves (Hud.extra[nome] = { settings, options, apply })
+	for _, ext in pairs(Hud.extra) do
+		if ext.settings then
+			for k, v in pairs(ext.settings(player, Bot.getSettings(player)) or {}) do
+				msg.settings[k] = v
+			end
+		end
+		if ext.options then
+			for k, v in pairs(ext.options(player) or {}) do
+				msg.options[k] = v
+			end
+		end
+	end
+	Hud.sendRooms(player, msg.options)
+	return Hud.send(player, msg)
+end
+
+-- salas privadas com os cartões (monstros e loot), fora do state por causa do tamanho.
+-- Só manda de novo quando mudou (vagas, sala escolhida, dificuldade).
+Hud.lastRooms = Hud.lastRooms or {}
+function Hud.sendRooms(player, options)
+	local msg = {
+		t = "rooms",
+		rooms = privateRooms(player),
+		privateRoom = options and options.privateRoom or "",
+		privateDifficulty = options and options.privateDifficulty or "",
+		difficulties = options and options.difficulties or {},
+	}
+	local json = Gerivia.toJson(msg)
+	if Hud.lastRooms[player:getId()] == json then
+		return true
+	end
+	Hud.lastRooms[player:getId()] = json
 	return Hud.send(player, msg)
 end
 
@@ -537,7 +673,7 @@ function Hud.apply(player, key, value)
 		end
 		Bot.set(player, key, table.concat(list, ";"))
 	elseif key == "sellList" or key == "sellExcept" then
-		if not player:isVip() then
+		if not tradeAllowed(player) then
 			return false, "Vender loot na hunt é benefício VIP."
 		end
 		local max = c.vip.maxSellList or 200
@@ -552,7 +688,7 @@ function Hud.apply(player, key, value)
 		end
 		Bot.set(player, key, table.concat(list, ";"))
 	elseif key == "sellMode" then
-		if not player:isVip() then
+		if not tradeAllowed(player) then
 			return false, "Vender loot na hunt é benefício VIP."
 		end
 		if value ~= "list" and value ~= "all" then
@@ -560,7 +696,7 @@ function Hud.apply(player, key, value)
 		end
 		Bot.set(player, key, value)
 	elseif key == "refillList" then
-		if not player:isVip() then
+		if not tradeAllowed(player) then
 			return false, "Repor supplies na hunt é benefício VIP."
 		end
 		if type(value) ~= "table" then
@@ -757,7 +893,7 @@ function Hud.apply(player, key, value)
 		if value ~= 0 and value ~= 1 then return false,"Movimento invalido." end
 		Bot.set(player,key,value)
 	elseif key == "walkMode" then
-		if value ~= "auto" and value ~= "route" and value ~= "explore" and value ~= "stay" then
+		if value ~= "auto" and value ~= "route" and value ~= "explore" and value ~= "stay" and value ~= "cave" then
 			return false, "Modo de andar inválido."
 		end
 		Bot.set(player, key, value)
@@ -768,6 +904,11 @@ function Hud.apply(player, key, value)
 		end
 		Bot.set(player, key, math.max(3, math.min(c.walk.maxExploreRadius, math.floor(r))))
 	else
+		for _, ext in pairs(Hud.extra) do
+			if ext.keys and ext.keys[key] then
+				return ext.apply(player, key, value)
+			end
+		end
 		return false, "Configuração desconhecida."
 	end
 	return true
@@ -832,6 +973,9 @@ function Hud.handle(player, buffer)
 	local a = msg.a
 	if a == "hello" or a == "get" then
 		Hud.clients[player:getId()] = true
+		if a == "hello" then
+			Hud.lastRooms[player:getId()] = nil
+		end
 		return Hud.sendState(player)
 	elseif a == "bye" then
 		Hud.clients[player:getId()] = nil
@@ -840,7 +984,7 @@ function Hud.handle(player, buffer)
 		return Bot.manualInput(player)
 	elseif a == "sell_search" then
 		-- só responde a busca (sem state): o cliente digita e pede de novo
-		if not player:isVip() then
+		if not tradeAllowed(player) then
 			return sendError(player, "Vender loot na hunt é benefício VIP.", a)
 		end
 		local q = type(msg.q) == "string" and msg.q:lower():gsub("^%s+", ""):gsub("%s+$", "") or ""
@@ -849,6 +993,36 @@ function Hud.handle(player, buffer)
 		end
 		local items, more = Bot.searchSellable(q, cfg().vip.maxSellSearch or 40)
 		return Hud.send(player, { t = "sell_search", q = q, items = items, more = more })
+	elseif a == "preset" then
+		-- sugestão de cura e ataque para uma hunt (online_bot_presets.lua); só responde
+		Hud.clients[player:getId()] = true
+		return Hud.sendPreset(player, msg.hunt)
+	elseif (a == "loot_hunt" or a == "loot_set" or a == "loot_bulk") and Bot.lootMessage then
+		-- loot por hunt (online_bot_loot.lua): o que dropa e vender/guardar/não lootear; responde "loot"
+		Hud.clients[player:getId()] = true
+		local hunt = type(msg.hunt) == "string" and #msg.hunt <= 40 and msg.hunt or nil
+		local lok, lerr = true, nil
+		if a == "loot_set" then
+			lok, lerr = Bot.setLootStatus(player, msg.name, msg.status)
+		elseif a == "loot_bulk" then
+			lok, lerr = Bot.lootBulk(player, hunt, msg.what)
+		end
+		if not lok then
+			sendError(player, lerr, a)
+		end
+		Hud.send(player, Bot.lootMessage(player, hunt))
+		if a ~= "loot_hunt" then
+			Hud.sendState(player)
+		end
+		return
+	elseif a:sub(1, 5) == "cave_" and Bot.Cave then
+		-- cavebot (online_bot_cavebot.lua): hunts salvas e trajeto; responde com "cavebot"
+		Hud.clients[player:getId()] = true
+		local cok, cerr = Bot.Cave.handle(player, msg)
+		if not cok then
+			sendError(player, cerr, a)
+		end
+		return Hud.send(player, Bot.Cave.message(player))
 	elseif a:sub(1, 4) == "rot_" then
 		-- revezamento de personagens (bot_rotation.lua); responde com "rotation"
 		Hud.clients[player:getId()] = true
@@ -893,6 +1067,17 @@ function Hud.handle(player, buffer)
 				if not ok then
 					break
 				end
+			end
+		end
+	elseif a == "preset_apply" then
+		local hunt = type(msg.hunt) == "string" and #msg.hunt <= 40 and msg.hunt or nil
+		if not Bot.applyPreset then
+			ok, err = false, "Sugestões indisponíveis."
+		else
+			ok, err = Bot.applyPreset(player, hunt, msg.part)
+			if ok then
+				Hud.sendPreset(player, hunt)
+				Hud.send(player, { t = "alert", text = msg.part == "heal" and "Cura sugerida aplicada." or (msg.part == "attack" and "Ataque sugerido aplicado." or "Cura e ataque sugeridos aplicados.") })
 			end
 		end
 	elseif a == "route_add" or a == "route_remove" or a == "route_clear" then
@@ -944,6 +1129,7 @@ function logout.onLogout(player)
 	Hud.clients[player:getId()] = nil
 	Hud.rate[player:getId()] = nil
 	Hud.rotationOpen[player:getId()] = nil
+	Hud.lastRooms[player:getId()] = nil
 	return true
 end
 logout:register()

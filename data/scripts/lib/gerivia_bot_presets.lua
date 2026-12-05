@@ -1,0 +1,149 @@
+-- Gerivia: presets de cura e ataque que o bot sugere por vocação, nível e hunt.
+-- A lógica fica em data/scripts/gerivia/online_bot_presets.lua. Aqui só os dados:
+-- magias de cada vocação (as melhores primeiro), força de cada uma (tier) e elemento.
+-- O bot só sugere o que o personagem consegue usar agora (nível, vocação, VIP, magic level).
+--
+-- tier: força aproximada (1 fraca ... 6 a mais forte). O elemento entra na conta: contra um
+-- monstro que resiste 50% ao fogo, uma magia de fogo vale metade.
+-- Vocações (id base): 1 sorcerer, 2 druid, 3 paladin, 4 knight, 9 monk.
+
+Gerivia = Gerivia or {}
+
+Gerivia.BotPresets = {
+	-- Magias de cura (só em si mesmo), da melhor para a pior.
+	healSpells = {
+		[1] = { "exura max vita", "exura vita", "exura gran", "exura", "exura infir" },
+		[2] = { "exura max vita", "exura vita", "exura gran", "exura", "exura infir" },
+		[3] = { "exura gran san", "exura san", "exura gran", "exura", "exura infir" },
+		[4] = { "exura med ico", "exura gran ico", "exura ico", "exura infir ico" },
+		[9] = { "exura gran tio", "exura gran", "exura", "exura infir" },
+	},
+
+	-- Magias de ataque num alvo só.
+	single = {
+		[1] = {
+			{ w = "exori max vis", tier = 6, el = "energy" },
+			{ w = "exori max flam", tier = 6, el = "fire" },
+			{ w = "exori gran vis", tier = 5, el = "energy" },
+			{ w = "exori gran flam", tier = 5, el = "fire" },
+			{ w = "exori amp vis", tier = 4, el = "energy" },
+			{ w = "exori mort", tier = 3, el = "death" },
+			{ w = "exori vis", tier = 2.4, el = "energy" },
+			{ w = "exori flam", tier = 2.3, el = "fire" },
+			{ w = "exori frigo", tier = 2.2, el = "ice" },
+			{ w = "exori tera", tier = 2.1, el = "earth" },
+			{ w = "exori min flam", tier = 1.5, el = "fire" },
+			{ w = "exori infir vis", tier = 1, el = "energy" },
+		},
+		[2] = {
+			{ w = "exori max frigo", tier = 6, el = "ice" },
+			{ w = "exori max tera", tier = 6, el = "earth" },
+			{ w = "exori gran frigo", tier = 5, el = "ice" },
+			{ w = "exori gran tera", tier = 5, el = "earth" },
+			{ w = "exori frigo", tier = 2.4, el = "ice" },
+			{ w = "exori tera", tier = 2.3, el = "earth" },
+			{ w = "exori moe ico", tier = 2.2, el = "physical" },
+			{ w = "exori flam", tier = 2.1, el = "fire" },
+			{ w = "exori vis", tier = 2.1, el = "energy" },
+			{ w = "exori min flam", tier = 1.5, el = "fire" },
+			{ w = "exori infir tera", tier = 1, el = "earth" },
+		},
+		[3] = {
+			{ w = "exori gran con", tier = 4.5, el = "physical" },
+			{ w = "exori san", tier = 3.2, el = "holy" },
+			{ w = "exori con", tier = 3, el = "physical" },
+			{ w = "exori infir con", tier = 1, el = "physical" },
+		},
+		[4] = {
+			{ w = "exori amp kor", tier = 6, el = "physical" },
+			{ w = "exori gran ico", tier = 5, el = "physical" },
+			{ w = "exori ico", tier = 3, el = "physical" },
+			{ w = "exori hur", tier = 2.8, el = "physical" },
+		},
+		[9] = {
+			{ w = "exori gran nia", tier = 5.2, el = "physical" },
+			{ w = "exori gran pug", tier = 5, el = "physical" },
+			{ w = "exori amp pug", tier = 3.2, el = "physical" },
+			{ w = "exori nia", tier = 3, el = "physical" },
+			{ w = "exori pug", tier = 2.8, el = "physical" },
+			{ w = "exori infir nia", tier = 1.2, el = "physical" },
+			{ w = "exori infir pug", tier = 1, el = "physical" },
+		},
+	},
+
+	-- Magias de área (usadas só com vários monstros perto).
+	area = {
+		[1] = {
+			{ w = "exevo max mort", tier = 6, el = "death" },
+			{ w = "exevo gran mas vis", tier = 5, el = "energy" },
+			{ w = "exevo gran mas flam", tier = 5, el = "fire" },
+			{ w = "exevo gran vis lux", tier = 3.5, el = "energy" },
+			{ w = "exevo gran flam hur", tier = 3.4, el = "fire" },
+			{ w = "exevo vis hur", tier = 3.3, el = "energy" },
+			{ w = "exevo vis lux", tier = 2.5, el = "energy" },
+			{ w = "exevo flam hur", tier = 2.2, el = "fire" },
+			{ w = "exevo infir flam hur", tier = 1, el = "fire" },
+		},
+		[2] = {
+			{ w = "exevo ulus frigo", tier = 6, el = "ice" },
+			{ w = "exevo ulus tera", tier = 6, el = "earth" },
+			{ w = "exevo gran mas frigo", tier = 5, el = "ice" },
+			{ w = "exevo gran mas tera", tier = 5, el = "earth" },
+			{ w = "exevo gran frigo hur", tier = 3.5, el = "ice" },
+			{ w = "exevo tera hur", tier = 3.3, el = "earth" },
+			{ w = "exevo frigo hur", tier = 2.2, el = "ice" },
+			{ w = "exevo infir frigo hur", tier = 1, el = "ice" },
+		},
+		[3] = {
+			{ w = "exevo tempo mas san", tier = 6, el = "holy" },
+			{ w = "exevo mas san", tier = 4, el = "holy" },
+		},
+		[4] = {
+			{ w = "exori gran", tier = 5, el = "physical" },
+			{ w = "exori", tier = 4, el = "physical" },
+			{ w = "exori mas", tier = 3.8, el = "physical" },
+			{ w = "exori min", tier = 3.5, el = "physical" },
+			{ w = "exori infir min", tier = 1, el = "physical" },
+		},
+		[9] = {
+			{ w = "exori gran mas pug", tier = 5, el = "physical" },
+			{ w = "exori mas nia", tier = 4, el = "physical" },
+			{ w = "exori med pug", tier = 3.8, el = "physical" },
+			{ w = "exori mas pug", tier = 3.2, el = "physical" },
+		},
+	},
+
+	-- Runas usadas no alvo (attackRune). Só entram se o personagem consegue usar
+	-- (nível, magic level e vocação do catálogo do bot).
+	runes = {
+		{ name = "sudden death rune", tier = 5, el = "death" },
+		{ name = "holy missile rune", tier = 3.5, el = "holy" },
+		{ name = "icicle rune", tier = 3, el = "ice" },
+		{ name = "stalagmite rune", tier = 3, el = "earth" },
+		{ name = "fireball rune", tier = 2.8, el = "fire" },
+		{ name = "heavy magic missile rune", tier = 2.8, el = "energy" },
+	},
+	-- Quem usa runa de ataque no preset (knight e monk ficam sem).
+	runeVocations = { [1] = true, [2] = true, [3] = true },
+
+	-- Cura: % de vida para a magia e para a poção, % de mana para a poção de mana.
+	heal = {
+		[1] = { spell = 85, potion = 45, mana = 60 },
+		[2] = { spell = 85, potion = 45, mana = 60 },
+		[3] = { spell = 80, potion = 50, mana = 45 },
+		[4] = { spell = 85, potion = 55, mana = 30 },
+		[9] = { spell = 80, potion = 50, mana = 40 },
+	},
+	-- Hunt "puxada" para o nível (personagem até X níveis acima do mínimo): cura mais cedo.
+	hardMargin = 15,
+	hardExtra = 10,
+	maxPercent = 90,
+
+	-- Mínimo de monstros na área para a magia de área.
+	areaMin = { [1] = 3, [2] = 3, [3] = 3, [4] = 2, [9] = 2 },
+	-- Hunt com poucos pontos de monstro (spawnPoints <= 3): um a menos.
+	-- Magias de ataque no preset (no máximo maxAttackSpells do bot).
+	maxSingle = 3,
+	-- Magia que perde mais que isso para o monstro (resistência) só entra se não houver outra.
+	minElementFactor = 0.5,
+}

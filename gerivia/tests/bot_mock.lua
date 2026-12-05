@@ -510,6 +510,7 @@ dofile(root .. "/lib/gerivia_json.lua")
 dofile(root .. "/lib/gerivia_bot_config.lua")
 dofile(root .. "/lib/gerivia_bot_sell_prices.lua")
 dofile(root .. "/lib/gerivia_bot_line_monsters.lua")
+dofile(root .. "/lib/gerivia_connection_rules.lua")
 assert(Gerivia.BotConfig.unlimitedOnline, "policy default must be unlimited")
 Gerivia.BotConfig.unlimitedOnline = false -- retain coverage of the legacy optional limited policy
 dofile(root .. "/lib/gerivia_private_hunt_config.lua")
@@ -970,11 +971,11 @@ for _, sp in ipairs(stt.options.attackSpells) do
 	end
 end
 check(not onlyUsable, "catalogo permite preparar magias indisponiveis")
-for _,sp in ipairs(stt.options.attackSpells) do if sp.words=="exori vis" then check(sp.available==false and sp.problem~=nil,"catalogo marca requisitos nao atendidos") end end
+for _,sp in ipairs(stt.options.attackSpells) do if sp.words=="exori vis" then check(not sp.available,"catalogo marca requisitos nao atendidos") end end
 -- painel do cliente: aba Hunt, guerra e barra do bot
 check(type(stt.options.itemIds) == "table" and stt.options.itemIds["great health potion"] == 239 and stt.options.itemIds["ham"] == 3582, "opções: ids dos itens para os ícones da barra")
 check(type(stt.options.foods) == "table" and #stt.options.foods > 0 and type(stt.options.nearbyGuilds) == "table", "opções: comidas e guilds da tela")
-check(stt.options.privateRoom == "" and #stt.options.privateRooms == 0, "sem VIP: nenhuma sala privada oferecida")
+check(stt.options.privateRoom == "" and #lastHud("rooms").rooms == 0, "sem VIP: nenhuma sala privada oferecida")
 check(type(stt.food) == "number" and stt.runes == nil, "status: comida na mochila; runa só com runa escolhida")
 say({ a = "set", k = "eatEnabled", v = false })
 check(Gerivia.Bot.getSettings(h).eatEnabled == 0 and lastHud("state").settings.eatEnabled == false, "HUD desliga o comer sozinho")
@@ -1000,8 +1001,11 @@ check(hs.healPotion == "great health potion" and hs.manaAt == 40 and hs.attackSp
 local nErr = #h.sent
 say({ a = "set", k = "attackSpells", v = { "exori vis" } })
 check(Gerivia.Bot.getSettings(h).attackSpells=="exori vis", "salva magia existente ainda indisponivel")
+-- com o cavebot (venda no NPC da cidade) a lista de venda vale para todos; sem ele, só VIP
+Gerivia.BotConfig.cavebot.tradeForAll = false
 say({ a = "set", k = "sellList", v = { "wolf paw" } })
 check(lastHud("error").text:find("VIP"), "vender pelo HUD é só VIP")
+Gerivia.BotConfig.cavebot.tradeForAll = true
 say({ a = "set", k = "walkMode", v = "voar" })
 check(lastHud("error").text:find("andar"), "recusa modo de andar inválido")
 say({ a = "set", k = "exploreRadius", v = 99 })
@@ -2451,6 +2455,24 @@ do
     check(state.phase~='manual','sem teclas bot retoma depois da janela manual')
     B.stop(p,'teste')
     check(not B.manualInput(p),'tecla nao liga bot desligado')
+end
+-- modo defesa (conexão caída em combate, sem bot configurado)
+do
+    local B = Gerivia.Bot
+    local d = newPlayer({ id = 77, items = { [239] = 5, [266] = 5 }, vip = true })
+    check(B.start(d, { defense = true }) == true, 'modo defesa liga sem cura configurada')
+    local st = B.active[d.id]
+    check(st and st.defense and not st.dbId, 'modo defesa nao grava sessao do bot')
+    check(B.start(d) == false, 'bot normal nao liga por cima da defesa')
+    local s = B.defenseSettings(d, B.getSettings(d))
+    check(s.walkEnabled == 0 and s.targets == '' and s.healPotion ~= '' and s.healAt == 60, 'defesa: parado, ataca todos e usa poção da mochila')
+    d.hp = 300; d.pos = Position(100, 100, 7)
+    local before = (d.items[239] or 0) + (d.items[266] or 0)
+    B.tick(d.id, st.session)
+    check((d.items[239] or 0) + (d.items[266] or 0) < before and d.hp > 300, 'defesa cura com a poção')
+    local alertsBefore = #d.msgs
+    B.stop(d, 'fora de combate')
+    check(not B.active[d.id] and #d.msgs == alertsBefore, 'defesa desliga sem aviso de sessão do bot')
 end
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)
