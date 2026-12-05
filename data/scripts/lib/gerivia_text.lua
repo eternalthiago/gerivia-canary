@@ -45,3 +45,72 @@ end
 function T.show(player, itemId, text)
 	return player:showTextDialog(itemId or 2160, T.latin1(text), false)
 end
+
+-- Resumo da volta (hunt idle, bot com o app fechado, conexão caída) numa janela própria do
+-- cliente: {"t":"summary", ...} no canal do HUD do bot (online_bot_hud.lua). A janela do cliente
+-- só existe depois que o HUD respondeu "hello", então o resumo fica guardado aqui e sai no
+-- próximo hello (o servidor pede um logo em seguida). Cliente sem HUD: depois de waitMs, cai
+-- na janela de texto só de leitura. Formato: gerivia/docs/bot-hud-protocolo.md.
+Gerivia.Summary = Gerivia.Summary or { pending = {} }
+local S = Gerivia.Summary
+S.waitMs = S.waitMs or 10000
+S.seq = S.seq or 0
+
+local function fallback(player, list)
+	local texts = {}
+	for _, e in ipairs(list) do
+		texts[#texts + 1] = e.text
+	end
+	T.show(player, 2160, table.concat(texts, "\n\n"))
+end
+
+-- data: campos do resumo (kind, title, ...); text: o mesmo em texto, para o cliente sem HUD
+function S.show(player, data, text)
+	local pid = player:getId()
+	S.seq = S.seq + 1
+	local seq = S.seq
+	local list = S.pending[pid] or {}
+	list[#list + 1] = { data = data, text = text, seq = seq }
+	S.pending[pid] = list
+	local Hud = Gerivia.BotHud
+	if Hud and Hud.send then
+		Hud.send(player, { t = "hello", v = 1 }) -- o HUD responde "hello" e S.flush manda o resumo
+	end
+	addEvent(function()
+		local p = Player(pid)
+		local cur = S.pending[pid]
+		if not (p and cur and cur[#cur] and cur[#cur].seq == seq) then
+			return
+		end
+		S.pending[pid] = nil
+		fallback(p, cur)
+	end, S.waitMs)
+end
+
+-- chamado quando o HUD do cliente diz "hello"
+function S.flush(player)
+	local pid = player:getId()
+	local list = S.pending[pid]
+	if not list then
+		return
+	end
+	S.pending[pid] = nil
+	local Hud = Gerivia.BotHud
+	local failed = {}
+	for _, e in ipairs(list) do
+		local msg = { t = "summary" }
+		for k, v in pairs(e.data) do
+			msg[k] = v
+		end
+		if not (Hud and Hud.send and Hud.send(player, msg)) then
+			failed[#failed + 1] = e
+		end
+	end
+	if #failed > 0 then
+		fallback(player, failed)
+	end
+end
+
+function S.clear(pid)
+	S.pending[pid] = nil
+end

@@ -149,3 +149,11 @@ Vender e comprar no NPC usam as listas sellList/sellMode/refillList e, com `cave
 - `{"a":"loot_bulk","hunt","what":"junk|sellAll|reset"}`: não lootear tudo que não vende / vender tudo que vende / guardar tudo.
 - Chave `lootLowCap` (bool, padrão ligado): com a cap abaixo da reserva (peso que falta para a reposição + `loot.capReserveOz`), deixa de lootear o que vale menos de `loot.lowCapMinGpPerOz` gp/oz e, se VIP, vende na hora e repõe.
 - "Não lootear" usa `player:setQuickLootSkipList(ids)` (C++ novo), aplicado ao entrar no jogo.
+
+## Resumo da volta (janela no meio da tela)
+
+`{"t":"summary","kind":"idle"|"bot"|"away","title","area","areaId","seconds","minutes","xp","gold","creatures","supplies","xpHour","boost","retreated","items":[{"id":clientId,"name","count"}],"itemsWhere","reason"}`; campos que não se aplicam ficam fora.
+- `idle`: fim da hunt idle (login). `area`/`areaId` = área da hunt idle; `gold` = ouro no banco; `supplies` = supplies devolvidos (gp); `items` = o que foi para o inbox.
+- `bot`: o celular saiu do jogo com o bot ligado (1 min ou mais). `gold` = valor do loot no período.
+- `away`: o modo defesa segurou o personagem (1 min ou mais).
+O servidor guarda o resumo (lib/gerivia_text.lua, `Gerivia.Summary`) e manda `{"t":"hello"}`; o resumo sai quando o HUD responde `{"a":"hello"}`. Sem resposta em 10 s, abre a janela de texto só de leitura.

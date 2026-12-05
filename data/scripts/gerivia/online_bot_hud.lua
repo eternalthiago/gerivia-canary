@@ -976,7 +976,12 @@ function Hud.handle(player, buffer)
 		if a == "hello" then
 			Hud.lastRooms[player:getId()] = nil
 		end
-		return Hud.sendState(player)
+		local r = Hud.sendState(player)
+		-- resumo da volta guardado até o HUD existir (lib/gerivia_text.lua)
+		if a == "hello" and Gerivia.Summary then
+			Gerivia.Summary.flush(player)
+		end
+		return r
 	elseif a == "bye" then
 		Hud.clients[player:getId()] = nil
 		return
@@ -1137,6 +1142,9 @@ function logout.onLogout(player)
 	Hud.rate[player:getId()] = nil
 	Hud.rotationOpen[player:getId()] = nil
 	Hud.lastRooms[player:getId()] = nil
+	if Gerivia.Summary then
+		Gerivia.Summary.clear(player:getId())
+	end
 	return true
 end
 logout:register()
