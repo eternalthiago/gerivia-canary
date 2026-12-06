@@ -73,11 +73,14 @@ local defaults = {
 	fightMode = "", -- "" (não muda) | offensive | balanced | defensive
 	chaseMode = "auto", -- auto (pela vocação) | chase (persegue) | stand (parado) | distance (mantém distância e recua)
 	keepDistance = 0, -- sqm do modo distance; 0 = padrão da vocação (combat.defaultDistance)
+	-- alvo com vida até essa % (monstros como dragon fogem com vida baixa): no modo distância o bot
+	-- passa a perseguir de perto até o alvo morrer ou trocar. 0 = desligado.
+	chaseLowHp = 30,
 	areaSpell = "", -- magia de área (palavras), usada só com areaMinMonsters criaturas perto
 	areaMinMonsters = 3,
 	-- Por magia ou runa de área: "palavras=mínimo:evitar;nome da runa=mínimo:evitar".
 	-- mínimo = monstros dentro da área que ela acerta; evitar = 1 não usa com jogador na área.
-	-- Sem entrada: mínimo 1 (a magia de área usa areaMinMonsters) e evitar = combat.avoidPlayers.
+	-- Sem entrada: magia com área usa areaMinMonsters (mínimo 2); runa e magia sem área, 1. Evitar = combat.avoidPlayers.
 	spellOpts = "",
 	-- Por magia ou runa: vida do alvo para usar. "palavras=le30" = só com o alvo até 30% (finalizar);
 	-- "palavras=ge60" = só com o alvo a partir de 60% (abrir). Sem entrada = sempre.
@@ -1134,6 +1137,10 @@ function Bot.combatMove(player, state, s, target)
 		return "stand"
 	end
 	local mode = Bot.chaseModeNow(player, s)
+	local lowHp = tonumber(s.chaseLowHp) or 0
+	if mode == "distance" and lowHp > 0 and Bot.healthPercent(target) <= lowHp then
+		mode = "chase" -- alvo fugindo com vida baixa: corre atrás de perto para finalizar
+	end
 	local threats = mode ~= "stand" and Bot.lineThreats(player, s, target) or {}
 	-- perseguir com posição: colado no alvo e fora da linha, segura o lugar (não volta a seguir)
 	local hold = mode == "chase" and #threats > 0 and player:getPosition():getDistance(target:getPosition()) == 1
@@ -1324,6 +1331,10 @@ function Bot.spellRule(s, key)
 	local minimum = rule.min
 	if key ~= "" and key == (s.areaSpell or "") then
 		minimum = tonumber(s.areaMinMonsters) or 3
+	elseif minimum == nil and key ~= "" and not key:find("rune", 1, true) and Bot.hasAreaShape and Bot.hasAreaShape(key) then
+		-- magia de área na lista de ataque sem regra própria: não usa com um monstro só
+		-- (antes era mínimo 1 e a UE saía o tempo todo)
+		minimum = math.max(2, tonumber(s.areaMinMonsters) or 3)
 	end
 	local avoid = rule.avoid
 	if avoid == nil then

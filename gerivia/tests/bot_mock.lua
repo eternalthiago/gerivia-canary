@@ -2113,7 +2113,7 @@ for _, k in ipairs(st.options.areaKeys) do
 end
 check(keys["exori mas"] and keys["great fireball rune"] and not keys["exori vis"] and st.options.avoidPlayersDefault == true, "HUD: lista magias e runas com área")
 local opt = st.settings.spellOpts
-check(#opt == 2 and opt[1].k == "exori mas" and opt[1].min == 1 and opt[1].avoid == true, "HUD: regra padrão (1+, evita jogador)")
+check(#opt == 2 and opt[1].k == "exori mas" and opt[1].min == 3 and opt[1].avoid == true and opt[2].min == 3, "HUD: regra padrão (magia de área 3+, evita jogador)")
 check(H.apply(hs, "spellOpt", { k = "exori mas", min = 3 }) ~= false and BA.spellRule(BA.getSettings(hs), "exori mas") == 3, "HUD: muda o mínimo da magia")
 check(H.apply(hs, "spellOpt", { k = "exori mas", avoid = false }) ~= false and select(2, BA.spellRule(BA.getSettings(hs), "exori mas")) == false
 	and BA.spellRule(BA.getSettings(hs), "exori mas") == 3, "HUD: desliga 'evitar jogador' sem perder o mínimo")

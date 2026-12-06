@@ -307,7 +307,8 @@ function Bot.preset(player, huntId)
 	local areas = rank(player, (p.area or {})[voc], hunt.monsters, spellOk)
 	local areaSpell = areas[1] and areas[1].key or ""
 	local areaMin = (p.areaMin or {})[voc] or 3
-	if (tonumber(hunt.spawnPoints) or 99) <= 3 then
+	-- spawn pequeno: área menor pode sair com 2; as grandes (UE e afins, tier 5+) só com 3+
+	if (tonumber(hunt.spawnPoints) or 99) <= 3 and not (areas[1] and (areas[1].tier or 0) >= 5) then
 		areaMin = math.max(2, areaMin - 1)
 	end
 	if areaSpell ~= "" then
