@@ -148,6 +148,33 @@ Gerivia.BotPresets = {
 	},
 	-- % de vida da magia forte (a leve usa heal[voc].spell).
 	heavyHeal = { [1] = 45, [2] = 45, [3] = 50, [4] = 55, [9] = 50 },
+	-- Cura calculada (06/12, pedido do Thiago): as fórmulas das magias de cura
+	-- (data/scripts/spells/healing) e o dano dos monstros da hunt decidem qual magia entra e com
+	-- que % de vida. cura = lv * nível + ml[1] * magic level + ml[2] (mínimo e máximo).
+	-- cooldownMs: magia de recarga longa só serve de emergência.
+	healFormulas = {
+		["exura infir"] = { lv = 0, min = { 0.1614, 8 }, max = { 0.2468, 15 } },
+		["exura"] = { lv = 0.2, min = { 1.4, 8 }, max = { 1.795, 11 } },
+		["exura gran"] = { lv = 0.2, min = { 3.184, 20 }, max = { 5.59, 35 } },
+		["exura vita"] = { lv = 0.2, min = { 6.8, 42 }, max = { 12.9, 90 } },
+		["exura max vita"] = { lv = 0.28, min = { 12.908, 61.6 }, max = { 15.106, 110.6 } },
+		["exura san"] = { lv = 0.2, min = { 7.22, 44 }, max = { 12.79, 79 } },
+		["exura gran san"] = { lv = 0.2, min = { 12, 75 }, max = { 20, 125 } },
+		["exura infir ico"] = { lv = 0.2, min = { 1.795, 0 }, max = { 1.795, 5 } },
+		["exura ico"] = { lv = 0.2, min = { 4, 25 }, max = { 7.95, 51 } },
+		["exura gran ico"] = { lv = 0.2, min = { 70, 438 }, max = { 92, 544 }, cooldownMs = 600000 },
+		["exura med ico"] = { lv = 0.4, min = { 8, 50 }, max = { 15.9, 102 } },
+		["exura gran tio"] = { lv = 0.2, min = { 7.22, 44 }, max = { 12.79, 79 } },
+	},
+	healMath = {
+		attackers = 2, -- monstros batendo ao mesmo tempo (hunt puxada: +1)
+		noWaste = 0.5, -- a magia entra quando falta pelo menos metade do que ela cura
+		emergencyRatio = 1.25, -- a magia forte só entra se curar 25% mais que a principal
+		lightMinPct = 10, -- a magia leve precisa curar pelo menos 10% da vida
+		mainMin = 55, mainMax = 90, lightMax = 92,
+		emergencyMin = 25, emergencyMax = 60, gap = 10, -- emergência pelo menos 10 pontos abaixo da principal
+		dangerNotePct = 60, -- avisa quando um turno ruim tira mais que isso da vida
+	},
 	-- Hunt "puxada" para o nível (personagem até X níveis acima do mínimo): cura mais cedo.
 	hardMargin = 15,
 	hardExtra = 10,
