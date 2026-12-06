@@ -463,6 +463,18 @@ Hud.apply(free, "healRules", { { kind = "health", name = "health potion", pct = 
 local fc = checkOf(Bot.presetChecks(free), "refill")
 check(fc and ((fc.fix == "refill") == (Hud.tradeAllowed(free) == true)) and (fc.fix or fc.text:find("VIP", 1, true)), "assistente: sem reposição liberada só avisa (VIP); com tradeForAll oferece corrigir")
 
+-- 6d. posição (06/12): dragões soltam onda -> mago na diagonal, knight sai da linha
+local pd = Bot.preset(newChar(1, 120, 70, true), "dragoes")
+check(pd.attack.lineMode == "always", "posição: mago nos dragões fica na diagonal: " .. tostring(pd.attack.lineMode))
+local pk2 = Bot.preset(newChar(4, 120, 10, true), "dragoes")
+check(pk2.attack.lineMode == "beam", "posição: knight nos dragões só sai da linha: " .. tostring(pk2.attack.lineMode))
+local hasLine = false
+for _, l in ipairs(pd.attackLines) do hasLine = hasLine or l:find("diagonal", 1, true) ~= nil end
+check(hasLine, "posição: a sugestão explica a diagonal")
+local mag = newChar(1, 120, 70, true)
+Bot.set(mag, "lineMode", "off")
+check(Bot.applyPreset(mag, "dragoes", "attack") and Bot.getSettings(mag).lineMode == "always", "posição: aplicar a sugestão liga a diagonal")
+
 -- 7. todas as hunts x vocações montam um preset sem erro
 local hunts = Bot.presetHunts()
 check(#hunts >= 50, "lista de hunts com as hunts novas: " .. #hunts)

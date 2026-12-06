@@ -456,6 +456,22 @@ function Bot.preset(player, huntId)
 	end
 	local fightMode = hard and "balanced" or "offensive"
 	attackLines[#attackLines + 1] = "Modo " .. (hard and "balanceado" or "ofensivo") .. ", movimento automático pela vocação"
+	-- Posição (06/12): monstro da hunt que solta beam/onda -> sai da linha; quem luta de longe
+	-- (mago/paladino) fica também na diagonal do alvo. Sem esses monstros, desligado.
+	local lineNames = {}
+	for _, name in ipairs(hunt.monsters or {}) do
+		if (Gerivia.BotLineMonsters or {})[tostring(name):lower()] then
+			lineNames[#lineNames + 1] = name
+		end
+	end
+	local lineMode = "off"
+	if #lineNames > 0 then
+		lineMode = ((p.diagonalVocations or {})[voc]) and "always" or "beam"
+		local who = table.concat(lineNames, ", ", 1, math.min(3, #lineNames)) .. (#lineNames > 3 and "..." or "")
+		attackLines[#attackLines + 1] = lineMode == "always"
+			and string.format("Posição: na diagonal do alvo e fora da linha de beams e ondas (%s)", who)
+			or string.format("Posição: sai da linha de beams e ondas (%s)", who)
+	end
 	local attack = {
 		attackSpells = attackSpells,
 		areaSpell = areaSpell,
@@ -463,6 +479,7 @@ function Bot.preset(player, huntId)
 		attackRune = attackRune,
 		fightMode = fightMode,
 		chaseMode = "auto",
+		lineMode = lineMode,
 	}
 
 	return {
@@ -506,7 +523,7 @@ function Bot.applyPreset(player, huntId, part)
 		Bot.set(player, "manaEnabled", 1)
 	end
 	if part ~= "heal" then
-		local ok, e = apply(preset.attack, { "attackSpells", "areaSpell", "areaMinMonsters", "attackRune", "fightMode", "chaseMode" })
+		local ok, e = apply(preset.attack, { "attackSpells", "areaSpell", "areaMinMonsters", "attackRune", "fightMode", "chaseMode", "lineMode" })
 		if not ok then
 			return false, e
 		end
