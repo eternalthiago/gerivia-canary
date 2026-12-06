@@ -196,6 +196,134 @@ local function elementNote(r)
 	return string.format(" (%s %s%d%%)", ELEMENT_PT[r.el] or r.el, diff > 0 and "+" or "", diff)
 end
 
+-- Cura calculada ----------------------------------------------------------------------------
+
+-- Dano dos monstros a cada 2 s: médio (chance x média de cada ataque) e de um turno ruim
+-- (mordida e o maior ataque acertando juntos). Fica o do monstro mais perigoso da hunt.
+local dangerCache = {}
+function Bot.huntDanger(monsters)
+	local key = table.concat(monsters or {}, ";")
+	if dangerCache[key] then
+		return dangerCache[key]
+	end
+	local avg, bad = 0, 0
+	for _, name in ipairs(monsters or {}) do
+		local mt = MonsterType and MonsterType(name)
+		local ok, list = pcall(function()
+			return mt and mt:getAttackList()
+		end)
+		if ok and type(list) == "table" then
+			local a, melee, biggest = 0, 0, 0
+			for _, atk in ipairs(list) do
+				local lo, hi = math.abs(tonumber(atk.minCombatValue) or 0), math.abs(tonumber(atk.maxCombatValue) or 0)
+				local maxv = math.max(lo, hi)
+				if (tonumber(atk.maxCombatValue) or 0) < 0 or (tonumber(atk.minCombatValue) or 0) < 0 then
+					local every = 2000 / math.max(1000, tonumber(atk.speed) or 2000)
+					local chance = math.min(100, math.max(0, tonumber(atk.chance) or 100)) / 100
+					a = a + chance * (lo + hi) / 2 * every
+					if (tonumber(atk.isMelee) or 0) == 1 or atk.isMelee == true then
+						melee = math.max(melee, maxv)
+					else
+						biggest = math.max(biggest, maxv)
+					end
+				end
+			end
+			avg, bad = math.max(avg, a), math.max(bad, melee + biggest)
+		end
+	end
+	local r = { avg = avg, bad = bad }
+	dangerCache[key] = r
+	return r
+end
+
+local function healAmount(f, level, ml)
+	local lo = (f.lv or 0) * level + f.min[1] * ml + f.min[2]
+	local hi = (f.lv or 0) * level + f.max[1] * ml + f.max[2]
+	return math.floor(lo), math.floor(hi)
+end
+Bot.presetHealAmount = healAmount
+
+-- Escolhe as magias de cura pela conta: principal = a de mais vida por mana que cobre o dano
+-- médio; leve = mais barata para dano pequeno; emergência = a mais forte, no ponto em que um
+-- turno ruim ainda não mata.
+function Bot.presetHealPlan(player, hunt, voc, hard)
+	local p, m = P(), (P().healMath or {})
+	local level, ml = player:getLevel(), player:getMagicLevel()
+	local maxHp = math.max(1, player:getMaxHealth())
+	local attackers = (m.attackers or 2) + (hard and 1 or 0)
+	local d = Bot.huntDanger(hunt.monsters)
+	local need = d.avg > 0 and d.avg * attackers or maxHp * 0.05
+	local burst = d.bad > 0 and (d.bad + (attackers - 1) * d.avg) or need * 2
+	local seen, cands = {}, {}
+	for _, list in ipairs({ (p.healSpells or {})[voc] or {}, (p.lightHealSpells or {})[voc] or {} }) do
+		for _, w in ipairs(list) do
+			local f = (p.healFormulas or {})[w]
+			if not seen[w] and f and Bot.canUseSpell(player, w) then
+				seen[w] = true
+				local lo, hi = healAmount(f, level, ml)
+				local spell = Spell(w)
+				local mana = math.max(1, tonumber(spell and spell.mana and spell:mana()) or 1)
+				local avg = (lo + hi) / 2
+				cands[#cands + 1] = { w = w, min = lo, avg = math.floor(avg), mana = mana, ratio = math.min(avg, maxHp) / mana, long = (f.cooldownMs or 0) > 2000 }
+			end
+		end
+	end
+	local plan = { maxHp = maxHp, attackers = attackers, need = math.floor(need), burst = math.floor(burst), dangerPct = math.floor(burst * 100 / maxHp + 0.5) }
+	local main
+	for _, c in ipairs(cands) do
+		if not c.long and c.avg >= need and (not main or c.ratio > main.ratio or (c.ratio == main.ratio and c.mana < main.mana)) then
+			main = c
+		end
+	end
+	if not main then
+		for _, c in ipairs(cands) do
+			if not c.long and (not main or c.avg > main.avg) then
+				main = c
+			end
+		end
+	end
+	if not main then
+		return plan
+	end
+	local function clamp(v, lo, hi)
+		return math.max(lo, math.min(hi, math.floor(v + 0.5)))
+	end
+	local noWaste = m.noWaste or 0.5
+	local hard10 = hard and 10 or 0
+	main.role = "main"
+	main.pct = clamp(100 - noWaste * 100 * math.min(main.avg, maxHp) / maxHp + hard10, m.mainMin or 55, m.mainMax or 90)
+	local emergency
+	for _, c in ipairs(cands) do
+		if c ~= main and c.avg >= main.avg * (m.emergencyRatio or 1.25) and (not emergency or c.avg > emergency.avg) then
+			emergency = c
+		end
+	end
+	if emergency then
+		emergency.role = "emergency"
+		local top = math.min(m.emergencyMax or 60, main.pct - (m.gap or 10))
+		emergency.pct = clamp(plan.dangerPct + 5, m.emergencyMin or 25, math.max(m.emergencyMin or 25, top))
+		if main.pct < emergency.pct + (m.gap or 10) then
+			main.pct = math.min(m.mainMax or 90, emergency.pct + (m.gap or 10))
+		end
+	end
+	local light
+	for _, c in ipairs(cands) do
+		if c ~= main and c ~= emergency and not c.long and c.mana < main.mana and c.ratio > main.ratio
+			and c.avg * 100 / maxHp >= (m.lightMinPct or 5) and (not light or c.ratio > light.ratio) then
+			light = c
+		end
+	end
+	if light then
+		light.role = "light"
+		light.pct = clamp(100 - noWaste * 100 * light.avg / maxHp, main.pct + 5, m.lightMax or 92)
+		if light.pct <= main.pct then
+			light = nil
+		end
+	end
+	plan.main, plan.light, plan.emergency = main, light, emergency
+	return plan
+end
+
 function Bot.preset(player, huntId)
 	local hunt = huntId and findHunt(huntId) or findHunt(Bot.presetDefaultHunt(player) or "")
 	if not hunt then
@@ -217,49 +345,48 @@ function Bot.preset(player, huntId)
 	end
 
 	-- Cura -------------------------------------------------------------------------------
-	local function firstUsable(list)
-		for _, w in ipairs(list or {}) do
-			if Bot.canUseSpell(player, w) then
-				return w
-			end
-		end
-		return nil
-	end
-	-- cura em camadas: forte = a melhor que o personagem tem; leve = a mais barata da lista leve
-	local healSpell = firstUsable((p.healSpells or {})[voc])
-	local lightSpell = firstUsable((p.lightHealSpells or {})[voc])
-	if lightSpell == healSpell then
-		lightSpell = nil
-	end
 	local healthPotion = bestPotion(player, botCfg().healthPotions, "health")
 	local manaPotion = bestPotion(player, botCfg().manaPotions, "mana")
-	local spellAt, potionAt, manaAt = pct(base.spell + extra), pct(base.potion + extra), pct(base.mana + (hard and 5 or 0))
-	local heavyAt = pct(((p.heavyHeal or {})[voc] or 50) + extra)
-	if not healSpell then
-		-- sem magia de cura: a poção vira a cura principal
-		potionAt = pct(base.potion + 15 + extra)
+	local manaAt = pct(base.mana + (hard and 5 or 0))
+	local plan = Bot.presetHealPlan(player, hunt, voc, hard)
+	local main, light, emergency = plan.main, plan.light, plan.emergency
+	local mage = Bot.spellHealVocation and Bot.spellHealVocation(player)
+	local potionAt
+	if not main then
+		potionAt = pct(base.potion + 15 + extra) -- sem magia de cura: a poção vira a cura principal
+	elseif mage then
+		-- mago: poção só sem mana para a magia (o bot já pula); fica no limite da emergência
+		potionAt = emergency and emergency.pct or math.max(1, main.pct - 15)
+	else
+		local pot = (botCfg().healthPotions or {})[healthPotion or ""]
+		local potAvg = pot and ((pot[1] + pot[2]) / 2) or 0
+		potionAt = pct(math.max(base.potion + extra, 100 - (P().healMath or {}).noWaste * 100 * potAvg / plan.maxHp))
+		potionAt = math.min(potionAt, math.max(1, main.pct - 5))
 	end
-	if healSpell and not lightSpell then
-		heavyAt = spellAt -- só uma magia: ela cura desde o limite de cima
+	if plan.dangerPct >= ((P().healMath or {}).dangerNotePct or 60) then
+		notes[#notes + 1] = string.format("Hunt perigosa para a sua vida: um turno ruim de %d monstros tira até %d%% (%d de %d). Cura forte mais cedo.",
+			plan.attackers, plan.dangerPct, plan.burst, plan.maxHp)
 	end
-	potionAt = math.min(potionAt, math.max(1, heavyAt - 5))
-	-- ordem das regras = prioridade: poção (emergência), magia forte, magia leve
+	-- ordem das regras = prioridade: poção, emergência, principal, leve
 	local rules, healLines = {}, {}
 	if healthPotion then
 		rules[#rules + 1] = { kind = "health", name = healthPotion, pct = potionAt, enabled = true }
 	end
-	if healSpell then
-		rules[#rules + 1] = { kind = "spell", name = healSpell, pct = heavyAt, enabled = true }
+	local byPriority, byLine = {}, {}
+	local tiers = { emergency or false, main or false, light or false }
+	for i = 1, 3 do
+		if tiers[i] then byPriority[#byPriority + 1] = tiers[i] end
 	end
-	if lightSpell then
-		rules[#rules + 1] = { kind = "spell", name = lightSpell, pct = spellAt, enabled = true }
-		healLines[#healLines + 1] = string.format("Magia %s com vida abaixo de %d%%", lightSpell, spellAt)
+	for i = #byPriority, 1, -1 do byLine[#byLine + 1] = byPriority[i] end
+	for _, sp in ipairs(byPriority) do
+		rules[#rules + 1] = { kind = "spell", name = sp.w, pct = sp.pct, enabled = true }
 	end
-	if healSpell then
-		healLines[#healLines + 1] = string.format("Magia %s com vida abaixo de %d%%", healSpell, heavyAt)
+	local ROLE = { emergency = "emergência", main = "cura principal", light = "dano pequeno" }
+	for _, sp in ipairs(byLine) do
+		healLines[#healLines + 1] = string.format("Magia %s com vida abaixo de %d%% (%s, cura ~%d por %d de mana)", sp.w, sp.pct, ROLE[sp.role], sp.avg, sp.mana)
 	end
 	if healthPotion then
-		healLines[#healLines + 1] = string.format("%s com vida abaixo de %d%%", healthPotion, potionAt)
+		healLines[#healLines + 1] = string.format("%s com vida abaixo de %d%%%s", healthPotion, potionAt, (mage and main) and " (só sem mana para magia)" or "")
 	end
 	if manaPotion then
 		rules[#rules + 1] = { kind = "mana", name = manaPotion, pct = manaAt, enabled = true }
@@ -267,8 +394,8 @@ function Bot.preset(player, huntId)
 	end
 	local heal = {
 		healRules = rules,
-		healSpell = lightSpell or healSpell or "",
-		healSpellAt = (lightSpell or healSpell) and spellAt or 0,
+		healSpell = main and main.w or "",
+		healSpellAt = main and main.pct or 0,
 		healPotion = healthPotion or "",
 		healAt = healthPotion and potionAt or 0,
 		manaPotion = manaPotion or "",

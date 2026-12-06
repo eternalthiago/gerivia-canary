@@ -50,6 +50,7 @@ for _, dir in ipairs({ "attack", "healing", "support", "conjuring" }) do
 				ml = tonumber(src:match("spell:magicLevel%((%d+)%)")) or 0,
 				premium = src:find("spell:isPremium%(true%)") ~= nil,
 				soul = tonumber(src:match("spell:soul%((%d+)%)")) or 0,
+				mana = tonumber(src:match("spell:mana%((%d+)%)")) or 0,
 				vocs = vocs,
 			}
 		end
@@ -69,6 +70,7 @@ function Spell(words)
 		level = function() return s.level end,
 		magicLevel = function() return s.ml end,
 		soul = function() return s.soul end,
+		mana = function() return s.mana end,
 		vocation = function()
 			local t = {}
 			for i, v in ipairs(s.vocs) do
@@ -115,7 +117,20 @@ function MonsterType(name)
 			immune[IMMUNE_INDEX[t]] = 1
 		end
 	end
+	-- ataques (como o Canary monta em getAttackList): melee com skill/attack vira dano máximo
+	local attacks = {}
+	local ablock = src:match("monster%.attacks%s*=%s*(%b{})") or ""
+	for entry in ablock:sub(2, -2):gmatch("%b{}") do
+		local num = function(k) return tonumber(entry:match(k .. "%s*=%s*(%-?[%d%.]+)")) end
+		local melee = entry:find('name%s*=%s*"melee"') ~= nil
+		local lo, hi = num("minDamage") or 0, num("maxDamage") or 0
+		if melee and num("skill") and num("attack") then
+			lo, hi = 0, -math.ceil(num("skill") * (num("attack") * 0.05) + num("attack") * 0.5)
+		end
+		attacks[#attacks + 1] = { chance = num("chance") or 100, isMelee = melee and 1 or 0, minCombatValue = lo, maxCombatValue = hi, speed = num("interval") or 2000 }
+	end
 	local mt = {
+		getAttackList = function() return attacks end,
 		getElementList = function() return elements end,
 		combatImmunities = function() return immune end,
 	}
@@ -166,7 +181,10 @@ local function newChar(base, level, ml, vip)
 		return out
 	end
 	p.kvStore = kv
-	p.hp, p.maxhp, p.conds, p.cast, p.slots, p.bag = 1000, 1000, {}, {}, {}, {}
+	-- vida como no jogo: sorcerer/druid 5 por nível, paladin/monk 10, knight 15
+	local hpLvl = ({ [1] = 5, [2] = 5, [3] = 10, [4] = 15, [9] = 10 })[base]
+	local maxhp = 185 + hpLvl * (level - 8)
+	p.hp, p.maxhp, p.conds, p.cast, p.slots, p.bag = maxhp, maxhp, {}, {}, {}, {}
 	function p:getHealth() return self.hp end
 	function p:sendTextMessage() end
 	function p:getMaxHealth() return self.maxhp end
@@ -395,6 +413,30 @@ local corpse = { getItems = function() return {
 check(Bot.corpseValue(corpse) == 250, "valor do loot em moedas: " .. Bot.corpseValue(corpse))
 local stt = Bot.sessionStats(rm, { startedAt = os.time() - 3600, lootDropped = 1000, supplyCost = 400 })
 check(stt.profit == 600 and stt.profitPerHour == 600, "lucro por hora")
+
+-- 6b. cura calculada (06/12): Sorcerer 67 / ML 55 / 480 de vida nos dragões
+local sorc67 = newChar(1, 67, 55, true)
+check(sorc67:getMaxHealth() == 480, "sorcerer 67 com 480 de vida")
+local ps = Bot.preset(sorc67, "dragoes")
+local sv, sg, se = ruleOf(ps.heal.healRules, "exura vita"), ruleOf(ps.heal.healRules, "exura gran"), ruleOf(ps.heal.healRules, "exura")
+check(sg and ps.heal.healSpell == "exura gran", "sorcerer 67: exura gran é a cura principal: " .. tostring(ps.heal.healSpell))
+check(sv and sg and sv.pct < sg.pct, "sorcerer 67: exura vita só na emergência, abaixo da gran")
+check(se and sg and se.pct > sg.pct, "sorcerer 67: exura para dano pequeno, acima da gran")
+local hp = ruleOf(ps.heal.healRules, "health potion")
+check(not hp or (sv and hp.pct <= sv.pct), "sorcerer 67: poção de vida no limite da emergência")
+local danger = false
+for _, n in ipairs(ps.notes or {}) do danger = danger or n:find("perigosa", 1, true) ~= nil end
+check(danger, "sorcerer 67 nos dragões: aviso de hunt perigosa")
+local dd = Bot.huntDanger({ "Dragon" })
+check(dd.bad == 290, "dragon: turno ruim = mordida 120 + onda 170: " .. dd.bad)
+if os.getenv("SHOW_HEAL") then
+	for _, c in ipairs({ { 1, 67, 55, "dragoes" }, { 2, 120, 70, "dragoes" }, { 4, 100, 9, "minotauros" }, { 3, 90, 25, "dragoes" }, { 9, 90, 15, "dragoes" }, { 1, 30, 20, "ciclopes" } }) do
+		local pp = Bot.preset(newChar(c[1], c[2], c[3], true), c[4])
+		print(string.format("== %s nv%d ML%d %s vida %d", VOC[c[1]][2], c[2], c[3], c[4], newChar(c[1], c[2], c[3], true):getMaxHealth()))
+		for _, l in ipairs(pp.healLines) do print("   " .. l) end
+		for _, n in ipairs(pp.notes or {}) do print("   * " .. n) end
+	end
+end
 
 -- 7. todas as hunts x vocações montam um preset sem erro
 local hunts = Bot.presetHunts()
