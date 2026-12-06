@@ -175,6 +175,13 @@ Gerivia.BotPresets = {
 		emergencyMin = 25, emergencyMax = 60, gap = 10, -- emergência pelo menos 10 pontos abaixo da principal
 		dangerNotePct = 60, -- avisa quando um turno ruim tira mais que isso da vida
 	},
+	-- Assistente da hunt (06/12): quanto repor quando a poção/runa usada não está na reposição,
+	-- e a folga de mana acima do que a cura + um ataque gastam.
+	refillDefault = 100,
+	-- Hunt com beam/onda: estas vocações ficam na diagonal do alvo (lineMode "always");
+	-- as outras só saem da linha ("beam"). 1 sorcerer, 2 druid, 3 paladin.
+	diagonalVocations = { [1] = true, [2] = true, [3] = true },
+	manaMarginPct = 5,
 	-- Hunt "puxada" para o nível (personagem até X níveis acima do mínimo): cura mais cedo.
 	hardMargin = 15,
 	hardExtra = 10,

@@ -438,6 +438,43 @@ if os.getenv("SHOW_HEAL") then
 	end
 end
 
+-- 6c. assistente da hunt (06/12): reposição das poções/runa usadas e % da poção de mana
+local sc = newChar(1, 120, 70, true)
+check(Hud.apply(sc, "healRules", { { kind = "health", name = "health potion", pct = 50, enabled = true },
+	{ kind = "spell", name = "exura vita", pct = 60, enabled = true },
+	{ kind = "mana", name = "great mana potion", pct = 10, enabled = true } }), "assistente: regras de teste salvas")
+Bot.set(sc, "attackSpells", "exori vis")
+Bot.set(sc, "attackRune", "sudden death rune")
+local function checkOf(list, kind) for _, c in ipairs(list) do if c.kind == kind then return c end end end
+local cks = Bot.presetChecks(sc)
+local cr, cm = checkOf(cks, "refill"), checkOf(cks, "mana")
+check(cr and cr.fix == "refill" and cr.text:find("health potion", 1, true) and cr.text:find("sudden death rune", 1, true), "assistente: avisa poção e runa fora da reposição: " .. tostring(cr and cr.text))
+check(cm and cm.fix == "mana" and cm.pct > 10, "assistente: mana 10% não paga exura vita + ataque: " .. tostring(cm and cm.text))
+check(Bot.presetFix(sc, "refill"), "assistente: corrige a reposição")
+local tg = Bot.refillTargets(Bot.getSettings(sc))
+check((tg["health potion"] or 0) > 0 and (tg["great mana potion"] or 0) > 0 and (tg["sudden death rune"] or 0) > 0, "assistente: reposição com as três")
+check(Bot.presetFix(sc, "mana"), "assistente: corrige a % de mana")
+local mr
+for _, r in ipairs(Bot.parseHealRules(Bot.getSettings(sc).healRules)) do if r.kind == "mana" then mr = r end end
+check(mr and mr.pct == cm.pct and Bot.getSettings(sc).manaAt == cm.pct, "assistente: poção de mana no % sugerido")
+check(#Bot.presetChecks(sc) == 0, "assistente: depois das correções não sobra aviso")
+local free = newChar(1, 120, 70, false)
+Hud.apply(free, "healRules", { { kind = "health", name = "health potion", pct = 50, enabled = true } })
+local fc = checkOf(Bot.presetChecks(free), "refill")
+check(fc and ((fc.fix == "refill") == (Hud.tradeAllowed(free) == true)) and (fc.fix or fc.text:find("VIP", 1, true)), "assistente: sem reposição liberada só avisa (VIP); com tradeForAll oferece corrigir")
+
+-- 6d. posição (06/12): dragões soltam onda -> mago na diagonal, knight sai da linha
+local pd = Bot.preset(newChar(1, 120, 70, true), "dragoes")
+check(pd.attack.lineMode == "always", "posição: mago nos dragões fica na diagonal: " .. tostring(pd.attack.lineMode))
+local pk2 = Bot.preset(newChar(4, 120, 10, true), "dragoes")
+check(pk2.attack.lineMode == "beam", "posição: knight nos dragões só sai da linha: " .. tostring(pk2.attack.lineMode))
+local hasLine = false
+for _, l in ipairs(pd.attackLines) do hasLine = hasLine or l:find("diagonal", 1, true) ~= nil end
+check(hasLine, "posição: a sugestão explica a diagonal")
+local mag = newChar(1, 120, 70, true)
+Bot.set(mag, "lineMode", "off")
+check(Bot.applyPreset(mag, "dragoes", "attack") and Bot.getSettings(mag).lineMode == "always", "posição: aplicar a sugestão liga a diagonal")
+
 -- 7. todas as hunts x vocações montam um preset sem erro
 local hunts = Bot.presetHunts()
 check(#hunts >= 50, "lista de hunts com as hunts novas: " .. #hunts)

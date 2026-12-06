@@ -81,6 +81,7 @@ function Hud.sendPreset(player, huntId)
 	end
 	preset.t = "preset"
 	preset.hunts = hunts
+	preset.checks = Bot.presetChecks and Bot.presetChecks(player) or {}
 	preset.suggested = Bot.presetDefaultHunt(player)
 	return Hud.send(player, preset)
 end
@@ -1091,6 +1092,18 @@ function Hud.handle(player, buffer)
 			if ok then
 				Hud.sendPreset(player, hunt)
 				Hud.send(player, { t = "alert", text = msg.part == "heal" and "Cura sugerida aplicada." or (msg.part == "attack" and "Ataque sugerido aplicado." or "Cura e ataque sugeridos aplicados.") })
+			end
+		end
+	elseif a == "preset_fix" then
+		-- conferências do assistente (presetChecks): repor poções/runas usadas, % da poção de mana
+		local hunt = type(msg.hunt) == "string" and #msg.hunt <= 40 and msg.hunt or nil
+		if not Bot.presetFix or (msg.fix ~= "refill" and msg.fix ~= "mana") then
+			ok, err = false, "Correção indisponível."
+		else
+			ok, err = Bot.presetFix(player, msg.fix)
+			if ok then
+				Hud.sendPreset(player, hunt)
+				Hud.send(player, { t = "alert", text = msg.fix == "refill" and "Poções e runas usadas entram na reposição automática." or "Poção de mana ajustada." })
 			end
 		end
 	elseif a == "route_add" or a == "route_remove" or a == "route_clear" then
