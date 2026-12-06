@@ -312,6 +312,7 @@ local function options(player)
 		chaseModes = Bot.CHASE_MODES,
 		autoChaseMode = Bot.chaseModeNow(player, { chaseMode = "auto" }),
 		keepDistance = { min = combatCfg().minDistance or 2, max = combatCfg().maxDistance or 5, default = Bot.keepDistanceNow(player, { keepDistance = 0 }) },
+		chaseLowHp = { min = 0, max = 60, step = 5 },
 		areaMinMonsters = { min = 1, max = combatCfg().maxAreaMinMonsters or 8 },
 		-- magias e runas com área conhecida: o painel mostra "x+ bichos" e "jogador na área"
 		areaKeys = (function()
@@ -405,6 +406,7 @@ local function settings(player)
 		fightMode = s.fightMode,
 		chaseMode = s.chaseMode,
 		keepDistance = Bot.keepDistanceNow(player, s),
+		chaseLowHp = tonumber(s.chaseLowHp) or 0,
 		areaSpell = s.areaSpell,
 		areaMinMonsters = s.areaMinMonsters,
 		-- regra de cada magia/runa de área escolhida: mínimo de monstros na área e evitar jogador
@@ -734,6 +736,12 @@ function Hud.apply(player, key, value)
 		end
 		local cc = combatCfg()
 		Bot.set(player, key, d <= 0 and 0 or math.max(cc.minDistance or 2, math.min(cc.maxDistance or 5, math.floor(d))))
+	elseif key == "chaseLowHp" then
+		local n = tonumber(value)
+		if not n then
+			return false, "Valor inválido."
+		end
+		Bot.set(player, key, math.max(0, math.min(60, math.floor(n / 5 + 0.5) * 5)))
 	elseif key == "areaSpell" or key == "trainSpell" then
 		value = type(value) == "string" and value:lower() or nil
 		if value == nil or (value ~= "" and not Bot.configurableSpell(value, key=="areaSpell" and 1 or nil)) then

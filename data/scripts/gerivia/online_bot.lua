@@ -73,11 +73,14 @@ local defaults = {
 	fightMode = "", -- "" (não muda) | offensive | balanced | defensive
 	chaseMode = "auto", -- auto (pela vocação) | chase (persegue) | stand (parado) | distance (mantém distância e recua)
 	keepDistance = 0, -- sqm do modo distance; 0 = padrão da vocação (combat.defaultDistance)
+	-- alvo com vida até essa % (monstros como dragon fogem com vida baixa): no modo distância o bot
+	-- passa a perseguir de perto até o alvo morrer ou trocar. 0 = desligado.
+	chaseLowHp = 30,
 	areaSpell = "", -- magia de área (palavras), usada só com areaMinMonsters criaturas perto
 	areaMinMonsters = 3,
 	-- Por magia ou runa de área: "palavras=mínimo:evitar;nome da runa=mínimo:evitar".
 	-- mínimo = monstros dentro da área que ela acerta; evitar = 1 não usa com jogador na área.
-	-- Sem entrada: mínimo 1 (a magia de área usa areaMinMonsters) e evitar = combat.avoidPlayers.
+	-- Sem entrada: magia com área usa areaMinMonsters (mínimo 2); runa e magia sem área, 1. Evitar = combat.avoidPlayers.
 	spellOpts = "",
 	-- Por magia ou runa: vida do alvo para usar. "palavras=le30" = só com o alvo até 30% (finalizar);
 	-- "palavras=ge60" = só com o alvo a partir de 60% (abrir). Sem entrada = sempre.
@@ -695,6 +698,25 @@ local function pickTarget(player, targets, others, mode)
 	return nil
 end
 
+-- Alvo fugindo para finalizar: com "Perseguir com vida abaixo de" ligado (chaseLowHp > 0),
+-- vale quando a vida está abaixo desse % ou do ponto em que o monstro foge (runHealth;
+-- dragon: 300 de 1000).
+function Bot.isFleeing(target, s)
+	local lowHp = tonumber(s and s.chaseLowHp) or 0
+	if lowHp <= 0 or not target or not target.isMonster or not target:isMonster() then
+		return false
+	end
+	if Bot.healthPercent(target) <= lowHp then
+		return true
+	end
+	local ok, run = pcall(function()
+		local mt = target.getType and target:getType()
+		return mt and mt.runHealth and mt:runHealth() or 0
+	end)
+	run = ok and tonumber(run) or 0
+	return run > 0 and target:getHealth() <= run
+end
+
 -- Revalida perseguições; manter um alvo vivo não garante que continue acessível.
 function Bot.selectCombatTarget(player, state, settings, others)
 	if settings.attackEnabled == 0 then return nil end
@@ -703,11 +725,13 @@ function Bot.selectCombatTarget(player, state, settings, others)
 	end
 	local current = player:getTarget()
 	local pos, wanted = player:getPosition(), splitCached(settings.targets)
+	local fleeing = current and Bot.isFleeing(current, settings)
 	if current then
 		local cp = current:getPosition()
+		local extra = fleeing and ((cfg().combat or {}).fleeExtraRange or 3) or 0
 		if not current:isMonster() or current:getMaster() or current:getHealth() <= 0
-			or cp.z ~= pos.z or math.abs(cp.x - pos.x) > cfg().targetRangeX
-			or math.abs(cp.y - pos.y) > cfg().targetRangeY or not isWanted(current, wanted)
+			or cp.z ~= pos.z or math.abs(cp.x - pos.x) > cfg().targetRangeX + extra
+			or math.abs(cp.y - pos.y) > cfg().targetRangeY + extra or not isWanted(current, wanted)
 			or (cfg().shareRespawn and Bot.isTakenByOther(player, current, others)) then
 			current = nil
 		end
@@ -720,6 +744,8 @@ function Bot.selectCombatTarget(player, state, settings, others)
 		local prioOf = Bot.monsterPriority or function() return 1 end
 		if current and best and best ~= current and prioOf(best:getName()) > prioOf(current:getName()) then
 			current = best -- apareceu um monstro de prioridade maior
+		elseif current and fleeing and not (best and best ~= current and Bot.isFleeing(best, settings)) then
+			-- alvo fugindo: fica nele até matar (antes trocava pelo mais perto e o monstro escapava)
 		elseif lowest then
 			-- menor vida: só troca se o outro estiver bem mais fraco (combat.lowestHpGap pontos de %),
 			-- para não ficar pulando de alvo a cada golpe
@@ -1134,6 +1160,9 @@ function Bot.combatMove(player, state, s, target)
 		return "stand"
 	end
 	local mode = Bot.chaseModeNow(player, s)
+	if mode == "distance" and Bot.isFleeing(target, s) then
+		mode = "chase" -- alvo fugindo: corre atrás de perto para finalizar
+	end
 	local threats = mode ~= "stand" and Bot.lineThreats(player, s, target) or {}
 	-- perseguir com posição: colado no alvo e fora da linha, segura o lugar (não volta a seguir)
 	local hold = mode == "chase" and #threats > 0 and player:getPosition():getDistance(target:getPosition()) == 1
@@ -1324,6 +1353,10 @@ function Bot.spellRule(s, key)
 	local minimum = rule.min
 	if key ~= "" and key == (s.areaSpell or "") then
 		minimum = tonumber(s.areaMinMonsters) or 3
+	elseif minimum == nil and key ~= "" and not key:find("rune", 1, true) and Bot.hasAreaShape and Bot.hasAreaShape(key) then
+		-- magia de área na lista de ataque sem regra própria: não usa com um monstro só
+		-- (antes era mínimo 1 e a UE saía o tempo todo)
+		minimum = math.max(2, tonumber(s.areaMinMonsters) or 3)
 	end
 	local avoid = rule.avoid
 	if avoid == nil then
