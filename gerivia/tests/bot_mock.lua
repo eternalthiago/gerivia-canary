@@ -2243,6 +2243,34 @@ local function lowHpTests()
 	check(B.selectCombatTarget(f, {}, B.getSettings(f), { other }) == strong, "alvo: menor vida não rouba o monstro de outro jogador")
 	rat.hp, strong.hp, weak.hp = 0, 0, 0
 
+	-- alvo fugindo (06/12): fica nele até matar, mesmo com outro mais perto ou fora do alcance normal
+	B.set(f, "targetMode", "nearest")
+	f.target = nil
+	local runner = mon("Dragon", 104, 100, 25) -- 25% (abaixo de chaseLowHp 30): fugindo
+	local near = mon("Dragon", 101, 100, 90)
+	f.target = runner
+	check(B.isFleeing(runner, B.getSettings(f)), "fuga: dragon com 25% está fugindo")
+	check(pick() == runner, "fuga: não troca o alvo fugindo pelo monstro mais perto")
+	runner.pos = Position(109, 100, 7) -- 9 quadrados: fora do alcance normal (7)
+	check(pick() == runner, "fuga: segue o alvo fugindo até 3 quadrados além do alcance")
+	runner.pos = Position(111, 100, 7)
+	check(pick() ~= runner, "fuga: longe demais, desiste")
+	local runType = mon("Dragon Lord", 104, 100, 35) -- 35%, mas foge com 40 de vida (runHealth)
+	function runType:getType() return { runHealth = function() return 40 end } end
+	check(B.isFleeing(runType, B.getSettings(f)), "fuga: usa o ponto de fuga do monstro (runHealth)")
+	B.set(f, "chaseLowHp", 0)
+	check(not B.isFleeing(runner, B.getSettings(f)) and not B.isFleeing(runType, B.getSettings(f)), "fuga: com a opção em 0 não persegue")
+	B.set(f, "chaseLowHp", 30)
+	f.target = runner
+	runner.pos = Position(108, 100, 7)
+	local s0 = B.getSettings(f)
+	check(B.isFleeing(runner, s0), "fuga: ainda fugindo")
+	B.set(f, "chaseLowHp", 0)
+	check(pick() == near, "fuga: opção desligada volta a trocar pelo mais perto")
+	B.set(f, "chaseLowHp", 30)
+	runner.hp, near.hp, runType.hp = 0, 0, 0
+	f.target = nil
+
 	-- magia por vida do alvo
 	local caster = fighter(132, 1)
 	caster.pos = Position(100, 100, 7)

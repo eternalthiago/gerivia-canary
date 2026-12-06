@@ -75,6 +75,9 @@ Gerivia.BotConfig = {
 		avoidPlayers = true,
 		-- Modo "menor vida": troca de alvo só se outro monstro estiver pelo menos esses pontos de % mais fraco.
 		lowestHpGap = 25,
+		-- alvo fugindo (vida abaixo do ponto em que o monstro foge, ou de chaseLowHp): o bot fica
+		-- nele até matar e aceita ele até X quadrados além do alcance normal
+		fleeExtraRange = 3,
 		-- Posição no combate (lineMode): intervalo mínimo entre passos para sair da linha.
 		lineStepMs = 1200,
 	},
