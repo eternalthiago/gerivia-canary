@@ -107,6 +107,9 @@ Gerivia.BotConfig = {
 		-- vocação base -> pontos de % acima do limite da poção de mana que a magia de ataque
 		-- de alvo único não gasta (knight, paladin, monk)
 		keepManaVocations = { [3] = 10, [4] = 15, [9] = 10 },
+		-- vocação base que cura com magia: só bebe poção de vida sem mana para a magia de cura
+		-- (sorcerer e druid; 06/12: o Sorcerer gastava poção de vida com mana sobrando)
+		spellHealVocations = { [1] = true, [2] = true },
 	},
 	pauseWhenPlayerNear = false, -- true: pausa o ataque se outro jogador (fora da party) aparecer na tela
 	shareRespawn = true, -- divide o respawn: não ataca criatura que outro jogador está caçando

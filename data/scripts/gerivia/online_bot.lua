@@ -556,6 +556,29 @@ local function manaLimit(player, state, pct)
 end
 Bot.manaLimit = manaLimit
 
+-- Mago (sorcerer/druid) cura com magia: a poção de vida fica só para quando falta mana
+-- para todas as magias de cura configuradas que ele consegue lançar.
+local function spellHealVocation(player)
+	local voc = player:getVocation()
+	local base = voc and voc.getBaseId and voc:getBaseId() or 0
+	return (economyCfg().spellHealVocations or {})[base] == true
+end
+Bot.spellHealVocation = spellHealVocation
+
+function Bot.hasManaForHealSpell(player, words)
+	local list = type(words) == "table" and words or { words }
+	for _, w in ipairs(list) do
+		if w ~= "" and Bot.canUseSpell(player, w) then
+			local spell = Spell(w)
+			local cost = spell and spell.mana and spell:mana() or 0
+			if player:getMana() >= (tonumber(cost) or 0) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 local function heal(player, state, s)
     local hp = healthPercent(player)
     local rules = Bot.parseHealRules(s.healRules)
@@ -563,9 +586,17 @@ local function heal(player, state, s)
         if healSpellFirst(player, state, rules, hp) then
             return
         end
+        local skipHealthPotion = false
+        if spellHealVocation(player) then
+            local words = {}
+            for _, rule in ipairs(rules) do
+                if rule.kind == 'spell' and rule.enabled then words[#words + 1] = rule.name end
+            end
+            skipHealthPotion = Bot.hasManaForHealSpell(player, words)
+        end
         for _, rule in ipairs(rules) do
             local mana = rule.kind == 'mana'
-            if rule.enabled and (mana and s.manaEnabled ~= 0 or not mana and s.healEnabled ~= 0)
+            if rule.enabled and not (rule.kind == 'health' and skipHealthPotion) and (mana and s.manaEnabled ~= 0 or not mana and s.healEnabled ~= 0)
                 and (mana and manaPercent(player) or hp) < (mana and manaLimit(player, state, rule.pct) or rule.pct) then
                 if rule.kind == 'spell' then
                     if nowMs() >= state.nextHealSpell and player.castSpellByWords
@@ -586,7 +617,8 @@ local function heal(player, state, s)
 			return
 		end
 	end
-	if s.healEnabled ~= 0 and hp < s.healAt then
+	if s.healEnabled ~= 0 and hp < s.healAt
+		and not (spellHealVocation(player) and Bot.hasManaForHealSpell(player, s.healSpell)) then
 		usePotion(player, state, s.healPotion, false)
 	elseif s.manaEnabled ~= 0 and manaPercent(player) < manaLimit(player, state, s.manaAt) then
 		usePotion(player, state, s.manaPotion, true)
