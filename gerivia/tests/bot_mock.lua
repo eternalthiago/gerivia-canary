@@ -438,6 +438,7 @@ local SPELL_GROUPS = {
 -- exori vis é de outra vocação (aprendida, mas o jogador não consegue usar); exori gran mas é premium.
 local SPELL_VOCATIONS = { ["exori vis"] = { "Sorcerer", "Master Sorcerer" }, ["exori"] = { "Knight", "Elite Knight" } }
 local SPELL_PREMIUM = { ["exori gran mas"] = true }
+local SPELL_MANA = { ["exura gran"] = 70 }
 function Spell(words)
 	if not SPELL_GROUPS[words] then
 		return nil
@@ -450,6 +451,9 @@ function Spell(words)
 		end,
 		isPremium = function()
 			return SPELL_PREMIUM[words] == true
+		end,
+		mana = function()
+			return SPELL_MANA[words] or 0
 		end,
 		level = function()
 			return 1
@@ -2411,6 +2415,24 @@ do
     local tooMany={};for i=1,9 do tooMany[i]={kind='health',name='health potion',pct=60,enabled=true} end
     check(H.apply(p,'healRules',tooMany)==false,'limite de oito regras validado no servidor')
     check(H.apply(p,'healRules',{})==true and B.getSettings(p).healRules=='','retorno ao modo simples preservado')
+end
+-- Mago (06/12): poção de vida só quando falta mana para a magia de cura.
+do
+    local B,H=Gerivia.Bot,Gerivia.BotHud
+    local p=newPlayer({id=197,level=80,magicLevel=20,vocationName="Sorcerer",vocationBase=1,items={[266]=5}})
+    check(H.apply(p,'healRules',{{kind='health',name='health potion',pct=50,enabled=true},{kind='spell',name='exura gran',pct=65,enabled=true}})==true,'mago: regras salvas')
+    local state={nextHealSpell=0,nextPotion=0,potionsUsed=0,lastAlert={}}
+    p.hp=200;p.mana=500;local stock=p.items[266]
+    B.heal(p,state,B.getSettings(p));check(p.items[266]==stock and p.cast[#p.cast]=='exura gran','mago: vida 20% com mana cura com magia, sem poção')
+    p.hp=200;state.nextPotion=0;local before=#p.cast
+    B.heal(p,state,B.getSettings(p));check(p.items[266]==stock,'mago: magia em recarga não troca por poção de vida')
+    p.mana=30;state.nextPotion=0;state.nextHealSpell=0
+    B.heal(p,state,B.getSettings(p));check(p.items[266]==stock-1,'mago: sem mana para a magia bebe poção de vida')
+    local k=newPlayer({id=196,level=80,magicLevel=5,vocationName="Knight",vocationBase=4,items={[266]=5}})
+    H.apply(k,'healRules',{{kind='health',name='health potion',pct=50,enabled=true},{kind='spell',name='exura gran',pct=65,enabled=true}})
+    k.hp=200;k.mana=500;local ks=k.items[266];local kst={nextHealSpell=0,nextPotion=0,potionsUsed=0,lastAlert={}}
+    B.heal(k,kst,B.getSettings(k));check(k.items[266]==ks-1,'knight: vida 20% continua bebendo poção primeiro')
+    check(B.spellHealVocation(p) and not B.spellHealVocation(k),'só sorcerer/druid seguem a regra do mago')
 end
 -- Economia de pocao (05/12): magia antes da pocao com vida acima da emergencia; mana fora de luta.
 do
