@@ -514,3 +514,164 @@ function Bot.applyPreset(player, huntId, part)
 	end
 	return true, preset
 end
+
+-- Conferências do assistente da hunt (06/12, pedido do Thiago) -------------------------------
+-- Sobre a configuração ATUAL do bot (o que ele vai usar ao entrar):
+--  refill: poção ou runa usada que não está na reposição automática (acaba e o bot para);
+--  mana:   a poção de mana entra tarde demais para a magia de cura mais cara + um ataque.
+-- Cada uma volta com { kind, text, fix, label } e o painel mostra um botão que chama presetFix.
+
+local function spellMana(words)
+	local sp = words and words ~= "" and Spell(words)
+	local m = sp and sp.mana and tonumber(sp:mana()) or 0
+	return m or 0, sp
+end
+
+local function usedSupplies(s)
+	local out, seen = {}, {}
+	local function add(name)
+		if name and name ~= "" and not seen[name] then
+			seen[name] = true
+			out[#out + 1] = name
+		end
+	end
+	local rules = Bot.parseHealRules(s.healRules)
+	if #rules > 0 then
+		for _, r in ipairs(rules) do
+			if r.enabled and (r.kind == "health" or r.kind == "mana") then
+				add(r.name)
+			end
+		end
+	else
+		add(s.healPotion)
+		add(s.manaPotion)
+	end
+	if (tonumber(s.attackEnabled) or 1) ~= 0 then
+		add(s.attackRune)
+	end
+	return out
+end
+
+local function manaPlan(player, s)
+	local rules = Bot.parseHealRules(s.healRules)
+	local manaRule, healCost, healName = nil, 0, nil
+	local function heal(words)
+		local c = spellMana(words)
+		if c > healCost and Bot.canUseSpell(player, words) then
+			healCost, healName = c, words
+		end
+	end
+	if #rules > 0 then
+		for _, r in ipairs(rules) do
+			if r.enabled and r.kind == "mana" and not manaRule then
+				manaRule = r
+			elseif r.enabled and r.kind == "spell" then
+				heal(r.name)
+			end
+		end
+	else
+		heal(s.healSpell)
+		if s.manaPotion ~= "" then
+			manaRule = { name = s.manaPotion, pct = tonumber(s.manaAt) or 0 }
+		end
+	end
+	local atkCost, atkName = 0, nil
+	if (tonumber(s.attackEnabled) or 1) ~= 0 then
+		local list = Bot.split and Bot.split(s.attackSpells or "") or {}
+		list[#list + 1] = s.areaSpell
+		for _, w in ipairs(list) do
+			local c = spellMana(w)
+			if c > atkCost and Bot.canUseSpell(player, w) then
+				atkCost, atkName = c, w
+			end
+		end
+	end
+	return manaRule, healCost, healName, atkCost, atkName
+end
+
+function Bot.presetChecks(player)
+	local s = Bot.getSettings(player)
+	local p, out = P(), {}
+	local Hud = Gerivia.BotHud
+	local vip = Hud and Hud.tradeAllowed and Hud.tradeAllowed(player)
+	local targets = Bot.refillTargets(s)
+	local prices = ((botCfg().vip or {}).supplyPrices) or {}
+	local missing = {}
+	for _, name in ipairs(usedSupplies(s)) do
+		if (targets[name] or 0) <= 0 and prices[name] then
+			missing[#missing + 1] = name
+		end
+	end
+	if #missing > 0 then
+		local list = table.concat(missing, ", ")
+		if vip then
+			out[#out + 1] = { kind = "refill", fix = "refill", label = "Repor automaticamente",
+				text = string.format("Fora da reposição automática: %s. Quando acabar, o bot volta para a cidade.", list) }
+		else
+			out[#out + 1] = { kind = "refill",
+				text = string.format("Leve %s de sobra: a reposição automática é VIP.", list) }
+		end
+	end
+	local maxMana = math.max(1, player:getMaxMana())
+	local manaRule, healCost, healName, atkCost, atkName = manaPlan(player, s)
+	local need = healCost + atkCost
+	if need > 0 then
+		local at = manaRule and math.floor(manaRule.pct * maxMana / 100) or 0
+		local wantPct = math.min(90, math.ceil(need * 100 / maxMana) + (p.manaMarginPct or 5))
+		local spells = healName and atkName and string.format("%s (%d) + %s (%d)", healName, healCost, atkName, atkCost)
+			or string.format("%s (%d)", healName or atkName, need)
+		if need > maxMana then
+			out[#out + 1] = { kind = "mana", text = string.format("Sua mana máxima (%d) não paga %s ao mesmo tempo.", maxMana, spells) }
+		elseif not manaRule then
+			out[#out + 1] = { kind = "mana", text = string.format("Sem poção de mana configurada: %s gastam %d de mana. Ponha uma na aba Cura.", spells, need) }
+		elseif at < need then
+			out[#out + 1] = { kind = "mana", fix = "mana", label = string.format("Poção de mana com %d%%", wantPct), pct = wantPct,
+				text = string.format("A poção de mana entra com %d%% (%d de mana), menos que %s = %d. Sugerido: %d%%.", manaRule.pct, at, spells, need, wantPct) }
+		end
+	end
+	return out
+end
+
+-- Corrige o que presetChecks apontou (pelas mesmas validações do painel).
+function Bot.presetFix(player, fix)
+	local Hud = Gerivia.BotHud
+	local s = Bot.getSettings(player)
+	if fix == "refill" then
+		local targets = Bot.refillTargets(s)
+		local maxQ = ((botCfg().vip or {}).maxRefillPerItem) or 500
+		for _, name in ipairs(usedSupplies(s)) do
+			if (targets[name] or 0) <= 0 then
+				targets[name] = math.min(maxQ, P().refillDefault or 100)
+			end
+		end
+		local list = {}
+		for name, qty in pairs(targets) do
+			if qty > 0 and (((botCfg().vip or {}).supplyPrices) or {})[name] then
+				list[#list + 1] = { item = name, amount = qty }
+			end
+		end
+		table.sort(list, function(a, b) return a.item < b.item end)
+		return Hud.apply(player, "refillList", list)
+	elseif fix == "mana" then
+		for _, c in ipairs(Bot.presetChecks(player)) do
+			if c.fix == "mana" then
+				local rules = Bot.parseHealRules(s.healRules)
+				if #rules > 0 then
+					for _, r in ipairs(rules) do
+						if r.kind == "mana" and r.enabled then
+							r.pct = c.pct
+							break
+						end
+					end
+					local ok, e = Hud.apply(player, "healRules", rules)
+					if not ok then
+						return false, e
+					end
+				end
+				return Hud.apply(player, "manaAt", c.pct)
+			end
+		end
+		return true
+	end
+	return false, "Correção inválida."
+end
