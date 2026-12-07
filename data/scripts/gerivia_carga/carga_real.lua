@@ -1,15 +1,19 @@
 -- Gerivia: teste de carga no servidor real (07/12, antes da abertura).
 --
 -- DESLIGADO por padrão: só faz alguma coisa com GERIVIA_CARGA=1 no ambiente do container.
--- Personagens "Carga NNNN" (contas carga0001...) entram SEM cliente e SEM senha, pelo mesmo
--- caminho do revezamento (Game.loginBotCharacter). Cada um vai para a sala privada (VIP) de uma
+-- Personagens "Carga NNNN" (contas carga0001..., e-mail cargaNNNN@carga.invalid). Dois jeitos de entrar:
+--   * pelo cliente (gerivia/loadtest/carga-cliente.py, de outra máquina, pelo mesmo caminho do jogador):
+--     a conta precisa de senha, dada em "criar N <sha1 da senha>";
+--   * sem cliente ("iniciar N"), pelo caminho do revezamento (Game.loginBotCharacter).
+-- Ao entrar, de qualquer jeito, cada um vai para a sala privada (VIP) de uma
 -- hunt do nível dele, com a configuração do Assistente (Bot.applyPreset) e reposição automática,
 -- e liga o bot oficial. As salas ficam na região vazia do mapa (autoRooms): nada aparece no
 -- mapa dos jogadores.
 --
 -- Comandos (uma linha no arquivo /tmp/gerivia-carga-cmd dentro do container, lido a cada 2 s;
 -- use gerivia/loadtest/carga-real.sh):
---   criar N        cria as contas e personagens que faltam até N (níveis 20 a 200, 4 vocações)
+--   criar N [H]    cria as contas e personagens que faltam até N (níveis 20 a 200, 4 vocações);
+--                  H = sha1 (hex) da senha: vale para todas as contas do kit. Sem H ninguém entra pelo cliente.
 --   iniciar N      põe online até N personagens no total (1 a cada CARGA_LOGIN_MS, padrão 400 ms)
 --   parar          tira todos do jogo (o bot desliga e o personagem é salvo)
 --   apagar         parar + apaga contas e personagens "carga" do banco
@@ -27,6 +31,10 @@ local LOGIN_MS = tonumber(os.getenv("CARGA_LOGIN_MS") or "") or 400
 local VIGIA_MS = tonumber(os.getenv("CARGA_VIGIA_MS") or "") or 300
 local TOWN = tonumber(os.getenv("CARGA_TOWN") or "") or 8
 local NO_LOGIN_PASSWORD = "carga-sem-login" -- não é hash válido: ninguém entra nessas contas
+-- Marca das contas do kit: nome carga* e e-mail <nome>@carga.invalid (.invalid nunca existe). O site
+-- cria contas com nome g<número>, então nenhum jogador consegue uma conta com essa marca.
+local MAIL_DOMAIN = "@carga.invalid"
+local KIT_ACCOUNT = "`a`.`name` LIKE 'carga%' AND `a`.`email` = CONCAT(`a`.`name`, '" .. MAIL_DOMAIN .. "')"
 
 -- nível -> peso (%). As hunts começam no nível 20.
 local LEVELS = { { 20, 20 }, { 50, 30 }, { 100, 30 }, { 200, 20 } }
@@ -86,10 +94,10 @@ end
 
 -- Criar contas -----------------------------------------------------------------------------
 
--- Só personagens das contas do kit (senha marcada): um jogador real chamado "Carga 0001" fica de fora.
+-- Só personagens das contas do kit (e-mail marcado): um jogador real chamado "Carga 0001" fica de fora.
 local function playerGuid(n)
 	local q = db.storeQuery("SELECT `p`.`id` FROM `players` `p` JOIN `accounts` `a` ON `a`.`id` = `p`.`account_id` WHERE `p`.`name` = "
-		.. db.escapeString(n) .. " AND `a`.`password` = " .. db.escapeString(NO_LOGIN_PASSWORD))
+		.. db.escapeString(n) .. " AND " .. KIT_ACCOUNT)
 	if not q then
 		return nil
 	end
@@ -98,7 +106,7 @@ local function playerGuid(n)
 	return id
 end
 
-local function createOne(i)
+local function createOne(i, passHash)
 	local n = name(i)
 	local taken = db.storeQuery("SELECT `id` FROM `players` WHERE `name` = " .. db.escapeString(n))
 	if taken then
@@ -107,10 +115,11 @@ local function createOne(i)
 	end
 	local p = profile(i)
 	local acc = string.format("carga%04d", i)
-	-- VIP por 30 dias (salas privadas e reposição); sem e-mail: nada de aviso por e-mail
-	db.query(string.format("INSERT INTO `accounts` (`name`, `password`, `email`, `creation`, `lastday`) VALUES (%s, %s, '', %d, %d)",
-		db.escapeString(acc), db.escapeString(NO_LOGIN_PASSWORD), os.time(), os.time() + 30 * 86400))
-	local q = db.storeQuery("SELECT `id` FROM `accounts` WHERE `name` = " .. db.escapeString(acc) .. " AND `password` = " .. db.escapeString(NO_LOGIN_PASSWORD))
+	local mail = acc .. MAIL_DOMAIN
+	-- VIP por 30 dias (salas privadas e reposição); e-mail .invalid: nenhum aviso sai por e-mail
+	db.query(string.format("INSERT INTO `accounts` (`name`, `password`, `email`, `creation`, `lastday`) VALUES (%s, %s, %s, %d, %d)",
+		db.escapeString(acc), db.escapeString(passHash or NO_LOGIN_PASSWORD), db.escapeString(mail), os.time(), os.time() + 30 * 86400))
+	local q = db.storeQuery("SELECT `id` FROM `accounts` WHERE `name` = " .. db.escapeString(acc) .. " AND `email` = " .. db.escapeString(mail))
 	if not q then
 		return false -- nome de conta já usado por outra pessoa
 	end
@@ -280,10 +289,7 @@ local function loginOne(i)
 		log("{} não entrou: {}", name(i), tostring(err))
 		return false
 	end
-	C.logins = C.logins + 1
-	C.online[guid] = i
-	local pid = player:getId()
-	addEvent(setup, 1000, pid, i)
+	C.online[guid] = i -- o preparo (setup) vem do onLogin, igual a quem entra pelo cliente
 	return true
 end
 
@@ -314,7 +320,7 @@ local function removeOne(guid)
 end
 
 -- Sai em lotes de 20 a cada 500 ms: tirar 500 de uma vez salvaria todos no mesmo instante.
-local function stopAll(reason)
+local function stopAll(reason, onDone)
 	C.queue = {}
 	local list = {}
 	for guid in pairs(C.online) do
@@ -335,10 +341,16 @@ local function stopAll(reason)
 			addEvent(batch, 500, from + 20)
 		else
 			log("parar ({}): {} personagens saíram", reason, #list)
+			if onDone then
+				addEvent(onDone, 2000) -- o último lote ainda está sendo salvo
+			end
 		end
 	end
 	if #list == 0 then
 		log("parar ({}): ninguém online", reason)
+		if onDone then
+			onDone()
+		end
 	else
 		batch(1)
 	end
@@ -360,7 +372,7 @@ local function work()
 			if job.i > job.n then
 				break
 			end
-			if createOne(job.i) then
+			if createOne(job.i, job.hash) then
 				made = made + 1
 			end
 			job.i = job.i + 1
@@ -401,25 +413,33 @@ local function enqueue(job)
 end
 
 local function run(line)
-	local cmd, arg = line:match("^%s*(%a+)%s*(%d*)")
+	local cmd, arg, extra = line:match("^%s*(%a+)%s*(%d*)%s*(%x*)")
 	local n = tonumber(arg)
 	if cmd == "criar" and n then
-		log("comando: criar {}", n)
-		enqueue({ kind = "criar", n = math.min(n, 2000), i = 1 })
+		local hash = nil
+		if extra ~= "" then
+			if #extra ~= 40 then
+				log("criar: senha precisa ser o sha1 em hex (40 letras)")
+				return
+			end
+			hash = extra:lower()
+			-- as contas que já existem passam a usar a senha nova
+			db.query("UPDATE `accounts` `a` SET `a`.`password` = " .. db.escapeString(hash) .. " WHERE " .. KIT_ACCOUNT)
+		end
+		log("comando: criar {} ({})", n, hash and "com senha" or "sem senha: só iniciar")
+		enqueue({ kind = "criar", n = math.min(n, 2000), i = 1, hash = hash })
 	elseif cmd == "iniciar" and n then
 		log("comando: iniciar {} (agora {})", n, onlineCount())
 		enqueue({ kind = "iniciar", n = math.min(n, 2000), i = 1 })
 	elseif cmd == "parar" then
 		stopAll("comando")
 	elseif cmd == "apagar" then
-		local n = stopAll("apagar")
-		-- espera a saída em lotes terminar (20 a cada 500 ms)
-		addEvent(function()
-			local mark = db.escapeString(NO_LOGIN_PASSWORD)
-			db.query("DELETE `p` FROM `players` `p` JOIN `accounts` `a` ON `a`.`id` = `p`.`account_id` WHERE `a`.`password` = " .. mark)
-			db.query("DELETE FROM `accounts` WHERE `name` LIKE 'carga%' AND `password` = " .. mark)
+		-- apaga só depois que o último lote saiu do jogo (e foi salvo)
+		stopAll("apagar", function()
+			db.query("DELETE `p` FROM `players` `p` JOIN `accounts` `a` ON `a`.`id` = `p`.`account_id` WHERE " .. KIT_ACCOUNT)
+			db.query("DELETE `a` FROM `accounts` `a` WHERE " .. KIT_ACCOUNT)
 			log("apagar: contas e personagens carga apagados")
-		end, 3000 + math.ceil(n / 20) * 500)
+		end)
 	else
 		log("comando desconhecido: {}", line)
 	end
@@ -440,6 +460,20 @@ function reader.onThink()
 end
 reader:interval(2000)
 reader:register()
+
+-- Entrada (cliente ou iniciar): prepara o personagem 1 s depois de entrar.
+local loginEvent = CreatureEvent("GeriviaCargaLogin")
+function loginEvent.onLogin(player)
+	local n = player:getName()
+	local i = tonumber(n:match("^Carga (%d%d%d%d)$") or "")
+	if i and playerGuid(n) then
+		C.logins = C.logins + 1
+		C.online[player:getGuid()] = i
+		addEvent(setup, 1000, player:getId(), i)
+	end
+	return true
+end
+loginEvent:register()
 
 -- Sem morte no teste: a morte tiraria o bot. Conta quantas teriam acontecido.
 local prepareDeath = CreatureEvent("GeriviaCargaPrepareDeath")

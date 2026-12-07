@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Resumo do teste de carga (carga-real.sh rodar): uma linha por etapa, em Markdown.
 
-Lê <pasta>/etapas.csv, carga.csv (do servidor, a cada 10 s), maquina.csv (docker stats) e servidor.log.
+Lê <pasta>/etapas.csv (ou o arquivo dado depois da pasta, ex. etapas-cliente.csv do carga-cliente.py), carga.csv (do servidor, a cada 10 s), maquina.csv (docker stats) e servidor.log.
 O primeiro minuto de cada etapa (entrada dos personagens) fica fora das médias.
 """
 import csv
@@ -42,9 +42,9 @@ def fmt(x, nd=0):
     return '-' if x is None else (f'{x:.{nd}f}' if nd else str(round(x)))
 
 
-def main(out):
+def main(out, etapas_file=None):
     out = Path(out)
-    etapas = rows(out / 'etapas.csv')
+    etapas = rows(etapas_file or out / 'etapas.csv')
     carga = rows(out / 'carga.csv')
     maq = rows(out / 'maquina.csv')
     log = (out / 'servidor.log').read_text(errors='replace') if (out / 'servidor.log').exists() else ''
@@ -88,4 +88,4 @@ def main(out):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1] if len(sys.argv) > 1 else '.')
+    main(sys.argv[1] if len(sys.argv) > 1 else '.', sys.argv[2] if len(sys.argv) > 2 else None)
