@@ -74,6 +74,9 @@ function Menu.main(player)
 		items[#items + 1] = { "Ranking de hunts", Menu.ranking }
 		items[#items + 1] = { "Torneio de guildas (ranking da semana)", Menu.guildRanking }
 	end
+	if Gerivia.Awards and Gerivia.Awards.Config.enabled and Gerivia.Awards.lastResults then
+		items[#items + 1] = { "Premiações (melhores do dia e da semana)", Menu.awards }
+	end
 	if Tu and Tu.isActive and Tu.isActive(player) then
 		table.insert(items, 1, { "Primeiros passos (tutorial " .. Tu.progressText(Tu.doneMap(player)) .. ")", Tu.show })
 	end
@@ -1258,6 +1261,32 @@ function Menu.ranking(player)
 	lines[#lines + 1] = ""
 	lines[#lines + 1] = "Ranking completo no site, em Conquistas."
 	window(player, "Ranking de hunts", table.concat(lines, "\n"), {}, {
+		{ "Voltar", back },
+	})
+end
+
+function Menu.awards(player)
+	local W = Gerivia.Awards
+	local lines = {}
+	local titles = W.titles(player:getGuid())
+	lines[#lines + 1] = #titles > 0 and ("Seus títulos: " .. table.concat(titles, ", ") .. ".") or "Você não tem título agora."
+	for _, part in ipairs({ { "daily", "Melhores de ontem" }, { "weekly", "Destaques da semana passada" } }) do
+		local res = W.lastResults(part[1])
+		lines[#lines + 1] = ""
+		lines[#lines + 1] = part[2] .. ":"
+		if #res.list == 0 then
+			lines[#lines + 1] = "  ainda sem resultado"
+		end
+		for _, r in ipairs(res.list) do
+			lines[#lines + 1] = string.format("  %s: %s (%s)", r.title, r.name, W.valueText(r.category, r.value))
+		end
+	end
+	lines[#lines + 1] = ""
+	lines[#lines + 1] = "Fecha todo dia às 00:00 (Brasília); a semana fecha na virada de domingo."
+	lines[#lines + 1] = "Prêmio: boost em Boosts e título (24 h no dia, 7 dias na semana)."
+	lines[#lines + 1] = "A cada 100 níveis: baú no inbox, boost e título."
+	lines[#lines + 1] = "Pódio completo no site, em Premiações."
+	window(player, "Premiações", table.concat(lines, "\n"), {}, {
 		{ "Voltar", back },
 	})
 end

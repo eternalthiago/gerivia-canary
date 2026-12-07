@@ -255,3 +255,76 @@ CREATE TABLE IF NOT EXISTS `gerivia_web_tickets` (
     INDEX `gerivia_web_tickets_expires` (`expires`),
     CONSTRAINT `gerivia_web_tickets_account_fk` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Premiações: melhores do dia e da semana e marcos de 100 níveis (data/scripts/gerivia/awards.lua).
+CREATE TABLE IF NOT EXISTS `gerivia_award_snapshots` (
+    `day_key` int(11) NOT NULL,
+    `player_id` int(11) NOT NULL,
+    `level` int(11) UNSIGNED NOT NULL,
+    `experience` bigint(20) UNSIGNED NOT NULL,
+    `maglevel` int(11) UNSIGNED NOT NULL,
+    `skill_fist` int(11) UNSIGNED NOT NULL,
+    `skill_club` int(11) UNSIGNED NOT NULL,
+    `skill_sword` int(11) UNSIGNED NOT NULL,
+    `skill_axe` int(11) UNSIGNED NOT NULL,
+    `skill_dist` int(11) UNSIGNED NOT NULL,
+    `skill_shielding` int(11) UNSIGNED NOT NULL,
+    `taken_at` int(11) UNSIGNED NOT NULL,
+    CONSTRAINT `gerivia_award_snapshots_pk` PRIMARY KEY (`day_key`, `player_id`),
+    INDEX `gerivia_award_snapshots_player` (`player_id`, `day_key`),
+    CONSTRAINT `gerivia_award_snapshots_player_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `gerivia_award_periods` (
+    `scope` enum('snapshot','daily','weekly') NOT NULL,
+    `period_key` int(11) NOT NULL,
+    `starts_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    `ends_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    `closed_at` int(11) UNSIGNED NOT NULL,
+    CONSTRAINT `gerivia_award_periods_pk` PRIMARY KEY (`scope`, `period_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `gerivia_award_winners` (
+    `scope` enum('daily','weekly') NOT NULL,
+    `period_key` int(11) NOT NULL,
+    `category` varchar(16) NOT NULL,
+    `band` varchar(8) NOT NULL DEFAULT '',
+    `place` tinyint(3) UNSIGNED NOT NULL,
+    `player_id` int(11) NOT NULL,
+    `player_name` varchar(255) NOT NULL,
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `value` bigint(20) NOT NULL,
+    `title` varchar(64) NOT NULL DEFAULT '',
+    `prize` varchar(32) NOT NULL DEFAULT '',
+    `title_until` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    `created_at` int(11) UNSIGNED NOT NULL,
+    `notified` tinyint(1) NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_award_winners_pk` PRIMARY KEY (`scope`, `period_key`, `category`, `band`, `place`),
+    INDEX `gerivia_award_winners_player` (`player_id`, `title_until`),
+    INDEX `gerivia_award_winners_created` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `gerivia_award_seen` (
+    `player_id` int(11) NOT NULL,
+    `first_seen` int(11) UNSIGNED NOT NULL,
+    CONSTRAINT `gerivia_award_seen_pk` PRIMARY KEY (`player_id`),
+    CONSTRAINT `gerivia_award_seen_player_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `gerivia_award_excluded` (
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `note` varchar(100) NOT NULL DEFAULT '',
+    CONSTRAINT `gerivia_award_excluded_pk` PRIMARY KEY (`account_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `gerivia_milestones` (
+    `player_id` int(11) NOT NULL,
+    `level` int(11) UNSIGNED NOT NULL,
+    `player_name` varchar(255) NOT NULL,
+    `title` varchar(64) NOT NULL,
+    `reached_at` int(11) UNSIGNED NOT NULL,
+    `prize` varchar(255) NOT NULL DEFAULT '',
+    CONSTRAINT `gerivia_milestones_pk` PRIMARY KEY (`player_id`, `level`),
+    INDEX `gerivia_milestones_time` (`reached_at`),
+    CONSTRAINT `gerivia_milestones_player_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

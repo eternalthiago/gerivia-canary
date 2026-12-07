@@ -26,13 +26,17 @@ B.Config = {
 }
 
 B.Products = {
+	{ id = "xp_60", kind = "xp", pct = 50, seconds = 3600, name = "Boost de XP +50% (1 h)" },
 	{ id = "xp_30", kind = "xp", pct = 50, seconds = 1800, name = "Boost de XP +50% (30 min)" },
 	{ id = "xp_90", kind = "xp", pct = 50, seconds = 5400, name = "Boost de XP +50% (1h30)" },
 	{ id = "xp_180", kind = "xp", pct = 50, seconds = 10800, name = "Boost de XP +50% (3 h)" },
+	{ id = "loot_60", kind = "loot", pct = 30, seconds = 3600, name = "Boost de loot +30% (1 h)" },
 	{ id = "loot_30", kind = "loot", pct = 30, seconds = 1800, name = "Boost de loot +30% (30 min)" },
 	{ id = "loot_90", kind = "loot", pct = 30, seconds = 5400, name = "Boost de loot +30% (1h30)" },
 	{ id = "loot_180", kind = "loot", pct = 30, seconds = 10800, name = "Boost de loot +30% (3 h)" },
 	{ id = "combo_90", kind = "combo", pct = 50, lootPct = 30, seconds = 5400, name = "Combo XP +50% e loot +30% (1h30)" },
+	{ id = "combo_120", kind = "combo", pct = 50, lootPct = 30, seconds = 7200, name = "Combo XP +50% e loot +30% (2 h)" },
+	{ id = "combo_180", kind = "combo", pct = 50, lootPct = 30, seconds = 10800, name = "Combo XP +50% e loot +30% (3 h)" },
 	{ id = "idle_25", kind = "idle", pct = 25, name = "Hunt idle turbinada (+25%)" },
 	{ id = "bot_120", kind = "bot", minutes = 120, name = "Bot +2 h" },
 	{ id = "stamina_120", kind = "stamina", minutes = 120, name = "Stamina +2 h" },

@@ -53,7 +53,36 @@ A.List = {
 	{ id = "hours_1000", category = "geral", name = "Mil horas de caçada", description = "Some 1.000 horas de hunt entre idle e bot.", stat = "totalHours", goal = 1000, points = 50, rewardGold = 1000000, rewards = { { "combo_90", 5 } } },
 }
 
-A.CategoryNames = { idle = "Hunt idle", bot = "Bot", geral = "Geral" }
+-- Títulos dos marcos de nível (também usados pelas premiações).
+A.LevelTitles = {
+	[100] = "Centenário",
+	[200] = "Bicentenário",
+	[300] = "Tricentenário",
+	[400] = "Quadringentenário",
+	[500] = "Quingentenário",
+	[600] = "Seiscentenário",
+	[700] = "Septingentenário",
+	[800] = "Octingentenário",
+	[900] = "Noningentenário",
+	[1000] = "Milenário",
+}
+
+-- Marcos de nível (100, 200, ... 1000): o nome é o título. O baú e o boost do marco saem de
+-- data/scripts/gerivia/awards.lua ao subir de nível; quem já tinha o nível ganha só a conquista.
+for i, lvl in ipairs({ 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000 }) do
+	A.List[#A.List + 1] = {
+		id = "lvl_" .. lvl,
+		category = "marco",
+		name = A.LevelTitles[lvl],
+		description = string.format("Chegue ao nível %d.", lvl),
+		stat = "level",
+		goal = lvl,
+		points = 5 + 5 * i,
+		rewardNote = "baú do marco e combo de 2 h (ao subir de nível)",
+	}
+end
+
+A.CategoryNames = { idle = "Hunt idle", bot = "Bot", geral = "Geral", marco = "Marcos de nível" }
 
 function A.byId(id)
 	for _, a in ipairs(A.List) do
@@ -78,6 +107,7 @@ function A.emptyStats()
 		botKills = 0,
 		botXp = 0,
 		botLoot = 0,
+		level = 0,
 	}
 end
 
@@ -137,6 +167,9 @@ function A.rewardText(a)
 	end
 	if (a.rewardGold or 0) > 0 then
 		parts[#parts + 1] = string.format("%d gp", a.rewardGold)
+	end
+	if a.rewardNote then
+		parts[#parts + 1] = a.rewardNote
 	end
 	return table.concat(parts, " + ")
 end

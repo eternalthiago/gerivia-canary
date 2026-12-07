@@ -124,7 +124,7 @@ function S.home(player, msg)
 	end
 	if enabled(Gerivia.Achievements) then
 		list[#list + 1] = { id = "achievements", label = "Conquistas", hint = "Pontos e prêmios" }
-		list[#list + 1] = { id = "ranking", label = "Ranking", hint = "Melhores da semana" }
+		list[#list + 1] = { id = "ranking", label = "Ranking", hint = "Premiações e melhores" }
 		list[#list + 1] = { id = "tournament", label = "Torneio de guildas", hint = "Pontos da semana" }
 	end
 	if Tu and enabled(Tu) then
@@ -377,13 +377,27 @@ function S.ranking(player)
 		end
 		return out
 	end
-	return {
-		boards = {
-			{ title = "Pontos de conquista", unit = "pts", rows = rows(A.topPoints(10)) },
-			{ title = "Horas de hunt (7 dias, idle + bot)", unit = "h", rows = rows(A.topHours(os.time() - 7 * 86400, 10)) },
-		},
-		note = "Ranking completo no site, em Conquistas.",
-	}
+	local boards = {}
+	local note = "Ranking completo no site, em Conquistas."
+	-- Premiações: vencedores do último dia e da última semana fechados
+	local W = Gerivia.Awards
+	if W and W.Config.enabled and W.lastResults then
+		local me = player:getName()
+		for _, part in ipairs({ { "daily", "Melhores de ontem" }, { "weekly", "Destaques da semana passada" } }) do
+			local out = {}
+			for i, r in ipairs(W.lastResults(part[1]).list) do
+				local hours = r.category.unit == "h"
+				out[i] = { pos = i, name = r.title .. ": " .. r.name, value = hours and math.floor(r.value / 3600) or r.value, unit = r.category.unit, me = r.name == me }
+			end
+			boards[#boards + 1] = { title = part[2], unit = "", rows = out }
+		end
+		local titles = W.titles(player:getGuid())
+		note = (#titles > 0 and ("Seus títulos: " .. table.concat(titles, ", ") .. ". ") or "")
+			.. "Premiações fecham às 00:00 (Brasília); prêmio em Boosts e título no look. Pódio completo no site, em Premiações."
+	end
+	boards[#boards + 1] = { title = "Pontos de conquista", unit = "pts", rows = rows(A.topPoints(10)) }
+	boards[#boards + 1] = { title = "Horas de hunt (7 dias, idle + bot)", unit = "h", rows = rows(A.topHours(os.time() - 7 * 86400, 10)) }
+	return { boards = boards, note = note }
 end
 
 function S.tournament(player)

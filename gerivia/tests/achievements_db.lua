@@ -32,7 +32,8 @@ for _, a in ipairs(A.List) do
 	check(statKeys[a.stat] ~= nil, "estatística existe: " .. a.stat)
 	check(A.CategoryNames[a.category] ~= nil, "categoria existe: " .. a.category)
 	check(a.goal > 0 and a.points > 0, "meta e pontos positivos: " .. a.id)
-	check(a.rewards and #a.rewards > 0, "tem prêmio: " .. a.id)
+	-- marcos de nível: o prêmio (baú e boost) sai das premiações ao subir de nível
+	check((a.rewards and #a.rewards > 0) or (a.category == "marco" and a.rewardNote ~= nil), "tem prêmio: " .. a.id)
 	for _, r in ipairs(a.rewards or {}) do
 		check(Gerivia.Boosts.product(r[1]) ~= nil and r[2] >= 1, "prêmio é um boost que existe: " .. a.id .. " -> " .. tostring(r[1]))
 	end
@@ -210,6 +211,9 @@ local function makePlayer(id, guid, name)
 	end
 	function p:getName()
 		return self.name
+	end
+	function p:getLevel()
+		return self.level or 8
 	end
 	function p:getBankBalance()
 		return self.bank
