@@ -132,8 +132,25 @@ end
 -- Munição (07/12) ---------------------------------------------------------------------------
 -- Acabou a pilha (flecha/bolt no slot de munição, spear/estrela na mão): põe a da mochila que
 -- está na reposição, a de mais ataque. Arremesso só com a mão vazia e nenhuma outra arma na mão.
+-- Paladino também usa a munição que veio do loot (ex.: spear de orc) mesmo fora da reposição.
+local function reloadCandidates(player, s)
+	local names = {}
+	for name, qty in pairs(Bot.refillTargets(s)) do
+		if qty > 0 then
+			names[name] = true
+		end
+	end
+	local voc = player:getVocation()
+	local base = voc and voc.getBaseId and voc:getBaseId() or 0
+	if ((Gerivia.BotPresets or {}).ammoVocations or {})[base] and Bot.usableSupplies then
+		for _, e in ipairs(Bot.usableSupplies(player, "ammo")) do
+			names[e.item] = true
+		end
+	end
+	return names
+end
+
 function Bot.reloadAmmo(player, s)
-	local targets = Bot.refillTargets(s)
 	local want = Bot.ammoWeapon(player)
 	local slot
 	if want ~= 0 then
@@ -158,8 +175,8 @@ function Bot.reloadAmmo(player, s)
 		end
 	end
 	local best, bestAtk
-	for name, qty in pairs(targets) do
-		if qty > 0 and Bot.ammoFits(name, want) then
+	for name in pairs(reloadCandidates(player, s)) do
+		if Bot.ammoFits(name, want) then
 			local item = findInBackpack(player, name)
 			local t = ItemType(name)
 			local atk = tonumber(t.getAttack and t:getAttack()) or 0

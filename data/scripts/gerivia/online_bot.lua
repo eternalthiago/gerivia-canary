@@ -2299,7 +2299,10 @@ function Bot.ammoFits(name, ammoType)
 	if (ammoType or 0) ~= 0 then
 		return at == ammoType
 	end
-	return at == 0 and t:getWeaponType() == WEAPON_DISTANCE
+	-- arremesso: no items.xml a spear/estrela tem weaponType "distance", mas o "missile" do script
+	-- da arma sobrescreve (item_parse.cpp), então o ItemType real dá WEAPON_MISSILE.
+	local wt = t:getWeaponType()
+	return at == 0 and (wt == WEAPON_MISSILE or wt == WEAPON_DISTANCE)
 end
 
 -- Põe count unidades na mochila (ou na pilha do slot de munição) sem jogar no
