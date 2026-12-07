@@ -2504,6 +2504,7 @@ do
     p.mana=50
     check(B.attackKeepsHealMana(p,B.getSettings(p),'exori vis'),'reserva: cura que custa mais que a mana máxima não trava o ataque')
     p.getMaxMana=realMax
+    p.mana=200
     function p:hasCondition(t,sub) return t==CONDITION_SPELLGROUPCOOLDOWN and sub==1 end
     check(not B.spellReady(p,'exori vis'),'exhausted: grupo de ataque em recarga não lança')
     check(B.spellReady(p,'exura gran'),'exhausted: a cura (outro grupo) continua pronta')
