@@ -1,3 +1,9 @@
+# Gerivia
+
+Este é o servidor do Gerivia (fork do Canary). Antes de tudo leia [`CLAUDE.md`](CLAUDE.md): o que é o
+repositório, testes, armadilhas, fluxo de PR/publicação e as decisões em `docs/decisoes/`.
+Segurança e LGPD: `docs/seguranca.md` e `docs/lgpd.md`. Fale em português com o Thiago.
+
 # Canary-specific guidance
 
 The global Git, commit, PR, C++ header, exception, and documentation policies apply. This file only records Canary-specific gates.
