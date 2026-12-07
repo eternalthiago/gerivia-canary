@@ -196,6 +196,28 @@ local function elementNote(r)
 	return string.format(" (%s %s%d%%)", ELEMENT_PT[r.el] or r.el, diff > 0 and "+" or "", diff)
 end
 
+-- Cartões da sugestão (07/12, pedido do Thiago: "está tudo texto"): o painel desenha cada
+-- magia, poção, runa e munição com ícone, nome e um número em destaque.
+-- { g = "heal"|"attack"|"refill", k = "spell"|"item"|"info", w = palavras, id = item,
+--   name = nome, v = número em destaque, s = legenda do número, el = elemento, tip = papel }
+local function itemIdOf(name)
+	local ids = Bot.itemIdsByName and Bot.itemIdsByName(name)
+	if type(ids) == "table" and ids[1] then
+		return ids[1]
+	end
+	local t = ItemType and ItemType(name)
+	return t and t.getId and t:getId() or 0
+end
+Bot.presetItemId = itemIdOf
+
+local function elementTag(r)
+	if not r or r.el == "physical" or math.abs((r.factor or 1) - 1) < 0.05 then
+		return nil
+	end
+	local diff = math.floor((r.factor - 1) * 100 + 0.5)
+	return string.format("%s %s%d%%", ELEMENT_PT[r.el] or r.el, diff > 0 and "+" or "", diff)
+end
+
 -- Munição (07/12): a de mais dano (ataque físico + elemento, pelo que os monstros da hunt
 -- resistem) entre as que servem para a arma na mão e o nível. Empate: a mais barata.
 local ELEMENT_BY_COMBAT
@@ -420,15 +442,19 @@ function Bot.preset(player, huntId)
 		rules[#rules + 1] = { kind = "spell", name = sp.w, pct = sp.pct, enabled = true }
 	end
 	local ROLE = { emergency = "emergência", main = "cura principal", light = "dano pequeno" }
+	local cards = {}
 	for _, sp in ipairs(byLine) do
 		healLines[#healLines + 1] = string.format("Magia %s com vida abaixo de %d%% (%s, cura ~%d por %d de mana)", sp.w, sp.pct, ROLE[sp.role], sp.avg, sp.mana)
+		cards[#cards + 1] = { g = "heal", k = "spell", w = sp.w, name = sp.w, v = sp.pct .. "%", s = "vida", tip = ROLE[sp.role] }
 	end
 	if healthPotion then
 		healLines[#healLines + 1] = string.format("%s com vida abaixo de %d%%%s", healthPotion, potionAt, (mage and main) and " (só sem mana para magia)" or "")
+		cards[#cards + 1] = { g = "heal", k = "item", id = itemIdOf(healthPotion), name = healthPotion, v = potionAt .. "%", s = "vida", tip = (mage and main) and "sem mana" or "poção" }
 	end
 	if manaPotion then
 		rules[#rules + 1] = { kind = "mana", name = manaPotion, pct = manaAt, enabled = true }
 		healLines[#healLines + 1] = string.format("%s com mana abaixo de %d%%", manaPotion, manaAt)
+		cards[#cards + 1] = { g = "heal", k = "item", id = itemIdOf(manaPotion), name = manaPotion, v = manaAt .. "%", s = "mana", tip = "poção" }
 	end
 	local heal = {
 		healRules = rules,
@@ -466,8 +492,12 @@ function Bot.preset(player, huntId)
 			parts[i] = singles[i].key .. elementNote(singles[i])
 		end
 		attackLines[#attackLines + 1] = "Magias: " .. table.concat(parts, ", ")
+		for i = 1, #attackSpells do
+			cards[#cards + 1] = { g = "attack", k = "spell", w = singles[i].key, name = singles[i].key, v = i .. "º", s = "na ordem", el = elementTag(singles[i]) }
+		end
 	else
 		attackLines[#attackLines + 1] = "Sem magia de ataque ainda: ataca com a arma."
+		cards[#cards + 1] = { g = "attack", k = "info", name = "Ataca com a arma", s = "sem magia de ataque ainda" }
 	end
 	local areas = rank(player, (p.area or {})[voc], hunt.monsters, spellOk)
 	local areaSpell = areas[1] and areas[1].key or ""
@@ -478,6 +508,7 @@ function Bot.preset(player, huntId)
 	end
 	if areaSpell ~= "" then
 		attackLines[#attackLines + 1] = string.format("Área: %s%s com %d+ monstros", areaSpell, elementNote(areas[1]), areaMin)
+		cards[#cards + 1] = { g = "attack", k = "spell", w = areaSpell, name = areaSpell, v = areaMin .. "+", s = "monstros", el = elementTag(areas[1]), tip = "área" }
 	end
 	local attackRune = ""
 	if (p.runeVocations or {})[voc] then
@@ -490,6 +521,8 @@ function Bot.preset(player, huntId)
 				local single = not (Bot.hasAreaShape and Bot.hasAreaShape(r.key))
 				local n = ((botCfg().combat or {}).presetSingleRuneMin) or 3
 				attackLines[#attackLines + 1] = "Runa: " .. r.key .. elementNote(r) .. (single and n > 1 and string.format(" com %d+ bichos na tela", n) or "")
+				cards[#cards + 1] = { g = "attack", k = "item", id = itemIdOf(r.key), name = r.key, v = (single and n > 1) and (n .. "+") or nil,
+					s = (single and n > 1) and "na tela" or nil, el = elementTag(r), tip = single and "runa" or "runa de área" }
 				break
 			end
 		end
@@ -501,10 +534,12 @@ function Bot.preset(player, huntId)
 			ammo = a.key
 			attackLines[#attackLines + 1] = string.format("Munição: %s%s (%s; vai para a reposição)", a.key, elementNote(a),
 				weapon and ("para o seu " .. weapon) or "de arremesso")
+			cards[#cards + 1] = { g = "attack", k = "item", id = itemIdOf(a.key), name = a.key, el = elementTag(a), tip = "munição" }
 		end
 	end
 	local fightMode = hard and "balanced" or "offensive"
 	attackLines[#attackLines + 1] = "Modo " .. (hard and "balanceado" or "ofensivo") .. ", movimento automático pela vocação"
+	cards[#cards + 1] = { g = "attack", k = "info", name = hard and "Modo balanceado" or "Modo ofensivo", s = "movimento automático pela vocação" }
 	-- Posição (06/12): monstro da hunt que solta beam/onda -> sai da linha; quem luta de longe
 	-- (mago/paladino) fica também na diagonal do alvo. Sem esses monstros, desligado.
 	local lineNames = {}
@@ -520,6 +555,8 @@ function Bot.preset(player, huntId)
 		attackLines[#attackLines + 1] = lineMode == "always"
 			and string.format("Posição: na diagonal do alvo e fora da linha de beams e ondas (%s)", who)
 			or string.format("Posição: sai da linha de beams e ondas (%s)", who)
+		cards[#cards + 1] = { g = "attack", k = "info", name = lineMode == "always" and "Na diagonal do alvo" or "Fora da linha de beams",
+			s = "por causa de " .. who }
 	end
 	local attack = {
 		attackSpells = attackSpells,
@@ -541,6 +578,7 @@ function Bot.preset(player, huntId)
 		attack = attack,
 		healLines = healLines,
 		attackLines = attackLines,
+		cards = cards,
 		notes = notes,
 	}
 end
@@ -752,6 +790,33 @@ local function refillQty(player, names, mult)
 		end
 		out[name] = math.min(maxQ, math.max(p.refillMin or 5, q))
 	end
+	return out
+end
+
+-- Cartões "Reposição" da sugestão: poções, runa e munição que ela usa, com quanto o bot repõe
+-- (o que já está na reposição automática, ou a quantidade que o botão de corrigir põe).
+-- Sem VIP a reposição automática não existe: o número vira quanto levar.
+function Bot.presetRefillCards(player, preset)
+	local Hud = Gerivia.BotHud
+	local vip = Hud and Hud.tradeAllowed and Hud.tradeAllowed(player)
+	local prices = ((botCfg().vip or {}).supplyPrices) or {}
+	local targets = Bot.refillTargets(Bot.getSettings(player))
+	local heal, attack = preset.heal or {}, preset.attack or {}
+	local out, seen = {}, {}
+	local function add(name, mult)
+		if not name or name == "" or seen[name] or not prices[name] then
+			return
+		end
+		seen[name] = true
+		local have = targets[name] or 0
+		local qty = have > 0 and have or refillQty(player, { name }, mult)[name]
+		out[#out + 1] = { g = "refill", k = "item", id = itemIdOf(name), name = name, v = tostring(qty),
+			s = not vip and "levar" or (have > 0 and "repõe" or "fora da reposição"), off = (vip and have <= 0) or nil }
+	end
+	add(heal.healPotion)
+	add(heal.manaPotion)
+	add(attack.attackRune)
+	add(attack.ammo, P().ammoRefillMult or 3)
 	return out
 end
 

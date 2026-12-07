@@ -31,6 +31,12 @@ function ItemType(id)
 	end }
 end
 
+function MonsterType(name)
+	return { getOutfit = function()
+		return { lookType = name == "wolf" and 27 or 34 }
+	end }
+end
+
 dofile(root .. "/lib/gerivia_json.lua")
 
 -- sistemas imitados --------------------------------------------------------------------
@@ -389,6 +395,9 @@ check("idle: início chama Idle.start e não manda tela nova (personagem sai)", 
 sent = say(p, { a = "open", s = "idle" })
 local idle = lastOf(sent, "screen")
 check("idle: área sem nível vem trancada", idle.d.areas[2].locked == true and idle.d.areas[1].xpPerHour == 1000 and idle.d.maxHours == 12)
+local a1, a2 = idle.d.areas[1], idle.d.areas[2]
+check("idle: cartão com a aparência das criaturas (também trancada)", a1.monsters[1].name == "wolf" and a1.monsters[1].look.t == 27 and a2.monsters[1].look.t == 34)
+check("idle: cartão com id do loot de destaque e dificuldade", #a1.lootIds == 1 and a1.loot[1] == "wolf paw" and (a1.difficulty == "easy" or a1.difficulty == "medium" or a1.difficulty == "hard") and a2.difficulty == nil)
 
 -- mercado
 local function market(t)

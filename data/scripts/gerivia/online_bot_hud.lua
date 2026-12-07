@@ -103,6 +103,11 @@ function Hud.sendPreset(player, huntId)
 	preset.t = "preset"
 	preset.hunts = hunts
 	preset.checks = Bot.presetChecks and Bot.presetChecks(player) or {}
+	if Bot.presetRefillCards and preset.cards then
+		for _, c in ipairs(Bot.presetRefillCards(player, preset)) do
+			preset.cards[#preset.cards + 1] = c
+		end
+	end
 	preset.suggested = Bot.presetDefaultHunt(player)
 	return Hud.send(player, preset)
 end

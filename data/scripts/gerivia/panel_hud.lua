@@ -150,13 +150,68 @@ local function areaLocked(player, area)
 	return player:getLevel() < math.max(Gerivia.Config.idle.minLevel, area.minLevel)
 end
 
+-- Cartão da área (07/12, igual aos das hunts do bot): aparência das criaturas e ids dos itens
+-- de destaque. Não muda com o jogador: fica guardado.
+local idleCardCache = {}
+local function idleCard(area)
+	local cached = idleCardCache[area.id]
+	if cached then
+		return cached
+	end
+	local monsters = {}
+	for _, name in ipairs(area.creatures or {}) do
+		local mt = MonsterType and MonsterType(name)
+		local o = mt and mt.getOutfit and mt:getOutfit() or {}
+		monsters[#monsters + 1] = {
+			name = name,
+			look = { t = o.lookType or 0, h = o.lookHead or 0, b = o.lookBody or 0, l = o.lookLegs or 0, f = o.lookFeet or 0, a = o.lookAddons or 0, x = o.lookTypeEx or 0 },
+		}
+	end
+	local best = {}
+	for _, l in ipairs(area.loot or {}) do
+		best[#best + 1] = l
+	end
+	table.sort(best, function(x, y)
+		return x.value > y.value
+	end)
+	local names, ids = {}, {}
+	local Bot = Gerivia.Bot or {}
+	for i = 1, math.min(4, #best) do
+		local name = best[i].name
+		names[i] = name
+		-- itemIdsByName: o menor id do nome ("sword" 3264, não o decorativo 5857)
+		local list = Bot.itemIdsByName and Bot.itemIdsByName(name)
+		local id = type(list) == "table" and list[1] or nil
+		if not id then
+			local t = ItemType and ItemType(name)
+			id = t and t.getId and t:getId() or 0
+		end
+		ids[i] = id
+	end
+	cached = { monsters = monsters, loot = names, lootIds = ids }
+	idleCardCache[area.id] = cached
+	return cached
+end
+
+-- Dificuldade para o jogador: arriscada (pode recuar cedo), puxada (abaixo do nível
+-- recomendado ou rende pouco) ou tranquila.
+local function idleDifficulty(player, area, efficiency, risky)
+	if risky then
+		return "hard"
+	elseif player:getLevel() < (area.recLevel or 0) or efficiency < 75 then
+		return "medium"
+	end
+	return "easy"
+end
+
 function S.idle(player)
 	local c = Gerivia.Config.idle
 	local snap = Gerivia.Idle.snapshot(player)
 	local rate = Gerivia.Idle.xpRate(player)
 	local areas = {}
 	for _, area in ipairs(Gerivia.IdleAreas) do
-		local a = { id = area.id, name = area.name, minLevel = math.max(c.minLevel, area.minLevel), recLevel = area.recLevel, creatures = area.creatures, suppliesPerHour = area.suppliesPerHour }
+		local card = idleCard(area)
+		local a = { id = area.id, name = area.name, minLevel = math.max(c.minLevel, area.minLevel), recLevel = area.recLevel, creatures = area.creatures, suppliesPerHour = area.suppliesPerHour, monsters = card.monsters }
 		if areaLocked(player, area) then
 			a.locked = true
 		else
@@ -166,18 +221,9 @@ function S.idle(player)
 			a.itemsPerHour = math.floor(e.itemsValue)
 			a.efficiency = math.floor(e.efficiency * 100)
 			a.risky = e.risky and true or false
-			local best = {}
-			for _, l in ipairs(area.loot or {}) do
-				best[#best + 1] = l
-			end
-			table.sort(best, function(x, y)
-				return x.value > y.value
-			end)
-			local names = {}
-			for i = 1, math.min(4, #best) do
-				names[i] = best[i].name
-			end
-			a.loot = names
+			a.difficulty = idleDifficulty(player, area, a.efficiency, a.risky)
+			a.loot = card.loot
+			a.lootIds = card.lootIds
 		end
 		areas[#areas + 1] = a
 	end

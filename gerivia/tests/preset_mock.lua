@@ -251,6 +251,22 @@ check(pr.attack.areaSpell == "exevo gran mas frigo", "área de gelo contra drag�
 check(pr.heal.manaPotion ~= "ultimate mana potion" and pr.heal.manaPotion == "great mana potion", "druid 120 usa great mana potion")
 check(pr.attack.attackRune == "sudden death rune", "druid ML 70 usa SD: " .. tostring(pr.attack.attackRune))
 
+-- 1b. cartões da sugestão (07/12): cada magia/poção/runa com ícone e número em destaque
+local function cardOf(list, g, name) for _, c in ipairs(list or {}) do if c.g == g and c.name == name then return c end end end
+local cv = cardOf(pr.cards, "heal", "exura vita")
+check(cv and cv.k == "spell" and cv.w == "exura vita" and cv.v == rv.pct .. "%" and cv.s == "vida", "cartão: exura vita com a % de vida")
+local cmp = cardOf(pr.cards, "heal", "great mana potion")
+check(cmp and cmp.k == "item" and (tonumber(cmp.id) or 0) > 0 and cmp.s == "mana", "cartão: poção de mana com id do item e % de mana")
+local ca1 = cardOf(pr.cards, "attack", "exori max frigo")
+check(ca1 and ca1.v == "1º" and ca1.el and ca1.el:find("gelo", 1, true), "cartão: 1ª magia de ataque com o elemento: " .. tostring(ca1 and ca1.el))
+local car = cardOf(pr.cards, "attack", "exevo gran mas frigo")
+check(car and car.v == pr.attack.areaMinMonsters .. "+" and car.s == "monstros", "cartão: área com o mínimo de monstros")
+check(cardOf(pr.cards, "attack", "sudden death rune") and cardOf(pr.cards, "attack", "sudden death rune").k == "item", "cartão: runa com ícone de item")
+local refill = Bot.presetRefillCards(druid, pr)
+local rsd = cardOf(refill, "refill", "sudden death rune")
+check(#refill >= 2 and rsd and tonumber(rsd.v) and tonumber(rsd.v) > 0, "cartão: reposição com quantidade da runa")
+check(cardOf(refill, "refill", "great mana potion") ~= nil, "cartão: reposição com a poção de mana")
+
 -- 2. knight: cura por magia + poção, sem runa, área com 2 monstros
 local knight = newChar(4, 100, 9, true)
 local pk = Bot.preset(knight, "minotauros")

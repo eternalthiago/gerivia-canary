@@ -32,6 +32,11 @@ Código do servidor: `data/scripts/gerivia/panel_hud.lua`. Cliente: módulo `gam
 `home`, `idle`, `missions`, `tasks`, `boosts`, `events`, `achievements`, `ranking`, `tournament`,
 `tutorial`, `market`, `bot`, `support`. Sistema desligado no servidor: `d.unavailable` com o motivo.
 
+Tela `idle` (07/12, cartões como os das hunts do bot): cada área em `d.areas` traz `monsters`
+(`[{name, look:{t,h,b,l,f,a,x}}]`, também nas trancadas), e as liberadas trazem ainda `lootIds` (ids dos
+itens de `loot`, mesma ordem) e `difficulty` (`easy`, `medium` abaixo do nível recomendado ou eficiência
+< 75%, `hard` quando pode recuar cedo).
+
 ### Ações (`do`)
 
 | `s` | `op` | Campos | Validação no servidor |
