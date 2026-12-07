@@ -3,7 +3,7 @@
 --   temple     manda o personagem para o templo da cidade dele (online: teleporta; offline: grava a posição)
 --   delete     apaga o personagem (marca `deletion`, como o Canary); só fora do jogo e sem anúncio no mercado
 --   kick       tira o personagem do jogo (o bot desliga e ele é salvo)
---   ban        bane a conta (account_bans; text = motivo, amount = dias, 0 = sem prazo), tira os personagens
+--   ban        bane a conta (account_bans; text = motivo, amount = dias, 0 = sem prazo; banned_by = um GM), tira os personagens
 --              do jogo e para o revezamento. Sempre por conta: banir IP pegaria todos do navegador (ponte).
 --   unban      tira o ban da conta (vai para account_ban_history)
 --   broadcast  aviso para todos no jogo (text)
@@ -98,11 +98,31 @@ function H.kick(req, row)
 	return "done", row.name .. " tirado do jogo."
 end
 
+-- account_bans.banned_by é chave estrangeira para players (0 falha) e o Canary mostra o nome dele no
+-- login ("banned by X"): usa um personagem da equipe (group_id >= 3, mesmo apagado) ou, sem nenhum,
+-- um personagem da própria conta.
+local function bannerId(acc)
+	local r = q("SELECT `id` FROM `players` WHERE `group_id` >= 3 ORDER BY `group_id` DESC, `id` LIMIT 1")
+	if not r then
+		r = q("SELECT `id` FROM `players` WHERE `account_id` = %d ORDER BY `id` LIMIT 1", acc)
+	end
+	if not r then
+		return nil
+	end
+	local id = Result.getNumber(r, "id")
+	Result.free(r)
+	return id
+end
+
 function H.ban(req)
 	local acc = req.accountId
+	local by = bannerId(acc)
+	if not by then
+		return "failed", "Conta sem personagens: nada para banir."
+	end
 	local reason = req.text ~= "" and req.text or "Banido pela equipe"
 	local expires = req.amount > 0 and os.time() + req.amount * 86400 or 0
-	db.query(string.format("INSERT INTO `account_bans` (`account_id`, `reason`, `banned_at`, `expires_at`, `banned_by`) VALUES (%d, %s, %d, %d, 0) ON DUPLICATE KEY UPDATE `reason` = VALUES(`reason`), `banned_at` = VALUES(`banned_at`), `expires_at` = VALUES(`expires_at`)", acc, db.escapeString(reason:sub(1, 255)), os.time(), expires))
+	db.query(string.format("INSERT INTO `account_bans` (`account_id`, `reason`, `banned_at`, `expires_at`, `banned_by`) VALUES (%d, %s, %d, %d, %d) ON DUPLICATE KEY UPDATE `reason` = VALUES(`reason`), `banned_at` = VALUES(`banned_at`), `expires_at` = VALUES(`expires_at`), `banned_by` = VALUES(`banned_by`)", acc, db.escapeString(reason:sub(1, 255)), os.time(), expires, by))
 	db.query(string.format("UPDATE `gerivia_bot_rotation` SET `request` = 'stop' WHERE `account_id` = %d AND `status` IN ('running', 'paused')", acc))
 	local list = onlineOf(acc)
 	for _, p in ipairs(list) do

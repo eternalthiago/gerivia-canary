@@ -33,6 +33,7 @@ db = {
 		if seller then return store(listed[seller] and { { id = 1 } } or {}) end
 		local acc = tonumber(sql:match("FROM `account_bans` WHERE `account_id` = (%d+)"))
 		if acc then return store(banned[acc] and { banned[acc] } or {}) end
+		if sql:find("`group_id` >= 3") then return store({ { id = 99 } }) end
 		if sql:find("FROM `gerivia_admin_requests`") then
 			local out = {}
 			for _, r in ipairs(requests) do if r.status == "pending" then out[#out + 1] = r end end
@@ -48,7 +49,7 @@ db = {
 		if did then players[tonumber(did)].deletion = tonumber(del) end
 		local gold, gid = sql:match("SET `balance` = `balance` %+ (%d+) WHERE `id` = (%d+)")
 		if gid then local p = players[tonumber(gid)]; p.balance = p.balance + tonumber(gold) end
-		local bacc, reason, exp = sql:match("INSERT INTO `account_bans` .- VALUES %((%d+), '(.-)', %d+, (%d+), 0%)")
+		local bacc, reason, exp = sql:match("INSERT INTO `account_bans` .- VALUES %((%d+), '(.-)', %d+, (%d+), 99%)")
 		if bacc then banned[tonumber(bacc)] = { reason = reason, banned_at = 1, banned_by = 0, expires_at = tonumber(exp) } end
 		local uacc = sql:match("DELETE FROM `account_bans` WHERE `account_id` = (%d+)")
 		if uacc then banned[tonumber(uacc)] = nil end
