@@ -304,7 +304,10 @@ function W.dailyRows(day)
 	sumInto(rows, string.format("SELECT `player_id`, COALESCE(SUM(CAST(`loot_value` AS SIGNED) - CAST(`supplies_spent` AS SIGNED)), 0) AS `v` FROM `gerivia_bot_sessions` WHERE `status` = 'stopped' AND IF(`ended_at` > 0, `ended_at`, `updated_at`) >= %d AND IF(`ended_at` > 0, `ended_at`, `updated_at`) < %d GROUP BY `player_id`", from, to), "profit")
 	sumInto(rows, string.format("SELECT `player_id`, COALESCE(SUM(%s + %s + %s - CAST(`supplies_cost` AS SIGNED)), 0) AS `v` FROM `idle_hunts` WHERE `status` = 'done' AND `finished_at` >= %d AND `finished_at` < %d GROUP BY `player_id`", idle("gold"), idle("itemsValue"), idle("suppliesRefund"), from, to), "profit")
 	-- horas de hunt: parte de cada sessão de bot dentro do dia e hunts idle terminadas no dia
-	sumInto(rows, string.format("SELECT `player_id`, COALESCE(SUM(GREATEST(0, LEAST(IF(`status` = 'running', %d, IF(`ended_at` > 0, `ended_at`, `updated_at`)), %d) - GREATEST(`started_at`, %d))), 0) AS `v` FROM `gerivia_bot_sessions` WHERE `started_at` < %d AND IF(`status` = 'running', %d, IF(`ended_at` > 0, `ended_at`, `updated_at`)) > %d GROUP BY `player_id`", to, to, from, to, to, from), "huntSeconds")
+	-- (sessão ainda "running": vale até a última gravação + 15 min, para uma sessão presa por queda não contar o dia todo)
+	local runningEnd = "LEAST(`updated_at` + 900, %d)"
+	local sessionEnd = string.format("IF(`status` = 'running', %s, IF(`ended_at` > 0, `ended_at`, `updated_at`))", string.format(runningEnd, to))
+	sumInto(rows, string.format("SELECT `player_id`, COALESCE(SUM(GREATEST(0, CAST(LEAST(%s, %d) AS SIGNED) - CAST(GREATEST(`started_at`, %d) AS SIGNED))), 0) AS `v` FROM `gerivia_bot_sessions` WHERE `started_at` < %d AND %s > %d GROUP BY `player_id`", sessionEnd, to, from, to, sessionEnd, from), "huntSeconds")
 	sumInto(rows, string.format("SELECT `player_id`, COALESCE(SUM(%s), 0) AS `v` FROM `idle_hunts` WHERE `status` = 'done' AND `finished_at` >= %d AND `finished_at` < %d GROUP BY `player_id`", idle("seconds"), from, to), "huntSeconds")
 	-- mortes no dia
 	sumInto(rows, string.format("SELECT `player_id`, COUNT(*) AS `v` FROM `player_deaths` WHERE `time` >= %d AND `time` < %d GROUP BY `player_id`", from, to), "deaths")
@@ -473,7 +476,7 @@ end
 -- Mensagem para os prêmios ainda não avisados do personagem.
 function W.notify(player)
 	local guid = player:getGuid()
-	local resultId = db.storeQuery(string.format("SELECT `scope`, `period_key`, `category`, `band`, `title`, `prize`, `value` FROM `gerivia_award_winners` WHERE `player_id` = %d AND `place` = 1 AND `notified` = 0", guid))
+	local resultId = db.storeQuery(string.format("SELECT `scope`, `period_key`, `category`, `band`, `title`, `prize`, `value`, `title_until` FROM `gerivia_award_winners` WHERE `player_id` = %d AND `place` = 1 AND `notified` = 0", guid))
 	if not resultId then
 		return 0
 	end
@@ -483,7 +486,9 @@ function W.notify(player)
 		local scope = Result.getString(resultId, "scope")
 		local c = W.category(scope, Result.getString(resultId, "category"))
 		local product = Gerivia.Boosts and Gerivia.Boosts.product(Result.getString(resultId, "prize"))
-		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Você ganhou: %s (%s). Título por %s%s.", Result.getString(resultId, "title"), c and W.valueText(c, n(resultId, "value")) or "", scope == "daily" and "24 h" or "7 dias", product and (" e " .. product.name .. " em Boosts") or ""))
+		local left = n(resultId, "title_until") - os.time()
+		local titleText = left <= 0 and "" or (left > 86400 and string.format(" Título por %d dias.", math.ceil(left / 86400)) or string.format(" Título por %d h.", math.max(1, math.ceil(left / 3600))))
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Você ganhou: %s (%s).%s%s", Result.getString(resultId, "title"), c and W.valueText(c, n(resultId, "value")) or "", titleText, product and (" " .. product.name .. " em Boosts.") or ""))
 	until not Result.next(resultId)
 	Result.free(resultId)
 	db.query(string.format("UPDATE `gerivia_award_winners` SET `notified` = 1 WHERE `player_id` = %d AND `notified` = 0", guid))
@@ -539,12 +544,12 @@ end
 local function deliverChest(player, level)
 	local W_ = W.Milestone
 	local inbox = player:getInbox()
-	local chestType = ItemType(W_.chestItem)
-	if not inbox or not chestType or chestType:getId() == 0 then
+	local chestType = ItemType(W_.chestItemId)
+	if not inbox or not chestType or chestType:getId() == 0 or (chestType.isContainer and not chestType:isContainer()) then
 		return {}
 	end
 	local chest = inbox:addItem(chestType:getId(), 1, INDEX_WHEREEVER, FLAG_NOLIMIT)
-	if not chest then
+	if not chest or not chest.addItem then
 		return {}
 	end
 	if ITEM_ATTRIBUTE_DESCRIPTION then
@@ -604,6 +609,37 @@ function W.reachMilestone(player, level, t)
 	return true
 end
 
+-- Marcos que passaram sem o onAdvance (XP da hunt idle entregue no login antes de registrar o
+-- evento, ou resgatada pelo site com o personagem offline): compara o nível atual com o maior
+-- marco já entregue e com a última foto do dia. Quem já tinha o nível antes das premiações não recebe.
+function W.catchUpMilestones(player, t)
+	if not W.eligible(player) then
+		return 0
+	end
+	local guid = player:getGuid()
+	local baseLevel
+	local resultId = db.storeQuery(string.format("SELECT `level` FROM `gerivia_award_snapshots` WHERE `player_id` = %d ORDER BY `day_key` DESC LIMIT 1", guid))
+	if resultId then
+		baseLevel = n(resultId, "level")
+		Result.free(resultId)
+	end
+	if not baseLevel then
+		return 0
+	end
+	resultId = db.storeQuery(string.format("SELECT COALESCE(MAX(`level`), 0) AS `lvl` FROM `gerivia_milestones` WHERE `player_id` = %d", guid))
+	if resultId then
+		baseLevel = math.max(baseLevel, n(resultId, "lvl"))
+		Result.free(resultId)
+	end
+	local count = 0
+	for _, level in ipairs(W.milestonesCrossed(baseLevel, player:getLevel())) do
+		if W.reachMilestone(player, level, t) then
+			count = count + 1
+		end
+	end
+	return count
+end
+
 -- Eventos ------------------------------------------------------------------------------------------
 
 local startup = GlobalEvent("GeriviaAwardsSetup")
@@ -618,7 +654,10 @@ function startup.onStartup()
 	if seen == 0 then
 		db.query("INSERT IGNORE INTO `gerivia_award_seen` (`player_id`, `first_seen`) SELECT `id`, 0 FROM `players`")
 	end
-	W.tick(os.time())
+	-- primeira apuração depois que os outros scripts criaram as tabelas deles (boosts, tasks, missões)
+	addEvent(function()
+		W.tick(os.time())
+	end, 5000)
 	return true
 end
 startup:register()
@@ -643,6 +682,7 @@ function login.onLogin(player)
 	addEvent(function()
 		local p = Player(pid)
 		if p then
+			W.catchUpMilestones(p, os.time())
 			W.notify(p)
 		end
 	end, 2500)

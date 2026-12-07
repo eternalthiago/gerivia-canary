@@ -65,7 +65,8 @@ W.Milestone = {
 		[200] = { { "great health potion", 50 }, { "great mana potion", 50 } },
 		[300] = { { "ultimate health potion", 50 }, { "ultimate mana potion", 50 }, { "great spirit potion", 25 } },
 	},
-	chestItem = "present", -- caixa de presente (container de 5)
+	-- caixa de presente (container de 5). Pelo id: há 4 itens chamados "present" e o 906 não é container.
+	chestItemId = 2856,
 	-- Outfit/addon exclusivo por marco (opcional): [nível] = { male = looktype, female = looktype, addons = 0..3, name = "..." }
 	outfits = {},
 }

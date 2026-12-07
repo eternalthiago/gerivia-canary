@@ -55,7 +55,9 @@ local items = io.open(root .. "/../items/items.xml")
 if items then
 	local xml = items:read("*a")
 	items:close()
-	check(xml:find('name="' .. W.Milestone.chestItem .. '"', 1, true) ~= nil, "baú existe: " .. W.Milestone.chestItem)
+	local chestXml = xml:match('<item id="' .. W.Milestone.chestItemId .. '".-</item>')
+	check(chestXml ~= nil and chestXml:find('name="present"', 1, true) ~= nil, "baú existe: " .. W.Milestone.chestItemId)
+	check(chestXml ~= nil and chestXml:find('key="containersize" value="5"', 1, true) ~= nil, "baú é container de 5")
 	for _, list in pairs(W.Milestone.supplies) do
 		for _, s in ipairs(list) do
 			check(xml:find('name="' .. s[1] .. '"', 1, true) ~= nil, "supply existe: " .. s[1])
@@ -285,11 +287,16 @@ end
 CreatureEvent = stub
 EventCallback = stub
 addEvent = function() end
-ItemType = function(name)
-	local ids = { present = 2856, ["strong health potion"] = 236, ["strong mana potion"] = 237 }
-	return { getId = function()
-		return ids[name] or 0
-	end }
+ItemType = function(key)
+	local ids = { [2856] = 2856, ["strong health potion"] = 236, ["strong mana potion"] = 237, ["great health potion"] = 239, ["great mana potion"] = 238 }
+	return {
+		getId = function()
+			return ids[key] or 0
+		end,
+		isContainer = function()
+			return key == 2856
+		end,
+	}
 end
 
 local function fakePlayer(guid, account, opts)
@@ -415,6 +422,8 @@ run(string.format(taskSql, ANA, day0, 2, now, now, now, now))
 run(string.format(taskSql, BRUNO, day0, 1, now, now, now, now))
 run(string.format("INSERT INTO gerivia_bot_sessions (player_id, started_at, updated_at, ended_at, status, loot_value, supplies_spent) VALUES (9001, %d, %d, %d, 'stopped', 50000, 10000), (9002, %d, %d, %d, 'stopped', 20000, 1000)", now - 3000, now, now, now - 7000, now, now))
 run(string.format([[INSERT INTO idle_hunts (player_id, account_id, area_id, started_at, max_seconds, rng_seed, snapshot, status, finished_at, supplies_cost, result) VALUES (9002, 9002, 'bosque', %d, 7200, 1, '', 'done', %d, 5000, '{"gold":3000,"itemsValue":1000,"suppliesRefund":0,"kills":40,"seconds":7200}')]], now - 7200, now))
+-- sessão "presa" (queda do servidor): running, última gravação há horas; não pode contar o dia todo
+run(string.format("INSERT INTO gerivia_bot_sessions (player_id, started_at, updated_at, status) VALUES (9005, %d, %d, 'running')", now - 600, now - 300))
 run(string.format("INSERT INTO player_deaths (player_id, time, level, killed_by, mostdamage_by) VALUES (9001, %d, 150, 'rat', 'rat')", now))
 
 -- vira o dia
@@ -441,6 +450,8 @@ check(winner("tasks").player == ANA and winner("tasks").value == 2, "task master
 check(winner("profit").player == ANA and winner("profit").value == 40000, "lucro: bot (50k - 10k) contra 19k + idle -1k")
 local sv = winner("survivor")
 check(sv and sv.player == BRUNO and sv.value == (7000 - 3340) + 7200, "sobrevivente: Bruno (Ana morreu); bot começado ontem conta só a parte de hoje")
+local sv2 = db.storeQuery(string.format("SELECT value FROM gerivia_award_winners WHERE scope = 'daily' AND period_key = %d AND category = 'survivor' AND player_id = 9005", day0))
+check(not sv2, "sessão presa conta só até a última gravação + 15 min (menos de 1 h)")
 check(scalar("SELECT COUNT(*) AS c FROM gerivia_award_winners WHERE player_id IN (9003, 9004)") == 0, "GM e conta de teste fora")
 check(scalar("SELECT COUNT(*) AS c FROM gerivia_boosts WHERE source = 'premio' AND account_id = 9001") == 3, "Ana: 3 boosts (caçador, lucro, tasks)")
 check(#ana.msgs >= 3 and ana.msgs[1]:find("Você ganhou", 1, true) ~= nil, "vencedor online avisado")
@@ -492,6 +503,14 @@ check(scalar("SELECT COUNT(*) AS c FROM gerivia_milestones WHERE player_id = 900
 local tl = W.titles(ANA, now)
 check(tl[#tl] == "Bicentenário", "título do maior marco")
 check(broadcasts[#broadcasts]:find("Bicentenário", 1, true) ~= nil, "anúncio do marco")
+
+-- marco pelo login (XP da hunt idle sem onAdvance): novato passa de 30 para 101
+novo.level = 101
+check(W.catchUpMilestones(novo, now) == 1, "marco 100 entregue no login")
+check(W.catchUpMilestones(novo, now) == 0, "login seguinte não entrega de novo")
+-- quem já tinha o nível na foto do dia não recebe baú retroativo
+local bruno = fakePlayer(BRUNO, 9002, { level = 150, exp = 1200000 })
+check(W.catchUpMilestones(bruno, now) == 0, "nível antigo não gera baú retroativo")
 
 check(sqlErrors == 0, "nenhum SQL com erro")
 os.remove(tmp)
