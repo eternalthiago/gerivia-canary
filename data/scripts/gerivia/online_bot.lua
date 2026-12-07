@@ -332,7 +332,9 @@ function Bot.healManaReserve(player, s)
 	local function add(words)
 		local spell = words and words ~= "" and Spell(words)
 		local ok, cost = pcall(function() return spell and spell.mana and spell:mana() or 0 end)
-		if ok and tonumber(cost) and tonumber(cost) > reserve and Bot.canUseSpell(player, words) then
+		-- cura que custa mais que a mana máxima nunca sai: não segura o ataque por ela
+		local maxMana = player.getMaxMana and player:getMaxMana() or math.huge
+		if ok and tonumber(cost) and tonumber(cost) > reserve and tonumber(cost) <= maxMana and Bot.canUseSpell(player, words) then
 			reserve = tonumber(cost)
 		end
 	end

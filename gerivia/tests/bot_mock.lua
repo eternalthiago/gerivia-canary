@@ -2499,6 +2499,11 @@ do
     check(not B.attackKeepsHealMana(p,B.getSettings(p),'exori vis'),'reserva: 80 de mana - 20 deixa menos que os 70 da exura gran')
     p.mana=200
     check(B.attackKeepsHealMana(p,B.getSettings(p),'exori vis'),'reserva: com 200 de mana ataca')
+    local realMax=p.getMaxMana
+    function p:getMaxMana() return 60 end
+    p.mana=50
+    check(B.attackKeepsHealMana(p,B.getSettings(p),'exori vis'),'reserva: cura que custa mais que a mana máxima não trava o ataque')
+    p.getMaxMana=realMax
     function p:hasCondition(t,sub) return t==CONDITION_SPELLGROUPCOOLDOWN and sub==1 end
     check(not B.spellReady(p,'exori vis'),'exhausted: grupo de ataque em recarga não lança')
     check(B.spellReady(p,'exura gran'),'exhausted: a cura (outro grupo) continua pronta')
