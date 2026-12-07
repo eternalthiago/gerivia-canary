@@ -2169,6 +2169,33 @@ function Bot.usableSupplies(player, category)
 	return out
 end
 
+-- Munição (07/12): arma de distância na mão que pede munição (arco: flecha, besta: bolt).
+-- Devolve o tipo de munição (0 = nenhuma: arremesso, como spear e estrela) e o nome da arma.
+function Bot.ammoWeapon(player)
+	for _, slot in ipairs({ CONST_SLOT_LEFT, CONST_SLOT_RIGHT }) do
+		local item = player:getSlotItem(slot)
+		local t = item and ItemType(item:getId())
+		local at = t and t.getAmmoType and tonumber(t:getAmmoType()) or 0
+		if at ~= 0 and t:getWeaponType() == WEAPON_DISTANCE then
+			return at, t:getName():lower()
+		end
+	end
+	return 0, nil
+end
+
+-- name serve para a arma? ammoType = Bot.ammoWeapon (0 = arremesso).
+function Bot.ammoFits(name, ammoType)
+	local t = ItemType(name)
+	if not t or t:getId() == 0 or not t.getAmmoType then
+		return false
+	end
+	local at = tonumber(t:getAmmoType()) or 0
+	if (ammoType or 0) ~= 0 then
+		return at == ammoType
+	end
+	return at == 0 and t:getWeaponType() == WEAPON_DISTANCE
+end
+
 -- Põe count unidades na mochila (ou na pilha do slot de munição) sem jogar no
 -- chão; devolve quantas couberam.
 local function giveSupply(player, itemType, count)

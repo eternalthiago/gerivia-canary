@@ -129,6 +129,48 @@ function Bot.swapGear(player, state, s, slot, normal, low, lowAt)
 	return nil
 end
 
+-- Munição (07/12) ---------------------------------------------------------------------------
+-- Acabou a pilha (flecha/bolt no slot de munição, spear/estrela na mão): põe a da mochila que
+-- está na reposição, a de mais ataque. Arremesso só com a mão vazia e nenhuma outra arma na mão.
+function Bot.reloadAmmo(player, s)
+	local targets = Bot.refillTargets(s)
+	local want = Bot.ammoWeapon(player)
+	local slot
+	if want ~= 0 then
+		if player:getSlotItem(CONST_SLOT_AMMO) then
+			return false
+		end
+		slot = CONST_SLOT_AMMO
+	else
+		for _, hand in ipairs({ CONST_SLOT_LEFT, CONST_SLOT_RIGHT }) do
+			local item = player:getSlotItem(hand)
+			local t = item and ItemType(item:getId())
+			local wt = t and t.getWeaponType and t:getWeaponType() or WEAPON_NONE
+			if item and wt ~= WEAPON_SHIELD and wt ~= WEAPON_NONE then
+				return false -- já tem arma na mão (spear que ainda não acabou, espada...)
+			end
+			if not item and not slot then
+				slot = hand
+			end
+		end
+		if not slot then
+			return false
+		end
+	end
+	local best, bestAtk
+	for name, qty in pairs(targets) do
+		if qty > 0 and Bot.ammoFits(name, want) then
+			local item = findInBackpack(player, name)
+			local t = ItemType(name)
+			local atk = tonumber(t.getAttack and t:getAttack()) or 0
+			if item and (not best or atk > bestAtk) then
+				best, bestAtk = item, atk
+			end
+		end
+	end
+	return best and best:moveToSlot(player, slot) and true or false
+end
+
 -- Tick ------------------------------------------------------------------------------------
 
 function Bot.supportTick(player, state, s)
@@ -159,6 +201,9 @@ function Bot.supportTick(player, state, s)
 		state.nextGearSwap = nowMs() + 1000
 		Bot.swapGear(player, state, s, CONST_SLOT_RING, s.ringNormal, s.ringLow, s.ringLowAt)
 		Bot.swapGear(player, state, s, CONST_SLOT_NECKLACE, s.amuletNormal, s.amuletLow, s.amuletLowAt)
+		if (cfg().reloadAmmo ~= false) and Bot.reloadAmmo(player, s) then
+			state.supportLast = "munição"
+		end
 	end
 	if inProtectionZone(player) then
 		return

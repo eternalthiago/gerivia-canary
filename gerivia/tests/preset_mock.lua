@@ -492,6 +492,90 @@ local mag = newChar(1, 120, 70, true)
 Bot.set(mag, "lineMode", "off")
 check(Bot.applyPreset(mag, "dragoes", "attack") and Bot.getSettings(mag).lineMode == "always", "posição: aplicar a sugestão liga a diagonal")
 
+-- 6f. munição do paladino (07/12): pela arma na mão, nível e hunt; vai para a reposição
+WEAPON_NONE, WEAPON_SWORD, WEAPON_SHIELD, WEAPON_DISTANCE, WEAPON_AMMO = 0, 1, 4, 5, 7
+AMMO_NONE, AMMO_BOLT, AMMO_ARROW = 0, 1, 2
+CONST_SLOT_RIGHT, CONST_SLOT_LEFT, CONST_SLOT_AMMO = 5, 6, 10
+local GEAR = {
+	["spear"] = { 3277, 25, 2000 }, ["royal spear"] = { 7378, 35, 2500 }, ["enchanted spear"] = { 7367, 38, 2000 },
+	["throwing star"] = { 3287, 30, 200 }, ["assassin star"] = { 7368, 65, 200 },
+	["arrow"] = { 3447, 25, 70, AMMO_ARROW }, ["sniper arrow"] = { 7364, 28, 70, AMMO_ARROW }, ["onyx arrow"] = { 7365, 38, 70, AMMO_ARROW },
+	["bolt"] = { 3446, 30, 80, AMMO_BOLT }, ["power bolt"] = { 3450, 40, 90, AMMO_BOLT },
+	["bow"] = { 3350, 0, 3100, AMMO_ARROW, WEAPON_DISTANCE }, ["crossbow"] = { 3349, 0, 4000, AMMO_BOLT, WEAPON_DISTANCE },
+	["sword"] = { 3264, 14, 3500, nil, WEAPON_SWORD }, ["wooden shield"] = { 3412, 0, 4000, nil, WEAPON_SHIELD },
+}
+local prevItemType = ItemType
+function ItemType(x)
+	for n, g in pairs(GEAR) do
+		if x == n or x == g[1] then
+			local wt = g[5] or (g[4] and WEAPON_AMMO or WEAPON_DISTANCE)
+			return {
+				getId = function() return g[1] end, getName = function() return n end,
+				getWeight = function() return g[3] end, getAttack = function() return g[2] end,
+				getAmmoType = function() return g[4] or AMMO_NONE end, getWeaponType = function() return wt end,
+				getElementDamage = function() return 0 end, getElementType = function() return 0 end,
+			}
+		end
+	end
+	return prevItemType(x)
+end
+local function pal(level, hand)
+	local c = newChar(3, level, 15, true)
+	c.bank, c.capOz = 100000, 10000
+	if hand then
+		c.give(hand)
+		c.bag[#c.bag]:moveToSlot(c, CONST_SLOT_LEFT)
+	end
+	return c
+end
+local function ammoOf(c) return Bot.preset(c, "dragoes").attack.ammo end
+check(ammoOf(pal(20)) == "spear", "paladino 20 sem arco: spear (estrela cara fica de fora): " .. tostring(ammoOf(pal(20))))
+check(ammoOf(pal(30)) == "royal spear", "paladino 30: royal spear: " .. tostring(ammoOf(pal(30))))
+check(ammoOf(pal(50, "spear")) == "enchanted spear", "paladino 50 com spear na mão: enchanted spear")
+check(ammoOf(pal(50, "bow")) == "onyx arrow", "paladino 50 com arco: onyx arrow: " .. tostring(ammoOf(pal(50, "bow"))))
+check(ammoOf(pal(20, "bow")) == "sniper arrow", "paladino 20 com arco: sniper arrow")
+check(ammoOf(pal(60, "crossbow")) == "power bolt", "paladino 60 com besta: power bolt: " .. tostring(ammoOf(pal(60, "crossbow"))))
+check(Bot.preset(newChar(2, 50, 40, true), "dragoes").attack.ammo == "", "druid sem munição no preset")
+local pl = Bot.preset(pal(30), "dragoes")
+local ammoLine = false
+for _, l in ipairs(pl.attackLines) do ammoLine = ammoLine or l:find("Munição: royal spear", 1, true) ~= nil end
+check(ammoLine, "a sugestão mostra a munição")
+-- aplicar: a munição entra na reposição no lugar da antiga (mantém a quantidade)
+local pa = pal(30, "spear")
+Hud.apply(pa, "refillList", { { item = "spear", amount = 120 }, { item = "health potion", amount = 50 } })
+check(Bot.applyPreset(pa, "dragoes", "attack"), "aplica o ataque do paladino")
+local tp = Bot.refillTargets(Bot.getSettings(pa))
+check(tp["royal spear"] == 120 and not tp["spear"] and tp["health potion"] == 50, "royal spear no lugar da spear, poção intacta: " .. tostring(tp["royal spear"]))
+local pb = pal(30)
+check(Bot.applyPreset(pb, "dragoes", "attack"), "aplica sem reposição antes")
+local qb = Bot.refillTargets(Bot.getSettings(pb))["royal spear"] or 0
+check(qb == 120, "munição nova: 3x a quantidade das poções do nível (40): " .. qb)
+-- conferência: spear na mão e fora da reposição -> avisa e corrige
+local pc = pal(30, "spear")
+local ck = nil
+for _, c in ipairs(Bot.presetChecks(pc)) do if c.kind == "refill" then ck = c end end
+check(ck and ck.text:find("spear", 1, true), "assistente avisa a spear da mão fora da reposição")
+check(Bot.presetFix(pc, "refill") and (Bot.refillTargets(Bot.getSettings(pc))["spear"] or 0) == 120, "corrige com a quantidade de munição")
+-- recarga: a mão ficou vazia -> põe a spear da mochila; com espada na mão não mexe
+local pr2 = pal(30)
+Hud.apply(pr2, "refillList", { { item = "spear", amount = 50 }, { item = "royal spear", amount = 50 } })
+pr2.give("spear"); pr2.give("royal spear")
+check(Bot.reloadAmmo(pr2, Bot.getSettings(pr2)) and pr2.slots[CONST_SLOT_LEFT].name == "royal spear", "mão vazia: põe a royal spear (mais ataque)")
+check(not Bot.reloadAmmo(pr2, Bot.getSettings(pr2)), "mão com spear: não mexe")
+local pk3 = pal(30, "sword")
+Hud.apply(pk3, "refillList", { { item = "spear", amount = 50 } })
+pk3.give("spear")
+check(not Bot.reloadAmmo(pk3, Bot.getSettings(pk3)) and pk3.slots[CONST_SLOT_RIGHT] == nil, "com espada na mão não põe spear na outra")
+local pw = pal(50, "bow")
+Hud.apply(pw, "refillList", { { item = "onyx arrow", amount = 100 }, { item = "spear", amount = 10 } })
+pw.give("spear"); pw.give("onyx arrow")
+check(Bot.reloadAmmo(pw, Bot.getSettings(pw)) and pw.slots[CONST_SLOT_AMMO].name == "onyx arrow", "arco: flecha no slot de munição, não spear")
+local heavy = pal(30)
+heavy.capOz = 1000
+Bot.applyPreset(heavy, "dragoes", "attack")
+check((Bot.refillTargets(Bot.getSettings(heavy))["royal spear"] or 0) == 20, "spear pesa: pouco cap, menos spear (metade do cap)")
+ItemType = prevItemType
+
 -- 7. todas as hunts x vocações montam um preset sem erro
 local hunts = Bot.presetHunts()
 check(#hunts >= 50, "lista de hunts com as hunts novas: " .. #hunts)
