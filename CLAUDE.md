@@ -35,7 +35,7 @@ A lista completa está em `GERIVIA.md` (`run_tests.lua` recebe `data/scripts/lib
 Testes com banco: `GERIVIA_TEST_DB=<database>` num MariaDB com `schema.sql` + `gerivia/sql/001_gerivia.sql`.
 Use `/testar` (`.claude/commands/testar.md`).
 
-gerivia-deploy: `python3 -m unittest discover -s gerivia/deploy/tests -p 'test_unit.py'`.
+gerivia-deploy: `python3 -m unittest discover -s gerivia/deploy/tests -p 'test_unit.py'`; alertas: `-p 'test_alertas.py'`.
 
 Compilar (só quando muda C++; o PC é compartilhado, rode com `nice -n 19`):
 ```bash

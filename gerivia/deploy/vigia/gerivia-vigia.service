@@ -4,5 +4,6 @@ After=docker.service
 
 [Service]
 Type=oneshot
-ExecStart=/data/gerivia/scripts/vigia.sh
+# /bin/bash na frente: o SELinux da VM não deixa o systemd executar arquivo de /data direto (default_t)
+ExecStart=/bin/bash /data/gerivia/scripts/vigia.sh
 Nice=5

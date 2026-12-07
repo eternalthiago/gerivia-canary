@@ -1,0 +1,9 @@
+[Unit]
+Description=Gerivia: alertas no Telegram (jogo, site, banco, disco, backup, publicações)
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /data/gerivia/scripts/alertas.py
+Nice=10
+TimeoutStartSec=120
