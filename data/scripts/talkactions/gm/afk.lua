@@ -71,6 +71,9 @@ afkEffect:register()
 ------------------ Stop AFK Message when moves ------------------
 local callback = EventCallback("PlayerOnWalk")
 function callback.playerOnWalk(player, direction)
+	if #playersAFKs == 0 then -- Gerivia (07/12): roda a cada passo de cada jogador; quase sempre vazio
+		return true
+	end
 	local isAfk = checkIsAFK(player:getId())
 	if isAfk.afk then
 		table.remove(playersAFKs, isAfk.index)

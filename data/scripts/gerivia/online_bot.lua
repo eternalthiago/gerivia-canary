@@ -241,17 +241,68 @@ function parseRoute(str)
 end
 Bot.parseRoute = parseRoute
 
+-- Objeto da magia por palavras (07/12, teste de carga): Spell("exura") procura em todas as magias do
+-- jogo, por palavras e por nome; chamado várias vezes por passo de cada bot, era ~18% do núcleo principal
+-- com 400 bots. As magias não mudam com o jogo rodando; o cache esvazia a cada 10 min por segurança.
+local spellObjects, spellObjectsAt = {}, 0
+function Bot.spell(words)
+	if type(words) ~= "string" or words == "" then
+		return nil
+	end
+	local t = os.time()
+	if t - spellObjectsAt > 600 then
+		spellObjects, spellObjectsAt = {}, t
+	end
+	local v = spellObjects[words]
+	if v == nil then
+		v = Spell(words) or false
+		spellObjects[words] = v
+	end
+	return v or nil
+end
+
+-- Magias aprendidas por personagem (07/12, teste de carga): player:getInstantSpells() percorre todas as
+-- magias do jogo e monta uma tabela nova; chamado várias vezes por passo de cada bot, era ~30% do núcleo
+-- principal do jogo com 100 bots. Guarda as palavras por SPELL_CACHE_SECONDS ou até o nível mudar;
+-- Bot.forgetSpells(player) limpa na hora (auto_spells chama ao ensinar).
+local SPELL_CACHE_SECONDS = 30
+local spellCache, spellCachePruned = {}, 0
+
+local reserveCache
+function Bot.forgetSpells(player)
+	if player and player.getId then
+		spellCache[player:getId()] = nil
+		if reserveCache then
+			reserveCache[player:getId()] = nil
+		end
+	end
+end
+
+function Bot.knownSpellWords(player)
+	local t = os.time()
+	if t - spellCachePruned > 600 then
+		spellCache, spellCachePruned = {}, t -- quem saiu do jogo não fica para sempre
+	end
+	local id, level = player:getId(), player:getLevel()
+	local e = spellCache[id]
+	if not e or e.level ~= level or t - e.t >= SPELL_CACHE_SECONDS then
+		local set = {}
+		for _, sp in ipairs(player:getInstantSpells() or {}) do
+			if sp.words then
+				set[sp.words] = true
+			end
+		end
+		e = { t = t, level = level, set = set }
+		spellCache[id] = e
+	end
+	return e.set
+end
+
 -- Magia que o jogador consegue lançar: aprendida, da vocação dele e, se for
 -- premium, só com conta premium/VIP (senão o bot tentaria e falharia sempre).
 function Bot.canUseSpell(player, words, knownWords)
-	local known = knownWords and knownWords[words] or false
-	for _, sp in ipairs(not knownWords and player:getInstantSpells() or {}) do
-		if sp.words == words then
-			known = true
-			break
-		end
-	end
-	local spell = known and Spell(words)
+	local known = (knownWords or Bot.knownSpellWords(player))[words] or false
+	local spell = known and Bot.spell(words)
 	if not spell then
 		return false
 	end
@@ -281,7 +332,7 @@ end
 -- tentava a cada segundo e o jogador via "You are exhausted." / "not enough mana" sem parar.
 function Bot.spellReady(player, words)
 	local base = tostring(words or ""):match('^([^"]-)%s*"') or tostring(words or "")
-	local spell = base ~= "" and Spell(base)
+	local spell = base ~= "" and Bot.spell(base)
 	if not spell then
 		return true -- desconhecida: deixa o servidor decidir
 	end
@@ -327,10 +378,35 @@ function Bot.safeHold(player, s)
 end
 
 -- Mana que a cura precisa: o custo da magia de cura mais cara que o personagem usa.
+-- Guardada por 5 s por personagem enquanto a configuração de cura, o nível e a mana máxima não mudam
+-- (07/12: era chamada a cada magia de ataque e relia as regras e o custo de cada cura).
+reserveCache = {}
+local reservePruned = 0
 function Bot.healManaReserve(player, s)
+	if (tonumber(s.healEnabled) or 1) == 0 then
+		return 0
+	end
+	local id = player.getId and player:getId()
+	local key = table.concat({ tostring(s.healRules or ""), tostring(s.healSpell or ""), tostring(player.getMaxMana and player:getMaxMana() or ""), tostring(player:getLevel()) }, "|")
+	local t = os.time()
+	local e = id and reserveCache[id]
+	if e and e.key == key and t - e.t < 5 then
+		return e.reserve
+	end
+	local reserve = Bot.computeHealManaReserve(player, s)
+	if id then
+		if t - reservePruned > 600 then
+			reserveCache, reservePruned = {}, t -- quem saiu do jogo não fica para sempre
+		end
+		reserveCache[id] = { key = key, t = t, reserve = reserve }
+	end
+	return reserve
+end
+
+function Bot.computeHealManaReserve(player, s)
 	local reserve = 0
 	local function add(words)
-		local spell = words and words ~= "" and Spell(words)
+		local spell = words and words ~= "" and Bot.spell(words)
 		local ok, cost = pcall(function() return spell and spell.mana and spell:mana() or 0 end)
 		-- cura que custa mais que a mana máxima nunca sai: não segura o ataque por ela
 		local maxMana = player.getMaxMana and player:getMaxMana() or math.huge
@@ -354,7 +430,7 @@ end
 
 -- Magia de ataque que deixaria o personagem sem mana para curar: não lança.
 function Bot.attackKeepsHealMana(player, s, words)
-	local spell = Spell(words)
+	local spell = Bot.spell(words)
 	local ok, cost = pcall(function() return spell and spell.mana and spell:mana() or 0 end)
 	cost = ok and tonumber(cost) or 0
 	if cost <= 0 or not player.getMana then return true end
@@ -365,7 +441,7 @@ end
 -- Execution still checks the character's actual spell/item requirements.
 function Bot.configurableSpell(words, group)
     if type(words) ~= "string" or #words > 100 then return false end
-    local spell = Spell(words)
+    local spell = Bot.spell(words)
     return spell and (group==nil or spell:group() == group) or false
 end
 
@@ -655,7 +731,7 @@ function Bot.hasManaForHealSpell(player, words)
 	local list = type(words) == "table" and words or { words }
 	for _, w in ipairs(list) do
 		if w ~= "" and Bot.canUseSpell(player, w) then
-			local spell = Spell(w)
+			local spell = Bot.spell(w)
 			local cost = spell and spell.mana and spell:mana() or 0
 			if player:getMana() >= (tonumber(cost) or 0) then
 				return true
@@ -1049,61 +1125,90 @@ end
 -- importante), soma das distâncias aos demais, saída livre (evita beco e canto), visão e alcance
 -- do alvo, linha de beam/onda e passo na diagonal (demora mais). Nunca encosta em outro monstro
 -- para fugir de um, nem corre na direção de outro. nil = ficar é o melhor.
-local function freeAround(player, np, monsters)
+-- Desempenho (07/12): a fuga nota 9 quadrados e, para cada um, mais 8 à frente; antes cada conta
+-- pedia a posição de cada monstro ao jogo e consultava o mesmo chão várias vezes (~6% do Lua com
+-- 100 bots). O ctx guarda as posições dos monstros (x, y, z) e o resultado de canStepOn por quadrado.
+local function retreatCtx(player, monsters)
+	local mp = {}
+	for i, m in ipairs(monsters) do
+		local q = m:getPosition()
+		mp[i] = { q.x, q.y, q.z }
+	end
+	return { player = player, mp = mp, step = {} }
+end
+
+local function ctxStep(ctx, x, y, z)
+	local k = (z * 65536 + x) * 65536 + y
+	local v = ctx.step[k]
+	if v == nil then
+		v = Bot.canStepOn(ctx.player, Position(x, y, z)) and true or false
+		ctx.step[k] = v
+	end
+	return v
+end
+
+-- getDistance do jogo: o maior entre |dx|, |dy| e |dz|
+local function dist3(ax, ay, az, b)
+	local dx, dy, dz = math.abs(ax - b[1]), math.abs(ay - b[2]), math.abs(az - b[3])
+	return math.max(dx, dy, dz)
+end
+
+local function freeAround(ctx, np)
 	local n = 0
 	for dir = 0, 7 do
 		local o = DIR_OFFSET[dir]
-		local q = Position(np.x + o[1], np.y + o[2], np.z)
+		local qx, qy = np.x + o[1], np.y + o[2]
 		local blocked = false
-		for _, m in ipairs(monsters) do
-			local mp = m:getPosition()
-			if mp.x == q.x and mp.y == q.y then
+		for _, m in ipairs(ctx.mp) do
+			if m[1] == qx and m[2] == qy then
 				blocked = true
 				break
 			end
 		end
-		if not blocked and Bot.canStepOn(player, q) then
+		if not blocked and ctxStep(ctx, qx, qy, np.z) then
 			n = n + 1
 		end
 	end
 	return n
 end
 
-function Bot.retreatScore(player, target, monsters, threats, np, want)
+function Bot.retreatScore(player, target, monsters, threats, np, want, ctx)
+	ctx = ctx or retreatCtx(player, monsters)
 	local t = target:getPosition()
+	local tp = { t.x, t.y, t.z }
 	local minD, sum = 99, 0
-	for _, m in ipairs(monsters) do
-		local d = np:getDistance(m:getPosition())
+	for _, m in ipairs(ctx.mp) do
+		local d = dist3(np.x, np.y, np.z, m)
 		minD = math.min(minD, d)
 		sum = sum + math.min(d, want + 2)
 	end
-	if #monsters == 0 then
-		minD = np:getDistance(t)
+	if #ctx.mp == 0 then
+		minD = dist3(np.x, np.y, np.z, tp)
 	end
 	local score = math.min(minD, want + 1) * 20 + sum * 2
 	-- olha um passo à frente: daqui dá para continuar fugindo?
 	local future = 0
 	for dir = 0, 7 do
 		local o = DIR_OFFSET[dir]
-		local q = Position(np.x + o[1], np.y + o[2], np.z)
-		if Bot.canStepOn(player, q) then
+		local qx, qy = np.x + o[1], np.y + o[2]
+		if ctxStep(ctx, qx, qy, np.z) then
 			local m2 = 99
-			for _, m in ipairs(monsters) do
-				m2 = math.min(m2, q:getDistance(m:getPosition()))
+			for _, m in ipairs(ctx.mp) do
+				m2 = math.min(m2, dist3(qx, qy, np.z, m))
 			end
-			if #monsters == 0 then
-				m2 = q:getDistance(t)
+			if #ctx.mp == 0 then
+				m2 = dist3(qx, qy, np.z, tp)
 			end
 			future = math.max(future, math.min(m2, want + 1))
 		end
 	end
 	score = score + future * 8
-	local free = freeAround(player, np, monsters)
+	local free = freeAround(ctx, np)
 	score = score + math.min(free, 5) * 3
 	if free <= 2 then
 		score = score - 15 -- beco ou canto: fica preso na próxima volta
 	end
-	local dt = np:getDistance(t)
+	local dt = dist3(np.x, np.y, np.z, tp)
 	if dt > want + 2 then
 		score = score - 10 * (dt - want - 2) -- não sai do alcance do alvo
 	end
@@ -1130,13 +1235,14 @@ function Bot.retreatDirection(player, target, monsters, threats, want)
 	if not hasTarget then
 		monsters = { target, unpack and unpack(monsters) or table.unpack(monsters) }
 	end
-	local stay, stayMin = Bot.retreatScore(player, target, monsters, threats, p, want)
+	local ctx = retreatCtx(player, monsters)
+	local stay, stayMin = Bot.retreatScore(player, target, monsters, threats, p, want, ctx)
 	local best, bestScore = nil, stay
 	for dir = 0, 7 do
 		local o = DIR_OFFSET[dir]
 		local np = Position(p.x + o[1], p.y + o[2], p.z)
-		if Bot.canStepOn(player, np) then
-			local score, minD = Bot.retreatScore(player, target, monsters, threats, np, want)
+		if ctxStep(ctx, np.x, np.y, np.z) then
+			local score, minD = Bot.retreatScore(player, target, monsters, threats, np, want, ctx)
 			if minD >= stayMin then -- nunca fica mais perto de um monstro do que já está
 				if dir >= 4 then
 					score = score - 3 -- passo na diagonal demora mais
