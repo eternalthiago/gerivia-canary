@@ -355,3 +355,30 @@ CREATE TABLE IF NOT EXISTS `gerivia_milestones` (
     INDEX `gerivia_milestones_time` (`reached_at`),
     CONSTRAINT `gerivia_milestones_player_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Pedidos da equipe pelo MCP (admin_remote.lua) e desempenho a cada minuto (server_stats.lua)
+CREATE TABLE IF NOT EXISTS `gerivia_admin_requests` (
+    `id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+    `action` enum('temple','delete','kick','ban','unban','broadcast','gold') NOT NULL,
+    `account_id` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    `player_id` int(11) NOT NULL DEFAULT 0,
+    `amount` bigint(20) NOT NULL DEFAULT 0,
+    `text` varchar(500) NOT NULL DEFAULT '',
+    `requested_by` varchar(64) NOT NULL DEFAULT '',
+    `status` enum('pending','done','failed') NOT NULL DEFAULT 'pending',
+    `message` varchar(500) NOT NULL DEFAULT '',
+    `created_at` int(11) UNSIGNED NOT NULL,
+    `done_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_admin_requests_pk` PRIMARY KEY (`id`),
+    INDEX `gerivia_admin_requests_status` (`status`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `gerivia_server_stats` (
+    `t` int(11) UNSIGNED NOT NULL,
+    `online` smallint(5) UNSIGNED NOT NULL DEFAULT 0,
+    `bots` smallint(5) UNSIGNED NOT NULL DEFAULT 0,
+    `monsters` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    `lag_avg_ms` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    `lag_max_ms` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_server_stats_pk` PRIMARY KEY (`t`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

@@ -148,5 +148,26 @@ class Containers(unittest.TestCase):
             al.sh = al_sh
 
 
+class Painel(unittest.TestCase):
+    def test_linhas_do_log(self):
+        st = {}
+        al.guardar_linhas(st, "[info] a\n[warning] lento\n[error] x\n", 1000)
+        self.assertEqual([l for _, l in st["log"]], ["[warning] lento", "[error] x"])
+        al.guardar_linhas(st, "[error] x\n[error] y\n", 1060)  # janela de 70 s repete linhas
+        self.assertEqual(len(st["log"]), 3)
+        al.guardar_linhas(st, "", 1000 + 1801)
+        self.assertEqual(len(st["log"]), 1)  # só a de 1060 sobra (30 min)
+
+    def test_resumo_sem_dados_pessoais_no_formato(self):
+        cfg = dict(al.PADRAO, discos=[tempfile.gettempdir()], backups=tempfile.mkdtemp(), releases=tempfile.mkdtemp(), servicos=[])
+        st = {"ativos": {"x": {"titulo": "Jogo lento", "desde": 5, "avisado": 9}}, "log": [[1, "[error] y"]]}
+        r = al.resumo_vm(cfg, st, 100)
+        self.assertEqual(r["alertas"], [{"titulo": "Jogo lento", "desde": 5, "avisado": True}])
+        self.assertIsNone(r["backup_horas"])
+        self.assertEqual(r["log"], [{"t": 1, "linha": "[error] y"}])
+        self.assertIn("usado_pct", r["discos"][tempfile.gettempdir()])
+        self.assertEqual(al.sql_texto("é'"), "CONVERT(X'c3a927' USING utf8mb4)")
+
+
 if __name__ == "__main__":
     unittest.main()
