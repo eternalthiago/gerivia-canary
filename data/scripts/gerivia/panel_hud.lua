@@ -946,6 +946,14 @@ function P.badges(player)
 				end
 			end
 		end
+		-- respostas novas nos chamados (selo na engrenagem > Abrir chamado; não entra no total)
+		local Sup = Gerivia.Support
+		if Sup and Sup.Config.enabled and Sup.unreadCount then
+			local n = Sup.unreadCount(player:getAccountId())
+			if n > 0 then
+				out.support = n
+			end
+		end
 	end)
 	return out
 end

@@ -505,6 +505,7 @@ Gerivia.Support = {
 	markRead = function(acc, id) supCalls[#supCalls + 1] = "read " .. id end,
 	create = function(pl, cat, subject, body, client) supCalls[#supCalls + 1] = "create " .. cat .. "/" .. client; return true, "Chamado enviado." end,
 	reply = function(pl, id, body) supCalls[#supCalls + 1] = "reply " .. id; return true, "Mensagem enviada." end,
+	unreadCount = function() return 2 end,
 }
 p = newPlayer(4)
 say(p, { a = "hello" })
@@ -522,6 +523,8 @@ sent = say(p, { a = "do", s = "support", op = "reply", id = 55, body = "Obrigado
 check("responder volta para a conversa", lastOf(sent, "result").text == "Mensagem enviada." and lastOf(sent, "screen").d.view == "ticket")
 sent = say(p, { a = "do", s = "support", op = "reply", id = "x", body = "Obrigado!" })
 check("responder sem id é recusado", lastOf(sent, "result").ok == false)
+sent = say(p, { a = "badges" })
+check("selo de respostas novas nos chamados", lastOf(sent, "badges").badges.support == 2)
 Gerivia.Support.Config.enabled = false
 sent = say(p, { a = "open", s = "support" })
 check("suporte desligado avisa", lastOf(sent, "screen").d.unavailable ~= nil)
