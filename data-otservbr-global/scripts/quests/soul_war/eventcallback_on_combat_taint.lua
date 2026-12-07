@@ -38,8 +38,9 @@ local function onPlayerAttackMonster(player, target)
 		return
 	end
 
-	-- It will only execute if the player has the second taint
-	if player:getTaintNameByNumber(2) ~= nil then
+	-- Gerivia (07/12): a zona primeiro (memória). Fora da Soul War o KV do taint não existe e cada leitura
+	-- era um SELECT no banco por golpe (~245/s com 200 bots)
+	if player:getSoulWarZoneMonster() ~= nil and player:getTaintNameByNumber(2) ~= nil then
 		local chance = math.random(1, 200)
 		local spawnPosition = player:getPosition()
 		if chance == 1 then -- 0.5% chance
@@ -57,9 +58,9 @@ local function onMonsterAttackPlayer(target, primaryValue, secondaryValue)
 		return primaryValue, secondaryValue
 	end
 
-	if targetPlayer:getTaintNameByNumber(3) ~= nil then
-		local monsterZone = targetPlayer:getSoulWarZoneMonster()
-		if monsterZone ~= nil then
+	-- Gerivia (07/12): zona antes do KV, como no taint 2
+	if targetPlayer:getSoulWarZoneMonster() ~= nil and targetPlayer:getTaintNameByNumber(3) ~= nil then
+		do
 			logger.debug("Player {} have third taint, primary value {}, secondary {}", targetPlayer:getName(), primaryValue, secondaryValue)
 			primaryValue = primaryValue + math.ceil(primaryValue * 0.15)
 			secondaryValue = secondaryValue + math.ceil(secondaryValue * 0.15)

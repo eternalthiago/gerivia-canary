@@ -238,6 +238,9 @@ function AutoSpells.teach(player, level)
 			learned[#learned + 1] = name
 		end
 	end
+	if #learned > 0 and Gerivia.Bot and Gerivia.Bot.forgetSpells then
+		Gerivia.Bot.forgetSpells(player)
+	end
 	return learned
 end
 

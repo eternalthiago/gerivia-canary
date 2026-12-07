@@ -2402,6 +2402,23 @@ lowHpTests()
 
 -- ---------- posição no combate: fora da linha de beam/onda ----------
 local function lineTests()
+-- Cache das magias aprendidas (07/12, desempenho): uma leitura por personagem, renova no nível novo e em forgetSpells.
+do
+	local B = Gerivia.Bot
+	local o = { id = 4242, level = 30 }
+	local p = newPlayer(o)
+	local calls, orig = 0, p.getInstantSpells
+	function p:getInstantSpells() calls = calls + 1; return orig(self) end
+	B.forgetSpells(p)
+	check(B.canUseSpell(p, "exura") and B.canUseSpell(p, "exura gran") and not B.canUseSpell(p, "exevo gran mas vis"), "cache: mesmas respostas")
+	check(calls == 1, "cache: uma leitura para várias magias (" .. calls .. ")")
+	o.level = 31
+	B.canUseSpell(p, "exura")
+	check(calls == 2, "cache: nível novo relê")
+	B.forgetSpells(p)
+	B.canUseSpell(p, "exura")
+	check(calls == 3, "cache: forgetSpells relê")
+end
 	local B = Gerivia.Bot
 	for _, c in ipairs(creatures) do
 		c.hp = 0
@@ -2504,6 +2521,7 @@ do
     rules[1].enabled=false;H.apply(p,'healRules',rules);p.hp=20;state.nextHealSpell=0
     B.heal(p,state,B.getSettings(p));check(p.cast[#p.cast]=='exura','regra desativada e ignorada')
     function p:getInstantSpells() return {} end
+    B.forgetSpells(p) -- a lista de magias fica 30 s em cache
     rules={{kind='spell',name='exura gran',pct=40,enabled=true},{kind='health',name='health potion',pct=60,enabled=true}}
     check(H.apply(p,'healRules',rules)==true,'configura magia sem aprendizado')
     state.nextPotion=0;local stock=p.items[266]
