@@ -1577,6 +1577,24 @@ end
 check(warned, "avisa que acabaram as runas")
 BR.stop(runer, "teste")
 dragon.hp = 0
+do
+-- 07/12: runa sem área só com X+ bichos na tela (SD gastava com 1 ou 2)
+runer.items[3155], runer.used, runer.cast = 5, {}, {}
+check(Gerivia.BotHud.apply(runer, "spellOpt", { k = "sudden death rune", min = 3 }) ~= false, "HUD aceita mínimo de bichos para runa sem área")
+check(BR.parseSpellOpts(BR.getSettings(runer).spellOpts)["sudden death rune"].min == 3, "regra da SD salva")
+local d1 = newMonster("Dragon", 101, 100)
+runer.target = d1
+BR.start(runer)
+ms = ms + 2000
+BR.tick(80, BR.active[80].session)
+check(#runer.used == 0 and runer.cast[#runer.cast] == "exori vis", "1 bicho na tela: guarda a SD e usa a magia")
+local d2, d3 = newMonster("Dragon", 102, 101), newMonster("Dragon", 103, 100)
+ms = ms + 2000
+BR.tick(80, BR.active[80].session)
+check(#runer.used == 1 and runer.used[1].id == 3155, "3 bichos na tela: usa a SD")
+BR.stop(runer, "teste")
+d1.hp, d2.hp, d3.hp = 0, 0, 0
+end
 
 -- HUD aceita só runa conhecida e usável
 check(Gerivia.BotHud.apply(runer, "attackRune", "paralyse rune") == false, "HUD recusa runa que não é de ataque")

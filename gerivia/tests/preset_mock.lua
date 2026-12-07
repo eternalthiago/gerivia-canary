@@ -290,6 +290,8 @@ local s = Bot.getSettings(druid)
 check(s.attackSpells:find("exori max frigo", 1, true) == 1, "magias gravadas")
 check(s.healRules:find("exura vita", 1, true) and s.healRules:find("exura gran", 1, true) and s.healSpell == "exura gran", "cura em camadas gravada")
 check(s.areaSpell == "exevo gran mas frigo" and s.fightMode ~= "", "área e modo gravados")
+local sdRule = Bot.parseSpellOpts(s.spellOpts)["sudden death rune"]
+check(s.attackRune == "sudden death rune" and sdRule and sdRule.min == 3, "SD do assistente já vem com 3+ bichos na tela: " .. tostring(s.spellOpts))
 local ok2 = Bot.applyPreset(druid, "dragoes", "nada")
 check(not ok2, "parte inválida recusada")
 check(Bot.preset(druid, "nao-existe") ~= nil, "hunt desconhecida cai na sugerida")

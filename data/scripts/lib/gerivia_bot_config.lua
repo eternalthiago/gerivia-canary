@@ -70,6 +70,9 @@ Gerivia.BotConfig = {
 		},
 		defaultAreaRadius = 3,
 		maxAreaMinMonsters = 8,
+		-- Runa sem área (SD, icicle...): "usar com X+ bichos na tela". O assistente da hunt já
+		-- sugere com este mínimo (07/12: SD gasta à toa com 1 ou 2 bichos).
+		presetSingleRuneMin = 3,
 		-- Padrão de "não usar com jogador na área" para magias e runas de área (cada uma pode mudar
 		-- no painel). No modo Guerra os inimigos podem ser pegos; amigos, party e guild nunca.
 		avoidPlayers = true,

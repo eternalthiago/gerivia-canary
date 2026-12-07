@@ -934,6 +934,13 @@ local function useAttackRune(player, state, s, target, others)
 	if not Bot.hpAllows(s, name, target) then
 		return false -- a runa está guardada para outra vida do alvo (ex.: finalizar)
 	end
+	-- runa sem área (SD...): só com X+ bichos na tela (regra do painel; sem regra = sempre)
+	if not Bot.hasAreaShape(name) then
+		local rule = Bot.parseSpellOpts(s.spellOpts)[name]
+		if rule and (rule.min or 1) > 1 and Bot.screenMonsters(player) < rule.min then
+			return false
+		end
+	end
 	-- runa de área (GFB, avalanche...): mínimo de monstros e nenhum jogador na área do alvo
 	local need, avoid = Bot.spellRule(s, name)
 	local aimed, _, blocker = Bot.aimAttackRune(player, name, target, others, need, avoid)
@@ -1161,6 +1168,19 @@ local function nearbyMonsters(player, radius)
 	return out
 end
 Bot.nearbyMonsters = nearbyMonsters
+
+-- Monstros na tela (mesmo andar, área de alvo do bot), sem invocações.
+function Bot.screenMonsters(player)
+	local pos, rx, ry = player:getPosition(), cfg().targetRangeX, cfg().targetRangeY
+	local n = 0
+	for _, spec in ipairs(Game.getSpectators(pos, false, false, rx, rx, ry, ry)) do
+		local sp = spec:getPosition()
+		if spec:isMonster() and sp.z == pos.z and not spec:getMaster() and spec:getHealth() > 0 then
+			n = n + 1
+		end
+	end
+	return n
+end
 
 -- Em luta: com alvo ou monstro por perto (usado para não beber poção de mana à toa).
 function Bot.inFight(player, state)

@@ -449,7 +449,9 @@ function Bot.preset(player, huntId)
 		for _, r in ipairs(runes) do
 			if not (Bot.supplyProblem and Bot.supplyProblem(player, r.key)) then
 				attackRune = r.key
-				attackLines[#attackLines + 1] = "Runa: " .. r.key .. elementNote(r)
+				local single = not (Bot.hasAreaShape and Bot.hasAreaShape(r.key))
+				local n = ((botCfg().combat or {}).presetSingleRuneMin) or 3
+				attackLines[#attackLines + 1] = "Runa: " .. r.key .. elementNote(r) .. (single and n > 1 and string.format(" com %d+ bichos na tela", n) or "")
 				break
 			end
 		end
@@ -526,6 +528,12 @@ function Bot.applyPreset(player, huntId, part)
 		local ok, e = apply(preset.attack, { "attackSpells", "areaSpell", "areaMinMonsters", "attackRune", "fightMode", "chaseMode", "lineMode" })
 		if not ok then
 			return false, e
+		end
+		-- runa sem área: o mínimo de bichos na tela vai junto (só se ainda não houver regra dela)
+		local rune = preset.attack.attackRune or ""
+		local n = ((botCfg().combat or {}).presetSingleRuneMin) or 3
+		if rune ~= "" and n > 1 and not Bot.hasAreaShape(rune) and not Bot.parseSpellOpts(Bot.getSettings(player).spellOpts)[rune] then
+			Hud.apply(player, "spellOpt", { k = rune, min = n })
 		end
 		Bot.set(player, "attackEnabled", 1)
 	end
