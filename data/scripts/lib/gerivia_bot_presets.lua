@@ -178,6 +178,12 @@ Gerivia.BotPresets = {
 	-- Assistente da hunt (06/12): quanto repor quando a poção/runa usada não está na reposição,
 	-- e a folga de mana acima do que a cura + um ataque gastam.
 	refillDefault = 100,
+	-- quanto repor de cada poção/runa pelo nível (07/12: nível 8 recebia 100 health potions);
+	-- e no máximo refillBudgetPct% do gold (banco + mochila) e refillCapPct% do cap livre no total.
+	refillByLevel = { { 20, 15 }, { 50, 40 }, { 100, 70 } }, -- { nível abaixo de, quantidade }; acima: refillDefault
+	refillBudgetPct = 40,
+	refillCapPct = 50,
+	refillMin = 5,
 	-- Hunt com beam/onda: estas vocações ficam na diagonal do alvo (lineMode "always");
 	-- as outras só saem da linha ("beam"). 1 sorcerer, 2 druid, 3 paladin.
 	diagonalVocations = { [1] = true, [2] = true, [3] = true },

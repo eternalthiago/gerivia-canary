@@ -162,6 +162,9 @@ local function newChar(base, level, ml, vip)
 	function p:isPremium() return vip end
 	function p:isVip() return vip end
 	function p:getMaxMana() return 1000 end
+	function p:getBankBalance() return p.bank or 1000000 end
+	function p:getMoney() return p.money or 0 end
+	function p:getFreeCapacity() return (p.capOz or 5000) * 100 end
 	function p:kv() return store end
 	function p:getVocation()
 		return { getName = function() return VOC[base][1] end, getBaseId = function() return base end, getId = function() return base end }
@@ -462,6 +465,18 @@ local free = newChar(1, 120, 70, false)
 Hud.apply(free, "healRules", { { kind = "health", name = "health potion", pct = 50, enabled = true } })
 local fc = checkOf(Bot.presetChecks(free), "refill")
 check(fc and ((fc.fix == "refill") == (Hud.tradeAllowed(free) == true)) and (fc.fix or fc.text:find("VIP", 1, true)), "assistente: sem reposição liberada só avisa (VIP); com tradeForAll oferece corrigir")
+
+-- 6e. reposição pelo nível (07/12): nível 8 com pouco gold não compra 100 poções
+local n8 = newChar(1, 8, 0, true)
+n8.bank, n8.capOz = 1000, 400
+Hud.apply(n8, "healRules", { { kind = "health", name = "health potion", pct = 50, enabled = true }, { kind = "mana", name = "mana potion", pct = 40, enabled = true } })
+check(Bot.presetFix(n8, "refill"), "reposição nível 8: corrige")
+local t8 = Bot.refillTargets(Bot.getSettings(n8))
+check((t8["health potion"] or 0) >= 5 and (t8["health potion"] or 0) <= 15 and (t8["mana potion"] or 0) <= 15, "reposição nível 8: entre 5 e 15 de cada: " .. tostring(t8["health potion"]) .. "/" .. tostring(t8["mana potion"]))
+local n150 = newChar(1, 150, 80, true)
+Hud.apply(n150, "healRules", { { kind = "mana", name = "great mana potion", pct = 40, enabled = true } })
+Bot.presetFix(n150, "refill")
+check((Bot.refillTargets(Bot.getSettings(n150))["great mana potion"] or 0) == 100, "reposição nível 150 com gold: 100")
 
 -- 6d. posição (06/12): dragões soltam onda -> mago na diagonal, knight sai da linha
 local pd = Bot.preset(newChar(1, 120, 70, true), "dragoes")

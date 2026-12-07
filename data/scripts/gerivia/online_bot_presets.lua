@@ -622,7 +622,7 @@ function Bot.presetChecks(player)
 	if #missing > 0 then
 		local list = table.concat(missing, ", ")
 		if vip then
-			out[#out + 1] = { kind = "refill", fix = "refill", label = "Repor automaticamente",
+			out[#out + 1] = { kind = "refill", fix = "refill", label = "Repor automaticamente (pelo seu nível)",
 				text = string.format("Fora da reposição automática: %s. Quando acabar, o bot volta para a cidade.", list) }
 		else
 			out[#out + 1] = { kind = "refill",
@@ -656,10 +656,39 @@ function Bot.presetFix(player, fix)
 	if fix == "refill" then
 		local targets = Bot.refillTargets(s)
 		local maxQ = ((botCfg().vip or {}).maxRefillPerItem) or 500
-		for _, name in ipairs(usedSupplies(s)) do
-			if (targets[name] or 0) <= 0 then
-				targets[name] = math.min(maxQ, P().refillDefault or 100)
+		local prices = ((botCfg().vip or {}).supplyPrices) or {}
+		local p = P()
+		-- quantidade pelo nível
+		local base = p.refillDefault or 100
+		for _, tier in ipairs(p.refillByLevel or {}) do
+			if player:getLevel() < tier[1] then
+				base = tier[2]
+				break
 			end
+		end
+		local fresh = {}
+		for _, name in ipairs(usedSupplies(s)) do
+			if (targets[name] or 0) <= 0 and prices[name] then
+				fresh[#fresh + 1] = name
+			end
+		end
+		-- e o que cabe no bolso e no cap: divide o orçamento entre os itens novos
+		local gold = 0
+		pcall(function() gold = (player:getBankBalance() or 0) + (player:getMoney() or 0) end)
+		local freeCap = (player.getFreeCapacity and player:getFreeCapacity() or 0) / 100
+		if freeCap <= 0 then freeCap = 1e9 end -- sem informação de cap: não limita
+		for _, name in ipairs(fresh) do
+			local q = base
+			local price = prices[name] or 0
+			if price > 0 then
+				q = math.min(q, math.floor(gold * (p.refillBudgetPct or 40) / 100 / #fresh / price))
+			end
+			local it = ItemType(name)
+			local w = it and it.getWeight and (it:getWeight() / 100) or 0
+			if w > 0 then
+				q = math.min(q, math.floor(freeCap * (p.refillCapPct or 50) / 100 / #fresh / w))
+			end
+			targets[name] = math.min(maxQ, math.max(p.refillMin or 5, q))
 		end
 		local list = {}
 		for name, qty in pairs(targets) do
