@@ -991,6 +991,22 @@ say({ a = "private_choose", id = { "x" } })
 check(lastHud("error").text == "Hunt desconhecida.", "respawn privado: id que não é texto recusado")
 say({ a = "private_choose", id = "rotworms" })
 check(lastHud("error").action == "private_choose", "respawn privado: sem VIP recusado")
+-- assistente (07/12): "Entrar" com start liga o bot só se a escolha deu certo
+do
+	local PH, B = Gerivia.PrivateHunt, Gerivia.Bot
+	local realChoose, realStart, started = PH.chooseWith, B.start, 0
+	B.start = function() started = started + 1; return true end
+	PH.chooseWith = function() return false, "Hunt desconhecida." end
+	say({ a = "private_choose", id = "rotworms", difficulty = "media", start = true })
+	check(started == 0, "entrar: escolha recusada não liga o bot")
+	PH.chooseWith = function() return true end
+	say({ a = "private_choose", id = "rotworms", difficulty = "media" })
+	check(started == 0, "entrar: sem start não liga o bot")
+	say({ a = "private_choose", id = "rotworms", difficulty = "media", start = true })
+	check(started == 1, "entrar: com start liga o bot depois da escolha")
+	PH.chooseWith, B.start = realChoose, realStart
+end
+tick()
 tick() -- outro segundo: o limite de 15 mensagens por segundo do HUD não atrapalha os testes seguintes
 say({ a = "set", k = "healAt", v = 70 })
 check(Gerivia.Bot.getSettings(h).healAt == 70 and lastHud("state").settings.healAt == 70, "HUD muda % de cura")
