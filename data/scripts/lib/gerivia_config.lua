@@ -71,7 +71,6 @@ Gerivia.Config = {
 		pollSeconds = 5, -- de quanto em quanto tempo lê os pedidos do app
 		maxPerTick = 30, -- pedidos atendidos por rodada
 		expireSeconds = 120, -- pedido pendente mais velho que isso é recusado
-		-- ligar o bot pelo app: só com o personagem já no jogo (decisão de 07/12/2026)
-		startNeedsOnline = true,
+		-- ligar o bot pelo app só com o personagem já no jogo (07/12/2026)
 	},
 }
