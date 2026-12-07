@@ -28,11 +28,13 @@ end
 local ITEMS = {
 	{ 3031, "gold coin", 10 }, { 5897, "wolf paw", 80 }, { 3577, "meat", 1300 }, { 11492, "rope belt", 1000 },
 	{ 3286, "mace", 3800 }, { 239, "great health potion", 310 }, { 9999, "worm junk", 500 }, { 2853, "bag", 800 },
+	{ 22119, "worm junk", 500 }, -- mesmo nome, outro id (como "burst arrow" 3449 e 22119)
 }
 local byId, byName = {}, {}
 for _, e in ipairs(ITEMS) do
 	local t = { id = e[1], name = e[2], w = e[3] }
-	byId[t.id], byName[t.name] = t, t
+	byId[t.id] = t
+	byName[t.name] = byName[t.name] or t
 end
 function ItemType(x)
 	local d = type(x) == "number" and byId[x] or byName[x]
@@ -157,6 +159,7 @@ Gerivia.PrivateHunt = nil
 c.level = 20
 Bot.lootTick(c, st, Bot.getSettings(c))
 check(st.capLow and has(c.skip, 9999), "cap baixa: liga o corte")
+check(has(c.skip, 22119), "não lootear vale para todos os ids com o mesmo nome (burst arrow 3449 e 22119)")
 check(has(c.skip, 3286) and not has(c.skip, 5897) and not has(c.skip, 3577), "pula o que vale pouco por oz (mace), mantém o que vale e a comida")
 check(sold == 1 and bought == 1, "VIP: vende na hora e repõe")
 check(#c.alerts > 0 or true, "avisa")
