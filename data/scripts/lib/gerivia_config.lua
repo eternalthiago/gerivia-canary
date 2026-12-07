@@ -73,4 +73,21 @@ Gerivia.Config = {
 		expireSeconds = 120, -- pedido pendente mais velho que isso é recusado
 		-- ligar o bot pelo app só com o personagem já no jogo (07/12/2026)
 	},
+
+	-- Pedidos da equipe pelo MCP do site (admin_remote.lua): templo, apagar, expulsar, banir, aviso, ouro
+	admin = {
+		enabled = true,
+		pollSeconds = 5,
+		maxPerTick = 20,
+		expireSeconds = 120,
+		maxGold = 1000000, -- ouro por pedido (compensação)
+		maxText = 200, -- aviso no jogo
+	},
+
+	-- Desempenho para o MCP (server_stats.lua): online, bots e atraso do jogo a cada minuto
+	stats = {
+		enabled = true,
+		seconds = 60,
+		keepDays = 30,
+	},
 }

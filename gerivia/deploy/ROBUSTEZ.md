@@ -76,6 +76,10 @@ A cada minuto `alertas.py` confere a VM e avisa no Telegram da equipe (o mesmo b
 - disco acima de 85%, memória com menos de 8% livre, último backup do banco com mais de 26 h;
 - serviço `gerivia-*` com falha; publicação que não subiu (voltou sozinha) ou falhou.
 
+A cada rodada grava também um resumo em `vm_status` (banco do site): alertas ativos, disco, memória, backup,
+serviços, última publicação e as últimas linhas de aviso/erro do jogo (30 min). É o que a ferramenta `vm_estado` do
+MCP mostra, sem SSH. Conferir: `sudo python3 /data/gerivia/scripts/alertas.py --simular --painel`.
+
 Cada problema avisa uma vez (🔴), lembra a cada 30 min enquanto durar (🟠) e manda ✅ quando some. Durante uma
 publicação não confere containers, HTTP nem lentidão. Nada de dado de jogador vai para o Telegram.
 

@@ -14,9 +14,12 @@ site.env):
 Cada problema avisa uma vez, repete a cada `repetir_min` enquanto durar e manda "resolvido" quando some.
 Durante uma publicação (deploy.lock) não confere containers, HTTP nem lentidão: quem cuida é o gerivia-deploy.
 Nenhum dado de jogador vai para o Telegram: só nomes de containers, números e horários.
+A cada rodada grava também um resumo em vm_status, no banco do site (ferramenta vm_estado do MCP), com
+as últimas linhas de aviso/erro do log do jogo (30 min).
 
   alertas.py            uma rodada (o timer)
   alertas.py --simular  uma rodada sem mandar nada nem gravar o estado (mostra o que mandaria)
+  alertas.py --simular --painel  idem, e mostra o resumo que vai para o MCP do site (vm_status)
   alertas.py --teste    manda uma mensagem de teste
 
 Configuração opcional: /data/gerivia/alertas.json (as chaves de PADRAO). Desligar: crie /data/gerivia/alertas.off.
@@ -58,6 +61,7 @@ PADRAO = {
     "erros_por_min": 30,
     "repetir_min": 30,
     "max_mensagens": 8,
+    "deploy_config": "/data/gerivia/deploy/config.json",  # seção "db": como falar com o banco do site
 }
 
 
@@ -198,10 +202,23 @@ def conf_containers(cfg, estado):
     return out
 
 
-def conf_log_jogo(cfg):
+def guardar_linhas(estado, txt, agora, maximo=60, idade=1800):
+    """Últimas linhas de aviso/erro do jogo (30 min) para o MCP do site ver sem SSH."""
+    linhas = [x for x in (estado.get("log") or []) if agora - x[0] <= idade]
+    vistas = {x[1] for x in linhas}
+    for l in txt.splitlines():
+        if ("[warning]" in l or "[error]" in l or "[critical]" in l) and l[:300] not in vistas:
+            linhas.append([int(agora), l[:300]])
+            vistas.add(l[:300])
+    estado["log"] = linhas[-maximo:]
+
+
+def conf_log_jogo(cfg, estado=None, agora=0):
     rc, txt = sh(["docker", "logs", "--since", "70s", cfg["jogo"]])
     if rc != 0:
         return []
+    if estado is not None:
+        guardar_linhas(estado, txt, agora)
     out = []
     lento, erros = contar_log(txt)
     if lento:
@@ -375,7 +392,7 @@ def rodada(cfg, estado, agora):
     ocupado = publicando(cfg)
     if not ocupado:
         probs += conf_containers(cfg, estado)
-        probs += conf_log_jogo(cfg)
+        probs += conf_log_jogo(cfg, estado, agora)
         probs += conf_http(cfg)
     else:
         # publicação: mantém os problemas dessas conferências como estavam (sem "resolvido" falso)
@@ -394,6 +411,79 @@ def rodada(cfg, estado, agora):
     probs += conf_vigia(cfg, estado)
     msgs, novo = decidir(probs, estado, agora, cfg["repetir_min"])
     return juntar(msgs, cfg["max_mensagens"]), novo
+
+
+# Estado para o MCP do site ------------------------------------------------------------------
+
+def resumo_vm(cfg, estado, agora):
+    """O que o MCP mostra em vm_estado (gravado em vm_status no banco do site)."""
+    discos = {}
+    for d in cfg["discos"]:
+        try:
+            u = shutil.disk_usage(d)
+            discos[d] = {"usado_pct": round(u.used * 100 / u.total), "livre_gb": u.free // 2**30}
+        except OSError:
+            pass
+    mem = None
+    try:
+        m = ler_env(open("/proc/meminfo").read().replace(":", "="))
+        mem = int(m["MemAvailable"].split()[0]) * 100 // int(m["MemTotal"].split()[0])
+    except (OSError, KeyError, ValueError):
+        pass
+    backups = glob.glob(os.path.join(cfg["backups"], "*.sql.gz"))
+    servicos = {}
+    for s in cfg["servicos"]:
+        _, txt = sh(["systemctl", "is-failed", s + ".service"])
+        servicos[s] = txt.strip() or "?"
+    publicacao = None
+    pastas = sorted(glob.glob(os.path.join(cfg["releases"], "deploy-*")))
+    if pastas:
+        try:
+            i = json.load(open(os.path.join(pastas[-1], "info.json")))
+            publicacao = {"parte": i.get("component"), "commit": (i.get("to_commit") or "")[:9], "resultado": i.get("result"),
+                          "fim": i.get("finished"), "fora_do_ar_s": i.get("downtime_s")}
+        except (OSError, ValueError):
+            pass
+    try:
+        carga = os.getloadavg()[0]
+    except OSError:
+        carga = None
+    return {
+        "atualizado": int(agora),
+        "alertas": [{"titulo": a.get("titulo"), "desde": int(a.get("desde", 0)), "avisado": a.get("avisado") is not None}
+                    for a in (estado.get("ativos") or {}).values()],
+        "discos": discos, "memoria_livre_pct": mem, "carga_1min": carga,
+        "backup_horas": round((agora - max(os.path.getmtime(b) for b in backups)) / 3600, 1) if backups else None,
+        "servicos": servicos, "ultima_publicacao": publicacao,
+        "log": [{"t": t, "linha": l} for t, l in (estado.get("log") or [])],
+    }
+
+
+def sql_texto(v):
+    b = str(v).encode("utf-8")
+    return "''" if not b else f"CONVERT(X'{b.hex()}' USING utf8mb4)"
+
+
+def gravar_painel(cfg, dados):
+    """Grava em vm_status (banco do site) pelo docker exec, como o gerivia-deploy. Sem a tabela, não faz nada."""
+    try:
+        db = json.load(open(cfg["deploy_config"])).get("db") or {}
+        pw = ler_env(open(db["env_file"]).read()).get(db.get("password_var", "MARIADB_ROOT_PASSWORD"))
+    except (OSError, ValueError, KeyError):
+        return False
+    if not pw:
+        return False
+    texto = json.dumps(dados, ensure_ascii=False)[:60000]
+    sql = (f"INSERT INTO vm_status (id, updated_at, data) VALUES (1, {int(dados['atualizado'])}, {sql_texto(texto)}) "
+           f"ON DUPLICATE KEY UPDATE updated_at = VALUES(updated_at), data = VALUES(data);")
+    env = dict(os.environ, MYSQL_PWD=pw)
+    try:
+        p = subprocess.run(["docker", "exec", "-i", "-e", "MYSQL_PWD", db.get("container", "gerivia-db"), "mariadb",
+                            "-u" + db.get("user", "root"), "--default-character-set=utf8mb4", db.get("database", "gerivia_portal")],
+                           input=sql.encode(), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env, timeout=30)
+        return p.returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def main(argv):
@@ -416,7 +506,10 @@ def main(argv):
         for m in msgs:
             print(m)
         print(f"{hora} {len(msgs)} mensagem(ns); ativos: {', '.join(novo.get('ativos', {})) or 'nenhum'}")
+        if "--painel" in argv:
+            print(json.dumps(resumo_vm(cfg, novo, agora), ensure_ascii=False)[:2000])
         return 0
+    gravar_painel(cfg, resumo_vm(cfg, novo, agora))
     enviadas = 0
     for m in msgs:
         try:
