@@ -520,6 +520,7 @@ Gerivia.BotConfig.unlimitedOnline = false -- retain coverage of the legacy optio
 dofile(root .. "/lib/gerivia_private_hunt_config.lua")
 dofile(root .. "/gerivia/attack_aim.lua")
 dofile(root .. "/gerivia/online_bot.lua")
+dofile(root .. "/gerivia/online_bot_stats.lua")
 dofile(root .. "/gerivia/online_bot_hud.lua")
 dofile(root .. "/gerivia/online_bot_war.lua")
 dofile(root .. "/gerivia/private_hunt.lua")
@@ -2507,6 +2508,16 @@ do
     k.hp=200;k.mana=500;local ks=k.items[266];local kst={nextHealSpell=0,nextPotion=0,potionsUsed=0,lastAlert={}}
     B.heal(k,kst,B.getSettings(k));check(k.items[266]==ks-1,'knight: vida 20% continua bebendo poção primeiro')
     check(B.spellHealVocation(p) and not B.spellHealVocation(k),'só sorcerer/druid seguem a regra do mago')
+end
+-- Lucro da hunt (07/12): o painel recebe o loot que caiu (com moedas) menos o gasto
+do
+	local B,H=Gerivia.Bot,Gerivia.BotHud
+	local p=newPlayer({id=194,level=80})
+	B.active[p:getId()]={startedAt=os.time()-3600,startXp=p:getExperience(),kills=10,lootValue=0,suppliesSpent=0,potionsUsed=5,lootDropped=12000,supplyCost=2000}
+	local st=H.status(p)
+	check(st.lootDropped==12000 and st.supplyCost==2000 and st.profit==10000,'lucro: loot que caiu menos supplies usados: '..tostring(st.profit))
+	check(st.profitPerHour>=9900 and st.profitPerHour<=10000,'lucro por hora: '..tostring(st.profitPerHour))
+	B.active[p:getId()]=nil
 end
 -- Modo seguro e "exhausted" (07/12)
 do

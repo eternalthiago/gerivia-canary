@@ -11,6 +11,27 @@
 Gerivia = Gerivia or {}
 
 Gerivia.IdleAreas = {
+	-- 07/12: desde que os Rotworms foram para o nível 20 não havia área abaixo do 15; novatos
+	-- (8 a 14) ficavam sem hunt idle e recebiam tasks no Labirinto dos Minotauros (nível 15).
+	{
+		id = "trolls",
+		name = "Pântano dos Swamp Trolls",
+		recLevel = 10,
+		recGear = 5,
+		minLevel = 8,
+		creatures = { "Swamp Troll" },
+		killsPerHour = 300,
+		xpPerKill = 25,
+		goldMin = 0,
+		goldMax = 5,
+		suppliesPerHour = 15,
+		loot = {
+			{ name = "spear", chance = 0.13, min = 1, max = 1, value = 3 },
+			{ name = "leather boots", chance = 0.095, min = 1, max = 1, value = 2 },
+			{ name = "swamp grass", chance = 0.031, min = 1, max = 1, value = 20 },
+			{ name = "troll green", chance = 0.012, min = 1, max = 1, value = 25 },
+		},
+	},
 	{
 		id = "trigal",
 		name = "Caverna dos Rotworms",

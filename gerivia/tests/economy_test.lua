@@ -62,7 +62,10 @@ check(total == 33000, "tutorial soma 33.000: " .. total)
 -- conquistas: gold pela pontuação
 local byPoints = { [5] = 10000, [10] = 25000, [15] = 50000, [20] = 75000, [25] = 100000, [30] = 200000, [40] = 400000, [50] = 1000000 }
 for _, a in ipairs(Gerivia.Achievements.List or {}) do
+	-- marcos de nível (07/12) pagam baú e boost no lugar de gold
+	if a.category ~= "marco" then
 	check(a.rewardGold == byPoints[a.points], "conquista " .. a.id .. " paga pela pontuação")
+	end
 end
 
 -- torneio: gold do pódio
