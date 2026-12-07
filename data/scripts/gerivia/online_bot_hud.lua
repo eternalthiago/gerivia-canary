@@ -351,6 +351,17 @@ local function options(player)
 			table.sort(out)
 			return out
 		end)(),
+		-- runas sem área: o painel mostra "x+ bichos na tela" (sem a opção de jogador)
+		screenKeys = (function()
+			local out = {}
+			for _, name in ipairs(cfg().attackRunes or {}) do
+				if not Bot.hasAreaShape(name) then
+					out[#out + 1] = name
+				end
+			end
+			table.sort(out)
+			return out
+		end)(),
 		avoidPlayersDefault = combatCfg().avoidPlayers ~= false,
 		trainSpells = knownSpells(player, nil),
 		trainManaUnits = { "percent", "points" },
@@ -440,7 +451,7 @@ local function settings(player)
 			keys[#keys + 1] = s.areaSpell
 			keys[#keys + 1] = s.attackRune
 			for _, k in ipairs(keys) do
-				if k ~= "" and not seen[k] and Bot.hasAreaShape(k) then
+				if k ~= "" and not seen[k] and (Bot.hasAreaShape(k) or Bot.isAttackRune(k)) then
 					seen[k] = true
 					local minimum, avoid = Bot.spellRule(s, k)
 					out[#out + 1] = { k = k, min = minimum, avoid = avoid }
@@ -833,7 +844,7 @@ function Hud.apply(player, key, value)
 			return false, "Valor inválido."
 		end
 		local k = value.k:lower()
-		if not Bot.hasAreaShape(k) or not (Bot.isAttackRune(k) or Bot.configurableSpell(k, 1)) then
+		if not Bot.isAttackRune(k) and not (Bot.hasAreaShape(k) and Bot.configurableSpell(k, 1)) then
 			return false, "Essa magia não tem área."
 		end
 		local s = Bot.getSettings(player)
