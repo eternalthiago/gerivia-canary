@@ -438,7 +438,7 @@ local SPELL_GROUPS = {
 -- exori vis é de outra vocação (aprendida, mas o jogador não consegue usar); exori gran mas é premium.
 local SPELL_VOCATIONS = { ["exori vis"] = { "Sorcerer", "Master Sorcerer" }, ["exori"] = { "Knight", "Elite Knight" } }
 local SPELL_PREMIUM = { ["exori gran mas"] = true }
-local SPELL_MANA = { ["exura gran"] = 70 }
+local SPELL_MANA = { ["exura gran"] = 70, ["exori vis"] = 20 }
 function Spell(words)
 	if not SPELL_GROUPS[words] then
 		return nil
@@ -2477,6 +2477,42 @@ do
     k.hp=200;k.mana=500;local ks=k.items[266];local kst={nextHealSpell=0,nextPotion=0,potionsUsed=0,lastAlert={}}
     B.heal(k,kst,B.getSettings(k));check(k.items[266]==ks-1,'knight: vida 20% continua bebendo poção primeiro')
     check(B.spellHealVocation(p) and not B.spellHealVocation(k),'só sorcerer/druid seguem a regra do mago')
+end
+-- Modo seguro e "exhausted" (07/12)
+do
+    local B,H=Gerivia.Bot,Gerivia.BotHud
+    CONDITION_SPELLCOOLDOWN = CONDITION_SPELLCOOLDOWN or 47
+    CONDITION_SPELLGROUPCOOLDOWN = CONDITION_SPELLGROUPCOOLDOWN or 48
+    local p=newPlayer({id=195,level=80,magicLevel=20,vocationName="Sorcerer",vocationBase=1})
+    H.apply(p,'healRules',{{kind='spell',name='exura gran',pct=60,enabled=true}})
+    local s=B.getSettings(p)
+    check(s.safeHp==50,'modo seguro: padrão 50%')
+    p.hp,p.maxhp=400,1000
+    check(B.safeHold(p,s),'modo seguro: com 40% de vida não ataca')
+    p.hp=800
+    check(not B.safeHold(p,s),'modo seguro: com 80% ataca')
+    H.apply(p,'safeHp',0)
+    check(not B.safeHold(p,B.getSettings(p)) or false,'modo seguro: 0 desliga')
+    p.hp=400
+    check(not B.safeHold(p,B.getSettings(p)),'modo seguro desligado: ataca mesmo com vida baixa')
+    p.mana=80
+    check(not B.attackKeepsHealMana(p,B.getSettings(p),'exori vis'),'reserva: 80 de mana - 20 deixa menos que os 70 da exura gran')
+    p.mana=200
+    check(B.attackKeepsHealMana(p,B.getSettings(p),'exori vis'),'reserva: com 200 de mana ataca')
+    local realMax=p.getMaxMana
+    function p:getMaxMana() return 60 end
+    p.mana=50
+    check(B.attackKeepsHealMana(p,B.getSettings(p),'exori vis'),'reserva: cura que custa mais que a mana máxima não trava o ataque')
+    p.getMaxMana=realMax
+    p.mana=200
+    function p:hasCondition(t,sub) return t==CONDITION_SPELLGROUPCOOLDOWN and sub==1 end
+    check(not B.spellReady(p,'exori vis'),'exhausted: grupo de ataque em recarga não lança')
+    check(B.spellReady(p,'exura gran'),'exhausted: a cura (outro grupo) continua pronta')
+    local before=#p.cast
+    check(not B.cast(p,'exori vis') and #p.cast==before,'exhausted: Bot.cast não chama o servidor em recarga')
+    p.hasCondition=nil
+    p.mana=10
+    check(not B.spellReady(p,'exura gran'),'sem mana suficiente: não tenta')
 end
 -- Economia de pocao (05/12): magia antes da pocao com vida acima da emergencia; mana fora de luta.
 do
