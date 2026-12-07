@@ -141,7 +141,7 @@ end
 function Bot.aimAttackSpell(player, words, target, others, minimum, avoidPlayers)
 	local mask = profiles[words] and maskFor(words)
 	if not mask then
-		local spell = Spell(words)
+		local spell = (Gerivia.Bot and Gerivia.Bot.spell or Spell)(words) -- cache (07/12)
 		if spell and spell.needDirection and spell:needDirection() then return false, 0 end
 		return true, nil -- Targeted spells retain native range/target checks.
 	end

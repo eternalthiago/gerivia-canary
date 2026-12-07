@@ -241,6 +241,26 @@ function parseRoute(str)
 end
 Bot.parseRoute = parseRoute
 
+-- Objeto da magia por palavras (07/12, teste de carga): Spell("exura") procura em todas as magias do
+-- jogo, por palavras e por nome; chamado várias vezes por passo de cada bot, era ~18% do núcleo principal
+-- com 400 bots. As magias não mudam com o jogo rodando; o cache esvazia a cada 10 min por segurança.
+local spellObjects, spellObjectsAt = {}, 0
+function Bot.spell(words)
+	if type(words) ~= "string" or words == "" then
+		return nil
+	end
+	local t = os.time()
+	if t - spellObjectsAt > 600 then
+		spellObjects, spellObjectsAt = {}, t
+	end
+	local v = spellObjects[words]
+	if v == nil then
+		v = Spell(words) or false
+		spellObjects[words] = v
+	end
+	return v or nil
+end
+
 -- Magias aprendidas por personagem (07/12, teste de carga): player:getInstantSpells() percorre todas as
 -- magias do jogo e monta uma tabela nova; chamado várias vezes por passo de cada bot, era ~30% do núcleo
 -- principal do jogo com 100 bots. Guarda as palavras por SPELL_CACHE_SECONDS ou até o nível mudar;
@@ -282,7 +302,7 @@ end
 -- premium, só com conta premium/VIP (senão o bot tentaria e falharia sempre).
 function Bot.canUseSpell(player, words, knownWords)
 	local known = (knownWords or Bot.knownSpellWords(player))[words] or false
-	local spell = known and Spell(words)
+	local spell = known and Bot.spell(words)
 	if not spell then
 		return false
 	end
@@ -312,7 +332,7 @@ end
 -- tentava a cada segundo e o jogador via "You are exhausted." / "not enough mana" sem parar.
 function Bot.spellReady(player, words)
 	local base = tostring(words or ""):match('^([^"]-)%s*"') or tostring(words or "")
-	local spell = base ~= "" and Spell(base)
+	local spell = base ~= "" and Bot.spell(base)
 	if not spell then
 		return true -- desconhecida: deixa o servidor decidir
 	end
@@ -386,7 +406,7 @@ end
 function Bot.computeHealManaReserve(player, s)
 	local reserve = 0
 	local function add(words)
-		local spell = words and words ~= "" and Spell(words)
+		local spell = words and words ~= "" and Bot.spell(words)
 		local ok, cost = pcall(function() return spell and spell.mana and spell:mana() or 0 end)
 		-- cura que custa mais que a mana máxima nunca sai: não segura o ataque por ela
 		local maxMana = player.getMaxMana and player:getMaxMana() or math.huge
@@ -410,7 +430,7 @@ end
 
 -- Magia de ataque que deixaria o personagem sem mana para curar: não lança.
 function Bot.attackKeepsHealMana(player, s, words)
-	local spell = Spell(words)
+	local spell = Bot.spell(words)
 	local ok, cost = pcall(function() return spell and spell.mana and spell:mana() or 0 end)
 	cost = ok and tonumber(cost) or 0
 	if cost <= 0 or not player.getMana then return true end
@@ -421,7 +441,7 @@ end
 -- Execution still checks the character's actual spell/item requirements.
 function Bot.configurableSpell(words, group)
     if type(words) ~= "string" or #words > 100 then return false end
-    local spell = Spell(words)
+    local spell = Bot.spell(words)
     return spell and (group==nil or spell:group() == group) or false
 end
 
@@ -711,7 +731,7 @@ function Bot.hasManaForHealSpell(player, words)
 	local list = type(words) == "table" and words or { words }
 	for _, w in ipairs(list) do
 		if w ~= "" and Bot.canUseSpell(player, w) then
-			local spell = Spell(w)
+			local spell = Bot.spell(w)
 			local cost = spell and spell.mana and spell:mana() or 0
 			if player:getMana() >= (tonumber(cost) or 0) then
 				return true
