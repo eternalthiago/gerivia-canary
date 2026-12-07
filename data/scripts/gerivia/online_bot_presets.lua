@@ -196,6 +196,44 @@ local function elementNote(r)
 	return string.format(" (%s %s%d%%)", ELEMENT_PT[r.el] or r.el, diff > 0 and "+" or "", diff)
 end
 
+-- Munição (07/12): a de mais dano (ataque físico + elemento, pelo que os monstros da hunt
+-- resistem) entre as que servem para a arma na mão e o nível. Empate: a mais barata.
+local ELEMENT_BY_COMBAT
+local function elementOf(combat)
+	if not ELEMENT_BY_COMBAT then
+		ELEMENT_BY_COMBAT = {}
+		for el, c in pairs(ELEMENTS) do
+			if _G[c] then
+				ELEMENT_BY_COMBAT[_G[c]] = el
+			end
+		end
+	end
+	return ELEMENT_BY_COMBAT[combat]
+end
+
+function Bot.presetAmmo(player, monsters)
+	local want, weapon = Bot.ammoWeapon(player)
+	local best
+	for _, e in ipairs(Bot.usableSupplies(player, "ammo")) do
+		if not e.presetSkip and Bot.ammoFits(e.item, want) then
+			local t = ItemType(e.item)
+			local f = elementFactor(monsters, "physical")
+			local r = { key = e.item, el = "physical", factor = f, price = e.price or 0 }
+			r.score = (tonumber(t.getAttack and t:getAttack()) or 0) * f
+			local elDmg = tonumber(t.getElementDamage and t:getElementDamage()) or 0
+			local el = elDmg > 0 and elementOf(t:getElementType())
+			if el then
+				r.el, r.factor = el, elementFactor(monsters, el)
+				r.score = r.score + elDmg * r.factor
+			end
+			if not best or r.score > best.score or (r.score == best.score and r.price < best.price) then
+				best = r
+			end
+		end
+	end
+	return best, weapon, want
+end
+
 -- Cura calculada ----------------------------------------------------------------------------
 
 -- Dano dos monstros a cada 2 s: médio (chance x média de cada ataque) e de um turno ruim
@@ -456,6 +494,15 @@ function Bot.preset(player, huntId)
 			end
 		end
 	end
+	local ammo = ""
+	if (p.ammoVocations or {})[voc] then
+		local a, weapon = Bot.presetAmmo(player, hunt.monsters)
+		if a then
+			ammo = a.key
+			attackLines[#attackLines + 1] = string.format("Munição: %s%s (%s; vai para a reposição)", a.key, elementNote(a),
+				weapon and ("para o seu " .. weapon) or "de arremesso")
+		end
+	end
 	local fightMode = hard and "balanced" or "offensive"
 	attackLines[#attackLines + 1] = "Modo " .. (hard and "balanceado" or "ofensivo") .. ", movimento automático pela vocação"
 	-- Posição (06/12): monstro da hunt que solta beam/onda -> sai da linha; quem luta de longe
@@ -482,6 +529,7 @@ function Bot.preset(player, huntId)
 		fightMode = fightMode,
 		chaseMode = "auto",
 		lineMode = lineMode,
+		ammo = ammo,
 	}
 
 	return {
@@ -536,6 +584,9 @@ function Bot.applyPreset(player, huntId, part)
 			Hud.apply(player, "spellOpt", { k = rune, min = n })
 		end
 		Bot.set(player, "attackEnabled", 1)
+		if (preset.attack.ammo or "") ~= "" then
+			Bot.presetAmmoRefill(player, preset.attack.ammo)
+		end
 	end
 	return true, preset
 end
@@ -552,7 +603,7 @@ local function spellMana(words)
 	return m or 0, sp
 end
 
-local function usedSupplies(s)
+local function usedSupplies(s, player)
 	local out, seen = {}, {}
 	local function add(name)
 		if name and name ~= "" and not seen[name] then
@@ -573,6 +624,19 @@ local function usedSupplies(s)
 	end
 	if (tonumber(s.attackEnabled) or 1) ~= 0 then
 		add(s.attackRune)
+	end
+	-- munição equipada do paladino (spear na mão, flecha/bolt no slot de munição)
+	if player and (P().ammoVocations or {})[vocationBase(player)] then
+		local prices = ((botCfg().vip or {}).supplyPrices) or {}
+		local want = Bot.ammoWeapon(player)
+		for _, slot in ipairs({ CONST_SLOT_LEFT, CONST_SLOT_RIGHT, CONST_SLOT_AMMO }) do
+			local item = player:getSlotItem(slot)
+			local t = item and ItemType(item:getId())
+			local name = t and t.getName and t:getName():lower()
+			if name and prices[name] and Bot.ammoFits(name, want) then
+				add(name)
+			end
+		end
 	end
 	return out
 end
@@ -622,7 +686,7 @@ function Bot.presetChecks(player)
 	local targets = Bot.refillTargets(s)
 	local prices = ((botCfg().vip or {}).supplyPrices) or {}
 	local missing = {}
-	for _, name in ipairs(usedSupplies(s)) do
+	for _, name in ipairs(usedSupplies(s, player)) do
 		if (targets[name] or 0) <= 0 and prices[name] then
 			missing[#missing + 1] = name
 		end
@@ -657,46 +721,91 @@ function Bot.presetChecks(player)
 	return out
 end
 
+-- Quanto repor de cada item novo: pelo nível, e o que cabe no bolso e no cap (divide o
+-- orçamento entre eles). mult: munição gasta bem mais que poção.
+local function refillQty(player, names, mult)
+	local p, out = P(), {}
+	local maxQ = ((botCfg().vip or {}).maxRefillPerItem) or 500
+	local prices = ((botCfg().vip or {}).supplyPrices) or {}
+	local base = p.refillDefault or 100
+	for _, tier in ipairs(p.refillByLevel or {}) do
+		if player:getLevel() < tier[1] then
+			base = tier[2]
+			break
+		end
+	end
+	base = base * (mult or 1)
+	local gold = 0
+	pcall(function() gold = (player:getBankBalance() or 0) + (player:getMoney() or 0) end)
+	local freeCap = (player.getFreeCapacity and player:getFreeCapacity() or 0) / 100
+	if freeCap <= 0 then freeCap = 1e9 end -- sem informação de cap: não limita
+	for _, name in ipairs(names) do
+		local q = base
+		local price = prices[name] or 0
+		if price > 0 then
+			q = math.min(q, math.floor(gold * (p.refillBudgetPct or 40) / 100 / #names / price))
+		end
+		local it = ItemType(name)
+		local w = it and it.getWeight and (it:getWeight() / 100) or 0
+		if w > 0 then
+			q = math.min(q, math.floor(freeCap * (p.refillCapPct or 50) / 100 / #names / w))
+		end
+		out[name] = math.min(maxQ, math.max(p.refillMin or 5, q))
+	end
+	return out
+end
+
+-- Munição do assistente na reposição (VIP): sai a munição antiga da mesma arma e entra a nova,
+-- com a quantidade que já estava (ou a calculada). Sem VIP não faz nada (o painel só avisa).
+function Bot.presetAmmoRefill(player, ammo)
+	local Hud = Gerivia.BotHud
+	local prices = ((botCfg().vip or {}).supplyPrices) or {}
+	if not (Hud and Hud.tradeAllowed and Hud.tradeAllowed(player)) or not prices[ammo] then
+		return false
+	end
+	local targets = Bot.refillTargets(Bot.getSettings(player))
+	local want = Bot.ammoWeapon(player)
+	local keep = targets[ammo] or 0
+	for name, qty in pairs(targets) do
+		if name ~= ammo and Bot.ammoFits(name, want) then
+			keep = math.max(keep, qty)
+			targets[name] = nil
+		end
+	end
+	if keep <= 0 then
+		keep = refillQty(player, { ammo }, P().ammoRefillMult or 3)[ammo]
+	end
+	targets[ammo] = keep
+	local list = {}
+	for name, qty in pairs(targets) do
+		if qty > 0 and prices[name] then
+			list[#list + 1] = { item = name, amount = qty }
+		end
+	end
+	table.sort(list, function(a, b) return a.item < b.item end)
+	return Hud.apply(player, "refillList", list)
+end
+
 -- Corrige o que presetChecks apontou (pelas mesmas validações do painel).
 function Bot.presetFix(player, fix)
 	local Hud = Gerivia.BotHud
 	local s = Bot.getSettings(player)
 	if fix == "refill" then
 		local targets = Bot.refillTargets(s)
-		local maxQ = ((botCfg().vip or {}).maxRefillPerItem) or 500
 		local prices = ((botCfg().vip or {}).supplyPrices) or {}
-		local p = P()
-		-- quantidade pelo nível
-		local base = p.refillDefault or 100
-		for _, tier in ipairs(p.refillByLevel or {}) do
-			if player:getLevel() < tier[1] then
-				base = tier[2]
-				break
-			end
-		end
-		local fresh = {}
-		for _, name in ipairs(usedSupplies(s)) do
+		local fresh, ammo = {}, {}
+		local want = Bot.ammoWeapon(player)
+		for _, name in ipairs(usedSupplies(s, player)) do
 			if (targets[name] or 0) <= 0 and prices[name] then
-				fresh[#fresh + 1] = name
+				local list = Bot.ammoFits(name, want) and ammo or fresh
+				list[#list + 1] = name
 			end
 		end
-		-- e o que cabe no bolso e no cap: divide o orçamento entre os itens novos
-		local gold = 0
-		pcall(function() gold = (player:getBankBalance() or 0) + (player:getMoney() or 0) end)
-		local freeCap = (player.getFreeCapacity and player:getFreeCapacity() or 0) / 100
-		if freeCap <= 0 then freeCap = 1e9 end -- sem informação de cap: não limita
-		for _, name in ipairs(fresh) do
-			local q = base
-			local price = prices[name] or 0
-			if price > 0 then
-				q = math.min(q, math.floor(gold * (p.refillBudgetPct or 40) / 100 / #fresh / price))
-			end
-			local it = ItemType(name)
-			local w = it and it.getWeight and (it:getWeight() / 100) or 0
-			if w > 0 then
-				q = math.min(q, math.floor(freeCap * (p.refillCapPct or 50) / 100 / #fresh / w))
-			end
-			targets[name] = math.min(maxQ, math.max(p.refillMin or 5, q))
+		for name, q in pairs(refillQty(player, fresh)) do
+			targets[name] = q
+		end
+		for name, q in pairs(refillQty(player, ammo, P().ammoRefillMult or 3)) do
+			targets[name] = q
 		end
 		local list = {}
 		for name, qty in pairs(targets) do

@@ -337,7 +337,8 @@ Gerivia.BotConfig = {
 			{ item = "power bolt", price = 7, category = "ammo", level = 55, vocations = { 3 } },
 			{ item = "drill bolt", price = 12, category = "ammo", level = 70, vocations = { 3 } },
 			{ item = "prismatic bolt", price = 20, category = "ammo", level = 90, vocations = { 3 } },
-			{ item = "throwing star", price = 42, category = "ammo", vocations = { 3 } },
+			-- presetSkip: o assistente da hunt não sugere (07/12: cara e quebra muito; a spear rende mais)
+			{ item = "throwing star", price = 42, category = "ammo", vocations = { 3 }, presetSkip = true },
 			{ item = "assassin star", price = 100, category = "ammo", level = 80, vocations = { 3 } },
 		},
 		-- Venda automática (VIP): o bot vende qualquer item que algum NPC do mapa compra,

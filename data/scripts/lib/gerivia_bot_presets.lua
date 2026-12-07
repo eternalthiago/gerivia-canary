@@ -136,6 +136,11 @@ Gerivia.BotPresets = {
 	},
 	-- Quem usa runa de ataque no preset (knight e monk ficam sem).
 	runeVocations = { [1] = true, [2] = true, [3] = true },
+	-- Munição no preset (07/12, pedido do Thiago): pela arma na mão (arco: flecha, besta: bolt,
+	-- sem os dois: spear/estrela), a de mais dano para o nível e os monstros da hunt. Vai para a
+	-- reposição automática (VIP) no lugar da munição antiga, com ammoRefillMult x a quantidade das poções.
+	ammoVocations = { [3] = true },
+	ammoRefillMult = 3,
 
 	-- Cura: % de vida para a magia e para a poção, % de mana para a poção de mana.
 	heal = {
