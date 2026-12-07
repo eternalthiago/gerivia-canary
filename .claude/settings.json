@@ -1,0 +1,31 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git status:*)",
+      "Bash(git diff:*)",
+      "Bash(git log:*)",
+      "Bash(git show:*)",
+      "Bash(gh pr view:*)",
+      "Bash(gh pr list:*)",
+      "Bash(gh pr diff:*)",
+      "Bash(docker run --rm -v * nickblah/luajit:2.1-beta luajit gerivia/tests/*)",
+      "Bash(python3 -m unittest discover -s gerivia/deploy/tests -p test_unit.py)",
+      "Bash(python3 gerivia/tools/gerar_precos_venda.py --check)"
+    ],
+    "ask": [
+      "Bash(ssh:*)",
+      "Bash(scp:*)",
+      "Bash(gh pr merge:*)",
+      "Bash(git push --force:*)",
+      "Bash(git push -f:*)",
+      "Bash(gerivia-deploy:*)"
+    ],
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/*.env)",
+      "Read(~/Documentos/Claude/gerivia-prod-secrets/**)",
+      "Read(~/Downloads/ssh-key-*)",
+      "Read(~/.ssh/**)"
+    ]
+  }
+}
