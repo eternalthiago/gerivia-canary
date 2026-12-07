@@ -76,6 +76,7 @@ local defaults = {
 	-- alvo com vida até essa % (monstros como dragon fogem com vida baixa): no modo distância o bot
 	-- passa a perseguir de perto até o alvo morrer ou trocar. 0 = desligado.
 	chaseLowHp = 30,
+	safeHp = 50, -- modo seguro (como no ElfBot): com a vida abaixo disso não ataca com magia/runa, só cura (0 = desligado)
 	areaSpell = "", -- magia de área (palavras), usada só com areaMinMonsters criaturas perto
 	areaMinMonsters = 3,
 	-- Por magia ou runa de área: "palavras=mínimo:evitar;nome da runa=mínimo:evitar".
@@ -273,6 +274,89 @@ function Bot.canUseSpell(player, words, knownWords)
 		end
 	end
 	return false
+end
+
+-- Magia pronta para lançar agora (07/12): mesmas checagens do servidor antes do cast
+-- (recarga da magia, do grupo principal e do secundário) e mana suficiente. Sem isso o bot
+-- tentava a cada segundo e o jogador via "You are exhausted." / "not enough mana" sem parar.
+function Bot.spellReady(player, words)
+	local base = tostring(words or ""):match('^([^"]-)%s*"') or tostring(words or "")
+	local spell = base ~= "" and Spell(base)
+	if not spell then
+		return true -- desconhecida: deixa o servidor decidir
+	end
+	local has = player.hasCondition and function(t, sub) return player:hasCondition(t, sub) end
+	if has and CONDITION_SPELLCOOLDOWN and spell.id then
+		local ok, id = pcall(function() return spell:id() end)
+		if ok and id and has(CONDITION_SPELLCOOLDOWN, id) then
+			return false
+		end
+	end
+	if has and CONDITION_SPELLGROUPCOOLDOWN and spell.group then
+		local ok, g1, g2 = pcall(function() return spell:group() end)
+		if ok then
+			if tonumber(g1) and tonumber(g1) > 0 and has(CONDITION_SPELLGROUPCOOLDOWN, tonumber(g1)) then
+				return false
+			end
+			if tonumber(g2) and tonumber(g2) > 0 and has(CONDITION_SPELLGROUPCOOLDOWN, tonumber(g2)) then
+				return false
+			end
+		end
+	end
+	if spell.mana and player.getMana then
+		local ok, cost = pcall(function() return spell:mana() end)
+		if ok and tonumber(cost) and player:getMana() < tonumber(cost) then
+			return false
+		end
+	end
+	return true
+end
+
+-- Lança só se estiver pronta (ver Bot.spellReady).
+function Bot.cast(player, words)
+	if not Bot.spellReady(player, words) then
+		return false
+	end
+	return player:castSpellByWords(words)
+end
+
+-- Modo seguro (07/12): vida abaixo de safeHp% = só cura, nada de magia/runa de ataque.
+function Bot.safeHold(player, s)
+	local pct = tonumber(s.safeHp) or 0
+	return pct > 0 and Bot.healthPercent(player) < pct
+end
+
+-- Mana que a cura precisa: o custo da magia de cura mais cara que o personagem usa.
+function Bot.healManaReserve(player, s)
+	local reserve = 0
+	local function add(words)
+		local spell = words and words ~= "" and Spell(words)
+		local ok, cost = pcall(function() return spell and spell.mana and spell:mana() or 0 end)
+		if ok and tonumber(cost) and tonumber(cost) > reserve and Bot.canUseSpell(player, words) then
+			reserve = tonumber(cost)
+		end
+	end
+	if (tonumber(s.healEnabled) or 1) == 0 then
+		return 0
+	end
+	local rules = Bot.parseHealRules(s.healRules)
+	if #rules > 0 then
+		for _, r in ipairs(rules) do
+			if r.enabled and r.kind == "spell" then add(r.name) end
+		end
+	else
+		add(s.healSpell)
+	end
+	return reserve
+end
+
+-- Magia de ataque que deixaria o personagem sem mana para curar: não lança.
+function Bot.attackKeepsHealMana(player, s, words)
+	local spell = Spell(words)
+	local ok, cost = pcall(function() return spell and spell.mana and spell:mana() or 0 end)
+	cost = ok and tonumber(cost) or 0
+	if cost <= 0 or not player.getMana then return true end
+	return player:getMana() - cost >= Bot.healManaReserve(player, s)
 end
 
 -- Configuration accepts existing catalog entries even when unusable now.
@@ -541,7 +625,7 @@ local function healSpellFirst(player, state, rules, hp)
 	for _, rule in ipairs(rules) do
 		if rule.kind == "spell" and rule.enabled and hp < rule.pct and Bot.canUseSpell(player, rule.name) then
 			state.nextHealSpell = nowMs() + cfg().spellAttemptMs
-			return player:castSpellByWords(rule.name) and true or false
+			return Bot.cast(player, rule.name) and true or false
 		end
 	end
 	return false
@@ -601,7 +685,7 @@ local function heal(player, state, s)
                 if rule.kind == 'spell' then
                     if nowMs() >= state.nextHealSpell and player.castSpellByWords
                         and Bot.canUseSpell(player,rule.name) then
-                        if player:castSpellByWords(rule.name) then
+                        if Bot.cast(player, rule.name) then
                             state.nextHealSpell=nowMs()+cfg().spellAttemptMs
                             return
                         end
@@ -613,7 +697,7 @@ local function heal(player, state, s)
     end
 	if s.healEnabled ~= 0 and s.healSpell ~= "" and hp < s.healSpellAt and nowMs() >= state.nextHealSpell and player.castSpellByWords and Bot.canUseSpell(player,s.healSpell) then
 		state.nextHealSpell = nowMs() + cfg().spellAttemptMs
-		if player:castSpellByWords(s.healSpell) then
+		if Bot.cast(player, s.healSpell) then
 			return
 		end
 	end
@@ -856,6 +940,10 @@ local function useAttackRune(player, state, s, target, others)
 		return false
 	end
 	if not aimed then
+		return false
+	end
+	-- runa usa a recarga do grupo de ataque: com ela ativa o servidor responderia "exhausted"
+	if CONDITION_SPELLGROUPCOOLDOWN and player.hasCondition and player:hasCondition(CONDITION_SPELLGROUPCOOLDOWN, 1) then
 		return false
 	end
 	if player:useRuneOnCreature(id, target) then
@@ -1411,7 +1499,7 @@ local function castArea(player, state, s, others, target)
 	end
 	if hits ~= nil then
 		state.areaCount = hits
-		return aimed and player:castSpellByWords(words) or false
+		return aimed and Bot.attackKeepsHealMana(player, s, words) and Bot.cast(player, words) or false
 	end
 	-- magia sem formato conhecido: conta em volta do personagem no raio da config
 	local count = 0
@@ -1429,7 +1517,7 @@ local function castArea(player, state, s, others, target)
 		end
 	end
 	state.areaCount = count
-	return count >= need and aimed and player:castSpellByWords(words) or false
+	return count >= need and aimed and Bot.attackKeepsHealMana(player, s, words) and Bot.cast(player, words) or false
 end
 
 -- Treino de mana: com a mana acima do valor (pontos ou %), usa a magia escolhida.
@@ -1457,7 +1545,7 @@ local function trainMana(player, state, s)
 			return
 		end
 	end
-	if player:castSpellByWords(words) then
+	if Bot.cast(player, words) then
 		state.trainCasts = (state.trainCasts or 0) + 1
 	end
 end
@@ -1469,6 +1557,12 @@ local function castAttack(player, state, s, target, others)
 	end
 	state.nextAttackSpell = nowMs() + cfg().spellAttemptMs
 	state.areaBlocked = nil
+	-- modo seguro: vida baixa = só cura (a cura tem prioridade sobre o ataque)
+	if Bot.safeHold(player, s) then
+		state.safeHold = true
+		return
+	end
+	state.safeHold = nil
 	-- com criaturas suficientes juntas a magia de área vem antes de tudo
 	if castArea(player, state, s, others, target) then
 		return
@@ -1496,7 +1590,7 @@ local function castAttack(player, state, s, target, others)
 		end
 		if blocker then
 			blockedByPlayer(player, state, words, blocker)
-		elseif aimed and Bot.canUseSpell(player, words) and player:castSpellByWords(words) then
+		elseif aimed and Bot.canUseSpell(player, words) and Bot.attackKeepsHealMana(player, s, words) and Bot.cast(player, words) then
 			return
 		end
 	end

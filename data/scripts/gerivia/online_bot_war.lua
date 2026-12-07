@@ -179,7 +179,7 @@ function War.healFriends(player, state, s, friends)
 		return true
 	end
 	if (s.healFriendSpell or "") ~= "" and player.castSpellByWords then
-		if player:castSpellByWords(string.format('%s "%s"', s.healFriendSpell, worst:getName())) then
+		if Bot.cast(player, string.format('%s "%s"', s.healFriendSpell, worst:getName())) then
 			state.friendHeals = (state.friendHeals or 0) + 1
 			return true
 		end

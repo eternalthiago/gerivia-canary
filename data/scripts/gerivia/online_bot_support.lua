@@ -48,7 +48,7 @@ local function cast(player, state, words)
 		return false
 	end
 	state.nextSupportSpell = nowMs() + (cfg().attemptMs or 1000)
-	return player:castSpellByWords(words) and true or false
+	return Bot.cast(player, words) and true or false
 end
 
 -- magia de cura que o personagem usa (para tirar o paralyze)
