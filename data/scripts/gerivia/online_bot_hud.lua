@@ -491,6 +491,15 @@ function Hud.status(player)
 	out.kills = state.kills or 0
 	out.lootValue = state.lootValue or 0
 	out.suppliesSpent = state.suppliesSpent or 0
+	-- lucro da hunt (07/12): loot que CAIU (moedas pelo valor + itens pelo preço do NPC) menos
+	-- poções e runas usadas. lootValue/suppliesSpent acima só contam venda e compra do bot.
+	if Bot.sessionStats then
+		local st = Bot.sessionStats(player, state)
+		out.lootDropped = st.lootDropped
+		out.supplyCost = st.supplyCost
+		out.profit = st.profit
+		out.profitPerHour = st.profitPerHour
+	end
 	out.potionsUsed = state.potionsUsed or 0
 	out.privateRoom = state.privateRoom ~= nil
 	out.combatMode = state.combatMode
