@@ -112,6 +112,11 @@ function A.loadStats(guid)
 		s.botLoot = n(resultId, "loot")
 		Result.free(resultId)
 	end
+	resultId = db.storeQuery(string.format("SELECT `level` FROM `players` WHERE `id` = %d", guid))
+	if resultId then
+		s.level = n(resultId, "level")
+		Result.free(resultId)
+	end
 	return A.derive(s)
 end
 
@@ -134,6 +139,7 @@ function A.check(player)
 	end
 	local guid = player:getGuid()
 	local stats = A.loadStats(guid)
+	stats.level = player:getLevel()
 	local unlocked = A.loadUnlocked(guid)
 	local fresh = A.newlyUnlocked(stats, unlocked)
 	if #fresh == 0 then
