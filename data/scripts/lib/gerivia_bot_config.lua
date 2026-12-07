@@ -8,6 +8,10 @@ Gerivia.BotConfig = {
 	unlimitedOnline = true, -- bot online sem limite de tempo, para todas as contas
 	tickMs = 500, -- frequência do "cérebro" do bot
 	idleTickMs = 1000, -- parado (zona protegida, pausado ou sem criatura por perto): pensa mais devagar
+	-- Personagem sem cliente (revezamento, quem fechou o jogo): cura, poção e comida continuam a cada
+	-- tickMs; alvo, ataque, movimento e loot a cada noClientFullMs. Com a vida perto do limite de cura
+	-- volta tudo para tickMs. 0 desliga. (07/12/2026: desempenho com muitos bots)
+	noClientFullMs = 1000,
 	dailyMinutes = 180, -- limite diário para conta grátis
 	vipDailyMinutes = 480, -- limite diário para VIP
 	targetRangeX = 7,

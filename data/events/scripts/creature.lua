@@ -3,8 +3,22 @@ function Creature:onTargetCombat(target)
 		return true
 	end
 
-	if (target:isMonster() and self:isPlayer() and target:getMaster() == self) or (self:isMonster() and target:isPlayer() and self:getMaster() == target) then
-		return RETURNVALUE_YOUMAYNOTATTACKTHISCREATURE
+	-- Gerivia (07/12/2026, desempenho): chamado para cada monstro que procura alvo, o tempo todo
+	-- (~15% do Lua com 400 bots). Quem ataca não é jogador: só vale a regra do invocador; as regras
+	-- de PvP e o bônus de stamina abaixo são só para jogador.
+	if not self:isPlayer() then
+		if self:isMonster() and target:isPlayer() and self:getMaster() == target then
+			return RETURNVALUE_YOUMAYNOTATTACKTHISCREATURE
+		end
+		return true
+	end
+
+	if not target:isPlayer() then
+		if target:isMonster() and target:getMaster() == self then
+			return RETURNVALUE_YOUMAYNOTATTACKTHISCREATURE
+		end
+		self:addEventStamina(target)
+		return true
 	end
 
 	if not IsRetroPVP() or PARTY_PROTECTION ~= 0 then

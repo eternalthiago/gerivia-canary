@@ -2553,6 +2553,7 @@ function Bot.tick(playerId, session)
 	if state.defense then
 		s = Bot.defenseSettings(player, s)
 	end
+	local previousPhase = state.phase
 	state.phase = "waiting"
 
 	if player.resetIdleTime then
@@ -2583,6 +2584,11 @@ function Bot.tick(playerId, session)
 	trainMana(player, state, s)
 	Bot.applyFightMode(player, s)
 	if s.walkEnabled == 0 and player.setChaseMode then player:setChaseMode(false) end
+	if Bot.lightTick(player, state, s, c) then
+		state.phase = previousPhase -- o app mostra o que o bot está fazendo, não "esperando"
+		addEvent(Bot.tick, c.tickMs, playerId, session)
+		return
+	end
 
 	-- alertas e paradas de segurança
 	local hp = healthPercent(player)
@@ -2789,6 +2795,41 @@ function Bot.tick(playerId, session)
 		Bot.onTick(player, state)
 	end
 	addEvent(Bot.tick, Bot.nextTickMs(player, state, target, c), playerId, session)
+end
+
+-- Sem cliente (ninguém vendo a tela), o passo caro (alvo, ataque, movimento, loot) roda a cada
+-- noClientFullMs; entre eles o passo só cura, toma poção e come (já feito antes desta chamada).
+-- Vida perto do limite de cura, Guerra ou modo defesa: passo completo sempre.
+function Bot.hasClient(player)
+	if not player.getConnectionState then
+		return true
+	end
+	local _, hasClient = player:getConnectionState()
+	return hasClient ~= false
+end
+
+function Bot.safeForLightTick(player, s)
+	local limit = tonumber(s.healAt) or 0
+	for _, r in ipairs(Bot.parseHealRules(s.healRules)) do
+		if r.enabled and (r.pct or 0) > limit then
+			limit = r.pct
+		end
+	end
+	return healthPercent(player) > limit + 10
+end
+
+function Bot.lightTick(player, state, s, c)
+	local every = tonumber(c.noClientFullMs) or 0
+	if every <= (c.tickMs or 0) or state.defense or (Bot.War and Bot.War.enabled(s)) then
+		return false
+	end
+	local t = nowMs()
+	if t < (state.nextFullTick or 0) and not Bot.hasClient(player) and Bot.safeForLightTick(player, s) then
+		state.lightTicks = (state.lightTicks or 0) + 1
+		return true
+	end
+	state.nextFullTick = t + every - (c.tickMs or 0) / 2
+	return false
 end
 
 -- Parado sem alvo, sem criatura por perto e com a vida acima da cura, o bot pensa mais devagar

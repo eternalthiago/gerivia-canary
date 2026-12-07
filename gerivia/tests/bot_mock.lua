@@ -2402,6 +2402,32 @@ lowHpTests()
 
 -- ---------- posição no combate: fora da linha de beam/onda ----------
 local function lineTests()
+-- Passo leve sem cliente (07/12, desempenho): cura a cada passo, o resto a cada noClientFullMs.
+do
+	local B = Gerivia.Bot
+	local c = { tickMs = 500, noClientFullMs = 1000 }
+	local o = { id = 4343, level = 50 }
+	local p = newPlayer(o)
+	local s = B.getSettings(p)
+	s.healRules = "spell=exura:70:1"
+	local st = {}
+	check(not B.lightTick(p, st, s, c), "leve: com cliente (mock sem estado) sempre completo")
+	local client = false
+	function p:getConnectionState() return 0, client, false end
+	st = {}
+	check(not B.lightTick(p, st, s, c), "leve: primeiro passo é completo")
+	check(B.lightTick(p, st, s, c), "leve: sem cliente, o passo seguinte é leve")
+	st.nextFullTick = 0
+	check(not B.lightTick(p, st, s, c), "leve: passado o intervalo, completo de novo")
+	p.hp = 750 -- 75%: acima de 70 mas não de 70 + 10
+	check(not B.lightTick(p, st, s, c), "leve: vida perto da cura faz passo completo")
+	p.hp = 1000
+	client = true
+	check(not B.lightTick(p, st, s, c), "leve: com cliente nunca é leve")
+	client = false
+	check(not B.lightTick(p, { defense = true }, s, c), "leve: modo defesa sempre completo")
+	check(not B.lightTick(p, {}, s, { tickMs = 500, noClientFullMs = 0 }), "leve: 0 desliga")
+end
 -- Cache das magias aprendidas (07/12, desempenho): uma leitura por personagem, renova no nível novo e em forgetSpells.
 do
 	local B = Gerivia.Bot

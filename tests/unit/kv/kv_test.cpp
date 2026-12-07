@@ -157,3 +157,18 @@ TEST_F(KVTest, KeysSkipDeletedEntries) {
 	EXPECT_FALSE(keys.contains("key1"));
 	EXPECT_TRUE(keys.contains("key2"));
 }
+
+// Gerivia (07/12/2026): chave que nunca existiu vai ao banco uma vez só; set() volta a valer na hora.
+TEST_F(KVTest, MissingKeyLoadsOnceUntilSet) {
+	auto [kv] = fixture().get<KVStore>();
+	auto &mem = static_cast<KVMemory &>(kv);
+	const auto before = mem.loads;
+	EXPECT_FALSE(kv.get("gerivia-missing-key").has_value());
+	EXPECT_FALSE(kv.get("gerivia-missing-key").has_value());
+	EXPECT_EQ(before + 1, mem.loads);
+	kv.set("gerivia-missing-key", 7);
+	ASSERT_TRUE(kv.get("gerivia-missing-key").has_value());
+	EXPECT_EQ(7, kv.get("gerivia-missing-key")->get<int>());
+	kv.remove("gerivia-missing-key");
+	EXPECT_FALSE(kv.get("gerivia-missing-key").has_value());
+}

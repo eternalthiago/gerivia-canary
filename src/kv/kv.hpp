@@ -132,6 +132,11 @@ private:
 	std::mutex mutex_;
 	// Evicted entries pending persistence; accessed under mutex_
 	std::vector<std::pair<std::string, ValueWrapper>> pendingEvictions_;
+	// Gerivia (07/12/2026): keys known to be absent in the database, so get() does not run a SELECT
+	// on every read of a key that was never set (daily-reward streak, tutorial steps...). Any set()
+	// removes the key from here; accessed under mutex_.
+	static constexpr size_t MAX_MISSING = 500000;
+	phmap::flat_hash_set<std::string> missing_;
 };
 
 class ScopedKV final : public KV {

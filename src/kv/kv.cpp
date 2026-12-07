@@ -39,6 +39,7 @@ void KVStore::set(const std::string &key, const ValueWrapper &value) {
 }
 
 void KVStore::setLocked(const std::string &key, const ValueWrapper &value) {
+	missing_.erase(key);
 	auto it = store_.find(key);
 	if (it != store_.end()) {
 		it->second.first = value;
@@ -83,6 +84,9 @@ std::optional<ValueWrapper> KVStore::get(const std::string &key, bool forceLoad 
 				lruQueue_.splice(lruQueue_.begin(), lruQueue_, lruIt);
 				return value;
 			}
+			if (missing_.contains(key)) {
+				return std::nullopt;
+			}
 		}
 	}
 
@@ -93,6 +97,15 @@ std::optional<ValueWrapper> KVStore::get(const std::string &key, bool forceLoad 
 			setLocked(key, *value);
 		}
 		processEvictions();
+	} else {
+		std::scoped_lock lock(mutex_);
+		// a set() that ran while we were loading wins: only remember absence if nothing is cached
+		if (!store_.contains(key)) {
+			if (missing_.size() >= MAX_MISSING) {
+				missing_.clear();
+			}
+			missing_.insert(key);
+		}
 	}
 	return value;
 }

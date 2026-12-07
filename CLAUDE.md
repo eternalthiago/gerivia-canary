@@ -68,7 +68,7 @@ Servidor local para testar: ver `GERIVIA.md` (seção "Testar num servidor local
   `item:hasAttribute(ITEM_ATTRIBUTE_UNIQUEID)`.
 - `player:remove()` deixa o objeto Lua inválido.
 - Personagem sem cliente cai por ping timeout em 60 s fora de combate (o revezamento desliga isso).
-- KV do Canary não guarda chave ausente em cache: cada `get` vazio é um SELECT.
+- KV: chave ausente fica lembrada (`missing_` em `kv.cpp`) até um `set`; quem grava `kv_store` direto no banco com o jogo ligado não é visto.
 - Extended opcode só chega a cliente com OS >= 10 (OTClient).
 - Todo restart tira os bots do jogo; quem está em sala privada vai para o templo. Avise antes de publicar.
 - Ban por IP pega todos os jogadores do navegador (mesmo IP da ponte). Bana por conta.

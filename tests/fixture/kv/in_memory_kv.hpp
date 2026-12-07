@@ -34,11 +34,14 @@ public:
 		return *this;
 	}
 
+	size_t loads = 0; // quantas vezes o KVStore foi ao "banco" (load)
+
 protected:
 	std::vector<std::string> loadPrefix(const std::string &prefix = "") override {
 		return {};
 	}
 	std::optional<ValueWrapper> load(const std::string &key) override {
+		++loads;
 		return std::nullopt;
 	}
 	bool save(const std::string &key, const ValueWrapper &value) override {
