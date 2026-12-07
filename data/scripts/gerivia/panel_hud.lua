@@ -524,6 +524,33 @@ function S.market(player, msg)
 end
 
 -- Bot: a tela do bot é o painel do opcode 201; aqui só diz ao cliente para abri-lo.
+-- Suporte: Meus chamados, abrir chamado e conversa (data/scripts/gerivia/support.lua).
+-- msg.view: "home" (lista), "new" (formulário) ou "ticket" (msg.id). Abrir a conversa marca como lida.
+function S.support(player, msg)
+	local Sup = Gerivia.Support
+	local acc = player:getAccountId()
+	local view = (msg.view == "new" or msg.view == "ticket") and msg.view or "home"
+	local d = { view = view, categories = Sup.CATEGORIES, maxBody = Sup.Config.maxBody }
+	if view == "ticket" then
+		local id = tonumber(msg.id)
+		local t = id and id >= 1 and id < 2 ^ 31 and id == math.floor(id) and Sup.get(acc, id) or nil
+		if not t then
+			d.view = "home"
+		else
+			if t.unread then
+				Sup.markRead(acc, t.id)
+			end
+			t.statusText = Sup.STATUS[t.status] or t.status
+			d.ticket = t
+		end
+	end
+	if d.view == "home" then
+		d.tickets, d.sending = Sup.list(acc)
+		d.canOpen = Sup.openCount(acc) < Sup.Config.maxOpen
+	end
+	return d
+end
+
 function S.bot(player)
 	return { opcode = Gerivia.BotConfig and Gerivia.BotConfig.hud.opcode or 201 }
 end
@@ -531,6 +558,9 @@ end
 P.Screens = S
 
 local SCREEN_GUARD = {
+	support = function()
+		return Gerivia.Support ~= nil and Gerivia.Support.Config.enabled
+	end,
 	missions = function()
 		return enabled(Gerivia.Missions)
 	end,
@@ -682,6 +712,29 @@ function A.tutorial(player, msg)
 	elseif msg.op == "skip" and Tu.skip then
 		Tu.skip(player)
 		return true, "Tutorial pulado. Dá para recomeçar aqui mesmo."
+	end
+	return false, "Ação desconhecida."
+end
+
+-- suporte: create (category, subject, body, client) e reply (id, body)
+function A.support(player, msg)
+	local Sup = Gerivia.Support
+	local str = function(v)
+		return type(v) == "string" and v or ""
+	end
+	if msg.op == "create" then
+		local ok, text = Sup.create(player, str(msg.category), str(msg.subject), str(msg.body), str(msg.client))
+		if ok then
+			msg.view = "home" -- volta para a lista, com o chamado "Enviando..."
+		end
+		return ok, text
+	elseif msg.op == "reply" then
+		local id = int(msg.id, 1, 2 ^ 31)
+		if not id then
+			return false, "Chamado não encontrado."
+		end
+		msg.view = "ticket"
+		return Sup.reply(player, id, str(msg.body))
 	end
 	return false, "Ação desconhecida."
 end
