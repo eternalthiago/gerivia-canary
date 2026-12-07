@@ -58,6 +58,33 @@ CREATE TABLE IF NOT EXISTS `gerivia_bot_sessions` (
 
 ALTER TABLE `gerivia_bot_sessions` ADD COLUMN IF NOT EXISTS `rotation` tinyint(1) NOT NULL DEFAULT 0;
 
+-- App do celular (app_remote.lua): estado do bot ao vivo (a cada 15 s) e pedidos do app.
+CREATE TABLE IF NOT EXISTS `gerivia_bot_live` (
+    `player_id` int(11) NOT NULL,
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `updated_at` int(11) UNSIGNED NOT NULL,
+    `paused` tinyint(1) NOT NULL DEFAULT 0,
+    `data` text NOT NULL,
+    CONSTRAINT `gerivia_bot_live_pk` PRIMARY KEY (`player_id`),
+    INDEX `gerivia_bot_live_account` (`account_id`),
+    CONSTRAINT `gerivia_bot_live_players_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `gerivia_bot_requests` (
+    `id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `player_id` int(11) NOT NULL,
+    `action` enum('start','pause','resume','stop') NOT NULL,
+    `status` enum('pending','done','failed') NOT NULL DEFAULT 'pending',
+    `message` varchar(500) NOT NULL DEFAULT '',
+    `created_at` int(11) UNSIGNED NOT NULL,
+    `done_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_bot_requests_pk` PRIMARY KEY (`id`),
+    INDEX `gerivia_bot_requests_status` (`status`, `id`),
+    INDEX `gerivia_bot_requests_player` (`player_id`, `id`),
+    CONSTRAINT `gerivia_bot_requests_players_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Revezamento de personagens no bot (data/scripts/gerivia/bot_rotation.lua).
 CREATE TABLE IF NOT EXISTS `gerivia_bot_rotation` (
     `account_id` int(11) UNSIGNED NOT NULL,

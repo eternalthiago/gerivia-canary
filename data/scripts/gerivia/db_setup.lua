@@ -181,6 +181,33 @@ CREATE TABLE IF NOT EXISTS `gerivia_idle_estimates` (
     CONSTRAINT `gerivia_idle_estimates_pk` PRIMARY KEY (`player_id`, `area_id`),
     CONSTRAINT `gerivia_idle_estimates_players_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4]])
+	-- App do celular (app_remote.lua): estado do bot ao vivo e pedidos (pausar, continuar, parar, ligar)
+	db.query([[
+CREATE TABLE IF NOT EXISTS `gerivia_bot_live` (
+    `player_id` int(11) NOT NULL,
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `updated_at` int(11) UNSIGNED NOT NULL,
+    `paused` tinyint(1) NOT NULL DEFAULT 0,
+    `data` text NOT NULL,
+    CONSTRAINT `gerivia_bot_live_pk` PRIMARY KEY (`player_id`),
+    INDEX `gerivia_bot_live_account` (`account_id`),
+    CONSTRAINT `gerivia_bot_live_players_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
+	db.query([[
+CREATE TABLE IF NOT EXISTS `gerivia_bot_requests` (
+    `id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `player_id` int(11) NOT NULL,
+    `action` enum('start','pause','resume','stop') NOT NULL,
+    `status` enum('pending','done','failed') NOT NULL DEFAULT 'pending',
+    `message` varchar(500) NOT NULL DEFAULT '',
+    `created_at` int(11) UNSIGNED NOT NULL,
+    `done_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_bot_requests_pk` PRIMARY KEY (`id`),
+    INDEX `gerivia_bot_requests_status` (`status`, `id`),
+    INDEX `gerivia_bot_requests_player` (`player_id`, `id`),
+    CONSTRAINT `gerivia_bot_requests_players_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
 	return true
 end
 

@@ -63,4 +63,15 @@ Gerivia.Config = {
 	vip = {
 		idleXpBonus = 0.10, -- +10% de XP no idle para VIP (no ativo, use vipBonusExp = 10 no config.lua)
 	},
+
+	-- App do celular (/app no site): bot ao vivo e controles (app_remote.lua)
+	app = {
+		enabled = true,
+		liveSeconds = 15, -- de quanto em quanto tempo grava o estado do bot para o app
+		pollSeconds = 5, -- de quanto em quanto tempo lê os pedidos do app
+		maxPerTick = 30, -- pedidos atendidos por rodada
+		expireSeconds = 120, -- pedido pendente mais velho que isso é recusado
+		-- ligar o bot pelo app: só com o personagem já no jogo (decisão de 07/12/2026)
+		startNeedsOnline = true,
+	},
 }
