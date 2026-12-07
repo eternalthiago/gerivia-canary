@@ -1023,6 +1023,74 @@ do
 	Blessings = nil
 	h.getBlessings, h.hasBlessing = nil, nil
 end
+-- barra do bot (07/12): pausa pela barra, nome da hunt, próxima reposição e munição
+do
+	say({ a = "pause" })
+	check(lastHud("error") and lastHud("error").action == "pause", "barra: pausar com o bot desligado é recusado")
+	local stOff = Gerivia.BotHud.status(h)
+	check(stOff.paused == nil and stOff.refillIn == nil and stOff.ammo == nil, "barra: desligado não manda pausa/reposição; sem arma de distância não manda munição")
+	Gerivia.Bot.set(h, "healPotion", "great health potion")
+	local okStart, errStart = Gerivia.Bot.start(h)
+	check(okStart, "barra: liga o bot do HUD (" .. tostring(errStart) .. ")")
+	say({ a = "pause" })
+	check(Gerivia.Bot.active[h.id].paused == true and lastHud("state").paused == true, "barra: pausar sem v alterna para pausado")
+	say({ a = "pause", v = "sim" })
+	check(lastHud("error").text == "Valor inválido." and Gerivia.Bot.active[h.id].paused == true, "barra: pausa só aceita booleano")
+	say({ a = "pause", v = false })
+	check(Gerivia.Bot.active[h.id].paused == false and lastHud("state").paused == false, "barra: v=false continua")
+	say({ a = "pause", v = true })
+	check(lastHud("state").paused == true and Gerivia.Bot.active[h.id], "barra: v=true pausa e o bot segue ligado")
+	check(lastHud("state").refillIn == nil, "barra: sem VIP não manda próxima reposição")
+	Gerivia.Bot.active[h.id].privateRoom = { name = "Ninho dos Dragões", route = {} }
+	check(Gerivia.BotHud.status(h).hunt == "Ninho dos Dragões", "barra: nome da sala privada no status")
+	Gerivia.Bot.active[h.id].privateRoom = nil
+	h.vip = true
+	Gerivia.Bot.set(h, "refillList", "great health potion=50")
+	Gerivia.Bot.active[h.id].nextService = systemTime() + 90500
+	local r = Gerivia.BotHud.status(h).refillIn
+	check(r == 90, "barra: segundos até a próxima reposição VIP (" .. tostring(r) .. ")")
+	Gerivia.Bot.set(h, "refillList", "")
+	h.vip = false
+	-- munição: arco na mão e flecha no slot; sem flecha, a da reposição com 0
+	local oldItemType, oldSlot = ItemType, h.getSlotItem
+	CONST_SLOT_LEFT, CONST_SLOT_RIGHT, CONST_SLOT_AMMO, WEAPON_DISTANCE = 6, 5, 10, 5
+	local DEF = { bow = { id = 3350, ammo = 1, wt = 5 }, arrow = { id = 3447, ammo = 1, wt = 5, client = 763 } }
+	ItemType = function(x)
+		local name = x
+		if type(x) == "number" then
+			for n, d in pairs(DEF) do if d.id == x then name = n end end
+		end
+		local d = DEF[name]
+		if not d then return oldItemType(x) end
+		return { getId = function() return d.id end, getName = function() return name end,
+			getAmmoType = function() return name == "bow" and 1 or 0 end, getWeaponType = function() return d.wt end,
+			getClientId = function() return d.client or d.id end }
+	end
+	local ammoSlot = { getId = function() return 3447 end }
+	h.getSlotItem = function(self, slot)
+		if slot == CONST_SLOT_LEFT then return { getId = function() return 3350 end } end
+		if slot == CONST_SLOT_AMMO then return ammoSlot end
+		return oldSlot(self, slot)
+	end
+	-- Bot.ammoFits de verdade precisa do ItemType do C++; aqui: flecha serve no arco (ammo 1)
+	local oldFits = Gerivia.Bot.ammoFits
+	Gerivia.Bot.ammoFits = function(name, want) return name == "arrow" and want == 1 end
+	h.items[3447] = 77
+	local am = Gerivia.BotHud.status(h).ammo
+	check(am and am.name == "arrow" and am.count == 77 and am.id == 763, "barra: munição equipada com a quantidade")
+	ammoSlot = nil
+	h.items[3447] = 0
+	am = Gerivia.BotHud.status(h).ammo
+	check(am and am.name == "" and am.count == 0 and am.weapon == "bow", "barra: arco sem flecha mostra munição vazia")
+	Gerivia.Bot.set(h, "refillList", "arrow=100")
+	am = Gerivia.BotHud.status(h).ammo
+	check(am and am.name == "arrow" and am.count == 0, "barra: sem flecha equipada usa a da reposição")
+	Gerivia.Bot.set(h, "refillList", "")
+	ItemType, h.getSlotItem, Gerivia.Bot.ammoFits = oldItemType, oldSlot, oldFits
+	CONST_SLOT_LEFT, CONST_SLOT_RIGHT, CONST_SLOT_AMMO, WEAPON_DISTANCE = nil, nil, nil, nil
+	Gerivia.Bot.stop(h, "teste")
+	Gerivia.Bot.set(h, "healPotion", "")
+end
 tick()
 say({ a = "private_choose", id = { "x" } })
 check(lastHud("error").text == "Hunt desconhecida.", "respawn privado: id que não é texto recusado")

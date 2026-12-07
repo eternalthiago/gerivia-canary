@@ -46,6 +46,7 @@ send({ a = "hello" })
 | `bye` | | Para de receber `status` (HUD fechado). |
 | `toggle` | | Liga se estiver desligado, desliga se estiver ligado. |
 | `on` / `off` | | Liga / desliga. |
+| `pause` | `v` opcional (booleano) | Barra do bot: `true` pausa só o andar e o ataque (cura e mana seguem), `false` continua; sem `v` alterna. Bot desligado ou `v` que não é booleano: `error`. |
 | `set` | `k`, `v` | Muda uma configuração (tabela abaixo). |
 | `set_many` | `values` (objeto `{k: v}`) | Várias de uma vez; para no primeiro erro. |
 | `route_add` | | Grava a posição atual do personagem como ponto da rota. |
@@ -157,3 +158,16 @@ Vender e comprar no NPC usam as listas sellList/sellMode/refillList e, com `cave
 - `bot`: o celular saiu do jogo com o bot ligado (1 min ou mais). `gold` = valor do loot no período.
 - `away`: o modo defesa segurou o personagem (1 min ou mais).
 O servidor guarda o resumo (lib/gerivia_text.lua, `Gerivia.Summary`) e manda `{"t":"hello"}`; o resumo sai quando o HUD responde `{"a":"hello","caps":["summary"]}`. Hello sem `summary` em `caps` (cliente antigo): janela de texto só de leitura na hora. Sem resposta em 10 s, também.
+
+## Barra do bot (07/12)
+
+Campos do `status`/`state` para a barra embaixo do mapa (cliente, patch 0065):
+
+| Campo | Quando | O que é |
+|---|---|---|
+| `paused` | bot ligado | `true` se o jogador pausou pela barra (`pause`). |
+| `hunt` | bot ligado em sala privada | Nome da hunt (`state.privateRoom.name`). |
+| `refillIn` | bot ligado, VIP, com lista de reposição | Segundos até a próxima venda/reposição do ciclo VIP (`vip.serviceEveryMs`). Item acabando repõe antes. |
+| `ammo` | sempre que o personagem usa munição | `{name, id (client id), count}`: flecha/bolt no slot de munição ou arremesso na mão; sem nada equipado, a da reposição que serve na arma. Arco/besta sem munição: `{name: "", id: 0, count: 0, weapon}`. Sem arma de distância nem arremesso na reposição: ausente. |
+
+Teste: `bot_mock.lua` (bloco "barra do bot").

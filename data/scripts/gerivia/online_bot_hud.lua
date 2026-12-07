@@ -483,6 +483,49 @@ local function round(n)
 	return math.floor(n + 0.5)
 end
 
+-- Barra do bot (07/12): munição do paladino para o quadrado da barra. Flecha/bolt no slot de
+-- munição ou arma de arremesso na mão; sem nada equipado, a primeira da reposição que serve na
+-- arma. count = total com o personagem (mochila + slot). nil = não usa munição.
+function Hud.ammoStatus(player, s)
+	if not (Bot.ammoWeapon and Bot.ammoFits) then
+		return nil
+	end
+	local want, weapon = Bot.ammoWeapon(player)
+	local function entry(t)
+		local id = t:getId()
+		return {
+			name = t:getName():lower(),
+			id = t.getClientId and t:getClientId() or id,
+			count = player:getItemCount(id),
+		}
+	end
+	for _, slot in ipairs({ CONST_SLOT_AMMO, CONST_SLOT_LEFT, CONST_SLOT_RIGHT }) do
+		local item = player:getSlotItem(slot)
+		local t = item and ItemType(item:getId())
+		if t and t.getName and Bot.ammoFits(t:getName():lower(), want) then
+			return entry(t)
+		end
+	end
+	if want == 0 and not weapon then
+		-- sem arco/besta e sem arremesso na mão: só mostra se a reposição tem arremesso
+		local found
+		for name, qty in pairs(Bot.refillTargets(s)) do
+			if qty > 0 and Bot.ammoFits(name, 0) then
+				found = found or name
+			end
+		end
+		local t = found and ItemType(found)
+		return t and t.getName and entry(t) or nil
+	end
+	for name, qty in pairs(Bot.refillTargets(s)) do
+		if qty > 0 and Bot.ammoFits(name, want) then
+			local t = ItemType(name)
+			return t.getName and entry(t) or nil
+		end
+	end
+	return { name = "", id = 0, count = 0, weapon = weapon }
+end
+
 function Hud.status(player)
 	local state = Bot.active[player:getId()]
 	local s = Bot.getSettings(player)
@@ -507,6 +550,7 @@ function Hud.status(player)
 		end)(),
 		foodSeconds = Bot.foodSecondsLeft and Bot.foodSecondsLeft(player) or nil,
 		bless = Hud.blessQuote and Hud.blessQuote(player) or nil,
+		ammo = Hud.ammoStatus(player, s),
 	}
 	if Gerivia.Rotation and Gerivia.Rotation.statusOf then
 		out.rotation = Gerivia.Rotation.statusOf(player)
@@ -535,6 +579,12 @@ function Hud.status(player)
 	end
 	out.potionsUsed = state.potionsUsed or 0
 	out.privateRoom = state.privateRoom ~= nil
+	-- barra do bot (07/12): pausa, nome da hunt e quanto falta para a próxima venda/reposição VIP
+	out.paused = state.paused == true
+	out.hunt = state.privateRoom and state.privateRoom.name or nil
+	if player:isVip() and cfg().vip.autoRefill and next(Bot.refillTargets(s)) ~= nil and not state.defense then
+		out.refillIn = math.max(0, math.floor(((state.nextService or 0) - nowMs()) / 1000))
+	end
 	out.combatMode = state.combatMode
 	out.trainCasts = state.trainCasts or 0
 	out.areaBlocked = state.areaBlocked -- nome do jogador que impediu a última magia/runa de área
@@ -1116,6 +1166,20 @@ function Hud.handle(player, buffer)
 		return -- Bot.stop já manda o estado
 	elseif a == "support" then
 		Bot.support(player)
+	elseif a == "pause" then
+		-- barra do bot: pausa só o andar e o ataque (cura e mana seguem); v ausente = alterna
+		local state = Bot.active[player:getId()]
+		if not state then
+			ok, err = false, "O bot está desligado."
+		elseif msg.v ~= nil and type(msg.v) ~= "boolean" then
+			ok, err = false, "Valor inválido."
+		else
+			local want = msg.v
+			if want == nil then
+				want = not state.paused
+			end
+			Bot.pause(player, want)
+		end
 	elseif a == "set" then
 		if type(msg.k) ~= "string" then
 			ok, err = false, "Configuração desconhecida."
