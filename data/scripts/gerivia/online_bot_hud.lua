@@ -64,6 +64,27 @@ end
 
 -- Sugestão de cura e ataque (online_bot_presets.lua): {"t":"preset"} com a hunt, a lista
 -- de hunts para o jogador trocar e o que seria aplicado.
+-- Bless (07/12): quantas faltam e o preço de todas, como o Blessings.BuyAllBlesses calcula.
+-- O painel mostra no aviso "Sem bless" e compra com "bless_buy" (sem comando de chat).
+function Hud.blessQuote(player)
+	if not Blessings or not Blessings.getBlessingCost or not player.getBlessings then
+		return nil
+	end
+	local ok, quote = pcall(function()
+		local missing = player:getBlessings(nil, function(p, b) return not p:hasBlessing(b) end)
+		local hasToF = not (Blessings.Config and Blessings.Config.HasToF) or player:hasBlessing(1)
+		local cost = 0
+		for _, b in ipairs(missing) do
+			cost = cost + Blessings.getBlessingCost(player:getLevel(), true, b.id >= 7)
+		end
+		if not hasToF and Blessings.getPvpBlessingCost then
+			cost = cost + Blessings.getPvpBlessingCost(player:getLevel(), true)
+		end
+		return { missing = #missing + (hasToF and 0 or 1), cost = cost }
+	end)
+	return ok and quote or nil
+end
+
 function Hud.sendPreset(player, huntId)
 	if not Bot.preset then
 		return sendError(player, "Sugestões indisponíveis.", "preset")
@@ -474,6 +495,7 @@ function Hud.status(player)
 			return n
 		end)(),
 		foodSeconds = Bot.foodSecondsLeft and Bot.foodSecondsLeft(player) or nil,
+		bless = Hud.blessQuote and Hud.blessQuote(player) or nil,
 	}
 	if Gerivia.Rotation and Gerivia.Rotation.statusOf then
 		out.rotation = Gerivia.Rotation.statusOf(player)
@@ -1101,6 +1123,21 @@ function Hud.handle(player, buffer)
 				Hud.sendPreset(player, hunt)
 				Hud.send(player, { t = "alert", text = msg.part == "heal" and "Cura sugerida aplicada." or (msg.part == "attack" and "Ataque sugerido aplicado." or "Cura e ataque sugeridos aplicados.") })
 			end
+		end
+	elseif a == "bless_buy" then
+		-- compra todas as bless que faltam pelo painel (mesmo preço do NPC/!bless; tira do banco)
+		if not Blessings or not Blessings.BuyAllBlesses then
+			ok, err = false, "Compra de bless indisponível."
+		else
+			local before = Hud.blessQuote(player)
+			Blessings.BuyAllBlesses(player)
+			local after = Hud.blessQuote(player)
+			if before and after and after.missing < before.missing then
+				Hud.send(player, { t = "alert", text = "Bless compradas: você não perde itens ao morrer." })
+			elseif before and before.missing > 0 then
+				ok, err = false, string.format("Não deu para comprar: precisa de %d gp no banco e estar fora de combate.", before.cost)
+			end
+			Hud.sendState(player)
 		end
 	elseif a == "preset_fix" then
 		-- conferências do assistente (presetChecks): repor poções/runas usadas, % da poção de mana

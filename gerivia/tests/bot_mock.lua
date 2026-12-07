@@ -987,6 +987,36 @@ check(Gerivia.Bot.getSettings(h).eatEnabled == 0 and lastHud("state").settings.e
 say({ a = "set", k = "eatEnabled", v = "sim" })
 check(lastHud("error") and Gerivia.Bot.getSettings(h).eatEnabled == 0, "comer sozinho só aceita booleano")
 say({ a = "set", k = "eatEnabled", v = true })
+-- bless pelo painel (07/12): preço no status e compra sem comando de chat
+do
+	local owned = {}
+	local BL = { { id = 1 }, { id = 2 }, { id = 3 } }
+	Blessings = { Config = { HasToF = false },
+		getBlessingCost = function(level, byCommand, enhanced) return 100 end,
+		BuyAllBlesses = function(player)
+			local quote = Gerivia.BotHud.blessQuote(player)
+			if player.bankMoney >= quote.cost then
+				player.bankMoney = player.bankMoney - quote.cost
+				for _, b in ipairs(BL) do owned[b.id] = true end
+			end
+			return true
+		end }
+	function h:getBlessings(filter, has) local out = {} for _, b in ipairs(BL) do if has(self, b) then out[#out + 1] = b end end return out end
+	function h:hasBlessing(b) return owned[type(b) == "table" and b.id or b] == true end
+	h.bankMoney = 50
+	local q = Gerivia.BotHud.blessQuote(h)
+	check(q and q.missing == 3 and q.cost == 300, "bless: faltam 3, custam 300")
+	check(Gerivia.BotHud.status(h).bless.cost == 300, "bless: preço vai no status do painel")
+	say({ a = "bless_buy" })
+	check(lastHud("error") and lastHud("error").text:find("300", 1, true), "bless: sem gold avisa o preço")
+	h.bankMoney = 500
+	tick()
+	say({ a = "bless_buy" })
+	check(Gerivia.BotHud.blessQuote(h).missing == 0 and h.bankMoney == 200, "bless: compra todas pelo painel")
+	Blessings = nil
+	h.getBlessings, h.hasBlessing = nil, nil
+end
+tick()
 say({ a = "private_choose", id = { "x" } })
 check(lastHud("error").text == "Hunt desconhecida.", "respawn privado: id que não é texto recusado")
 say({ a = "private_choose", id = "rotworms" })
