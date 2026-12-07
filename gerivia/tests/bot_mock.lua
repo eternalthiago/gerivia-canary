@@ -803,6 +803,11 @@ check(lastWindow[10].title == "Dificuldade da sala (VIP)" and lastWindow[10].cho
 check(Gerivia.PrivateHunt.chosenName(m) ~= "Labirinto dos Minotauros", "a hunt só é escolhida depois da dificuldade")
 press(m, "Escolher", "Baixa")
 check(Gerivia.PrivateHunt.chosenName(m) == "Labirinto dos Minotauros", "escolhe o respawn privado")
+-- 07/12: fora de zona protegida não entra (fuga de PvP pelo bot)
+local _, pzErr = Gerivia.PrivateHunt.enter(m)
+check(pzErr and pzErr:find("zona protegida", 1, true), "fora do templo/depot não entra na sala privada")
+check(Gerivia.PrivateHunt.enter ~= nil and not Gerivia.PrivateHunt.safeSpot(m), "safeSpot recusa fora de PZ")
+m.pz = true
 press(m, "Abrir", "Ligar o bot")
 check(Gerivia.Bot.active[10] and Gerivia.Bot.active[10].privateRoom, "VIP entra na sala privada")
 check(m.pos.x == 1000 and m.pos.y == 1000, "teleporta para a entrada da sala")
@@ -814,6 +819,7 @@ for _, c in ipairs(creatures) do
 end
 check(spawned == 2, "cria as criaturas da sala")
 local other2 = newPlayer({ id = 12, vip = true, level = 80, items = { [239] = 5 } })
+other2.pz = true -- no templo: o motivo de não entrar é a sala ocupada
 Gerivia.Bot.set(other2, "healPotion", "great health potion")
 Gerivia.PrivateHunt.choose(other2, "minotauros")
 Gerivia.Bot.start(other2)

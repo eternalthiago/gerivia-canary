@@ -2709,7 +2709,7 @@ function Bot.start(player, options)
 		return false, "A hunt escolhida exige VIP ativo."
 	end
 	if player:isVip() and Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player) then
-		local room, err = Gerivia.PrivateHunt.enter(player)
+		local room, err = Gerivia.PrivateHunt.enter(player, nil, state.rotation ~= nil)
 		if room then
 			state.privateRoom = room
 		else

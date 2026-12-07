@@ -40,6 +40,8 @@ function player:getLevel() return 100 end
 function player:getId() return 7 end
 function player:getGuid() return 70 end
 function player:isPzLocked() return false end
+player.pz = true
+function player:getTile() local pl = self return { hasFlag = function() return pl.pz end } end
 function player:teleportTo(p) self.pos = p return true end
 function player:getPosition() return self.pos end
 function player:sendTextMessage(_, t) msgs[#msgs + 1] = t end
@@ -50,6 +52,12 @@ local function check(v, m) checks = checks + 1; assert(v, m) end
 
 check(PH.difficulty(player).id == 'baixa', 'padrão é baixa')
 store.privateHunt = 'rotworms'
+player.pz = false
+local blocked, blockErr = PH.enter(player)
+check(not blocked and blockErr:find('zona protegida', 1, true), 'fora de zona protegida não entra')
+check(PH.enter(player, nil, true) ~= nil and alive() > 0, 'revezamento (trusted) entra de qualquer lugar')
+for k, e in pairs(PH.rooms) do PH.leave(player, { key = k }, false) end
+player.pz = true
 local room = PH.enter(player)
 check(room and alive() == 6, 'baixa: 6 monstros')
 check(msgs[#msgs]:find('Baixa: 6 monstros', 1, true), 'mensagem de entrada diz a dificuldade')
