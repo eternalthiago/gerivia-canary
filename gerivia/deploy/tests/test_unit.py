@@ -86,3 +86,23 @@ class EnvFile(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestLimpeza(unittest.TestCase):
+    def test_pick_old_keeps_newest(self):
+        names = ["gerivia-canary-old-20261205T211642Z", "gerivia-canary-old-20261207T020939Z",
+                 "gerivia-canary-old-20261206T235300Z", "gerivia-canary-old-20261207T015055Z"]
+        self.assertEqual(gd.pick_old(names, 3), ["gerivia-canary-old-20261205T211642Z"])
+        self.assertEqual(gd.pick_old(names, 10), [])
+
+    def test_pick_old_by_mtime_ignores_odd_names(self):
+        import tempfile, time as _t
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = []
+            for i, n in enumerate(["play.prev-venda-20261128", "play.prev-20261206-1", "play.prev-20261206-2", "play.prev-20261206-3"]):
+                p = os.path.join(tmp, n)
+                os.mkdir(p)
+                os.utime(p, (1000 + i, 1000 + i))
+                paths.append(p)
+            # a mais velha pela data sai, mesmo com o nome que ordenaria por último
+            self.assertEqual(gd.pick_old_by_mtime(paths, 3), [paths[0]])

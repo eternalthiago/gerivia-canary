@@ -9,6 +9,8 @@ Roda na VM de produção (Python 3.9+, só biblioteca padrão, docker no PATH).
   gerivia-deploy voltar <comp>                volta para o container e o código guardados na última publicação
   gerivia-deploy marcar <comp> <commit>       registra qual commit está no ar (base inicial; confere os arquivos)
   gerivia-deploy fila                         roda os pedidos do painel (o timer chama a cada minuto)
+  gerivia-deploy limpar                       apaga versões antigas (ficam keep_versions de cada parte) e cache
+                                              de build; também roda depois de cada publicação e 1x por dia
 
 <comp>: server (Canary), site (portal) ou client (cliente web; só mostra, publica pelo PC).
 Opções: --forcar (publica mesmo com o código no ar diferente do commit registrado; marca sem conferir).
@@ -60,6 +62,12 @@ def load_config(path=None):
     cfg.setdefault("releases_dir", "/data/gerivia/releases")
     cfg.setdefault("check_interval", 300)
     cfg.setdefault("min_free_gb", 4)
+    cfg.setdefault("keep_versions", 3)          # containers -old-, pastas .prev- e imagens :deploy- por parte
+    cfg.setdefault("keep_backups", 30)          # backups do banco (gerivia-mariadb-*.sql.gz)...
+    cfg.setdefault("keep_backups_days", 14)     # ...e só apaga os que também tenham mais de 14 dias
+    cfg.setdefault("backups_dir", "/data/gerivia/backups")
+    cfg.setdefault("build_cache_hours", 72)
+    cfg.setdefault("extra_prev_dirs", ["/var/www/gerivia-play"])  # cliente (tools/publicar.sh)
     for name, c in cfg["components"].items():
         c.setdefault("label", name)
         c.setdefault("branch", "main")
@@ -988,6 +996,78 @@ def print_status(results):
             print(f"   migrações: {', '.join(ch['migrations'])}")
 
 
+# Limpeza (07/12, pedido do Thiago): cada publicação deixava container -old-, pasta .prev-,
+# imagem :deploy- e cache de build para sempre (52 containers e 86 pastas em 10 dias).
+# Fica sempre o que o "voltar" usa: as `keep_versions` mais novas de cada parte.
+
+def pick_old(names, keep):
+    """Mais novos primeiro (os nomes terminam com o carimbo AAAAMMDDTHHMMSSZ); devolve o resto."""
+    return sorted(names, reverse=True)[max(0, keep):]
+
+
+def pick_old_by_mtime(paths, keep):
+    return sorted(paths, key=lambda p: os.path.getmtime(p), reverse=True)[max(0, keep):]
+
+
+def cleanup(cfg, log, only=None):
+    keep = int(cfg.get("keep_versions", 3))
+    removed = {"containers": 0, "dirs": 0, "images": 0}
+    names = run(["docker", "ps", "-a", "--format", "{{.Names}}"], check=False).split()
+    for name, comp in cfg["components"].items():
+        if only and name != only:
+            continue
+        base = comp["container"]
+        for suffix in ("-old-", "-bad-"):
+            for c in pick_old([n for n in names if n.startswith(base + suffix)], keep):
+                if run(["docker", "rm", c], check=False) is not None:
+                    removed["containers"] += 1
+        parent, leaf = os.path.split(comp["live_dir"])
+        if os.path.isdir(parent):
+            for suffix in (".prev-", ".bad-"):
+                dirs = [os.path.join(parent, d) for d in os.listdir(parent) if d.startswith(leaf + suffix)]
+                for d in pick_old_by_mtime(dirs, keep):
+                    shutil.rmtree(d, ignore_errors=True)
+                    removed["dirs"] += 1
+            for d in os.listdir(parent):
+                if d.startswith(leaf + ".new-"):
+                    shutil.rmtree(os.path.join(parent, d), ignore_errors=True)
+                    removed["dirs"] += 1
+        # imagens :deploy- desta parte que nenhum container (atual, -old-, -bad-) usa mais
+        used = set(run(["docker", "ps", "-a", "--format", "{{.Image}}"], check=False).split())
+        images = run(["docker", "images", "--format", "{{.Repository}}:{{.Tag}}"], check=False).split()
+        for img in images:
+            if img.startswith(comp["image"] + ":deploy-") and img not in used:
+                run(["docker", "rmi", img], check=False)
+                removed["images"] += 1
+    # pastas de versões anteriores publicadas fora do gerivia-deploy (cliente: tools/publicar.sh)
+    for live in cfg.get("extra_prev_dirs", []):
+        parent, leaf = os.path.split(live)
+        if os.path.isdir(parent):
+            dirs = [os.path.join(parent, d) for d in os.listdir(parent) if d.startswith(leaf + ".prev-")]
+            failed = [os.path.join(parent, d) for d in os.listdir(parent) if d.startswith(leaf + ".failed-")]
+            for d in pick_old_by_mtime(dirs, keep) + failed:
+                if not os.path.isdir(d):
+                    continue
+                if os.access(parent, os.W_OK):
+                    shutil.rmtree(d, ignore_errors=True)
+                else:  # /var/www é do root: o timer roda como opc, que tem sudo sem senha
+                    run(["sudo", "-n", "rm", "-rf", d], check=False)
+                removed["dirs"] += 1
+    # cache de build e backups do banco antigos
+    run(["docker", "builder", "prune", "-f", "--filter", "until=%dh" % int(cfg.get("build_cache_hours", 72))], check=False, timeout=1800)
+    bdir, keep_b = cfg.get("backups_dir"), int(cfg.get("keep_backups", 30))
+    if bdir and os.path.isdir(bdir):
+        files = [os.path.join(bdir, f) for f in os.listdir(bdir) if f.startswith("gerivia-mariadb-") and f.endswith(".sql.gz")]
+        min_age = time.time() - 86400 * int(cfg.get("keep_backups_days", 14))
+        for f in pick_old_by_mtime(files, keep_b):
+            if os.path.getmtime(f) < min_age:  # além dos mais novos E com mais de 14 dias
+                os.remove(f)
+                removed["backups"] = removed.get("backups", 0) + 1
+    log("limpeza: %d containers, %d pastas, %d imagens, %d backups antigos removidos (ficam as %d versões mais novas)"
+        % (removed["containers"], removed["dirs"], removed["images"], removed.get("backups", 0), keep))
+    return removed
+
+
 def main(argv):
     args = [a for a in argv if not a.startswith("--")]
     force = "--forcar" in argv
@@ -1007,6 +1087,13 @@ def main(argv):
                 db = None
         print_status(verify_all(cfg, db, Log()))
         return 0
+    if cmd == "limpar":
+        lock = Lock(os.path.join(cfg["deploy_dir"], "deploy.lock"))
+        if not lock.acquire():
+            print("uma publicação está rodando agora (deploy.lock): limpo depois")
+            return 1
+        cleanup(cfg, Log())
+        return 0
     if cmd not in ("publicar", "voltar", "marcar") or len(args) < 2 or args[1] not in cfg["components"]:
         print(__doc__)
         return 2
@@ -1019,6 +1106,11 @@ def main(argv):
     try:
         if cmd == "publicar":
             res = d.publish(args[1], args[2] if len(args) > 2 else None)
+            if res.get("result") == "feito":
+                try:
+                    cleanup(cfg, log, only=args[1])
+                except Exception as e:  # limpeza nunca derruba uma publicação que deu certo
+                    log(f"limpeza falhou (a publicação está ok): {e}")
         elif cmd == "voltar":
             res = d.rollback(args[1])
         else:
