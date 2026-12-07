@@ -9,6 +9,8 @@ Roda na VM de produção (Python 3.9+, só biblioteca padrão, docker no PATH).
   gerivia-deploy voltar <comp>                volta para o container e o código guardados na última publicação
   gerivia-deploy marcar <comp> <commit>       registra qual commit está no ar (base inicial; confere os arquivos)
   gerivia-deploy fila                         roda os pedidos do painel (o timer chama a cada minuto)
+  gerivia-deploy env <comp>                   recria o container com a mesma imagem e o env_file atual
+                                              (variável nova no site.env, ex.: TELEGRAM_BOT_TOKEN)
   gerivia-deploy limpar                       apaga versões antigas (ficam keep_versions de cada parte) e cache
                                               de build; também roda depois de cada publicação e 1x por dia
 
@@ -352,7 +354,7 @@ def inspect(kind, name):
     return json.loads(out.stdout)[0]
 
 
-def container_create_body(before, old_image_cfg, new_image):
+def container_create_body(before, old_image_cfg, new_image, env_file=None):
     """Mesma configuração do container atual (portas, volumes, rede, env, restart), com a imagem nova.
 
     Cmd/Entrypoint/WorkingDir/Env/Labels que vinham da imagem antiga não são copiados, senão a imagem nova
@@ -368,6 +370,12 @@ def container_create_body(before, old_image_cfg, new_image):
             cfg.pop(k)
     img_env = set(img.get("Env") or [])
     cfg["Env"] = [e for e in (cfg.get("Env") or []) if e not in img_env]
+    # env_file da parte (ex.: /data/gerivia/site.env) manda: variável nova ou mudada no arquivo vale
+    # no container novo (antes só se copiava o env do container antigo e o token novo nunca chegava).
+    file_env = read_env_file(env_file) if env_file else {}
+    if file_env:
+        keep = [e for e in cfg["Env"] if e.split("=", 1)[0] not in file_env]
+        cfg["Env"] = keep + [f"{k}={v}" for k, v in file_env.items()]
     img_labels = img.get("Labels") or {}
     cfg["Labels"] = {k: v for k, v in (cfg.get("Labels") or {}).items() if img_labels.get(k) != v}
     img_vols = set((img.get("Volumes") or {}).keys())
@@ -741,7 +749,7 @@ class Deployer:
         """Troca o container pela imagem nova; se não subir, volta o antigo. Devolve (ok, segundos fora)."""
         log, name = self.log, comp["container"]
         old_img_cfg = (inspect("image", before["Image"]) or {}).get("Config")
-        body = container_create_body(before, old_img_cfg, image)
+        body = container_create_body(before, old_img_cfg, image, comp.get("env_file"))
         t_down = time.time()
         if comp.get("save_signal"):
             log(f"salvando o jogo ({comp['save_signal']}) ...")
@@ -777,6 +785,23 @@ class Deployer:
         back = wait_ready(comp, name, now() - 2, log)
         log("anterior de volta e pronto" if back else "ATENÇÃO: o anterior voltou mas não confirmou que está pronto")
         return False, time.time() - t_down
+
+    def apply_env(self, name):
+        """Recria o container com a MESMA imagem e o env_file atual (token novo, chave do pagamento...)."""
+        cfg, log = self.cfg, self.log
+        comp = cfg["components"][name]
+        if not comp.get("env_file"):
+            raise DeployError(f"{name} não tem env_file na config")
+        before = inspect("container", comp["container"])
+        if not before:
+            raise DeployError(f"container {comp['container']} não existe")
+        ts = stamp()
+        old_name = f"{comp['container']}-old-{ts}"
+        keys = sorted(read_env_file(comp["env_file"]).keys())
+        log(f"aplicando {comp['env_file']} em {comp['container']} ({len(keys)} variáveis; valores não aparecem no log)")
+        ok, down = self.swap(comp, before, before["Config"]["Image"], old_name)
+        log(f"{'pronto' if ok else 'NÃO subiu: voltou o anterior'} (fora do ar ~{down:.0f} s); anterior guardado em {old_name}")
+        return {"result": "feito" if ok else "falhou", "summary": "env aplicado" if ok else "env não aplicado"}
 
     def rollback(self, name):
         cfg, log = self.cfg, self.log
@@ -1094,7 +1119,7 @@ def main(argv):
             return 1
         cleanup(cfg, Log())
         return 0
-    if cmd not in ("publicar", "voltar", "marcar") or len(args) < 2 or args[1] not in cfg["components"]:
+    if cmd not in ("publicar", "voltar", "marcar", "env") or len(args) < 2 or args[1] not in cfg["components"]:
         print(__doc__)
         return 2
     lock = Lock(os.path.join(cfg["deploy_dir"], "deploy.lock"))
@@ -1113,6 +1138,8 @@ def main(argv):
                     log(f"limpeza falhou (a publicação está ok): {e}")
         elif cmd == "voltar":
             res = d.rollback(args[1])
+        elif cmd == "env":
+            res = d.apply_env(args[1])
         else:
             if len(args) < 3:
                 print("uso: gerivia-deploy marcar <comp> <commit> [--forcar]")

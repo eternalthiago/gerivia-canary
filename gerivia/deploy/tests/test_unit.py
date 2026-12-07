@@ -106,3 +106,23 @@ class TestLimpeza(unittest.TestCase):
                 paths.append(p)
             # a mais velha pela data sai, mesmo com o nome que ordenaria por último
             self.assertEqual(gd.pick_old_by_mtime(paths, 3), [paths[0]])
+
+
+class TestEnvFile(unittest.TestCase):
+    def test_env_file_overrides_and_adds(self):
+        before = {"Config": {"Image": "old", "Env": ["A=1", "TELEGRAM_BOT_TOKEN=velho", "PATH=/x"]},
+                  "HostConfig": {}, "Name": "/gerivia-site", "Id": "abc123456789", "NetworkSettings": {"Networks": {}}}
+        with tempfile.NamedTemporaryFile("w", suffix=".env", delete=False) as f:
+            f.write("TELEGRAM_BOT_TOKEN=novo\nMP_ACCESS_TOKEN='x y'\n# comentário\n")
+            path = f.name
+        body = gd.container_create_body(before, {"Env": ["PATH=/x"]}, "new", path)
+        os.unlink(path)
+        self.assertIn("A=1", body["Env"])
+        self.assertIn("TELEGRAM_BOT_TOKEN=novo", body["Env"])
+        self.assertNotIn("TELEGRAM_BOT_TOKEN=velho", body["Env"])
+        self.assertIn("MP_ACCESS_TOKEN=x y", body["Env"])
+        self.assertNotIn("PATH=/x", body["Env"])
+
+    def test_no_env_file_keeps_container_env(self):
+        before = {"Config": {"Image": "old", "Env": ["A=1"]}, "HostConfig": {}, "Name": "/s", "Id": "abc123456789", "NetworkSettings": {"Networks": {}}}
+        self.assertEqual(gd.container_create_body(before, {}, "new")["Env"], ["A=1"])

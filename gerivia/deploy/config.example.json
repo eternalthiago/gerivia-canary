@@ -48,6 +48,7 @@
       "ignore": [],
       "dockerfile": "Dockerfile",
       "container": "gerivia-site",
+      "env_file": "/data/gerivia/site.env",
       "image": "gerivia-site",
       "stop_timeout": 20,
       "ready_log": "Gerivia no ar",
