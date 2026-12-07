@@ -493,5 +493,42 @@ check("instalar duas vezes não embrulha de novo", #p.sent == 2)
 handlers.GeriviaPanelLogout.onLogout(p)
 check("logout esquece o painel", not P.hasClient(p))
 
+-- suporte: a tela e as ações chamam Gerivia.Support (o SQL é testado em support_db.lua)
+local supCalls = {}
+Gerivia.Support = {
+	Config = { enabled = true, maxOpen = 5, maxBody = 2000 },
+	CATEGORIES = { { id = "bug", label = "Bug" } },
+	STATUS = { open = "Esperando a equipe", answered = "Respondido" },
+	openCount = function() return 1 end,
+	list = function() return { { id = 55, subject = "Porta", statusText = "Respondido", unread = true } }, {} end,
+	get = function(acc, id) supCalls[#supCalls + 1] = "get " .. id; return id == 55 and { id = 55, status = "answered", unread = true, messages = {} } or nil end,
+	markRead = function(acc, id) supCalls[#supCalls + 1] = "read " .. id end,
+	create = function(pl, cat, subject, body, client) supCalls[#supCalls + 1] = "create " .. cat .. "/" .. client; return true, "Chamado enviado." end,
+	reply = function(pl, id, body) supCalls[#supCalls + 1] = "reply " .. id; return true, "Mensagem enviada." end,
+	unreadCount = function() return 2 end,
+}
+p = newPlayer(4)
+say(p, { a = "hello" })
+sent = say(p, { a = "open", s = "support" })
+local sup = lastOf(sent, "screen")
+check("tela de chamados lista os da conta", sup and sup.s == "support" and sup.d.view == "home" and sup.d.tickets[1].id == 55 and sup.d.canOpen == true)
+sent = say(p, { a = "open", s = "support", view = "ticket", id = 55 })
+sup = lastOf(sent, "screen")
+check("abrir a conversa marca como lida", sup.d.view == "ticket" and sup.d.ticket.statusText == "Respondido" and supCalls[#supCalls] == "read 55")
+sent = say(p, { a = "open", s = "support", view = "ticket", id = "1e99" })
+check("id inválido volta para a lista", lastOf(sent, "screen").d.view == "home")
+sent = say(p, { a = "do", s = "support", op = "create", view = "new", category = "bug", subject = "Porta", body = "Não abre a porta.", client = "web" })
+check("abrir chamado responde e volta para a lista", lastOf(sent, "result").ok and lastOf(sent, "screen").d.view == "home" and supCalls[#supCalls] == "create bug/web")
+sent = say(p, { a = "do", s = "support", op = "reply", id = 55, body = "Obrigado!" })
+check("responder volta para a conversa", lastOf(sent, "result").text == "Mensagem enviada." and lastOf(sent, "screen").d.view == "ticket")
+sent = say(p, { a = "do", s = "support", op = "reply", id = "x", body = "Obrigado!" })
+check("responder sem id é recusado", lastOf(sent, "result").ok == false)
+sent = say(p, { a = "badges" })
+check("selo de respostas novas nos chamados", lastOf(sent, "badges").badges.support == 2)
+Gerivia.Support.Config.enabled = false
+sent = say(p, { a = "open", s = "support" })
+check("suporte desligado avisa", lastOf(sent, "screen").d.unavailable ~= nil)
+Gerivia.Support.Config.enabled = true
+
 print(string.format("%d/%d verificações do painel passaram", passed, passed + failed))
 os.exit(failed == 0 and 0 or 1)

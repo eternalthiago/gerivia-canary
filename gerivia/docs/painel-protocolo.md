@@ -30,7 +30,7 @@ Código do servidor: `data/scripts/gerivia/panel_hud.lua`. Cliente: módulo `gam
 ### Telas (`s`)
 
 `home`, `idle`, `missions`, `tasks`, `boosts`, `events`, `achievements`, `ranking`, `tournament`,
-`tutorial`, `market`, `bot`. Sistema desligado no servidor: `d.unavailable` com o motivo.
+`tutorial`, `market`, `bot`, `support`. Sistema desligado no servidor: `d.unavailable` com o motivo.
 
 ### Ações (`do`)
 
@@ -48,6 +48,12 @@ Código do servidor: `data/scripts/gerivia/panel_hud.lua`. Cliente: módulo `gam
 | `market` | `deposit` / `withdraw` | `amount` (valor ou `"all"`) | Igual ao `bid`. |
 | `market` | `sell_item` | `id`, `tier`, `count`, `mode`, `price` | Item limpo na mochila com esse id/tier e essa quantidade; mais de 1 só se empilha (até 100); `mode` da lista; preço como no `bid`. |
 | `market` | `sell_character` | `id`, `mode`, `price` | Outro personagem da mesma conta. |
+| `support` | `create` | `category`, `subject`, `body`, `client` (versão do cliente, texto livre) | Assunto da lista, título com 4 a 120 caracteres, texto com 10 a 2000; até 5 chamados abertos e 6 mensagens por hora por conta. Volta para a lista. |
+| `support` | `reply` | `id`, `body` | Chamado da própria conta (reabre se estava fechado). Volta para a conversa. |
+
+Tela `support`: `view` = `home` (lista: `tickets`, `sending` = os que ainda vão para o site, `canOpen`),
+`new` (formulário: `categories`, `maxBody`) ou `ticket` com `id` (`ticket.messages` = `[{s, b, t}]`, `s` = 1 para
+a equipe). Abrir a conversa marca a resposta como lida. Ver `data/scripts/gerivia/support.lua`.
 
 Valores de gold aceitam número ou texto (`150000`, `150k`, `1,5kk`). No mercado o campo `back`
 (`home`, `items`, `characters`, `listing`, `mine`) diz para qual vista voltar depois da ação.
@@ -64,6 +70,8 @@ Valores de gold aceitam número ou texto (`150000`, `150k`, `1,5kk`). No mercado
 - `{"t":"open","s":"home"}`: abrir uma tela (comando antigo digitado com o painel ligado).
 - `{"t":"invite","leader":123,"leaderName":"...","area":"...","hours":3,"supplies":300,"seconds":30}`:
   convite de hunt idle em grupo, com Aceitar/Recusar no painel.
+- `{"t":"support","unread":1,"ticket":55,"text":"..."}`: a equipe respondeu um chamado (o jogador também
+  recebe a mensagem no chat). O cliente pode abrir a tela `support` nesse chamado.
 - `{"t":"error","text":"..."}`.
 
 ## Comandos antigos
