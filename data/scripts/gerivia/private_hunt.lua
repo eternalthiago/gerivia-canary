@@ -96,7 +96,7 @@ function PH.choose(player, huntId)
 			end
 		else
 			local err
-			room, err = PH.enter(player, huntId)
+			room, err = PH.enter(player, huntId, oldRoom ~= nil)
 			if not room then return false, err end
 		end
 		-- Reserve/teleport first. A failed switch must keep the previous room and settings.
@@ -237,8 +237,20 @@ function PH.chooseWith(player, huntId, difficultyId)
 	return PH.choose(player, huntId)
 end
 
-function PH.enter(player, huntId)
+-- 07/12: entrar na sala privada é um teleporte. Fora de zona protegida (templo, depot) o jogador
+-- usaria o bot para fugir de PvP, de boss ou de uma cave. Só o revezamento (o servidor loga o
+-- personagem) e a troca de uma sala para outra passam com `trusted`.
+function PH.safeSpot(player)
+	if player:isPzLocked() then return false end
+	local tile = player:getTile()
+	return tile ~= nil and tile:hasFlag(TILESTATE_PROTECTIONZONE)
+end
+
+function PH.enter(player, huntId, trusted)
 	if not cfg().enabled or not player:isVip() then return nil, "Hunt dedicada exige VIP ativo." end
+	if not trusted and not PH.safeSpot(player) then
+		return nil, "Vá ao templo ou ao depot (zona protegida) para entrar na hunt privada."
+	end
 	local h = huntId and huntById(huntId) or PH.chosen(player)
 	if not h then
 		return nil, "Nenhum respawn privado escolhido."
