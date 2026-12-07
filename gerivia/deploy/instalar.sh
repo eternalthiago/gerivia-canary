@@ -61,3 +61,29 @@ echo
 echo "Depois, na VM:"
 echo "  gerivia-deploy status                      # confere acesso e mostra o que está no ar"
 echo "  gerivia-deploy marcar server <commit>      # se o status disser 'sem_base' (idem site e client)"
+
+# Limpeza diária (07/12): versões antigas, imagens sem uso, cache de build e backups velhos.
+$S tee /etc/systemd/system/gerivia-limpeza.service >/dev/null <<FIMUNIT
+[Unit]
+Description=Gerivia: limpa versões antigas, imagens sem uso e cache de build
+After=docker.service
+
+[Service]
+Type=oneshot
+User=$U
+ExecStart=$DIR/gerivia-deploy limpar
+Nice=10
+FIMUNIT
+$S tee /etc/systemd/system/gerivia-limpeza.timer >/dev/null <<FIMUNIT
+[Unit]
+Description=Gerivia: limpeza diária
+
+[Timer]
+OnCalendar=*-*-* 07:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+FIMUNIT
+$S systemctl daemon-reload
+$S systemctl enable --now gerivia-limpeza.timer
