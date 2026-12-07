@@ -493,7 +493,7 @@ Bot.set(mag, "lineMode", "off")
 check(Bot.applyPreset(mag, "dragoes", "attack") and Bot.getSettings(mag).lineMode == "always", "posição: aplicar a sugestão liga a diagonal")
 
 -- 6f. munição do paladino (07/12): pela arma na mão, nível e hunt; vai para a reposição
-WEAPON_NONE, WEAPON_SWORD, WEAPON_SHIELD, WEAPON_DISTANCE, WEAPON_AMMO = 0, 1, 4, 5, 7
+WEAPON_NONE, WEAPON_SWORD, WEAPON_SHIELD, WEAPON_DISTANCE, WEAPON_AMMO, WEAPON_MISSILE = 0, 1, 4, 5, 7, 8
 AMMO_NONE, AMMO_BOLT, AMMO_ARROW = 0, 1, 2
 CONST_SLOT_RIGHT, CONST_SLOT_LEFT, CONST_SLOT_AMMO = 5, 6, 10
 local GEAR = {
@@ -508,7 +508,9 @@ local prevItemType = ItemType
 function ItemType(x)
 	for n, g in pairs(GEAR) do
 		if x == n or x == g[1] then
-			local wt = g[5] or (g[4] and WEAPON_AMMO or WEAPON_DISTANCE)
+			-- como no jogo: arremesso (spear, estrela) é WEAPON_MISSILE, o "missile" do script
+			-- sobrescreve o "distance" do items.xml; arco/besta são WEAPON_DISTANCE
+			local wt = g[5] or (g[4] and WEAPON_AMMO or WEAPON_MISSILE)
 			return {
 				getId = function() return g[1] end, getName = function() return n end,
 				getWeight = function() return g[3] end, getAttack = function() return g[2] end,
@@ -562,6 +564,20 @@ Hud.apply(pr2, "refillList", { { item = "spear", amount = 50 }, { item = "royal 
 pr2.give("spear"); pr2.give("royal spear")
 check(Bot.reloadAmmo(pr2, Bot.getSettings(pr2)) and pr2.slots[CONST_SLOT_LEFT].name == "royal spear", "mão vazia: põe a royal spear (mais ataque)")
 check(not Bot.reloadAmmo(pr2, Bot.getSettings(pr2)), "mão com spear: não mexe")
+-- 07/12: spear real é WEAPON_MISSILE; a recarga recusava e a mão ficava vazia com spear na mochila
+check(Bot.ammoFits("spear", 0) and Bot.ammoFits("enchanted spear", 0), "spear (missile) serve como arremesso")
+check(not Bot.ammoFits("spear", AMMO_ARROW) and not Bot.ammoFits("bow", 0), "spear não serve para arco; arco não é arremesso")
+local pr3 = pal(20)
+Hud.apply(pr3, "refillList", { { item = "spear", amount = 50 } })
+pr3.give("spear")
+check(Bot.reloadAmmo(pr3, Bot.getSettings(pr3)) and pr3.slots[CONST_SLOT_LEFT] and pr3.slots[CONST_SLOT_LEFT].name == "spear", "acabou a spear da mão: equipa a da mochila")
+-- spear que veio do loot (fora da reposição): paladino equipa; knight não
+local pr4 = pal(20)
+pr4.give("spear")
+check(Bot.reloadAmmo(pr4, Bot.getSettings(pr4)) and pr4.slots[CONST_SLOT_LEFT] and pr4.slots[CONST_SLOT_LEFT].name == "spear", "paladino: spear do loot (sem reposição) vai para a mão")
+local kn = newChar(4, 20, 5, true)
+kn.give("spear")
+check(not Bot.reloadAmmo(kn, Bot.getSettings(kn)) and kn.slots[CONST_SLOT_LEFT] == nil, "knight: spear do loot fica na mochila")
 local pk3 = pal(30, "sword")
 Hud.apply(pk3, "refillList", { { item = "spear", amount = 50 } })
 pk3.give("spear")
