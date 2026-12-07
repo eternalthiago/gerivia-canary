@@ -2658,5 +2658,78 @@ do
     B.stop(d, 'fora de combate')
     check(not B.active[d.id] and #d.msgs == alertsBefore, 'defesa desliga sem aviso de sessão do bot')
 end
+-- app do celular (app_remote.lua): bot ao vivo e pedidos pausar/continuar/parar/ligar
+;(function()
+    Gerivia.Config = Gerivia.Config or {}
+    Gerivia.Config.app = { enabled = true, liveSeconds = 15, expireSeconds = 120 }
+    dofile(root .. "/gerivia/app_remote.lua")
+    local B, R = Gerivia.Bot, Gerivia.AppRemote
+    local q, store = {}, {}
+    local qBefore, sBefore, rBefore = db.query, db.storeQuery, Result
+    db.query = function(x) q[#q + 1] = x; return qBefore(x) end
+    db.storeQuery = function(x)
+        if x:find("FROM `gerivia_bot_requests`") then return #store > 0 and "req" or false end
+        return sBefore(x)
+    end
+    local row = 0
+    Result = {
+        getNumber = function(id, k) if id ~= "req" then return rBefore.getNumber(id, k) end return store[row][k] end,
+        getString = function(_, k) return store[row][k] end,
+        next = function() row = row + 1; return row <= #store end,
+        free = function() end,
+    }
+    local function run(reqs)
+        store, row, q = reqs, 1, {}
+        R.poll()
+        return q
+    end
+    local a = newPlayer({ id = 301, items = { [239] = 50 }, vip = true })
+    function a:getAccountId() return 7 end
+    B.set(a, 'healPotion', 'great health potion'); B.set(a, 'healAt', 60)
+    local function req(id, action, pid, acc) return { id = id, account_id = acc or 7, player_id = pid or 301, action = action, created_at = os.time() } end
+    local function replyOf(list, id)
+        for _, x in ipairs(list) do
+            local st = x:match("`status` = '(%a+)', `message` = .- WHERE `id` = " .. id .. " AND")
+            if st then return st, x end
+        end
+    end
+    local out = run({ req(1, "start") })
+    check(B.active[a.id] and replyOf(out, 1) == 'done', 'app liga o bot de personagem no jogo')
+    local live
+    for _, x in ipairs(out) do if x:find('gerivia_bot_live') then live = x end end
+    check(live and live:find('%(301, 7, ') and live:find('healPotions'), 'app grava o bot ao vivo logo depois do pedido')
+    out = run({ req(2, 'pause') })
+    check(B.active[a.id].paused and replyOf(out, 2) == 'done', 'app pausa o bot')
+    out = run({ req(3, 'pause') })
+    check(replyOf(out, 3) == 'failed', 'pausar de novo é recusado')
+    out = run({ req(4, 'resume') })
+    check(not B.active[a.id].paused and replyOf(out, 4) == 'done', 'app continua o bot')
+    out = run({ req(5, 'stop', 301, 8) })
+    check(B.active[a.id] and replyOf(out, 5) == 'failed', 'pedido de outra conta é recusado')
+    B.active[a.id].rotation = { slot = 1 }
+    out = run({ req(6, 'stop') })
+    check(B.active[a.id] and replyOf(out, 6) == 'failed', 'bot do revezamento não é controlado por aqui')
+    B.active[a.id].rotation = nil
+    out = run({ req(7, 'stop') })
+    check(not B.active[a.id] and replyOf(out, 7) == 'done', 'app desliga o bot')
+    out = run({ req(8, 'start', 999) })
+    local st8, q8 = replyOf(out, 8)
+    check(st8 == 'failed' and q8:find('Entre no jogo'), 'ligar personagem fora do jogo é recusado')
+    local old = req(9, 'pause'); old.created_at = os.time() - 500
+    out = run({ old })
+    local st9, q9 = replyOf(out, 9)
+    check(st9 == 'failed' and q9:find('demorou'), 'pedido velho expira')
+    B.start(a)
+    q = {}
+    R.writeLive()
+    local wrote, cleaned
+    for _, x in ipairs(q) do
+        if x:find('INSERT INTO `gerivia_bot_live`') then wrote = x end
+        if x:find('DELETE FROM `gerivia_bot_live`') then cleaned = true end
+    end
+    check(wrote and wrote:find('"paused":false') and cleaned, 'gravação periódica do bot ao vivo e limpeza dos parados')
+    B.stop(a, 'teste')
+    db.query, db.storeQuery, Result = qBefore, sBefore, rBefore
+end)()
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)
