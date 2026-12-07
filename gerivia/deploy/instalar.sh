@@ -71,7 +71,7 @@ After=docker.service
 [Service]
 Type=oneshot
 User=$U
-ExecStart=$DIR/gerivia-deploy limpar
+ExecStart=/usr/bin/python3 $DIR/gerivia-deploy limpar
 Nice=10
 FIMUNIT
 $S tee /etc/systemd/system/gerivia-limpeza.timer >/dev/null <<FIMUNIT

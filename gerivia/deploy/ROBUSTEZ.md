@@ -63,3 +63,37 @@ O `Dockerfile.arm64` da VM precisa ter `ARG JOBS` e usar `-j"${JOBS}"`, como o `
 ## 8. Ponte WebSocket
 
 A troca do websockify pela ponte em Go está no `gerivia-webclient` (`deploy/ponte`, `deploy/docker-compose.yml`).
+
+## 9. Alertas no Telegram (`alertas/`)
+
+A cada minuto `alertas.py` confere a VM e avisa no Telegram da equipe (o mesmo bot do site:
+`TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` do `site.env`):
+
+- container do jogo, banco, site ou ponte parado, ou reiniciado sozinho pelo Docker; a VM reiniciou;
+- o vigia reiniciou o jogo travado ou a ponte parou de responder;
+- jogo lento (`Dispatcher sustained player-visible backlog` em `emergency` por 2 min) ou muitos erros no log;
+- `gerivia.com` ou `play.gerivia.com/play/` sem responder por 2 min; certificado HTTPS a menos de 14 dias;
+- disco acima de 85%, memória com menos de 8% livre, último backup do banco com mais de 26 h;
+- serviço `gerivia-*` com falha; publicação que não subiu (voltou sozinha) ou falhou.
+
+Cada problema avisa uma vez (🔴), lembra a cada 30 min enquanto durar (🟠) e manda ✅ quando some. Durante uma
+publicação não confere containers, HTTP nem lentidão. Nada de dado de jogador vai para o Telegram.
+
+```bash
+# do PC (não precisa publicar o servidor, que reiniciaria o jogo):
+scp -i ~/Downloads/ssh-key-2026-09-05.key gerivia/deploy/alertas/* gerivia/deploy/vigia/gerivia-vigia.service opc@132.226.80.180:/tmp/
+# na VM
+sudo install -m 755 /tmp/alertas.py /data/gerivia/scripts/alertas.py
+sudo install -m 644 /tmp/gerivia-alertas.{service,timer} /tmp/gerivia-vigia.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now gerivia-alertas.timer
+sudo python3 /data/gerivia/scripts/alertas.py --simular   # mostra o que mandaria, sem mandar
+sudo python3 /data/gerivia/scripts/alertas.py --teste     # uma mensagem de teste no Telegram
+```
+
+Ajustes (opcional): `/data/gerivia/alertas.json` com as chaves de `PADRAO` (ex.: `{"disco_pct": 90}`).
+Silenciar por um tempo: `touch /data/gerivia/alertas.off` (apague para voltar). Estado em `/var/lib/gerivia-alertas/`.
+
+**SELinux:** arquivo em `/data` tem o contexto `default_t` e o systemd não o executa direto ("Permission denied",
+status 203/EXEC). Todo `ExecStart` chama o interpretador: `/bin/bash script.sh`, `/usr/bin/python3 script.py`.
+Até 07/12 o vigia (`gerivia-vigia.service`) e a limpeza (`gerivia-limpeza.service`) falhavam por isso.
+Corrigir a limpeza já instalada: `sudo sed -i 's|^ExecStart=/data/gerivia/deploy/gerivia-deploy|ExecStart=/usr/bin/python3 /data/gerivia/deploy/gerivia-deploy|' /etc/systemd/system/gerivia-limpeza.service`.
