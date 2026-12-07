@@ -175,14 +175,47 @@ end
 
 -- Lista de pular do loot automático -----------------------------------------------------------
 
+-- Todos os ids de um nome. Há itens com o mesmo nome (ex.: "burst arrow" 3449, o que o dragon
+-- dropa, e 22119), e ItemType(nome) devolve só um deles: a arrow do dragon continuava sendo
+-- pega mesmo marcada como "não lootear" (06/12). O índice é montado uma vez, na primeira vez.
+local nameIndex
+function Bot.itemIdsByName(name)
+	name = tostring(name or ""):lower()
+	if not nameIndex then
+		nameIndex = {}
+		for id = 100, 65000 do
+			local it = ItemType(id)
+			local real = it and it:getId() or 0
+			if real == id then
+				local n = (it:getName() or ""):lower()
+				if n ~= "" then
+					local list = nameIndex[n]
+					if not list then
+						list = {}
+						nameIndex[n] = list
+					end
+					list[#list + 1] = id
+				end
+			end
+		end
+	end
+	local list = nameIndex[name]
+	if list then
+		return list
+	end
+	local it = ItemType(name)
+	local id = it and it:getId() or 0
+	return id > 0 and { id } or {}
+end
+
 local function skipIds(player, s, lowCap)
 	local ids, seen = {}, {}
 	local function add(name)
-		local it = ItemType(name)
-		local id = it and it:getId() or 0
-		if id > 0 and not seen[id] then
-			seen[id] = true
-			ids[#ids + 1] = id
+		for _, id in ipairs(Bot.itemIdsByName(name)) do
+			if id > 0 and not seen[id] then
+				seen[id] = true
+				ids[#ids + 1] = id
+			end
 		end
 	end
 	for _, name in ipairs(Bot.split(s.lootSkip or "")) do
