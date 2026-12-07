@@ -6,7 +6,7 @@
 --   gerivia_award_periods    dias/semanas já fechados e fotos já tiradas (trava contra fechar duas vezes)
 --   gerivia_award_winners    pódio de cada categoria; o 1º leva o prêmio e o título até `title_until`
 --   gerivia_award_seen       quando o personagem entrou pela 1ª vez (novato do dia); 0 = já existia
---   gerivia_award_excluded   contas fora da apuração (personagens de teste); a equipe sai pelo group_id
+--   gerivia_award_excluded   contas fora da apuração além de W.Config.excludedAccountIds; a equipe sai pelo group_id
 --   gerivia_milestones       marcos de 100 níveis alcançados (portal e painel)
 
 Gerivia = Gerivia or {}
@@ -42,7 +42,12 @@ end
 
 local ELIGIBLE = "`p`.`deletion` = 0 AND `p`.`group_id` <= %d AND NOT EXISTS (SELECT 1 FROM `gerivia_award_excluded` `x` WHERE `x`.`account_id` = `p`.`account_id`)"
 local function eligibleSql()
-	return string.format(ELIGIBLE, cfg().maxPublicGroupId)
+	local sql = string.format(ELIGIBLE, cfg().maxPublicGroupId)
+	local ids = W.configExcludedIds()
+	if #ids > 0 then
+		sql = sql .. string.format(" AND `p`.`account_id` NOT IN (%s)", table.concat(ids, ","))
+	end
+	return sql
 end
 
 -- Tabelas ---------------------------------------------------------------------------------
@@ -139,6 +144,9 @@ local function excludedAccounts()
 			out[n(resultId, "account_id")] = true
 		until not Result.next(resultId)
 		Result.free(resultId)
+	end
+	for _, id in ipairs(W.configExcludedIds()) do
+		out[id] = true
 	end
 	return out
 end

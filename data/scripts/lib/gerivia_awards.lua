@@ -18,6 +18,9 @@ local W = Gerivia.Awards
 W.Config = {
 	enabled = true,
 	maxPublicGroupId = 1, -- GMs e tutores ficam fora
+	-- Contas fora da apuração (personagens de teste). Produção: conta 3 (Teste Gerivia, Sorcerer Gerivia).
+	-- Também dá para incluir uma conta sem deploy: INSERT INTO gerivia_award_excluded (account_id) VALUES (...).
+	excludedAccountIds = { 3 },
 	places = 3, -- guarda o pódio (o prêmio vai só para o 1º)
 	dailyTitleSeconds = 24 * 3600,
 	weeklyTitleSeconds = 7 * 24 * 3600,
@@ -107,6 +110,17 @@ function W.category(scope, id)
 		end
 	end
 	return nil
+end
+
+-- Ids das contas da config, já validados (inteiros positivos), para usar no SQL.
+function W.configExcludedIds()
+	local out = {}
+	for _, id in ipairs(W.Config.excludedAccountIds or {}) do
+		if type(id) == "number" and id > 0 and id == math.floor(id) then
+			out[#out + 1] = id
+		end
+	end
+	return out
 end
 
 function W.bandFor(level)

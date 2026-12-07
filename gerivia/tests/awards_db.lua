@@ -82,6 +82,17 @@ end
 check(fresh.lvl_100 and fresh.lvl_200 and not fresh.lvl_300, "nível 205 desbloqueia Centenário e Bicentenário")
 check(A.rewardText(A.byId("lvl_100")):find("baú", 1, true) ~= nil, "texto do prêmio do marco")
 
+-- Contas de teste fora (config) ----------------------------------------------------------
+local hasThree = false
+for _, id in ipairs(W.configExcludedIds()) do
+	hasThree = hasThree or id == 3
+end
+check(hasThree, "conta de teste 3 fora por padrão")
+local savedIds = W.Config.excludedAccountIds
+W.Config.excludedAccountIds = { 3, "1; DROP", 0, -2, 4.5, 9 }
+check(#W.configExcludedIds() == 2, "só ids inteiros positivos vão para o SQL")
+W.Config.excludedAccountIds = savedIds
+
 -- Prêmios ---------------------------------------------------------------------------------
 for _, c in ipairs(W.Daily) do
 	check(Gerivia.Boosts.product(c.prize) ~= nil, "prêmio diário existe: " .. c.prize)
@@ -384,8 +395,9 @@ INSERT INTO accounts (id, name, password) VALUES (9001, 'aw9001', 'x'), (9002, '
 INSERT INTO gerivia_award_excluded (account_id, note) SELECT DISTINCT account_id, 'seed' FROM players;
 INSERT INTO players (id, name, group_id, account_id, level, experience, maglevel, conditions) VALUES
  (9001, 'Aw Ana', 1, 9001, 150, 1000000, 10, ''), (9002, 'Aw Bruno', 1, 9002, 150, 1000000, 30, ''), (9003, 'Aw Gm', 6, 9003, 400, 5, 0, ''), (9004, 'Aw Teste', 1, 9009, 50, 0, 0, '');
-INSERT INTO gerivia_award_excluded (account_id, note) VALUES (9009, 'teste');
 ]])
+-- conta de teste pela config da lib (a tabela fica para as contas que já existiam no schema)
+W.Config.excludedAccountIds = { 9009 }
 check(ok, "banco de teste montado: " .. tostring(out))
 
 now = W.dayStart(day0) + 60
