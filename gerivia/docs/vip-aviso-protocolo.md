@@ -28,7 +28,7 @@ Página do site: `gerivia-site`, `GET /vip/renovar?plano=<id>&char=<nome>&embed=
 |---|---|
 | `{"a":"hello"}` | Passa a receber avisos. |
 | `{"a":"close"}` | Fechou a janela ("Agora não"). |
-| `{"a":"buy","plan":"vip-90"}` | Quer renovar. Plano tem que estar em `vipNotice.plans`; o servidor responde com a URL e passa a conferir o banco por 30 min. |
+| `{"a":"buy","plan":"vip-90"}` | Quer renovar. Plano tem que estar em `vipNotice.plans`; o servidor responde com a URL e passa a conferir o banco a cada 20 s por 30 min (depois, a cada 5 min enquanto o VIP estiver perto do fim). |
 | `{"a":"bye"}` | Para de receber. |
 
 ## Servidor → cliente
@@ -43,6 +43,9 @@ Página do site: `gerivia-site`, `GET /vip/renovar?plano=<id>&char=<nome>&embed=
 {"t":"open","url":"https://gerivia.com/vip/renovar?plano=vip-90&char=Sir%20Bob&embed=1"}
 {"t":"renewed","endsAt":1808035200}
 ```
+
+Os planos e preços da janela vêm de `vipNotice.plans` e precisam ser iguais aos do site (`vip.plans` do mundo):
+quem cobra é o site, que mostra o preço certo antes de pagar. Mudou o preço lá, mude aqui também.
 
 `band`: `3d`, `1d`, `6h` ou `expired`. `price` em centavos. `renewed` vem quando o pagamento caiu: o
 servidor já releu a conta (`player:reloadVip()`, C++), e o VIP novo vale sem relogar.
