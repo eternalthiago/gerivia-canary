@@ -103,6 +103,6 @@ def main():
         (target/'catalog').mkdir(exist_ok=True)
         (target/'catalog/equipment-appearances.json').write_text(json.dumps(artifact,ensure_ascii=False,indent=2)+'\n')
         shutil.copyfile(ROOT/'gerivia/tools/gerivia_proto.py',target/'tools/gerivia_proto.py')
-    print(f"{len(catalog['products'])} native items and appearances generated; sales disabled")
+    print(f"{len(catalog['products'])} native items and appearances generated")
 
 if __name__=='__main__': main()

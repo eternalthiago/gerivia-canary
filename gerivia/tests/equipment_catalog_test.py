@@ -19,7 +19,9 @@ class EquipmentDraftTest(unittest.TestCase):
         self.assertEqual(module.validate(self.catalog, self.items), 24)
 
     def test_drafts_cannot_be_purchasable_or_used_as_delivery_ids(self):
-        mutations = [lambda c: c.update(purchaseEnabled=True),
+        mutations = [lambda c: c.update(purchaseEnabled=False),
+                     lambda c: c.update(status='prototype'),
+                     lambda c: c['products'][0].update(status='prototype'),
                      lambda c: c['products'][0].update(priceCents=0),
                      lambda c: c['products'][0].update(priceCents=float('nan')),
                      lambda c: c['products'][0].update(priceCents=14.90),
@@ -30,6 +32,14 @@ class EquipmentDraftTest(unittest.TestCase):
                 changed = copy.deepcopy(self.catalog)
                 mutate(changed)
                 with self.assertRaises(AssertionError): module.validate(changed, self.items)
+
+    def test_prototype_catalog_cannot_sell(self):
+        draft = copy.deepcopy(self.catalog)
+        draft.update(status='prototype', purchaseEnabled=False)
+        for p in draft['products']: p['status'] = 'prototype'
+        self.assertEqual(module.validate(draft, self.items), 24)
+        draft['purchaseEnabled'] = True
+        with self.assertRaises(AssertionError): module.validate(draft, self.items)
 
     def test_missing_visual_and_duplicate_sku_are_rejected(self):
         for patch in ({'appearanceReferenceItemId': -1}, {'id': self.catalog['products'][1]['id']}):

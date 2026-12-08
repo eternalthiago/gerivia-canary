@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def validate(catalog, items):
     assert catalog['schemaVersion'] == 2
-    assert catalog['status'] == 'prototype' and catalog['purchaseEnabled'] is False
+    # prototype: nada à venda; active: venda liberada (itens registrados e entrega durável prontos)
+    assert (catalog['status'], catalog['purchaseEnabled']) in (('prototype', False), ('active', True))
     assert catalog['currency'] == 'BRL'
     categories = {c['id'] for c in catalog['categories']}
     assert len(categories) == len(catalog['categories'])
@@ -24,7 +25,7 @@ def validate(catalog, items):
         assert sku not in seen and sku, f'duplicate SKU: {sku}'
         seen.add(sku)
         assert product['category'] in categories
-        assert product['status'] == 'prototype'
+        assert product['status'] == catalog['status']
         assert type(product['priceCents']) is int and 0 < product['priceCents'] <= 100000000
         assert type(product['registeredItemId']) is int and 60000 <= product['registeredItemId'] < 60024
         assert product['tradable'] is True
@@ -61,7 +62,7 @@ def main():
         exported = {**catalog, 'sourceSha256': hashlib.sha256(payload).hexdigest()}
         target.write_text(json.dumps(exported, ensure_ascii=False, indent=2) + '\n')
         print(target)
-    print(f'{count} permanent drafts validated; no offers enabled')
+    print(f"{count} permanent items validated; sales {'enabled' if catalog['purchaseEnabled'] else 'disabled'}")
 
 if __name__ == '__main__':
     main()
