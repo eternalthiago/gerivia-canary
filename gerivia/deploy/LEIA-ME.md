@@ -33,6 +33,19 @@ grava o commit em `/var/www/gerivia-play/.gerivia-commit`, e o painel atualiza s
 
 Uma publicação por vez (trava `deploy.lock` + o painel só aceita um pedido em andamento).
 
+## Avisos no Telegram
+Cada publicar, voltar ou env avisa no Telegram da equipe. O bot é o mesmo dos alertas, configurado
+pelo `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID` do `site.env`. As mensagens saem nestes momentos:
+- início (de onde veio, commit no ar → novo, quantos commits);
+- imagem pronta;
+- reiniciando cada container e de volta no ar (com o tempo fora);
+- fim com o **tempo total**, ou onde parou.
+
+O cliente é publicado pelo PC e o `tools/publicar.sh` avisa por `gerivia-deploy avisar <texto>`.
+
+Se o Telegram falhar, a publicação segue e a falha fica no log. Para desligar, use `"telegram": false` na config.
+Para usar outro arquivo de token, use `"telegram_env"`. Nada de jogador vai na mensagem: só a parte, o commit e o tempo.
+
 ## Segurança
 
 - O site **não publica nada**: só grava um pedido na tabela `deploy_requests`. Quem age é o agente na VM, que aceita
