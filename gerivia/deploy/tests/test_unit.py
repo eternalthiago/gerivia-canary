@@ -84,6 +84,68 @@ class EnvFile(unittest.TestCase):
         self.assertEqual(gd.read_env_file(p), {"A": "1", "B": "dois três", "C": "x=y"})
 
 
+
+class Telegram(unittest.TestCase):
+    def cfg(self):
+        return {"telegram": True, "telegram_env": "/nao/existe",
+                "components": {"server": {"label": "Servidor (Canary)"}}}
+
+    def test_fmt_dur(self):
+        self.assertEqual(gd.fmt_dur(0), "0 s")
+        self.assertEqual(gd.fmt_dur(59.4), "59 s")
+        self.assertEqual(gd.fmt_dur(60), "1 min")
+        self.assertEqual(gd.fmt_dur(432), "7 min 12 s")
+        self.assertEqual(gd.fmt_dur(3720), "1 h 2 min")
+
+    def test_failure_never_raises_and_is_logged(self):
+        lines = []
+        n = gd.Notifier(self.cfg(), log=lines.append)
+        self.assertFalse(n("oi"))  # sem token: não manda, não quebra
+        self.assertTrue(any("Telegram" in x for x in lines))
+
+    def test_disabled(self):
+        sent = []
+        cfg = self.cfg()
+        cfg["telegram"] = False
+        self.assertFalse(gd.Notifier(cfg, sender=sent.append)("oi"))
+        self.assertEqual(sent, [])
+
+    def deployer(self):
+        sent = []
+        cfg = self.cfg()
+        d = gd.Deployer(cfg, log=lambda *a, **k: None, notify=gd.Notifier(cfg, sender=sent.append))
+        return d, sent
+
+    def test_end_message_has_total_time(self):
+        d, sent = self.deployer()
+        res = gd.run_action(d, "publicar", "server", lambda: {"result": "feito", "summary": "a -> b, fora ~20 s"})
+        self.assertEqual(res["result"], "feito")
+        self.assertEqual(len(sent), 1)
+        self.assertIn("Publicação de Servidor (Canary) terminou em 0 s", sent[0])
+        self.assertIn("fora ~20 s", sent[0])
+
+    def test_noop_sends_nothing(self):
+        d, sent = self.deployer()
+        gd.run_action(d, "publicar", "server", lambda: {"result": "feito", "summary": "x", "noop": True})
+        self.assertEqual(sent, [])
+
+    def test_stop_is_reported_and_reraised(self):
+        d, sent = self.deployer()
+
+        def boom():
+            raise gd.DeployError("build falhou (nada saiu do ar):\nlinha 2")
+        with self.assertRaises(gd.DeployError):
+            gd.run_action(d, "publicar", "server", boom)
+        self.assertEqual(len(sent), 1)
+        self.assertIn("parou depois de", sent[0])
+        self.assertIn("build falhou", sent[0])
+        self.assertNotIn("linha 2", sent[0])
+
+    def test_undone_is_not_success(self):
+        d, sent = self.deployer()
+        gd.run_action(d, "publicar", "server", lambda: {"result": "desfeito", "summary": "não subiu"})
+        self.assertIn("sem dar certo", sent[0])
+
 if __name__ == "__main__":
     unittest.main()
 

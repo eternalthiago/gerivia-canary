@@ -92,7 +92,7 @@ class EndToEnd(unittest.TestCase):
         os.makedirs(os.path.dirname(cls.cfg))
         json.dump({
             "deploy_dir": os.path.join(t, "deploy"), "releases_dir": os.path.join(t, "releases"),
-            "check_interval": 0, "min_free_gb": 0, "busy_check": False,
+            "check_interval": 0, "min_free_gb": 0, "busy_check": False, "telegram": False,
             "backup_cmd": ["sh", "-c", "echo backup em /tmp/e2e-backup.sql.gz"],
             "db": {"container": DB, "database": DBNAME, "env_file": env_file},
             "components": {"site": {

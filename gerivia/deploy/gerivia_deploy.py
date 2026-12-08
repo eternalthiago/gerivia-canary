@@ -11,12 +11,15 @@ Roda na VM de produção (Python 3.9+, só biblioteca padrão, docker no PATH).
   gerivia-deploy fila                         roda os pedidos do painel (o timer chama a cada minuto)
   gerivia-deploy env <comp>                   recria o container com a mesma imagem e o env_file atual
                                               (variável nova no site.env, ex.: TELEGRAM_BOT_TOKEN)
+  gerivia-deploy avisar <texto>               manda <texto> no Telegram da equipe (o publicar.sh do cliente usa)
   gerivia-deploy limpar                       apaga versões antigas (ficam keep_versions de cada parte) e cache
                                               de build; também roda depois de cada publicação e 1x por dia
 
 <comp>: server (Canary), site (portal) ou client (cliente web; só mostra, publica pelo PC).
 Opções: --forcar (publica mesmo com o código no ar diferente do commit registrado; marca sem conferir).
 Configuração: /data/gerivia/deploy/config.json (ou GERIVIA_DEPLOY_CONFIG).
+Avisos no Telegram (início, cada reinício e fim com o tempo): TELEGRAM_BOT_TOKEN e TELEGRAM_CHAT_ID do
+"telegram_env" (padrão /data/gerivia/site.env, o mesmo bot dos alertas); "telegram": false desliga.
 """
 import copy
 import datetime
@@ -33,6 +36,7 @@ import sys
 import tempfile
 import time
 import traceback
+import urllib.parse
 import urllib.request
 
 VERSION = "1"
@@ -70,6 +74,8 @@ def load_config(path=None):
     cfg.setdefault("backups_dir", "/data/gerivia/backups")
     cfg.setdefault("build_cache_hours", 72)
     cfg.setdefault("extra_prev_dirs", ["/var/www/gerivia-play"])  # cliente (tools/publicar.sh)
+    cfg.setdefault("telegram", True)
+    cfg.setdefault("telegram_env", "/data/gerivia/site.env")
     for name, c in cfg["components"].items():
         c.setdefault("label", name)
         c.setdefault("branch", "main")
@@ -149,6 +155,76 @@ class Log:
                 self.db.exec(f"UPDATE deploy_requests SET log = {q(self.text())} WHERE id = {int(self.request_id)}")
             except Exception as e:  # o log no banco não pode derrubar a publicação
                 print(f"(não gravou o log no banco: {e})", flush=True)
+
+
+# ---------------------------------------------------------------- avisos no Telegram
+
+def fmt_dur(seconds):
+    s = int(round(max(0, seconds)))
+    if s < 60:
+        return f"{s} s"
+    m, s = divmod(s, 60)
+    if m < 60:
+        return f"{m} min {s} s" if s else f"{m} min"
+    h, m = divmod(m, 60)
+    return f"{h} h {m} min"
+
+
+class Notifier:
+    """Avisos da publicação no Telegram da equipe. Nunca derruba a publicação: falha vira linha no log.
+    Só nomes das partes, commits e tempos vão para o Telegram (nada de jogador, senha ou caminho privado)."""
+
+    def __init__(self, cfg, log=None, sender=None):
+        self.cfg, self.log = cfg, log
+        self.sender = sender or self._send_http
+        self.enabled = bool(cfg.get("telegram", True))
+
+    def _send_http(self, text):
+        env = read_env_file(self.cfg.get("telegram_env"))
+        token, chat = env.get("TELEGRAM_BOT_TOKEN"), env.get("TELEGRAM_CHAT_ID")
+        if not token or not chat:
+            raise RuntimeError(f"TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID não estão em {self.cfg.get('telegram_env')}")
+        data = urllib.parse.urlencode({"chat_id": chat, "text": text[:3500],
+                                       "disable_web_page_preview": "true"}).encode()
+        with urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", data, timeout=10) as r:
+            r.read()
+
+    def __call__(self, text):
+        if not self.enabled:
+            return False
+        try:
+            self.sender(text)
+            return True
+        except Exception as e:  # sem internet, token errado...: a publicação segue
+            if self.log:
+                self.log(f"(aviso no Telegram não saiu: {str(e)[:200]})")
+            return False
+
+
+ACTION_TEXT = {"publicar": "Publicação", "voltar": "Volta", "env": "Variáveis (env)"}
+
+
+def run_action(d, action, name, fn):
+    """Roda publicar/voltar/env e avisa o fim (com o tempo total) ou a falha no Telegram."""
+    label = d.cfg["components"][name]["label"]
+    what = f"{ACTION_TEXT.get(action, action)} de {label}"
+    t0 = time.time()
+    try:
+        res = fn()
+    except DeployError as e:
+        d.notify(f"❌ {what} parou depois de {fmt_dur(time.time() - t0)}: {str(e).splitlines()[0][:300]}")
+        raise
+    except Exception as e:
+        d.notify(f"❌ {what}: erro inesperado depois de {fmt_dur(time.time() - t0)}: {str(e)[:300]}")
+        raise
+    if res.get("noop"):
+        return res
+    took = fmt_dur(time.time() - t0)
+    if res.get("result") == "feito":
+        d.notify(f"✅ {what} terminou em {took}: {res.get('summary', '')}")
+    else:
+        d.notify(f"⚠️ {what} terminou em {took} sem dar certo: {res.get('summary', '')}")
+    return res
 
 
 # ---------------------------------------------------------------- banco do portal
@@ -586,8 +662,10 @@ def save_status(db, st, can_apply):
 # ---------------------------------------------------------------- publicação
 
 class Deployer:
-    def __init__(self, cfg, log, force=False):
+    def __init__(self, cfg, log, force=False, notify=None, origin="terminal"):
         self.cfg, self.log, self.force = cfg, log, force
+        self.notify = notify or Notifier(cfg, log)
+        self.origin = origin
 
     def repo(self, name):
         return Repo(self.cfg, name, self.cfg["components"][name])
@@ -634,7 +712,7 @@ class Deployer:
             raise DeployError(f"não sei o que está no ar ({raw or 'sem .gerivia-commit'}): rode `gerivia-deploy marcar {name} <commit>`")
         if live == sha:
             log(f"{comp['label']}: {sha[:9]} já está no ar, nada a fazer")
-            return {"result": "feito", "summary": f"{sha[:9]} já estava no ar"}
+            return {"result": "feito", "summary": f"{sha[:9]} já estava no ar", "noop": True}
         if repo.count(f"{sha}..{live}") and not self.force:
             raise DeployError(f"o que está no ar ({live[:9]}) tem commits que não estão em {sha[:9]}; "
                               f"faça o merge na {comp['branch']} antes (ou --forcar no terminal)")
@@ -643,7 +721,10 @@ class Deployer:
             if not self.force:
                 raise DeployError(outside)
             log("AVISO (--forcar): " + outside)
-        log(f"no ar: {live[:9]}  ->  vai publicar: {sha[:9]} ({repo.count(f'{live}..{sha}')} commit(s))")
+        n_commits = repo.count(f'{live}..{sha}')
+        log(f"no ar: {live[:9]}  ->  vai publicar: {sha[:9]} ({n_commits} commit(s))")
+        self.notify(f"🚀 Publicação de {comp['label']} começou ({self.origin}): {live[:9]} → {sha[:9]}, "
+                    f"{n_commits} commit(s). Compilando; o que está no ar continua rodando.")
 
         log("conferindo se a pasta no ar é mesmo o commit registrado ...")
         os.makedirs(os.path.join(cfg["deploy_dir"], "stage"), exist_ok=True)
@@ -703,6 +784,7 @@ class Deployer:
                 tail = open(build_log, encoding="utf-8", errors="replace").read()[-1500:]
                 raise DeployError(f"build falhou (nada saiu do ar):\n{tail}")
         log(f"imagem pronta em {time.time() - t0:.0f} s")
+        self.notify(f"🔨 {comp['label']}: imagem pronta em {fmt_dur(time.time() - t0)}.")
 
         backup = None
         if cfg.get("backup_cmd"):
@@ -748,6 +830,7 @@ class Deployer:
     def swap(self, comp, before, image, old_name):
         """Troca o container pela imagem nova; se não subir, volta o antigo. Devolve (ok, segundos fora)."""
         log, name = self.log, comp["container"]
+        self.notify(f"🔄 Reiniciando {comp['label']} ({name}): fica fora do ar alguns segundos.")
         old_img_cfg = (inspect("image", before["Image"]) or {}).get("Config")
         body = container_create_body(before, old_img_cfg, image, comp.get("env_file"))
         t_down = time.time()
@@ -776,14 +859,18 @@ class Deployer:
             log(f"erro ao subir o container novo: {e}")
             ok = False
         if ok:
+            self.notify(f"🟢 {comp['label']} de volta no ar (fora ~{fmt_dur(time.time() - t_down)}).")
             return True, time.time() - t_down
         log("o novo não ficou bom; voltando o container anterior ...")
+        self.notify(f"↩️ {comp['label']}: o novo não subiu direito; voltando o anterior ...")
         log("últimas linhas do novo:\n" + logs_since(name, since)[-2000:])
         run(["docker", "rm", "-f", name], check=False)
         run(["docker", "rename", old_name, name])
         run(["docker", "start", name])
         back = wait_ready(comp, name, now() - 2, log)
         log("anterior de volta e pronto" if back else "ATENÇÃO: o anterior voltou mas não confirmou que está pronto")
+        self.notify(f"🟢 {comp['label']}: anterior de volta e pronto." if back else
+                    f"🚨 {comp['label']}: o anterior voltou mas NÃO confirmou que está pronto. Confira já.")
         return False, time.time() - t_down
 
     def apply_env(self, name):
@@ -798,6 +885,7 @@ class Deployer:
         ts = stamp()
         old_name = f"{comp['container']}-old-{ts}"
         keys = sorted(read_env_file(comp["env_file"]).keys())
+        self.notify(f"🚀 Variáveis (env) de {comp['label']} ({self.origin}): recriando o container com a mesma imagem.")
         log(f"aplicando {comp['env_file']} em {comp['container']} ({len(keys)} variáveis; valores não aparecem no log)")
         ok, down = self.swap(comp, before, before["Config"]["Image"], old_name)
         log(f"{'pronto' if ok else 'NÃO subiu: voltou o anterior'} (fora do ar ~{down:.0f} s); anterior guardado em {old_name}")
@@ -817,6 +905,8 @@ class Deployer:
             if not inspect("container", info["old_container"]):
                 raise DeployError(f"o container guardado {info['old_container']} não existe mais")
             log(f"voltando {comp['label']}: {info['to_commit'][:9]} -> {info['from_commit'][:9]} ({d})")
+            self.notify(f"🚀 Volta de {comp['label']} começou ({self.origin}): {info['to_commit'][:9]} → "
+                        f"{info['from_commit'][:9]}. Reiniciando; fica fora do ar alguns segundos.")
             ts = stamp()
             t0 = time.time()
             if comp.get("save_signal"):
@@ -972,11 +1062,11 @@ def queue(cfg):
         try:
             if req["component"] not in cfg["components"] and req["action"] != "verificar":
                 raise DeployError(f"parte desconhecida: {req['component']}")
-            d = Deployer(cfg, log)
+            d = Deployer(cfg, log, origin=f"pedido #{req['id']} do painel")
             if req["action"] == "publicar":
-                res = d.publish(req["component"], req["commit"])
+                res = run_action(d, "publicar", req["component"], lambda: d.publish(req["component"], req["commit"]))
             elif req["action"] == "voltar":
-                res = d.rollback(req["component"])
+                res = run_action(d, "voltar", req["component"], lambda: d.rollback(req["component"]))
             elif req["action"] == "verificar":
                 verify_all(cfg, db, log)
                 did_check = True
@@ -1112,6 +1202,12 @@ def main(argv):
                 db = None
         print_status(verify_all(cfg, db, Log()))
         return 0
+    if cmd == "avisar":
+        text = " ".join(argv[1:]).strip()
+        if not text:
+            print("uso: gerivia-deploy avisar <texto>")
+            return 2
+        return 0 if Notifier(cfg, Log()).__call__(text[:1000]) else 1
     if cmd == "limpar":
         lock = Lock(os.path.join(cfg["deploy_dir"], "deploy.lock"))
         if not lock.acquire():
@@ -1130,16 +1226,16 @@ def main(argv):
     d = Deployer(cfg, log, force=force)
     try:
         if cmd == "publicar":
-            res = d.publish(args[1], args[2] if len(args) > 2 else None)
+            res = run_action(d, "publicar", args[1], lambda: d.publish(args[1], args[2] if len(args) > 2 else None))
             if res.get("result") == "feito":
                 try:
                     cleanup(cfg, log, only=args[1])
                 except Exception as e:  # limpeza nunca derruba uma publicação que deu certo
                     log(f"limpeza falhou (a publicação está ok): {e}")
         elif cmd == "voltar":
-            res = d.rollback(args[1])
+            res = run_action(d, "voltar", args[1], lambda: d.rollback(args[1]))
         elif cmd == "env":
-            res = d.apply_env(args[1])
+            res = run_action(d, "env", args[1], lambda: d.apply_env(args[1]))
         else:
             if len(args) < 3:
                 print("uso: gerivia-deploy marcar <comp> <commit> [--forcar]")
