@@ -76,7 +76,7 @@ luajit gerivia/tests/market_db_test.lua data/scripts
 
 ### Mercado: configuração
 
-Os números ficam na tabela `gerivia_market_config` (o jogo e o site leem dela): `fee_gold_bp` (500 = 5%), `fee_brl_bp`, `bid_step_bp` (lance mínimo 5% acima), `anti_snipe_sec` (lance no fim empurra 5 min), `max_active_per_account`, `min_char_level`, `min_price_gold`. Venda em reais fica desligada (`brl_enabled = 0`) até o pagamento real ser aprovado; quando ligada, só conta VIP anuncia em reais.
+Os números ficam na tabela `gerivia_market_config` (o jogo e o site leem dela): `fee_gold_bp` (500 = 5%), `fee_brl_bp`, `bid_step_bp` (lance mínimo 5% acima), `anti_snipe_sec` (lance no fim empurra 5 min), `max_active_per_account`, `min_char_level`, `min_price_gold`. Venda em reais fica desligada (`brl_enabled = 0`) até o Thiago ligar; quando ligada, só conta VIP **com Mercado Pago conectado no site** (`gerivia_market_sellers`, gravada pelo site) anuncia em reais, só a preço fixo. O comprador paga por PIX no site, direto para a conta Mercado Pago do vendedor (split: a taxa `fee_brl_bp` fica com o Gerivia); o anúncio fica reservado durante o pagamento (`gerivia_market_reserve`) e a venda fecha com `gerivia_market_buy_paid`, sem passar pela carteira. Em reais não há leilão nem compra pela carteira (`pix_required`).
 
 ## Cliente web
 
