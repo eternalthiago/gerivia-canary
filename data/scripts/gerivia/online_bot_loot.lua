@@ -279,10 +279,16 @@ function Bot.lootTick(player, state, s)
 	end
 	if low ~= (state.capLow or false) then
 		state.capLow = low
+		state.nextSkipApply = nowMs() + (cfg().skipReapplyMs or 30000)
 		Bot.applyLootSkip(player, low)
 		if low then
 			Bot.alert(player, "low-capacity", string.format("Capacidade %d oz (reserva para poções: %d oz). Pegando só loot que vale a pena.", math.floor(free), math.floor(reserve)), state)
 		end
+	end
+	-- a janela de quick loot do cliente também troca a lista: com o bot ligado, vale a do bot
+	if nowMs() >= (state.nextSkipApply or 0) then
+		state.nextSkipApply = nowMs() + (cfg().skipReapplyMs or 30000)
+		Bot.applyLootSkip(player, low)
 	end
 	if not low then
 		return
@@ -455,10 +461,25 @@ if previousStop and not Bot.lootStopWrapped then
 	end
 end
 
--- a lista de pular não fica salva no Canary: aplica de novo ao entrar
+-- a lista de pular não fica salva no Canary: aplica de novo ao entrar. O cliente (OTClient,
+-- game_quickloot) manda a lista de quick loot dele ao começar o jogo e ela substitui a nossa:
+-- a cada entrada ou reconexão o "não pegar" do bot sumia (08/12, Eternal Lyst). Por isso aplica
+-- de novo depois que o cliente terminou de entrar.
+local function reapplyLater(playerId)
+	local p = Player(playerId)
+	if p then
+		local state = Bot.active[playerId]
+		Bot.applyLootSkip(p, state and state.capLow or false)
+	end
+end
+Bot.lootReapplyLater = reapplyLater
+
 local login = CreatureEvent("GeriviaBotLootLogin")
 function login.onLogin(player)
 	Bot.applyLootSkip(player, false)
+	for _, ms in ipairs(cfg().skipReapplyAfterLoginMs or { 3000, 10000 }) do
+		addEvent(reapplyLater, ms, player:getId())
+	end
 	return true
 end
 login:register()

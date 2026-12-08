@@ -182,6 +182,28 @@ Bot.lootTick(c, st, Bot.getSettings(c))
 check(not has(c.skip, 3286), "corte desligado pelo jogador")
 Bot.sellLoot, Bot.refill = realSell, realRefill
 
+-- 4b. o cliente troca a lista ao entrar/reconectar (game_quickloot manda a dele, vazia)
+Bot.set(c, "lootSkip", "worm junk")
+c.cap = 50000
+st.capLow = nil
+fakeMs = fakeMs + 60000
+Bot.lootTick(c, st, Bot.getSettings(c))
+check(has(c.skip, 9999), "tick: aplica a lista do bot")
+c.skip = {} -- o cliente mandou a lista vazia
+fakeMs = fakeMs + 5000
+Bot.lootTick(c, st, Bot.getSettings(c))
+check(not has(c.skip, 9999), "não reaplica a cada tick (só a cada 30 s)")
+fakeMs = fakeMs + 30000
+Bot.lootTick(c, st, Bot.getSettings(c))
+check(has(c.skip, 9999), "depois de 30 s volta a lista do bot")
+local realPlayer = Player
+Player = function(id) return id == 4242 and c or nil end
+c.skip = {}
+Bot.lootReapplyLater(4242)
+check(has(c.skip, 9999), "depois de entrar: reaplica a lista do bot")
+Bot.lootReapplyLater(4243) -- já saiu do jogo: não quebra
+Player = realPlayer
+
 -- 5. painel (opcode 201)
 Hud.sendState = function() end
 local h = newChar({ vip = true })
