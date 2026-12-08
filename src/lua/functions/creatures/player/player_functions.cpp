@@ -480,6 +480,7 @@ void PlayerFunctions::init(lua_State* L) {
 	Lua::registerMethod(L, "Player", "isVip", PlayerFunctions::luaPlayerIsVip);
 	Lua::registerMethod(L, "Player", "getVipDays", PlayerFunctions::luaPlayerGetVipDays);
 	Lua::registerMethod(L, "Player", "getVipTime", PlayerFunctions::luaPlayerGetVipTime);
+	Lua::registerMethod(L, "Player", "reloadVip", PlayerFunctions::luaPlayerReloadVip);
 
 	Lua::registerMethod(L, "Player", "kv", PlayerFunctions::luaPlayerKV);
 	Lua::registerMethod(L, "Player", "getStoreInbox", PlayerFunctions::luaPlayerGetStoreInbox);
@@ -5351,6 +5352,27 @@ int PlayerFunctions::luaPlayerGetVipTime(lua_State* L) {
 	}
 
 	lua_pushinteger(L, player->getPremiumLastDay());
+	return 1;
+}
+
+// Gerivia: o site soma dias de VIP direto no banco (accounts.lastday). A conta de quem está online
+// fica em memória até o próximo login; isto relê a conta para o VIP novo valer na hora.
+int PlayerFunctions::luaPlayerReloadVip(lua_State* L) {
+	// player:reloadVip()
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	if (!player || !player->getAccount()) {
+		Lua::reportErrorFunc(Lua::getErrorDesc(LUA_ERROR_PLAYER_NOT_FOUND));
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	if (player->getAccount()->reload() != AccountErrors_t::Ok) {
+		Lua::pushBoolean(L, false);
+		return 1;
+	}
+
+	player->sendBasicData();
+	Lua::pushBoolean(L, true);
 	return 1;
 }
 

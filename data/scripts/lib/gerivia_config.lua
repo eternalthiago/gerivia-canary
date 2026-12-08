@@ -64,6 +64,37 @@ Gerivia.Config = {
 		idleXpBonus = 0.10, -- +10% de XP no idle para VIP (no ativo, use vipBonusExp = 10 no config.lua)
 	},
 
+	-- Aviso de VIP acabando (vip_notice.lua, opcode 205; aprovado pelo Thiago em 08/12/2026).
+	-- Cada faixa aparece uma vez por conta (por data de fim do VIP). O VIP de boas-vindas só avisa na
+	-- última faixa. Planos e preços iguais aos do site (config do mundo, vip.plans): mudou lá, muda aqui.
+	vipNotice = {
+		enabled = true,
+		opcode = 205,
+		bands = {
+			{ id = "3d", seconds = 3 * 86400 },
+			{ id = "1d", seconds = 86400 },
+			{ id = "6h", seconds = 6 * 3600 },
+		},
+		trialBand = "6h",
+		expiredDays = 7, -- avisa uma vez no login até 7 dias depois do fim
+		firstCheckSeconds = 10, -- espera depois do login antes de mostrar
+		tickSeconds = 20,
+		watchMinutes = 30, -- depois de abrir o pagamento, confere o banco a cada volta até 30 min
+		recheckSeconds = 300, -- perto do fim do VIP, confere o banco a cada 5 min (pagou depois, ou pelo site)
+		maxMessagesPerSecond = 3,
+		renewUrl = "https://gerivia.com/vip/renovar",
+		plans = {
+			{ id = "vip-30", name = "1 mês", days = 30, priceCents = 999 },
+			{ id = "vip-90", name = "3 meses", days = 90, priceCents = 2690, tag = "Mais escolhido", default = true },
+			{ id = "vip-365", name = "12 meses", days = 365, priceCents = 8990, tag = "Melhor preço" },
+		},
+		benefits = {
+			"+10% de XP e hunt idle de até 24 h",
+			"Bot vende o loot e repõe sem sair da hunt",
+			"Sala privada do bot",
+		},
+	},
+
 	-- App do celular (/app no site): bot ao vivo e controles (app_remote.lua)
 	app = {
 		enabled = true,
