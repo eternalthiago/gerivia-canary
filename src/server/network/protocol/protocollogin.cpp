@@ -73,6 +73,12 @@ void ProtocolLogin::getCharacterList(const std::string &accountDescriptor, const
 		return;
 	}
 
+	// Gerivia: antes do lancamento so a equipe e as contas de teste entram (a conta ja pode ser criada no site)
+	if (IOLoginData::isLaunchBlocked(account.getID(), static_cast<uint8_t>(account.getAccountType()))) {
+		disconnectClient(IOLoginData::launchMessage());
+		return;
+	}
+
 	auto output = OutputMessagePool::getOutputMessage();
 	const std::string sessionKey = accountDescriptor + "\n" + password;
 	const std::string &motd = g_configManager().getString(SERVER_MOTD);

@@ -10,6 +10,9 @@
 --   gerivia_milestones       marcos de 100 níveis alcançados (portal e painel)
 
 Gerivia = Gerivia or {}
+-- contas de teste fora (gerivia_contas_teste); o mesmo texto está em lib/gerivia_player.lua
+Gerivia = Gerivia or {}
+Gerivia.NOT_TEST_ACCOUNT = Gerivia.NOT_TEST_ACCOUNT or "NOT EXISTS (SELECT 1 FROM `gerivia_contas_teste` `ct` WHERE `ct`.`account_id` = `p`.`account_id`)"
 local W = Gerivia.Awards
 
 local DAY = 86400
@@ -40,7 +43,7 @@ function W.weekFirstDay(week)
 	return week * 7 - 3
 end
 
-local ELIGIBLE = "`p`.`deletion` = 0 AND `p`.`group_id` <= %d AND NOT EXISTS (SELECT 1 FROM `gerivia_award_excluded` `x` WHERE `x`.`account_id` = `p`.`account_id`)"
+local ELIGIBLE = "`p`.`deletion` = 0 AND `p`.`group_id` <= %d AND NOT EXISTS (SELECT 1 FROM `gerivia_award_excluded` `x` WHERE `x`.`account_id` = `p`.`account_id`) AND " .. Gerivia.NOT_TEST_ACCOUNT
 local function eligibleSql()
 	local sql = string.format(ELIGIBLE, cfg().maxPublicGroupId)
 	local ids = W.configExcludedIds()

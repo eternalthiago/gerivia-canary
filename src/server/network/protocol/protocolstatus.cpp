@@ -14,6 +14,7 @@
 #include "creatures/players/player.hpp"
 #include "game/game.hpp"
 #include "game/scheduling/dispatcher.hpp"
+#include "io/iologindata.hpp"
 #include "server/network/message/outputmessage.hpp"
 
 std::string ProtocolStatus::SERVER_NAME = "Canary";
@@ -130,10 +131,12 @@ void ProtocolStatus::sendStatusString() {
 
 	pugi::xml_node players = tsqp.append_child("players");
 	const auto playerStats = g_game().getPlayerStats();
-	players.append_attribute("online") = std::to_string(playerStats.filteredOnlinePlayers).c_str();
-	players.append_attribute("unique") = std::to_string(playerStats.totalUniqueIPs).c_str();
+	// Gerivia: antes do lancamento so ha equipe e contas de teste online; para fora mostra 0
+	const bool hideOnline = IOLoginData::isBeforeLaunch();
+	players.append_attribute("online") = std::to_string(hideOnline ? 0 : playerStats.filteredOnlinePlayers).c_str();
+	players.append_attribute("unique") = std::to_string(hideOnline ? 0 : playerStats.totalUniqueIPs).c_str();
 	players.append_attribute("max") = std::to_string(g_configManager().getNumber(MAX_PLAYERS)).c_str();
-	players.append_attribute("peak") = std::to_string(g_game().getPlayersRecord()).c_str();
+	players.append_attribute("peak") = std::to_string(hideOnline ? 0 : g_game().getPlayersRecord()).c_str();
 
 	pugi::xml_node monsters = tsqp.append_child("monsters");
 	monsters.append_attribute("total") = std::to_string(g_game().getMonstersOnline()).c_str();
@@ -195,9 +198,10 @@ void ProtocolStatus::sendInfo(uint16_t requestedInfo, const std::string &charact
 
 	if (requestedInfo & REQUEST_PLAYERS_INFO) {
 		output->addByte(0x20);
-		output->add<uint32_t>(g_game().getPlayerStats().filteredOnlinePlayers);
+		const bool hideOnline = IOLoginData::isBeforeLaunch(); // Gerivia: 0 online antes do lancamento
+		output->add<uint32_t>(hideOnline ? 0 : g_game().getPlayerStats().filteredOnlinePlayers);
 		output->add<uint32_t>(g_configManager().getNumber(MAX_PLAYERS));
-		output->add<uint32_t>(g_game().getPlayersRecord());
+		output->add<uint32_t>(hideOnline ? 0 : g_game().getPlayersRecord());
 	}
 
 	if (requestedInfo & REQUEST_MAP_INFO) {
@@ -213,7 +217,7 @@ void ProtocolStatus::sendInfo(uint16_t requestedInfo, const std::string &charact
 	if (requestedInfo & REQUEST_EXT_PLAYERS_INFO) {
 		output->addByte(0x21); // players info - online players list
 
-		const auto players = g_game().getPlayers();
+		const auto players = IOLoginData::isBeforeLaunch() ? decltype(g_game().getPlayers()) {} : g_game().getPlayers();
 		output->add<uint32_t>(players.size());
 		for (const auto &it : players) {
 			output->addString(it.second->getName());
@@ -223,7 +227,7 @@ void ProtocolStatus::sendInfo(uint16_t requestedInfo, const std::string &charact
 
 	if (requestedInfo & REQUEST_PLAYER_STATUS_INFO) {
 		output->addByte(0x22); // players info - online status info of a player
-		if (g_game().getPlayerByName(characterName) != nullptr) {
+		if (!IOLoginData::isBeforeLaunch() && g_game().getPlayerByName(characterName) != nullptr) {
 			output->addByte(0x01);
 		} else {
 			output->addByte(0x00);

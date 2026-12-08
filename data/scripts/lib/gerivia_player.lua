@@ -3,6 +3,31 @@
 Gerivia = Gerivia or {}
 Gerivia.AccountCreation = Gerivia.AccountCreation or {} -- cache: accountId -> timestamp
 
+-- Contas de teste (gerivia_contas_teste): ficam fora de rankings, premiações e torneio.
+-- Use dentro de um WHERE com `p` = players.
+Gerivia.NOT_TEST_ACCOUNT = "NOT EXISTS (SELECT 1 FROM `gerivia_contas_teste` `ct` WHERE `ct`.`account_id` = `p`.`account_id`)"
+Gerivia.TestAccountCache = Gerivia.TestAccountCache or {} -- accountId -> { value, at }
+
+function Gerivia.isTestAccount(accountId)
+	accountId = tonumber(accountId) or 0
+	if accountId <= 0 then
+		return false
+	end
+	local now = os.time()
+	local cached = Gerivia.TestAccountCache[accountId]
+	if cached and now - cached.at < 60 then
+		return cached.value
+	end
+	local value = false
+	local resultId = db.storeQuery(string.format("SELECT 1 AS `x` FROM `gerivia_contas_teste` WHERE `account_id` = %d", accountId))
+	if resultId then
+		value = true
+		Result.free(resultId)
+	end
+	Gerivia.TestAccountCache[accountId] = { value = value, at = now }
+	return value
+end
+
 -- Gear score simples: soma de ataque, defesa e armadura dos itens equipados.
 function Gerivia.gearScore(player)
 	local score = 0

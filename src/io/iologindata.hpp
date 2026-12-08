@@ -31,6 +31,10 @@ public:
 	// Gerivia: limite de senha errada por conta (contra adivinhar senha). Chave = e-mail/nome da conta.
 	static bool isLoginThrottled(const std::string &accountDescriptor);
 	static void registerLoginResult(const std::string &accountDescriptor, bool success);
+	// Gerivia: lancamento (geriviaLaunchAt). Antes dele so a equipe e as contas de gerivia_contas_teste entram.
+	static bool isBeforeLaunch();
+	static bool isLaunchBlocked(uint32_t accountId, uint8_t accountType);
+	static std::string launchMessage();
 	static bool loadPlayerById(const std::shared_ptr<Player> &player, uint32_t id, bool disableIrrelevantInfo = true);
 	static bool loadPlayerByName(const std::shared_ptr<Player> &player, const std::string &name, bool disableIrrelevantInfo = true);
 	static bool loadPlayer(const std::shared_ptr<Player> &player, const std::shared_ptr<DBResult> &result, bool disableIrrelevantInfo = false);

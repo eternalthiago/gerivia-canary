@@ -5,6 +5,9 @@
 -- Na inicialização a lista é copiada para a tabela gerivia_achievement_defs, que o site lê.
 
 Gerivia = Gerivia or {}
+-- contas de teste fora (gerivia_contas_teste); o mesmo texto está em lib/gerivia_player.lua
+Gerivia = Gerivia or {}
+Gerivia.NOT_TEST_ACCOUNT = Gerivia.NOT_TEST_ACCOUNT or "NOT EXISTS (SELECT 1 FROM `gerivia_contas_teste` `ct` WHERE `ct`.`account_id` = `p`.`account_id`)"
 local A = Gerivia.Achievements
 
 local function cfg()
@@ -195,7 +198,7 @@ end
 function A.topPoints(limit)
 	return topQuery(
 		string.format(
-			"SELECT `p`.`name` AS `name`, SUM(`d`.`points`) AS `value` FROM `gerivia_achievements` `ga` JOIN `gerivia_achievement_defs` `d` ON `d`.`id` = `ga`.`achievement_id` JOIN `players` `p` ON `p`.`id` = `ga`.`player_id` WHERE `p`.`deletion` = 0 AND `p`.`group_id` <= %d GROUP BY `ga`.`player_id`, `p`.`name` ORDER BY `value` DESC, MAX(`ga`.`unlocked_at`) ASC LIMIT %d",
+			"SELECT `p`.`name` AS `name`, SUM(`d`.`points`) AS `value` FROM `gerivia_achievements` `ga` JOIN `gerivia_achievement_defs` `d` ON `d`.`id` = `ga`.`achievement_id` JOIN `players` `p` ON `p`.`id` = `ga`.`player_id` WHERE `p`.`deletion` = 0 AND `p`.`group_id` <= %d AND " .. Gerivia.NOT_TEST_ACCOUNT .. " GROUP BY `ga`.`player_id`, `p`.`name` ORDER BY `value` DESC, MAX(`ga`.`unlocked_at`) ASC LIMIT %d",
 			cfg().maxPublicGroupId,
 			limit or 10
 		)
@@ -209,7 +212,7 @@ function A.topHours(since, limit)
 			"SELECT `p`.`name` AS `name`, FLOOR(SUM(`t`.`secs`) / 3600) AS `value` FROM ("
 				.. "SELECT `player_id`, %s AS `secs` FROM `idle_hunts` WHERE `status` = 'done' AND `finished_at` >= %d "
 				.. "UNION ALL SELECT `player_id`, CAST(IF(`ended_at` > 0, `ended_at`, `updated_at`) AS SIGNED) - CAST(`started_at` AS SIGNED) FROM `gerivia_bot_sessions` WHERE `started_at` >= %d"
-				.. ") `t` JOIN `players` `p` ON `p`.`id` = `t`.`player_id` WHERE `p`.`deletion` = 0 AND `p`.`group_id` <= %d GROUP BY `t`.`player_id`, `p`.`name` HAVING SUM(`t`.`secs`) >= 3600 ORDER BY SUM(`t`.`secs`) DESC LIMIT %d",
+				.. ") `t` JOIN `players` `p` ON `p`.`id` = `t`.`player_id` WHERE `p`.`deletion` = 0 AND `p`.`group_id` <= %d AND " .. Gerivia.NOT_TEST_ACCOUNT .. " GROUP BY `t`.`player_id`, `p`.`name` HAVING SUM(`t`.`secs`) >= 3600 ORDER BY SUM(`t`.`secs`) DESC LIMIT %d",
 			idleField("seconds"),
 			since,
 			since,
@@ -226,7 +229,7 @@ function A.topGuildHours(since, limit)
 			"SELECT `g`.`name` AS `name`, FLOOR(SUM(`t`.`secs`) / 3600) AS `value` FROM ("
 				.. "SELECT `player_id`, %s AS `secs` FROM `idle_hunts` WHERE `status` = 'done' AND `finished_at` >= %d "
 				.. "UNION ALL SELECT `player_id`, CAST(IF(`ended_at` > 0, `ended_at`, `updated_at`) AS SIGNED) - CAST(`started_at` AS SIGNED) FROM `gerivia_bot_sessions` WHERE `started_at` >= %d"
-				.. ") `t` JOIN `players` `p` ON `p`.`id` = `t`.`player_id` JOIN `guild_membership` `gm` ON `gm`.`player_id` = `p`.`id` JOIN `guilds` `g` ON `g`.`id` = `gm`.`guild_id` WHERE `p`.`deletion` = 0 AND `p`.`group_id` <= %d GROUP BY `g`.`id`, `g`.`name` HAVING SUM(`t`.`secs`) >= 3600 ORDER BY SUM(`t`.`secs`) DESC LIMIT %d",
+				.. ") `t` JOIN `players` `p` ON `p`.`id` = `t`.`player_id` JOIN `guild_membership` `gm` ON `gm`.`player_id` = `p`.`id` JOIN `guilds` `g` ON `g`.`id` = `gm`.`guild_id` WHERE `p`.`deletion` = 0 AND `p`.`group_id` <= %d AND " .. Gerivia.NOT_TEST_ACCOUNT .. " GROUP BY `g`.`id`, `g`.`name` HAVING SUM(`t`.`secs`) >= 3600 ORDER BY SUM(`t`.`secs`) DESC LIMIT %d",
 			idleField("seconds"),
 			since,
 			since,

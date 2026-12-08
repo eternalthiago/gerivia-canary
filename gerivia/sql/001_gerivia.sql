@@ -344,6 +344,15 @@ CREATE TABLE IF NOT EXISTS `gerivia_award_excluded` (
     CONSTRAINT `gerivia_award_excluded_pk` PRIMARY KEY (`account_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Contas de teste (lançamento 11/12/2026): entram antes da abertura e ficam fora de rankings,
+-- premiações, torneio e da contagem de online. Marcar: INSERT INTO gerivia_contas_teste (account_id, note) VALUES (...).
+CREATE TABLE IF NOT EXISTS `gerivia_contas_teste` (
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `note` varchar(100) NOT NULL DEFAULT '',
+    `created_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_contas_teste_pk` PRIMARY KEY (`account_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `gerivia_milestones` (
     `player_id` int(11) NOT NULL,
     `level` int(11) UNSIGNED NOT NULL,

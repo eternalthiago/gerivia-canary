@@ -970,6 +970,11 @@ void ProtocolGame::login(const std::string &name, uint32_t accountId, OperatingS
 			return;
 		}
 
+		if (!player->hasFlag(PlayerFlags_t::CanAlwaysLogin) && IOLoginData::isLaunchBlocked(player->getAccountId(), player->getAccountType())) {
+			disconnectClient(IOLoginData::launchMessage());
+			return;
+		}
+
 		if (g_configManager().getBoolean(ONLY_PREMIUM_ACCOUNT) && !player->isPremium() && (player->getGroup()->id < GROUP_TYPE_GAMEMASTER || player->getAccountType() < ACCOUNT_TYPE_GAMEMASTER)) {
 			disconnectClient("Your premium time for this account is out.\n\nTo play please buy additional premium time from our website");
 			return;
