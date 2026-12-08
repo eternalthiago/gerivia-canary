@@ -106,6 +106,31 @@ uint32_t IOLoginData::resolveWebTicket(const std::string &code, bool loginStage)
 	return result->getNumber<uint32_t>("account_id");
 }
 
+bool IOLoginData::isBeforeLaunch() {
+	const auto launchAt = static_cast<time_t>(g_configManager().getNumber(GERIVIA_LAUNCH_AT));
+	return launchAt > 0 && time(nullptr) < launchAt;
+}
+
+bool IOLoginData::isLaunchBlocked(uint32_t accountId, uint8_t accountType) {
+	if (!isBeforeLaunch() || accountType >= ACCOUNT_TYPE_GAMEMASTER) {
+		return false;
+	}
+	const auto result = Database::getInstance().storeQuery(fmt::format("SELECT 1 AS `x` FROM `gerivia_contas_teste` WHERE `account_id` = {}", accountId));
+	return result == nullptr;
+}
+
+std::string IOLoginData::launchMessage() {
+	// horario de Brasilia (UTC-3, sem horario de verao)
+	const auto local = static_cast<time_t>(g_configManager().getNumber(GERIVIA_LAUNCH_AT)) - 3 * 60 * 60;
+	std::tm tm {};
+#ifdef _WIN32
+	gmtime_s(&tm, &local);
+#else
+	gmtime_r(&local, &tm);
+#endif
+	return fmt::format("O Gerivia abre dia {:02}/{:02} as {}h (horario de Brasilia).\nSua conta ja esta pronta: volte nesse horario para jogar!", tm.tm_mday, tm.tm_mon + 1, tm.tm_hour);
+}
+
 bool IOLoginData::isLoginThrottled(const std::string &accountDescriptor) {
 	if (accountDescriptor.empty() || g_configManager().getNumber(GERIVIA_LOGIN_MAX_FAILURES) <= 0) {
 		return false;

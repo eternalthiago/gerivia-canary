@@ -88,6 +88,10 @@ geriviaTrustedProxies = "127.0.0.0/8,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
 geriviaLoginMaxFailures = 8
 geriviaLoginFailWindow = 15 * 60
 geriviaLoginBlockSeconds = 10 * 60
+-- geriviaLaunchAt: abertura do servidor (unix, UTC). Antes dela só entram a equipe (conta GM ou mais) e as
+--   contas em gerivia_contas_teste; o status (otservlist etc.) mostra 0 online. 0 desliga.
+--   1797030000 = sexta 11/12/2026 20h (Brasília).
+geriviaLaunchAt = 1797030000
 maxPlayersOnlinePerAccount = 1
 maxPlayersOutsidePZPerAccount = 1
 

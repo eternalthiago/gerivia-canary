@@ -234,6 +234,13 @@ CREATE TABLE IF NOT EXISTS `gerivia_server_stats` (
     `lag_max_ms` int(11) UNSIGNED NOT NULL DEFAULT 0,
     CONSTRAINT `gerivia_server_stats_pk` PRIMARY KEY (`t`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
+	db.query([[
+CREATE TABLE IF NOT EXISTS `gerivia_contas_teste` (
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `note` varchar(100) NOT NULL DEFAULT '',
+    `created_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_contas_teste_pk` PRIMARY KEY (`account_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
 	return true
 end
 

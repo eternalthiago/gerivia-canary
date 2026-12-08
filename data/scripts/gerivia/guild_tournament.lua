@@ -122,6 +122,9 @@ function G.update(player)
 	if group and group:getId() > cfg().maxPublicGroupId then
 		return 0
 	end
+	if Gerivia.isTestAccount and Gerivia.isTestAccount(player:getAccountId()) then
+		return 0
+	end
 	local guid, t = player:getGuid(), os.time()
 	local week = weekIndex(t)
 	local total = G.points(G.stats(guid, t))

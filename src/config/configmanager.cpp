@@ -320,6 +320,7 @@ bool ConfigManager::load() {
 	loadIntConfig(L, GERIVIA_LOGIN_MAX_FAILURES, "geriviaLoginMaxFailures", 8);
 	loadIntConfig(L, GERIVIA_LOGIN_FAIL_WINDOW, "geriviaLoginFailWindow", 15 * 60);
 	loadIntConfig(L, GERIVIA_LOGIN_BLOCK_SECONDS, "geriviaLoginBlockSeconds", 10 * 60);
+	loadIntConfig(L, GERIVIA_LAUNCH_AT, "geriviaLaunchAt", 0);
 	loadIntConfig(L, MAX_PLAYERS_OUTSIDE_PZ_PER_ACCOUNT, "maxPlayersOutsidePZPerAccount", 1);
 	loadIntConfig(L, MAX_PLAYERS_PER_ACCOUNT, "maxPlayersOnlinePerAccount", 1);
 	loadIntConfig(L, MAX_PLAYERS, "maxPlayers", 0);
