@@ -100,7 +100,30 @@ function V.message(state, band, t)
 	}
 end
 
+-- O VIP do banco cresceu (pagou pelo site): relê a conta de todos os personagens online dela (cada
+-- personagem tem a sua cópia da conta em memória) e, se este jogador pediu para renovar, avisa.
+function V.renewed(player, state)
+	local accountId = player:getAccountId()
+	local list = Game and Game.getPlayers and Game.getPlayers() or { player }
+	for _, p in ipairs(list) do
+		if p:getAccountId() == accountId and p.reloadVip then
+			p:reloadVip()
+		end
+	end
+	local c = V.clients[player:getId()]
+	V.watch[player:getId()] = nil
+	if c then
+		c.showing = false
+		if c.bought then
+			c.bought = false
+			V.send(player, { t = "renewed", endsAt = state.lastday })
+		end
+	end
+end
+
 -- Confere e mostra o aviso, se for a hora. Devolve a faixa mostrada.
+-- Vai ao banco só perto do fim do VIP: na hora de mostrar uma faixa nova ou a cada recheckSeconds
+-- (para quem pagou pelo site, ou depois do prazo do watch, o VIP novo valer sem relogar).
 function V.check(player)
 	local c = V.clients[player:getId()]
 	if not c or now() < c.notBefore then
@@ -108,22 +131,31 @@ function V.check(player)
 	end
 	local accountId = player:getAccountId()
 	local t = now()
-	-- primeiro pela conta em memória (sem ir ao banco a cada volta); o banco só confirma na hora de mostrar
 	local memLastday = player.getVipTime and player:getVipTime() or 0
 	local memBand = V.bandFor({ lastday = memLastday }, t)
-	if not memBand or V.alreadyShown(accountId, memLastday, memBand) or busy(player) then
+	if not memBand then
 		return nil
 	end
+	local due = not V.alreadyShown(accountId, memLastday, memBand) and not busy(player)
+	if not due and t < (c.nextDbAt or 0) then
+		return nil
+	end
+	c.nextDbAt = t + cfg().recheckSeconds
 	local state = V.accountState(accountId)
-	if state and state.lastday > memLastday and player.reloadVip then
-		player:reloadVip() -- comprou pelo site com o personagem online
+	if not state then
+		return nil
+	end
+	if state.lastday > memLastday then
+		V.renewed(player, state)
+		return nil
+	end
+	if not due then
+		return nil
 	end
 	local band = V.bandFor(state, t)
 	if not band or V.alreadyShown(accountId, state.lastday, band) then
-		-- faixa que não vale para esta conta (ex.: VIP de boas-vindas com 20 h): marca para não ir ao banco de novo
-		if state and state.lastday == memLastday then
-			V.markShown(accountId, memLastday, memBand)
-		end
+		-- faixa que não vale para esta conta (ex.: VIP de boas-vindas com 20 h): não insiste
+		V.markShown(accountId, memLastday, memBand)
 		return nil
 	end
 	-- uma janela por vez para a conta (vários personagens online)
@@ -138,7 +170,7 @@ function V.check(player)
 	return band
 end
 
--- Depois de abrir o pagamento: se o banco tem VIP maior que a conta em memória, relê e avisa.
+-- Depois de abrir o pagamento: confere o banco a cada volta (até watchMinutes).
 function V.checkRenewed(player)
 	local w = V.watch[player:getId()]
 	if not w then
@@ -152,15 +184,7 @@ function V.checkRenewed(player)
 	if not state or state.lastday <= w.lastday then
 		return false
 	end
-	V.watch[player:getId()] = nil
-	if player.reloadVip then
-		player:reloadVip()
-	end
-	local c = V.clients[player:getId()]
-	if c then
-		c.showing = false
-	end
-	V.send(player, { t = "renewed", endsAt = state.lastday })
+	V.renewed(player, state)
 	return true
 end
 
@@ -229,6 +253,7 @@ function V.handle(player, buffer)
 			return
 		end
 		local state = V.accountState(player:getAccountId())
+		c.bought = true
 		V.watch[id] = { lastday = state and state.lastday or 0, untilAt = now() + cfg().watchMinutes * 60 }
 		local url = string.format("%s?plano=%s&char=%s&embed=1", cfg().renewUrl, plan.id, V.urlEncode(player:getName()))
 		V.send(player, { t = "open", url = url })

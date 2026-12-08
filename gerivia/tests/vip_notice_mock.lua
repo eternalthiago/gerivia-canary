@@ -106,6 +106,15 @@ end
 function Player(id)
 	return players[id]
 end
+Game = {
+	getPlayers = function()
+		local out = {}
+		for _, p in pairs(players) do
+			out[#out + 1] = p
+		end
+		return out
+	end,
+}
 
 dofile(root .. "/gerivia/vip_notice.lua")
 local V = Gerivia.VipNotice
@@ -212,11 +221,20 @@ check(p.reloads == 1 and last().t == "renewed" and last().endsAt == accounts[7].
 tick()
 check(p.reloads == 1 and count("renewed") == 1, "avisa renovado uma vez")
 
--- 6. a conferência do banco tem prazo
-now = now + 1
+-- 6. a conferência do banco tem prazo; pagou depois: relê na conferência de 5 em 5 min
+local alt = newPlayer(101, 7, "Segundo") -- outro personagem da conta (revezamento), sem cliente
+now = accounts[7].lastday - 2 * DAY
+op(p, '{"a":"close"}')
 op(p, '{"a":"buy","plan":"vip-30"}')
 tick(31 * 60)
 check(V.watch[100] == nil, "para de conferir depois do prazo")
+local r1, r2 = p.reloads, alt.reloads
+p.mem, alt.mem = accounts[7].lastday, accounts[7].lastday -- a conta em memória fica velha
+accounts[7].lastday = accounts[7].lastday + 30 * DAY
+tick(301)
+check(p.reloads == r1 + 1 and last().t == "renewed", "pagou depois do prazo: relê e avisa renovado")
+check(alt.reloads == r2 + 1, "relê também os outros personagens online da conta")
+players[101] = nil
 
 -- 7. VIP acabado: avisa uma vez no login
 accounts[7].lastday = now - 2 * DAY
