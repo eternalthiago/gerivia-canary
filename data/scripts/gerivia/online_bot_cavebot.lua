@@ -588,6 +588,11 @@ function Cave.talkTick(player, state, s, sc, wp, talk)
 		if not ok then
 			Bot.alert(player, "cavebot", "Cavebot: " .. why, state)
 		end
+		-- a compra é feita pelo servidor: fecha a janela de loja que o "trade" abriu
+		local npc = (wp.t == "sell" or wp.t == "buy") and Creature(talk.npc)
+		if npc and npc.closeShopWindow then
+			pcall(npc.closeShopWindow, npc, player)
+		end
 		advance(state, sc)
 	end
 	return "cave"
@@ -691,10 +696,16 @@ function Cave.trade(player, state, s, kind, wp)
 		if player:getBankBalance() < amount then
 			return false, string.format("saldo no banco menor que %d gp para sacar.", amount)
 		end
+		local before = player:getMoney()
 		if not player:withdrawMoney(amount) then
 			return false, "não conseguiu sacar (mochila cheia?)."
 		end
-		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Sacou %d gp do banco.", amount))
+		-- com a mochila cheia o banco entrega só uma parte e devolve o resto ao saldo
+		local got = math.max(0, player:getMoney() - before)
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Sacou %d gp do banco.", got))
+		if got < amount then
+			return false, string.format("sacou só %d de %d gp (mochila cheia?).", got, amount)
+		end
 		return true
 	else
 		local money = player.getMoney and player:getMoney() or 0
@@ -720,6 +731,8 @@ function Cave.message(player)
 		maxLines = cfg().maxLines or 6,
 		maxBuyItems = cfg().maxBuyItems or 8,
 		maxSellItems = cfg().maxSellItems or 20,
+		maxWithdraw = cfg().maxWithdraw or 10000000,
+		talkMs = cfg().talkMs or 1500,
 		names = idx.names,
 		active = idx.active,
 		wp = sc and sc.wp or {},
@@ -958,6 +971,18 @@ function Cave.handle(player, msg)
 		end
 		if findLabel(sc, city) then
 			return false, "Já existe o rótulo " .. city .. "."
+		end
+		-- regras de volta vêm junto (o painel não espera o envio atrasado dos contadores)
+		if msg.potions ~= nil or msg.mana ~= nil or msg.cap ~= nil then
+			local function n(v, top)
+				v = tonumber(v)
+				return v and v == v and math.max(0, math.min(top, math.floor(v))) or 0
+			end
+			sc.leave = { potions = n(msg.potions, 2000), mana = n(msg.mana, 2000), cap = n(msg.cap, 100000) }
+		end
+		local lv = sc.leave or {}
+		if (tonumber(lv.potions) or 0) <= 0 and (tonumber(lv.mana) or 0) <= 0 and (tonumber(lv.cap) or 0) <= 0 then
+			return false, "Escolha quando voltar: poções de vida, de mana ou capacidade."
 		end
 		local hasHunt = findLabel(sc, "hunt") ~= nil
 		if #sc.wp + (hasHunt and 3 or 4) > max then

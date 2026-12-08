@@ -428,7 +428,9 @@ check(type(cm.buyItems) == "table" and #cm.buyItems > 0 and cm.maxLines == 6, "p
 local cy = newChar()
 act(cy, { a = "cave_new", name = "Cidade" })
 act(cy, { a = "cave_add", kind = "walk" })
-check(act(cy, { a = "cave_city" }), "ida e volta da cidade")
+check(act(cy, { a = "cave_city" }) == false, "sem regra de volta não grava")
+check(act(cy, { a = "cave_city", potions = 100, mana = "x", cap = 0 / 0 }), "ida e volta da cidade")
+check(Cave.load(cy, "Cidade").leave.potions == 100 and Cave.load(cy, "Cidade").leave.cap == 0, "regras de volta junto")
 local cw = Cave.load(cy, "Cidade").wp
 check(#cw == 5 and cw[1].t == "label" and cw[1].arg == "hunt" and cw[3].t == "check" and cw[3].arg == "cidade"
 	and cw[4].t == "goto" and cw[4].arg == "hunt" and cw[5].t == "label" and cw[5].arg == "cidade", "rótulos e conferência gravados")
@@ -502,6 +504,8 @@ check(st12.caveIndex == 2 and tv.alerts[#tv.alerts]:find("nenhum NPC"), "convers
 
 -- comprar/vender com a lista do ponto e sacar
 npcs = { newNpc(601, 600, 7) }
+local closed = 0
+npcs[1].closeShopWindow = function() closed = closed + 1 end
 local tr = newChar()
 tr.bank = 10000
 act(tr, { a = "cave_new", name = "Loja" })
@@ -525,6 +529,12 @@ check(gotRefill == "mana potion=30", "compra só a lista do ponto: " .. tostring
 check(gotSell == "list:rope", "vende só a lista do ponto: " .. tostring(gotSell))
 check(tr.bank == 7000 and tr.money == 3000, "sacou 3000")
 check(tr.alerts[#tr.alerts]:find("saldo no banco menor"), "saque maior que o saldo avisa")
+check(closed == 2, "fecha a janela de loja depois de comprar e vender: " .. closed)
+-- mochila cheia: o banco entrega só uma parte
+tr.bank, tr.money = 10000, 0
+function tr:withdrawMoney(n) self.bank, self.money = self.bank - 1000, self.money + 1000; return true end
+local okW, whyW = Cave.trade(tr, st13, Bot.getSettings(tr), "withdraw", { arg = 3000 })
+check(not okW and whyW:find("só 1000 de 3000") and tr.alerts[#tr.alerts]:find("Sacou 1000"), "saque parcial avisa o que entrou")
 Bot.sellLoot, Bot.refill = realSell2, realRefill2
 
 -- espera
