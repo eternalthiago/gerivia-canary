@@ -67,6 +67,17 @@ Game.getSpectators = function(pos, _, _, rx)
 	end
 	return out
 end
+TALKTYPE_PRIVATE_PN = TALKTYPE_PRIVATE_PN or 11
+local creaturesById = {}
+function Creature(id) return creaturesById[id] end
+local function newNpc(x, y, z, hear)
+	local n = { id = 70000 + #npcs + 1, pos = Position(x, y, z), hear = hear }
+	function n.isNpc() return true end
+	function n.getId() return n.id end
+	function n.getPosition() return n.pos end
+	creaturesById[n.id] = n
+	return n
+end
 local dug = {}
 function onUseShovel(player, it, fromPos, target, toPos)
 	dug[#dug + 1] = key(toPos)
@@ -102,6 +113,23 @@ local function newChar(o)
 	function p:getMoney() return self.money end
 	function p:depositMoney(n) self.money = self.money - n; self.bank = self.bank + n; return true end
 	function p:isPzLocked() return false end
+	function p:getLevel() return o.level or 100 end
+	function p:getMagicLevel() return 50 end
+	function p:getVocation() return { getBaseId = function() return o.voc or 1 end, getId = function() return o.voc or 1 end } end
+	function p:getSlotItem() return nil end
+	function p:getBankBalance() return self.bank end
+	function p:setBankBalance(n) self.bank = n end
+	function p:withdrawMoney(n)
+		if self.bank < n or self.full then return false end
+		self.bank, self.money = self.bank - n, self.money + n
+		return true
+	end
+	p.said = {}
+	function p:say(text, kind, ghost, target)
+		self.said[#self.said + 1] = { text = text, kind = kind, to = target }
+		if target and target.hear then target.hear(self, text) end
+		return true
+	end
 	function p:sendTextMessage(_, t) self.alerts[#self.alerts + 1] = t end
 	function p:sendExtendedOpcode(_, buf) self.sent[#self.sent + 1] = buf end
 	function p:teleportTo(pos) self.pos = Position(pos.x, pos.y, pos.z) end
@@ -342,23 +370,172 @@ local sold, bought = 0, 0
 local realSell, realRefill = Bot.sellLoot, Bot.refill
 Bot.sellLoot = function() sold = sold + 1; return 300 end
 Bot.refill = function() bought = bought + 1; return 120 end
-npcs = { { pos = Position(202, 200, 7), isNpc = function() return true end } }
+npcs = {}
+npcs[1] = newNpc(202, 200, 7)
 st7.caveIndex = 6
-run(ck, st7, 3)
+check(runUntil(ck, st7, function() return st7.caveIndex == 9 end, 30), "deposita, vende e compra falando com o NPC")
+check(ck.said[1].text == "hi" and ck.said[1].to == npcs[1] and ck.said[1].kind == TALKTYPE_PRIVATE_PN, "fala hi só para o NPC")
+check(ck.said[3].text == "trade", "abre o trade antes de vender")
 check(ck.bank == 5000 and ck.money == 0, "deposita o gold no banco")
 check(sold == 1 and bought == 1 and st7.lootValue == 300 and st7.suppliesSpent == 120, "vende e compra no NPC sem VIP")
 run(ck, st7, 1)
 check(st7.caveIndex == 1, "volta para a hunt")
 Gerivia.BotConfig.cavebot.tradeForAll = false
 st7.caveIndex = 7
-run(ck, st7, 1)
+runUntil(ck, st7, function() return st7.caveIndex == 8 end, 10)
 check(sold == 1 and ck.alerts[#ck.alerts]:find("VIP"), "sem tradeForAll, vender é só VIP")
 ck.vip = true
 st7.caveIndex = 7
-run(ck, st7, 1)
+runUntil(ck, st7, function() return st7.caveIndex == 8 end, 10)
 check(sold == 2, "VIP vende sem tradeForAll")
 Gerivia.BotConfig.cavebot.tradeForAll = true
 Bot.sellLoot, Bot.refill = realSell, realRefill
+
+-- 5b. assistentes: falar com NPC, viajar, comprar/vender com lista, sacar -----------------
+local wz = newChar({ items = {} })
+wz.pos = Position(300, 300, 7)
+act(wz, { a = "cave_new", name = "Assist" })
+check(act(wz, { a = "cave_add", kind = "npc", lines = { "hi", "  trade  " } }), "grava falas")
+local W = function(i) return Cave.load(wz, "Assist").wp[i] end
+check(W(1).t == "npc" and W(1).lines[2] == "trade" and W(1).x == 300, "falas limpas e posição")
+check(act(wz, { a = "cave_add", kind = "npc", lines = {} }) == false, "sem falas")
+check(act(wz, { a = "cave_add", kind = "npc", lines = { "a", "b", "c", "d", "e", "f", "g" } }) == false, "mais de 6 falas")
+check(act(wz, { a = "cave_add", kind = "npc", lines = { string.rep("a", 31) } }) == false, "fala comprida")
+check(act(wz, { a = "cave_add", kind = "npc", lines = { 'hi";x' } }) == false, "fala com aspas")
+check(act(wz, { a = "cave_add", kind = "npc", lines = "hi" }) == false, "falas fora de lista")
+check(act(wz, { a = "cave_add", kind = "npc", lines = { 5 } }) == false, "fala não texto")
+check(act(wz, { a = "cave_add", kind = "travel", arg = "Ab'Dendriel" }) and W(2).arg == "Ab'Dendriel", "viagem com apóstrofo")
+check(act(wz, { a = "cave_add", kind = "travel", arg = "" }) == false, "viagem sem cidade")
+check(act(wz, { a = "cave_add", kind = "withdraw", arg = "5000" }) and W(3).arg == 5000, "saque")
+check(act(wz, { a = "cave_add", kind = "withdraw", arg = 0 }) == false, "saque zero")
+check(act(wz, { a = "cave_add", kind = "withdraw", arg = 1e9 }) == false, "saque acima do máximo")
+check(act(wz, { a = "cave_add", kind = "withdraw", arg = 0 / 0 }) == false, "saque NaN")
+check(act(wz, { a = "cave_add", kind = "buy", items = { { n = "mana potion", q = 0 / 0 } } }) == false, "quantidade NaN")
+check(act(wz, { a = "cave_add", kind = "buy", items = { { n = "Great Health Potion", q = 200 }, { n = "great health potion", q = 5 }, { n = "mana potion", q = 50 } } }), "compra com lista")
+check(#W(4).items == 2 and W(4).items[1].n == "great health potion" and W(4).items[1].q == 200, "lista de compra sem repetir")
+check(act(wz, { a = "cave_add", kind = "buy", items = { { n = "magic plate armor", q = 1 } } }) == false, "item fora do catálogo")
+check(act(wz, { a = "cave_add", kind = "buy", items = { { n = "mana potion", q = 0 } } }) == false, "quantidade zero")
+check(act(wz, { a = "cave_add", kind = "buy", items = { { n = "mana potion", q = 99999 } } }) == false, "quantidade acima do máximo")
+check(act(wz, { a = "cave_add", kind = "buy", items = {} }) == false, "lista de compra vazia")
+check(act(wz, { a = "cave_add", kind = "buy" }) and W(5).items == nil, "compra sem lista usa a aba VIP")
+local sellName = select(2, Bot.sellIndex())[1]
+check(sellName ~= nil, "tabela de venda carregada")
+check(act(wz, { a = "cave_add", kind = "sell", items = { sellName, sellName:upper() } }) and #W(6).items == 1, "venda com lista")
+check(act(wz, { a = "cave_add", kind = "sell", items = { "nao existe isso" } }) == false, "venda de item sem preço")
+local cm = Cave.message(wz)
+check(type(cm.buyItems) == "table" and #cm.buyItems > 0 and cm.maxLines == 6, "painel recebe itens de compra")
+-- ida e volta da cidade
+local cy = newChar()
+act(cy, { a = "cave_new", name = "Cidade" })
+act(cy, { a = "cave_add", kind = "walk" })
+check(act(cy, { a = "cave_city" }) == false, "sem regra de volta não grava")
+check(act(cy, { a = "cave_city", potions = 100, mana = "x", cap = 0 / 0 }), "ida e volta da cidade")
+check(Cave.load(cy, "Cidade").leave.potions == 100 and Cave.load(cy, "Cidade").leave.cap == 0, "regras de volta junto")
+local cw = Cave.load(cy, "Cidade").wp
+check(#cw == 5 and cw[1].t == "label" and cw[1].arg == "hunt" and cw[3].t == "check" and cw[3].arg == "cidade"
+	and cw[4].t == "goto" and cw[4].arg == "hunt" and cw[5].t == "label" and cw[5].arg == "cidade", "rótulos e conferência gravados")
+check(act(cy, { a = "cave_city" }) == false, "não repete o rótulo da cidade")
+check(act(cy, { a = "cave_city", arg = "hunt" }) == false, "rótulo hunt não serve para a cidade")
+check(act(cy, { a = "cave_city", arg = "depot" }) and #Cave.load(cy, "Cidade").wp == 8, "segunda cidade não repete o rótulo hunt")
+
+-- hunt grande demais não é salva
+local big = newChar()
+big.pos = Position(32000, 32000, 15)
+act(big, { a = "cave_new", name = "Grande" })
+local okAll = true
+for i = 1, 120 do
+	if not act(big, { a = "cave_add", kind = "npc", lines = { "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "cccccccccccccccccccccccccccccc" } }) then
+		okAll = false
+		break
+	end
+end
+check(not okAll and #(big:kv():get("s:Grande")) <= 8000, "hunt acima de 8000 bytes é recusada")
+check(Cave.load(big, "Grande") ~= nil, "hunt grande continua legível")
+
+-- executando: falar e viajar
+local heard = {}
+local captain
+captain = newNpc(401, 400, 7, function(pl, text)
+	heard[#heard + 1] = text
+	if text == "yes" and heard[#heard - 1] == "thais" then
+		pl.pos = Position(500, 500, 6)
+	end
+end)
+npcs = { captain }
+local tv = newChar()
+act(tv, { a = "cave_new", name = "Barco" })
+sc = Cave.load(tv, "Barco")
+sc.wp = {
+	{ t = "npc", x = 400, y = 400, z = 7, lines = { "hi", "passage" } },
+	{ t = "travel", x = 400, y = 400, z = 7, arg = "thais" },
+	{ t = "walk", x = 505, y = 500, z = 6 },
+}
+tv:kv():set("s:Barco", Gerivia.toJson({ wp = sc.wp, leave = {} }))
+tv.pos = Position(400, 400, 7)
+local st9 = { lastAlert = {}, caveIndex = 1 }
+run(tv, st9, 1)
+check(heard[1] == "hi" and st9.caveIndex == 1, "primeira fala e espera")
+check(runUntil(tv, st9, function() return st9.caveIndex == 2 end, 10) and heard[2] == "passage", "fala tudo e segue")
+check(runUntil(tv, st9, function() return st9.caveIndex == 3 end, 15), "viaja e segue para o próximo ponto")
+check(heard[3] == "hi" and heard[4] == "thais" and heard[5] == "yes" and tv.pos.z == 6, "hi, cidade, yes")
+check(tv.alerts[#tv.alerts]:find("viajou para thais"), "avisa a viagem")
+run(tv, st9, 3)
+check(not st9.caveBlocked and st9.caveIndex == 3, "continua no destino (outro andar)")
+-- viagem que falha para o cavebot
+local tf = newChar()
+act(tf, { a = "cave_new", name = "Falha" })
+sc = Cave.load(tf, "Falha")
+sc.wp = { { t = "travel", x = 400, y = 400, z = 7, arg = "carlin" }, { t = "walk", x = 410, y = 400, z = 7 } }
+tf:kv():set("s:Falha", Gerivia.toJson({ wp = sc.wp, leave = {} }))
+tf.pos = Position(400, 400, 7)
+local st10 = { lastAlert = {}, caveIndex = 1 }
+runUntil(tf, st10, function() return st10.caveBlocked end, 15)
+check(st10.caveBlocked and tf.alerts[#tf.alerts]:find("não viajou"), "não viajou: para com aviso")
+-- viagem sem NPC
+npcs = {}
+local st11 = { lastAlert = {}, caveIndex = 1 }
+run(tf, st11, 1)
+check(st11.caveBlocked, "viagem sem NPC para o cavebot")
+-- conversa sem NPC: avisa e segue
+tv.pos = Position(400, 400, 7)
+local st12 = { lastAlert = {}, caveIndex = 1 }
+run(tv, st12, 1)
+check(st12.caveIndex == 2 and tv.alerts[#tv.alerts]:find("nenhum NPC"), "conversa sem NPC segue")
+
+-- comprar/vender com a lista do ponto e sacar
+npcs = { newNpc(601, 600, 7) }
+local closed = 0
+npcs[1].closeShopWindow = function() closed = closed + 1 end
+local tr = newChar()
+tr.bank = 10000
+act(tr, { a = "cave_new", name = "Loja" })
+sc = Cave.load(tr, "Loja")
+sc.wp = {
+	{ t = "buy", x = 600, y = 600, z = 7, items = { { n = "mana potion", q = 30 } } },
+	{ t = "sell", x = 600, y = 600, z = 7, items = { "rope" } },
+	{ t = "withdraw", x = 600, y = 600, z = 7, arg = 3000 },
+	{ t = "withdraw", x = 600, y = 600, z = 7, arg = 50000 },
+	{ t = "walk", x = 600, y = 610, z = 7 },
+}
+tr:kv():set("s:Loja", Gerivia.toJson({ wp = sc.wp, leave = {} }))
+tr.pos = Position(600, 600, 7)
+local gotRefill, gotSell
+local realSell2, realRefill2 = Bot.sellLoot, Bot.refill
+Bot.refill = function(pl, s2) gotRefill = s2.refillList; return 10 end
+Bot.sellLoot = function(pl, s2) gotSell = s2.sellMode .. ":" .. s2.sellList; return 20 end
+local st13 = { lastAlert = {}, caveIndex = 1 }
+check(runUntil(tr, st13, function() return st13.caveIndex == 5 end, 40), "compra, vende e saca")
+check(gotRefill == "mana potion=30", "compra só a lista do ponto: " .. tostring(gotRefill))
+check(gotSell == "list:rope", "vende só a lista do ponto: " .. tostring(gotSell))
+check(tr.bank == 7000 and tr.money == 3000, "sacou 3000")
+check(tr.alerts[#tr.alerts]:find("saldo no banco menor"), "saque maior que o saldo avisa")
+check(closed == 2, "fecha a janela de loja depois de comprar e vender: " .. closed)
+-- mochila cheia: o banco entrega só uma parte
+tr.bank, tr.money = 10000, 0
+function tr:withdrawMoney(n) self.bank, self.money = self.bank - 1000, self.money + 1000; return true end
+local okW, whyW = Cave.trade(tr, st13, Bot.getSettings(tr), "withdraw", { arg = 3000 })
+check(not okW and whyW:find("só 1000 de 3000") and tr.alerts[#tr.alerts]:find("Sacou 1000"), "saque parcial avisa o que entrou")
+Bot.sellLoot, Bot.refill = realSell2, realRefill2
 
 -- espera
 local wt = newChar()

@@ -16,6 +16,11 @@
 --   check  se faltar supply (leave), vai para o rótulo arg (ex.: "cidade")
 --   sell   vende o loot no NPC   buy  compra os supplies no NPC   deposit  deposita o gold
 --   wait   espera arg segundos
+--   npc    fala com o NPC mais perto as frases de lines (ex.: "hi", "trade"), uma a cada talkMs
+--   travel viaja de barco ou carpete: fala "hi", arg (cidade) e "yes" e confere se viajou
+--   withdraw saca arg gp do banco para a mochila
+-- Assistentes do painel (07/12/2026): buy pode trazer items = {{n=nome,q=manter}} e sell, items =
+-- {nomes}; sem lista valem as da aba VIP. Antes de negociar o bot fala "hi" e "trade" com o NPC.
 -- Vender e comprar seguem as listas da aba VIP (sellList/sellMode e refillList); aqui, com o
 -- personagem indo até o NPC, valem para todos (cavebot.tradeForAll). A reposição remota, sem
 -- sair da hunt, continua só VIP.
@@ -37,7 +42,10 @@ end
 local TYPES = {
 	walk = true, stand = true, lure = true, floor = true, rope = true, ladder = true, shovel = true,
 	label = true, ["goto"] = true, check = true, sell = true, buy = true, deposit = true, wait = true,
+	npc = true, travel = true, withdraw = true,
 }
+-- pontos em que o bot fala com o NPC antes de agir
+local TALKS = { npc = true, travel = true, sell = true, buy = true, deposit = true, withdraw = true }
 Cave.TYPES = TYPES
 local ROPES = { 3003, 646, 9594, 9596, 9598 } -- rope, elvenhair rope e as de ferramenta multiuso
 local SHOVELS = { 3457, 5710, 9594, 9596, 9598 }
@@ -83,11 +91,18 @@ function Cave.load(player, name)
 end
 
 local function save(player, name, sc)
-	store(player):set("s:" .. name, Gerivia.toJson({ wp = sc.wp, leave = sc.leave }))
+	local json = Gerivia.toJson({ wp = sc.wp, leave = sc.leave })
+	-- Gerivia.fromJson não lê mais que 8 KB: acima disso a hunt não carregaria
+	if #json > (cfg().maxBytes or 8000) then
+		return false, "A hunt ficou grande demais. Apague alguns pontos."
+	end
+	store(player):set("s:" .. name, json)
 	local state = Bot.active[player:getId()]
 	if state then
 		state.caveScript, state.caveIndex, state.caveBlocked = nil, nil, nil
+		state.caveTalk = nil
 	end
+	return true
 end
 
 local function validName(name)
@@ -100,6 +115,19 @@ local function validName(name)
 	end
 	return name
 end
+
+-- fala para o NPC: letras, números, espaço e ' - . , ! ? (ex.: "Ab'Dendriel", "deposit all")
+local function validLine(text)
+	if type(text) ~= "string" then
+		return nil
+	end
+	text = text:gsub("^%s+", ""):gsub("%s+$", ""):gsub("%s+", " ")
+	if #text < 1 or #text > (cfg().maxLineLength or 30) or not text:find("^[%w '%-%.,!%?]+$") then
+		return nil
+	end
+	return text
+end
+Cave.validLine = validLine
 
 -- Script ativo (cache no estado do bot)
 function Cave.active(player, state)
@@ -183,15 +211,21 @@ local function hasAny(player, ids)
 	return nil
 end
 
+-- NPC mais perto (até npcRange)
 local function npcNear(player)
 	local pos = player:getPosition()
 	local r = cfg().npcRange or 4
+	local best, bestD
 	for _, c in ipairs(Game.getSpectators(pos, false, false, r, r, r, r) or {}) do
 		if c.isNpc and c:isNpc() then
-			return c
+			local cp = c.getPosition and c:getPosition()
+			local d = cp and math.max(math.abs(cp.x - pos.x), math.abs(cp.y - pos.y)) or r
+			if not bestD or d < bestD then
+				best, bestD = c, d
+			end
 		end
 	end
-	return nil
+	return best
 end
 
 local function wpPos(wp)
@@ -372,6 +406,13 @@ function Bot.caveTick(player, state, s)
 	local wp = sc.wp[state.caveIndex]
 	state.phase = "walking"
 
+	-- conversa com o NPC em andamento: segue mesmo depois que a viagem levou o personagem
+	local talk = state.caveTalk
+	if talk and talk.index == state.caveIndex then
+		return Cave.talkTick(player, state, s, sc, wp, talk)
+	end
+	state.caveTalk = nil
+
 	-- pontos sem lugar
 	if wp.t == "label" then
 		advance(state, sc)
@@ -465,17 +506,93 @@ function Bot.caveTick(player, state, s)
 		else
 			block(player, state, sc, why)
 		end
-	elseif wp.t == "sell" or wp.t == "buy" or wp.t == "deposit" then
+	elseif TALKS[wp.t] then
 		if d > 1 then
 			goTo(player, state, sc, target, false)
 			return "cave"
 		end
-		local ok, why = Cave.trade(player, state, s, wp.t)
+		return Cave.startTalk(player, state, s, sc, wp)
+	else
+		advance(state, sc)
+	end
+	return "cave"
+end
+
+-- Conversa com o NPC ---------------------------------------------------------------------
+
+local TALK_WHAT = { sell = "venda", buy = "compra", deposit = "depósito", withdraw = "saque", travel = "viagem", npc = "conversa" }
+
+local function talkLines(wp)
+	if wp.t == "npc" then
+		return type(wp.lines) == "table" and wp.lines or {}
+	elseif wp.t == "travel" then
+		return { "hi", tostring(wp.arg or ""), "yes" }
+	elseif wp.t == "sell" or wp.t == "buy" then
+		return { "hi", "trade" }
+	end
+	return { "hi" }
+end
+
+local function stop(player, state, text)
+	state.caveBlocked = true
+	state.phase = "blocked"
+	Bot.alert(player, "route-blocked", "Cavebot parado: " .. text .. " Ajuste o trajeto e religue o bot.", state)
+end
+
+function Cave.startTalk(player, state, s, sc, wp)
+	local npc = npcNear(player)
+	if not npc then
+		if wp.t == "travel" then
+			stop(player, state, "nenhum NPC perto do ponto de viagem.")
+		else
+			Bot.alert(player, "cavebot", "Cavebot: nenhum NPC perto do ponto de " .. TALK_WHAT[wp.t] .. ".", state)
+			advance(state, sc)
+		end
+		return "cave"
+	end
+	local pos = player:getPosition()
+	state.caveTalk = { index = state.caveIndex, step = 1, at = 0, npc = npc:getId(), from = { x = pos.x, y = pos.y, z = pos.z } }
+	return Cave.talkTick(player, state, s, sc, wp, state.caveTalk)
+end
+
+-- uma fala a cada talkMs; depois da última, espera mais talkMs e conclui o ponto
+function Cave.talkTick(player, state, s, sc, wp, talk)
+	if nowMs() < talk.at then
+		return "cave"
+	end
+	local lines = talkLines(wp)
+	if talk.step <= #lines then
+		local npc = Creature(talk.npc)
+		if npc then
+			-- só o NPC ouve, como no canal do NPC
+			player:say(lines[talk.step], TALKTYPE_PRIVATE_PN, false, npc)
+		end
+		talk.step = talk.step + 1
+		talk.at = nowMs() + (cfg().talkMs or 1500)
+		return "cave"
+	end
+	state.caveTalk = nil
+	if wp.t == "travel" then
+		local pos = player:getPosition()
+		if pos.z ~= talk.from.z or dist(pos, talk.from) >= 10 then
+			Bot.alert(player, "cavebot", "Cavebot: viajou para " .. tostring(wp.arg) .. ".", state)
+			state.caveFromZ = nil
+			advance(state, sc)
+		else
+			stop(player, state, "não viajou para " .. tostring(wp.arg) .. ". Confira o nome da cidade, o gold no banco e se está sem PZ.")
+		end
+	elseif wp.t == "npc" then
+		advance(state, sc)
+	else
+		local ok, why = Cave.trade(player, state, s, wp.t, wp)
 		if not ok then
 			Bot.alert(player, "cavebot", "Cavebot: " .. why, state)
 		end
-		advance(state, sc)
-	else
+		-- a compra é feita pelo servidor: fecha a janela de loja que o "trade" abriu
+		local npc = (wp.t == "sell" or wp.t == "buy") and Creature(talk.npc)
+		if npc and npc.closeShopWindow then
+			pcall(npc.closeShopWindow, npc, player)
+		end
 		advance(state, sc)
 	end
 	return "cave"
@@ -541,19 +658,54 @@ function Cave.useSpot(player, wp, pos)
 	return false, "ponto desconhecido."
 end
 
-function Cave.trade(player, state, s, kind)
-	if not cfg().tradeForAll and not player:isVip() then
+-- lista própria do ponto (assistente) por cima das configurações do bot
+local function withList(s, fields)
+	return setmetatable(fields, { __index = s })
+end
+
+function Cave.trade(player, state, s, kind, wp)
+	wp = wp or {}
+	if (kind == "sell" or kind == "buy") and not cfg().tradeForAll and not player:isVip() then
 		return false, "vender e comprar no NPC é benefício VIP."
 	end
 	if not npcNear(player) then
-		return false, "nenhum NPC perto do ponto de " .. (kind == "sell" and "venda" or (kind == "buy" and "compra" or "depósito")) .. "."
+		return false, "nenhum NPC perto do ponto de " .. TALK_WHAT[kind] .. "."
 	end
 	if kind == "sell" then
+		if type(wp.items) == "table" and #wp.items > 0 then
+			s = withList(s, { sellMode = "list", sellList = table.concat(wp.items, ";") })
+		end
 		local earned = Bot.sellLoot(player, s)
 		state.lootValue = (state.lootValue or 0) + earned
 		return true
 	elseif kind == "buy" then
+		if type(wp.items) == "table" and #wp.items > 0 then
+			local targets = {}
+			for _, e in ipairs(wp.items) do
+				targets[e.n] = e.q
+			end
+			s = withList(s, { refillList = Bot.encodeRefill(targets) })
+		end
 		state.suppliesSpent = (state.suppliesSpent or 0) + Bot.refill(player, s, state)
+		return true
+	elseif kind == "withdraw" then
+		local amount = tonumber(wp.arg) or 0
+		if amount <= 0 then
+			return true
+		end
+		if player:getBankBalance() < amount then
+			return false, string.format("saldo no banco menor que %d gp para sacar.", amount)
+		end
+		local before = player:getMoney()
+		if not player:withdrawMoney(amount) then
+			return false, "não conseguiu sacar (mochila cheia?)."
+		end
+		-- com a mochila cheia o banco entrega só uma parte e devolve o resto ao saldo
+		local got = math.max(0, player:getMoney() - before)
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Sacou %d gp do banco.", got))
+		if got < amount then
+			return false, string.format("sacou só %d de %d gp (mochila cheia?).", got, amount)
+		end
 		return true
 	else
 		local money = player.getMoney and player:getMoney() or 0
@@ -571,8 +723,16 @@ function Cave.message(player)
 	local idx = Cave.index(player)
 	local sc = Cave.load(player, idx.active)
 	local state = Bot.active[player:getId()]
+	local buy, sell = Cave.wizardLists(player)
 	return {
 		t = "cavebot",
+		buyItems = buy,
+		sellItems = sell,
+		maxLines = cfg().maxLines or 6,
+		maxBuyItems = cfg().maxBuyItems or 8,
+		maxSellItems = cfg().maxSellItems or 20,
+		maxWithdraw = cfg().maxWithdraw or 10000000,
+		talkMs = cfg().talkMs or 1500,
 		names = idx.names,
 		active = idx.active,
 		wp = sc and sc.wp or {},
@@ -582,6 +742,96 @@ function Cave.message(player)
 		maxWaypoints = cfg().maxWaypoints or 150,
 		maxScripts = cfg().maxScripts or 10,
 	}
+end
+
+-- Assistentes: falas, cidade, saque e listas de compra/venda, tudo conferido aqui
+function Cave.wizardArgs(player, t, msg, wp)
+	if t == "npc" then
+		local lines = type(msg.lines) == "table" and msg.lines or {}
+		local maxLines = cfg().maxLines or 6
+		if #lines < 1 or #lines > maxLines then
+			return false, "Escreva de 1 a " .. maxLines .. " falas."
+		end
+		wp.lines = {}
+		for i = 1, #lines do
+			local line = validLine(lines[i])
+			if not line then
+				return false, "Fala inválida: use letras e números, até " .. (cfg().maxLineLength or 30) .. "."
+			end
+			wp.lines[i] = line
+		end
+	elseif t == "travel" then
+		local city = validLine(msg.arg)
+		if not city then
+			return false, "Escolha a cidade."
+		end
+		wp.arg = city
+	elseif t == "withdraw" then
+		local amount = math.floor(tonumber(msg.arg) or 0)
+		local top = cfg().maxWithdraw or 10000000
+		if amount ~= amount or amount < 1 or amount > top then
+			return false, "Valor do saque de 1 a " .. top .. " gp."
+		end
+		wp.arg = amount
+	elseif t == "buy" and msg.items ~= nil then
+		local items = type(msg.items) == "table" and msg.items or {}
+		local maxItems = cfg().maxBuyItems or 8
+		if #items < 1 or #items > maxItems then
+			return false, "Escolha de 1 a " .. maxItems .. " itens para comprar."
+		end
+		local seen = {}
+		wp.items = {}
+		local top = (Gerivia.BotConfig.vip or {}).maxRefillPerItem or 1000
+		for _, e in ipairs(items) do
+			local name = type(e) == "table" and type(e.n) == "string" and e.n:lower() or nil
+			local q = type(e) == "table" and tonumber(e.q)
+			if not name or not Bot.catalogEntry(name) then
+				return false, "Item fora da lista de compra."
+			end
+			if not q or q ~= q or q < 1 or q > top then
+				return false, "Quantidade de 1 a " .. top .. "."
+			end
+			if not seen[name] then
+				seen[name] = true
+				wp.items[#wp.items + 1] = { n = name, q = math.floor(q) }
+			end
+		end
+	elseif t == "sell" and msg.items ~= nil then
+		local items = type(msg.items) == "table" and msg.items or {}
+		local maxItems = cfg().maxSellItems or 20
+		if #items < 1 or #items > maxItems then
+			return false, "Escolha de 1 a " .. maxItems .. " itens para vender."
+		end
+		local index = Bot.sellIndex()
+		local seen = {}
+		wp.items = {}
+		for _, name in ipairs(items) do
+			name = type(name) == "string" and name:lower() or nil
+			if not name or not index[name] then
+				return false, "Item sem preço de venda."
+			end
+			if not seen[name] then
+				seen[name] = true
+				wp.items[#wp.items + 1] = name
+			end
+		end
+	end
+	return true
+end
+
+-- o que o painel oferece nos assistentes de compra e venda
+function Cave.wizardLists(player)
+	local buy, sell = {}, {}
+	for _, e in ipairs(Bot.usableSupplies(player)) do
+		buy[#buy + 1] = e.item
+	end
+	for _, e in ipairs(Bot.sellableInBackpack(player, cfg().maxSellOptions or 30)) do
+		local it = e.item or e[1]
+		if type(it) == "string" then
+			sell[#sell + 1] = it
+		end
+	end
+	return buy, sell
 end
 
 local DIRS = { here = { 0, 0 }, n = { 0, -1 }, s = { 0, 1 }, e = { 1, 0 }, w = { -1, 0 } }
@@ -673,6 +923,10 @@ function Cave.handle(player, msg)
 				end
 				wp.t = found
 			end
+			local ok, err = Cave.wizardArgs(player, t, msg, wp)
+			if not ok then
+				return false, err
+			end
 		end
 		local at = tonumber(msg.at)
 		if at and at >= 1 and at <= #sc.wp then
@@ -709,9 +963,39 @@ function Cave.handle(player, msg)
 			state.caveIndex, state.caveBlocked, state.caveStuck, state.caveSkips = i, nil, 0, 0
 		end
 		return true
+	elseif a == "cave_city" then
+		-- assistente "ida e volta da cidade": fecha a volta da hunt e abre o trecho da cidade
+		local city = validName(msg.arg == nil and "cidade" or msg.arg)
+		if not city or city == "hunt" then
+			return false, "Escolha outro nome para o rótulo da cidade."
+		end
+		if findLabel(sc, city) then
+			return false, "Já existe o rótulo " .. city .. "."
+		end
+		-- regras de volta vêm junto (o painel não espera o envio atrasado dos contadores)
+		if msg.potions ~= nil or msg.mana ~= nil or msg.cap ~= nil then
+			local function n(v, top)
+				v = tonumber(v)
+				return v and v == v and math.max(0, math.min(top, math.floor(v))) or 0
+			end
+			sc.leave = { potions = n(msg.potions, 2000), mana = n(msg.mana, 2000), cap = n(msg.cap, 100000) }
+		end
+		local lv = sc.leave or {}
+		if (tonumber(lv.potions) or 0) <= 0 and (tonumber(lv.mana) or 0) <= 0 and (tonumber(lv.cap) or 0) <= 0 then
+			return false, "Escolha quando voltar: poções de vida, de mana ou capacidade."
+		end
+		local hasHunt = findLabel(sc, "hunt") ~= nil
+		if #sc.wp + (hasHunt and 3 or 4) > max then
+			return false, "Máximo de " .. max .. " pontos."
+		end
+		if not hasHunt then
+			table.insert(sc.wp, 1, { t = "label", arg = "hunt" })
+		end
+		sc.wp[#sc.wp + 1] = { t = "check", arg = city }
+		sc.wp[#sc.wp + 1] = { t = "goto", arg = "hunt" }
+		sc.wp[#sc.wp + 1] = { t = "label", arg = city }
 	else
 		return false, "Ação desconhecida."
 	end
-	save(player, idx.active, sc)
-	return true
+	return save(player, idx.active, sc)
 end

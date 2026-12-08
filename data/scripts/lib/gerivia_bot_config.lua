@@ -251,6 +251,15 @@ Gerivia.BotConfig = {
 		lureMinHealth = 50, -- no lure, ataca se a vida cair abaixo disto (%)
 		npcRange = 4, -- distância do NPC nos pontos de venda/compra/depósito
 		tradeForAll = true, -- vender/comprar no NPC indo até a cidade vale para todos (reposição remota segue VIP)
+		-- assistentes do painel (falar com NPC, viajar, comprar, vender, banco)
+		talkMs = 1500, -- intervalo entre as falas ao NPC
+		maxLines = 6, -- falas por ponto "falar com NPC"
+		maxLineLength = 30, -- letras por fala (e nome da cidade)
+		maxBuyItems = 8, -- itens por ponto de compra
+		maxSellItems = 20, -- itens por ponto de venda
+		maxSellOptions = 30, -- itens da mochila que o painel oferece para vender
+		maxWithdraw = 10000000, -- saque máximo por ponto (gp)
+		maxBytes = 8000, -- tamanho máximo da hunt salva (Gerivia.fromJson lê até 8 KB)
 	},
 	support = {
 		checkMs = 500, -- de quanto em quanto tempo confere
