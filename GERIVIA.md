@@ -130,6 +130,19 @@ PRs vão para a `main`. Depois do merge, o painel do site (`/admin/publicar`) mo
 um clique: a VM compila, faz backup, troca o container e volta sozinha se não subir. Detalhes, instalação e testes em
 [`gerivia/deploy/LEIA-ME.md`](gerivia/deploy/LEIA-ME.md).
 
+## Outfits e montarias (Loja Gerivia)
+
+Catálogo gerado da loja nativa (Tibia Coins): `python3 gerivia/tools/cosmetics_catalog.py [--site ../site]`
+lê `data/modules/scripts/gamestore/catalog/cosmetics_*.lua`, `outfits.xml` e `mounts.xml` e escreve
+`gerivia/catalog/cosmetics.json`, `data/scripts/lib/gerivia_cosmetics_catalog.lua` e `src/shop/cosmetics.json` no portal.
+Preço: R$ 0,02 por coin arredondado para ,90. Fora: premium, XP boost nativo, torneio e troca de nome/sexo.
+Imagens: `python3 gerivia/tools/render_cosmetics.py <assets-1525> <site>/public/img/cosmeticos`.
+
+Entrega: o portal grava `gerivia_cosmetic_deliveries` (pending); `cosmetics_shop.lua` entrega a cada 5 s a quem
+está online (outfit nos dois sexos, como a loja nativa), salva o personagem e só então marca delivered.
+Dar de novo não duplica, então falha ao salvar/marcar só repete a entrega. Fica por personagem.
+Testes: `python3 gerivia/tests/cosmetics_catalog_test.py` e `luajit gerivia/tests/cosmetics_mock.lua data/scripts`.
+
 ## Equipamentos permanentes (preparação)
 
 Catálogo: `gerivia/catalog/equipment.json`, 24 IDs nativos 60000–60023.

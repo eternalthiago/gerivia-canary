@@ -382,3 +382,18 @@ CREATE TABLE IF NOT EXISTS `gerivia_server_stats` (
     `lag_max_ms` int(11) UNSIGNED NOT NULL DEFAULT 0,
     CONSTRAINT `gerivia_server_stats_pk` PRIMARY KEY (`t`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Outfits e montarias da Loja Gerivia (o portal enfileira; cosmetics_shop.lua entrega).
+CREATE TABLE IF NOT EXISTS `gerivia_cosmetic_deliveries` (
+    `id` int NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `account_id` int unsigned NOT NULL,
+    `player_id` int NOT NULL,
+    `product_id` varchar(32) NOT NULL,
+    `ref` varchar(96) NOT NULL,
+    `status` enum('pending','delivered') NOT NULL DEFAULT 'pending',
+    `created_at` int unsigned NOT NULL,
+    `delivered_at` int unsigned NOT NULL DEFAULT 0,
+    UNIQUE KEY `cosmetic_purchase_ref` (`account_id`,`ref`),
+    INDEX `cosmetic_pending` (`status`,`player_id`,`account_id`),
+    CONSTRAINT `cosmetic_delivery_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
