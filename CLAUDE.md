@@ -24,7 +24,7 @@ Leia antes de mexer:
   `iologindata.cpp`, `raids.cpp`). Mexeu em C++ = recompilar.
 
 Canais com o cliente (extended opcode, JSON): 79 HUD lateral, 201 bot, 202 saldo, 203 painel,
-204 boosts. Mudou mensagem? Atualize o doc em `gerivia/docs/` e o cliente junto.
+204 boosts, 205 aviso de VIP. Mudou mensagem? Atualize o doc em `gerivia/docs/` e o cliente junto.
 
 ## Compilar e testar
 Testes Lua (sem servidor), no Docker porque o PC não tem luajit:

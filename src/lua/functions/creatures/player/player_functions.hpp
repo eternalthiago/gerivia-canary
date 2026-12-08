@@ -392,6 +392,7 @@ class PlayerFunctions {
 	static int luaPlayerIsVip(lua_State* L);
 	static int luaPlayerGetVipDays(lua_State* L);
 	static int luaPlayerGetVipTime(lua_State* L);
+	static int luaPlayerReloadVip(lua_State* L);
 
 	static int luaPlayerKV(lua_State* L);
 	static int luaPlayerGetStoreInbox(lua_State* L);
