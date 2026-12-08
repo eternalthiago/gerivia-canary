@@ -406,3 +406,20 @@ CREATE TABLE IF NOT EXISTS `gerivia_cosmetic_deliveries` (
     INDEX `cosmetic_pending` (`status`,`player_id`,`account_id`),
     CONSTRAINT `cosmetic_delivery_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Alianças entre guildas (data/scripts/lib/gerivia_guild.lua)
+CREATE TABLE IF NOT EXISTS `gerivia_guild_alliances` (
+    `id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+    `guild1` int(11) NOT NULL,
+    `guild2` int(11) NOT NULL,
+    `status` tinyint(1) UNSIGNED NOT NULL DEFAULT 0,
+    `created_by` int(11) NOT NULL DEFAULT 0,
+    `created_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    `started` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    `ended` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_guild_alliances_pk` PRIMARY KEY (`id`),
+    INDEX `gerivia_guild_alliances_g1` (`guild1`, `status`),
+    INDEX `gerivia_guild_alliances_g2` (`guild2`, `status`),
+    CONSTRAINT `gerivia_guild_alliances_g1_fk` FOREIGN KEY (`guild1`) REFERENCES `guilds` (`id`) ON DELETE CASCADE,
+    CONSTRAINT `gerivia_guild_alliances_g2_fk` FOREIGN KEY (`guild2`) REFERENCES `guilds` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

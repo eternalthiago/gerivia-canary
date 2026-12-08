@@ -155,6 +155,7 @@ class PlayerFunctions {
 
 	static int luaPlayerGetGuildNick(lua_State* L);
 	static int luaPlayerSetGuildNick(lua_State* L);
+	static int luaPlayerReloadGuildWars(lua_State* L);
 
 	static int luaPlayerGetGroup(lua_State* L);
 	static int luaPlayerSetGroup(lua_State* L);

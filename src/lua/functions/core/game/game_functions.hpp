@@ -24,6 +24,8 @@ private:
 	static int luaGameGetBestiaryList(lua_State* L);
 
 	static int luaGameGetPlayers(lua_State* L);
+	static int luaGameLoadGuild(lua_State* L);
+	static int luaGameUnloadGuild(lua_State* L);
 	static int luaGameLoadMap(lua_State* L);
 	static int luaGameloadMapChunk(lua_State* L);
 

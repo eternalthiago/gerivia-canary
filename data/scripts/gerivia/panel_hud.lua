@@ -110,6 +110,11 @@ function S.home(player, msg)
 		{ id = "idle", label = "Hunts idle", hint = "Caçar offline" },
 		{ id = "market", label = "Mercado", hint = "Itens e personagens" },
 	}
+	if Gerivia.Guild then
+		list[#list + 1] = { id = "guild", label = "Guilda", hint = "Membros, guerra e aliança" }
+		local ok, n = pcall(Gerivia.Guild.badge, player)
+		badges.guild = ok and n or 0
+	end
 	if enabled(Gerivia.Missions) then
 		list[#list + 1] = { id = "missions", label = "Missões", hint = "Diárias e semanais" }
 	end
@@ -448,7 +453,7 @@ end
 
 function S.tournament(player)
 	local G = Gerivia.Tournament
-	local d = { note = "Crie ou entre numa guilda pelo site, em Guildas. Hunt idle em grupo da mesma guilda ganha XP extra." }
+	local d = { note = "Crie ou entre numa guilda no painel, em Guilda (ou pelo site). Hunt idle em grupo da mesma guilda ganha XP extra." }
 	if G and G.Config.enabled then
 		local week, _, weekEnd = Gerivia.Missions.period("weekly", os.time())
 		G.update(player)
@@ -586,6 +591,11 @@ end
 -- Bot: a tela do bot é o painel do opcode 201; aqui só diz ao cliente para abri-lo.
 -- Suporte: Meus chamados, abrir chamado e conversa (data/scripts/gerivia/support.lua).
 -- msg.view: "home" (lista), "new" (formulário) ou "ticket" (msg.id). Abrir a conversa marca como lida.
+-- Guilda: criar, convites, membros e cargos, guerra e aliança (data/scripts/lib/gerivia_guild.lua)
+function S.guild(player)
+	return Gerivia.Guild.state(player)
+end
+
 function S.support(player, msg)
 	local Sup = Gerivia.Support
 	local acc = player:getAccountId()
@@ -618,6 +628,9 @@ end
 P.Screens = S
 
 local SCREEN_GUARD = {
+	guild = function()
+		return Gerivia.Guild ~= nil
+	end,
 	support = function()
 		return Gerivia.Support ~= nil and Gerivia.Support.Config.enabled
 	end,
@@ -731,6 +744,52 @@ function A.invite(player, msg)
 	end
 	Gerivia.GroupHunt.answer(player, leader, msg.op == "accept")
 	return true, msg.op == "accept" and "Você aceitou a hunt em grupo." or "Convite recusado.", true
+end
+
+local function text(v, max)
+	return type(v) == "string" and #v <= max and v or ""
+end
+
+function A.guild(player, msg)
+	local Gd = Gerivia.Guild
+	local op = msg.op
+	local id = int(msg.id, 1, 2 ^ 31)
+	if op == "create" then
+		return Gd.create(player, text(msg.name, 60))
+	elseif op == "invite" then
+		return Gd.invite(player, text(msg.name, 60))
+	elseif op == "cancelInvite" and id then
+		return Gd.cancelInvite(player, id)
+	elseif (op == "accept" or op == "decline") and id then
+		return Gd.answerInvite(player, id, op == "accept")
+	elseif op == "leave" then
+		return Gd.leave(player)
+	elseif op == "kick" and id then
+		return Gd.kick(player, id)
+	elseif op == "rank" and id then
+		return Gd.setRank(player, id, int(msg.level, 1, 3) or 0)
+	elseif op == "motd" then
+		return Gd.setMotd(player, text(msg.text, 400))
+	elseif op == "disband" then
+		if msg.confirm ~= true then
+			return false, "Confirme para desfazer a guilda."
+		end
+		return Gd.disband(player)
+	elseif op == "war" then
+		return Gd.declareWar(player, text(msg.name, 60), int(msg.frags, 0, 100000) or 0, int(msg.days, 0, 1000) or 0)
+	elseif op == "warAnswer" and id and (msg.action == "accept" or msg.action == "reject" or msg.action == "cancel") then
+		return Gd.answerWar(player, id, msg.action)
+	elseif op == "surrender" and id then
+		if msg.confirm ~= true then
+			return false, "Confirme a rendição."
+		end
+		return Gd.surrender(player, id)
+	elseif op == "ally" then
+		return Gd.proposeAlliance(player, text(msg.name, 60))
+	elseif op == "allyAnswer" and id and (msg.action == "accept" or msg.action == "reject" or msg.action == "cancel" or msg.action == "end") then
+		return Gd.answerAlliance(player, id, msg.action)
+	end
+	return false, "Ação desconhecida."
 end
 
 function A.missions(player, msg)

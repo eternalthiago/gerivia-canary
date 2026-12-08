@@ -1349,7 +1349,7 @@ function Menu.guildRanking(player)
 		end
 	end
 	lines[#lines + 1] = ""
-	lines[#lines + 1] = "Crie ou entre numa guilda pelo site, em Guildas. Hunt idle em grupo da mesma guilda ganha XP extra."
+	lines[#lines + 1] = "Crie ou entre numa guilda no painel, em Guilda (ou pelo site). Hunt idle em grupo da mesma guilda ganha XP extra."
 	window(player, "Torneio de guildas", table.concat(lines, "\n"), {}, {
 		{ "Voltar", back },
 	})

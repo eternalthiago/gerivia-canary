@@ -19,6 +19,8 @@
 #include "game/scheduling/dispatcher.hpp"
 #include "io/io_bosstiary.hpp"
 #include "io/iologindata.hpp"
+#include "io/ioguild.hpp"
+#include "creatures/players/grouping/guild.hpp"
 #include "io/functions/iologindata_load_player.hpp"
 #include "creatures/players/management/ban.hpp"
 #include "io/iobestiary.hpp"
@@ -45,6 +47,8 @@ void GameFunctions::init(lua_State* L) {
 	Lua::registerMethod(L, "Game", "getBestiaryList", GameFunctions::luaGameGetBestiaryList);
 
 	Lua::registerMethod(L, "Game", "getPlayers", GameFunctions::luaGameGetPlayers);
+	Lua::registerMethod(L, "Game", "loadGuild", GameFunctions::luaGameLoadGuild);
+	Lua::registerMethod(L, "Game", "unloadGuild", GameFunctions::luaGameUnloadGuild);
 	Lua::registerMethod(L, "Game", "loadMap", GameFunctions::luaGameLoadMap);
 	Lua::registerMethod(L, "Game", "loadMapChunk", GameFunctions::luaGameloadMapChunk);
 
@@ -276,6 +280,32 @@ int GameFunctions::luaGameGetBestiaryList(lua_State* L) {
 			}
 		}
 	}
+	return 1;
+}
+
+// Gerivia: guilda criada ou mudada pelo jogo/site enquanto o servidor está no ar.
+int GameFunctions::luaGameLoadGuild(lua_State* L) {
+	// Game.loadGuild(id): a guilda na memória; carrega do banco (nome e cargos) se ainda não está
+	const uint32_t id = Lua::getNumber<uint32_t>(L, 1);
+	auto guild = g_game().getGuild(id);
+	if (!guild && id != 0) {
+		guild = IOGuild::loadGuild(id);
+		if (guild) {
+			g_game().addGuild(guild);
+		}
+	}
+	if (!guild) {
+		lua_pushnil(L);
+		return 1;
+	}
+	Lua::pushSharedUserdata<Guild>(L, guild);
+	return 1;
+}
+
+int GameFunctions::luaGameUnloadGuild(lua_State* L) {
+	// Game.unloadGuild(id): guilda desfeita; quem estava nela já deve ter saído (player:setGuild(nil))
+	g_game().removeGuild(Lua::getNumber<uint32_t>(L, 1));
+	Lua::pushBoolean(L, true);
 	return 1;
 }
 
