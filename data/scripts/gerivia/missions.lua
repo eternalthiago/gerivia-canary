@@ -189,6 +189,7 @@ end
 -- Recalcula as missões do personagem nos dois períodos, grava para o site e avisa no jogo
 -- o que acabou de ser cumprido. Devolve { daily = view, weekly = view }.
 -- view = { key, endsAt, stats, list = { { def, cur, goal, done, claimedAt, rewardGold, rewardXp } } }
+-- A lista vem na ordem das telas (M.sortReadyFirst): para resgatar, em andamento por progresso, resgatadas.
 function M.refresh(player, quiet)
 	if not eligible(player) then
 		return nil
@@ -220,6 +221,8 @@ function M.refresh(player, quiet)
 			end
 			view.list[#view.list + 1] = { def = m, scope = scope, cur = cur, goal = goal, done = done or claimedAt > 0, claimedAt = claimedAt, rewardGold = rewardGold, rewardXp = rewardXp }
 		end
+		-- ordem das telas: para resgatar no topo, depois a mais perto de completar (painel e menu usam esta lista)
+		M.sortReadyFirst(view.list)
 		views[scope] = view
 	end
 	return views

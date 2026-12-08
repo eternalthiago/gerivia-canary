@@ -199,3 +199,39 @@ function M.expForLevel(level)
 	local l = level - 1
 	return math.floor((50 * l * l * l - 150 * l * l + 400 * l) / 3)
 end
+
+-- Prêmio para resgatar = cumprida e ainda não resgatada.
+function M.isReady(e)
+	return e.done and (e.claimedAt or 0) == 0 and true or false
+end
+
+-- Ordem das telas: primeiro as com prêmio para resgatar; depois as em andamento, da mais perto
+-- de completar para a mais longe (cur / goal); por fim as já resgatadas. Empate mantém a ordem
+-- do sorteio. Ordena a própria lista e a devolve.
+local function orderGroup(e)
+	if M.isReady(e) then
+		return 0
+	end
+	return e.done and 2 or 1
+end
+
+function M.sortReadyFirst(list)
+	local keyed = {}
+	for i, e in ipairs(list) do
+		local goal = math.max(tonumber(e.goal) or 1, 1)
+		keyed[i] = { e = e, i = i, group = orderGroup(e), ratio = math.min((tonumber(e.cur) or 0) / goal, 1) }
+	end
+	table.sort(keyed, function(x, y)
+		if x.group ~= y.group then
+			return x.group < y.group
+		end
+		if x.group == 1 and x.ratio ~= y.ratio then
+			return x.ratio > y.ratio
+		end
+		return x.i < y.i
+	end)
+	for i, k in ipairs(keyed) do
+		list[i] = k.e
+	end
+	return list
+end

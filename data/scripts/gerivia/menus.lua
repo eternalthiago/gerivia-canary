@@ -1378,21 +1378,27 @@ function Menu.missions(player)
 	end
 	local entries, choices = {}, {}
 	local ready = 0
+	-- diárias e semanais numa lista só: prêmios para resgatar no topo, depois por progresso
+	local all = {}
 	for _, scope in ipairs({ "daily", "weekly" }) do
 		for _, e in ipairs(views[scope].list) do
-			local tag = scope == "daily" and "Diária" or "Semanal"
-			local text
-			if e.claimedAt > 0 then
-				text = string.format("[ok] %s: %s", tag, e.def.name)
-			elseif e.done then
-				ready = ready + 1
-				text = string.format("[resgatar] %s: %s", tag, e.def.name)
-			else
-				text = string.format("[  ] %s: %s %s/%s", tag, e.def.name, fmt(e.cur), fmt(e.goal))
-			end
-			entries[#entries + 1] = e
-			choices[#choices + 1] = text
+			all[#all + 1] = e
 		end
+	end
+	M.sortReadyFirst(all)
+	for _, e in ipairs(all) do
+		local tag = e.scope == "daily" and "Diária" or "Semanal"
+		local text
+		if e.claimedAt > 0 then
+			text = string.format("[ok] %s: %s", tag, e.def.name)
+		elseif e.done then
+			ready = ready + 1
+			text = string.format("[resgatar] %s: %s", tag, e.def.name)
+		else
+			text = string.format("[  ] %s: %s %s/%s", tag, e.def.name, fmt(e.cur), fmt(e.goal))
+		end
+		entries[#entries + 1] = e
+		choices[#choices + 1] = text
 	end
 	local msg = string.format("Diárias renovam em %s. Semanais renovam em %s.\n%s\nEscolha uma missão para ver o prêmio e resgatar.", timeLeft(views.daily.endsAt), timeLeft(views.weekly.endsAt), ready > 0 and string.format("%d prêmio(s) para resgatar.", ready) or "Cumpra as missões para ganhar ouro e XP.")
 	window(player, "Missões", msg, choices, {

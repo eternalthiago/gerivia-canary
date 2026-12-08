@@ -80,6 +80,34 @@ check(M.rewardXp({}, 8, M.expForLevel) == 0, "sem % de XP, sem prêmio")
 local cur, goal, done = M.progress(M.derive({ idleSeconds = 5 * 3600 }), M.byId("d_idle4h"))
 check(cur == 4 and goal == 4 and done, "progresso limitado à meta")
 
+-- ordem das telas: prêmio para resgatar; em andamento da mais perto de completar; resgatadas
+local function e(id, done, claimedAt, cur, goal)
+	return { id = id, done = done, claimedAt = claimedAt, cur = cur or 0, goal = goal or 1 }
+end
+local function idsOf(list)
+	local out = {}
+	for _, x in ipairs(list) do
+		out[#out + 1] = x.id
+	end
+	return table.concat(out, ",")
+end
+check(M.isReady(e("a", true, 0)) and not M.isReady(e("b", true, 5)) and not M.isReady(e("c", false, 0)), "pronta = cumprida e não resgatada")
+local ord = {
+	e("pend10", false, 0, 1, 10),
+	e("feita", true, 99, 4, 4),
+	e("pronta1", true, 0, 1, 1),
+	e("pend80", false, 0, 4, 5),
+	e("pend50a", false, 0, 75, 150),
+	e("pronta2", true, 0, 3, 3),
+	e("pend50b", false, 0, 1, 2),
+	e("pend0", false, 0, 0, 4),
+}
+check(M.sortReadyFirst(ord) == ord, "ordena na própria lista")
+check(idsOf(ord) == "pronta1,pronta2,pend80,pend50a,pend50b,pend10,pend0,feita", "prontas, depois mais perto de completar, resgatadas no fim: " .. idsOf(ord))
+check(idsOf(M.sortReadyFirst({})) == "", "lista vazia")
+check(idsOf(M.sortReadyFirst({ e("x", false, 0, 1, 4), e("y", false, 0, 1, 4), e("z", true, 1, 4, 4) })) == "x,y,z", "empate mantém a ordem do sorteio")
+check(idsOf(M.sortReadyFirst({ e("g0", false, 0, 3, 0), e("g1", false, 0, 1, 2) })) == "g0,g1", "meta zero não quebra a ordem")
+
 -- Parte 2: banco de verdade ----------------------------------------------------------
 local dbName = os.getenv("GERIVIA_TEST_DB")
 if not dbName then
@@ -409,6 +437,23 @@ if done then
 	M.claim(p, "daily", done.def.id)
 	check(p.exp == exp0 + xpBefore, "XP do prêmio calculada no nível em que a missão foi sorteada")
 end
+-- na lista do refresh: prêmio para resgatar no topo, depois em andamento por progresso, resgatadas no fim
+for _, scope in ipairs({ "daily", "weekly" }) do
+	local okOrder, lastGroup, lastRatio = true, 0, math.huge
+	for _, x in ipairs(M.refresh(p, true)[scope].list) do
+		local group = M.isReady(x) and 0 or (x.done and 2 or 1)
+		local ratio = x.cur / math.max(x.goal, 1)
+		okOrder = okOrder and group >= lastGroup and not (group == 1 and lastGroup == 1 and ratio > lastRatio)
+		if group ~= lastGroup then
+			lastRatio = math.huge
+		end
+		lastGroup = group
+		if group == 1 then
+			lastRatio = ratio
+		end
+	end
+	check(okOrder, "refresh ordena resgatar > progresso > resgatadas: " .. scope)
+end
 local claimedRow = count(string.format("SELECT COUNT(*) AS `c` FROM `gerivia_mission_status` WHERE `player_id` = 10 AND `claimed_at` = %d", now))
 check(claimedRow >= 1, "resgate gravado para o site")
 
@@ -436,6 +481,15 @@ Gerivia.Menu.missions(p)
 local w = windows[#windows]
 check(w and w.title == "Missões" and #w.choices == 1 + M.Config.dailyCount + M.Config.weeklyCount, "janela lista diárias e semanais")
 check(w.message:find("renovam em", 1, true) ~= nil, "janela mostra quando renovam")
+local menuOrder, sawOther = true, false
+for _, c in ipairs(w.choices) do
+	if c:find("[resgatar]", 1, true) then
+		menuOrder = menuOrder and not sawOther
+	else
+		sawOther = true
+	end
+end
+check(menuOrder and w.choices[1]:find("[resgatar]", 1, true) ~= nil, "menu põe [resgatar] de diárias e semanais no topo")
 w.buttons[1].fn(p, nil, { id = 1 })
 local det = windows[#windows]
 check(det.title == "Presença" and det.buttons[1].name == "Resgatar", "detalhe da missão cumprida tem Resgatar")

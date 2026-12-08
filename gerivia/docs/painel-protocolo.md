@@ -66,6 +66,9 @@ Valores de gold aceitam número ou texto (`150000`, `150k`, `1,5kk`). No mercado
   resgatar e boosts guardados (`total` não conta boosts).
 - `{"t":"screen","s":"missions","d":{...}}`: estado da tela. Tempos vêm em segundos restantes
   (`left`, `startsIn`); o cliente faz a contagem regressiva.
+  Em `missions`, cada `scopes[].list` já vem ordenada: primeiro as para resgatar (`done` e não
+  `claimed`), depois as em andamento da mais perto de completar (`cur`/`goal`), por fim as resgatadas.
+  O cliente mostra na ordem recebida.
 - `{"t":"result","s":"tasks","op":"claim","ok":true,"text":"..."}`.
 - `{"t":"open","s":"home"}`: abrir uma tela (comando antigo digitado com o painel ligado).
 - `{"t":"invite","leader":123,"leaderName":"...","area":"...","hours":3,"supplies":300,"seconds":30}`:
