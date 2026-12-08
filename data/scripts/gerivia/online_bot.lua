@@ -857,7 +857,15 @@ local function otherPlayers(player)
 	return out
 end
 
--- Criatura mais perto que dá para alcançar. Ordena por distância e só calcula o caminho
+-- Modo "mais perto": distância + vida (100% vale combat.nearestHpWeight quadrados). Entre monstros a
+-- distâncias parecidas fica o de menor vida (07/12, pedido do Thiago).
+local function nearScore(pos, c)
+	local weight = (cfg().combat or {}).nearestHpWeight or 1.5
+	return pos:getDistance(c:getPosition()) + weight * healthPercent(c) / 100
+end
+Bot.nearScore = nearScore
+
+-- Criatura mais perto que dá para alcançar. Ordena e só calcula o caminho
 -- até achar a primeira alcançável (antes calculava para quase todas as candidatas).
 local function pickTarget(player, targets, others, mode)
 	local pos = player:getPosition()
@@ -867,7 +875,7 @@ local function pickTarget(player, targets, others, mode)
 		local sp = spec:getPosition()
 		if spec:isMonster() and sp.z == pos.z and math.abs(sp.x - pos.x) <= cfg().targetRangeX
 			and math.abs(sp.y - pos.y) <= cfg().targetRangeY and not spec:getMaster() and spec:getHealth() > 0 and isWanted(spec, targets) and not Bot.isTakenByOther(player, spec, others) then
-			candidates[#candidates + 1] = { spec = spec, d = pos:getDistance(spec:getPosition()), hp = mode == "lowest" and math.floor(healthPercent(spec)) or 0, i = #candidates,
+			candidates[#candidates + 1] = { spec = spec, d = mode == "lowest" and pos:getDistance(spec:getPosition()) or nearScore(pos, spec), hp = mode == "lowest" and math.floor(healthPercent(spec)) or 0, i = #candidates,
 				prio = Bot.monsterPriority and Bot.monsterPriority(spec:getName()) or 1 }
 		end
 	end
@@ -934,7 +942,19 @@ function Bot.selectCombatTarget(player, state, settings, others)
 		state.nextTargetReview = nowMs() + 1000
 		local lowest = settings.targetMode == "lowest"
 		local best = pickTarget(player, wanted, others, lowest and "lowest" or nil)
-		if current and not player:getPathTo(current:getPosition(), 0, 1, true, true, 12) then current = nil end
+		if current then
+			-- o caminho falha por um instante (outro monstro no meio): largar e pegar de novo no
+			-- tick seguinte fazia o quadrado do alvo piscar. Só larga após 3 revisões seguidas sem
+			-- caminho, e nunca o monstro colado.
+			if pos:getDistance(current:getPosition()) <= 1 or player:getPathTo(current:getPosition(), 0, 1, true, true, 12) then
+				state.targetNoPath = 0
+			else
+				state.targetNoPath = (state.targetNoPath or 0) + 1
+				if state.targetNoPath >= 3 then
+					current, state.targetNoPath = nil, 0
+				end
+			end
+		end
 		local prioOf = Bot.monsterPriority or function() return 1 end
 		if current and best and best ~= current and prioOf(best:getName()) > prioOf(current:getName()) then
 			current = best -- apareceu um monstro de prioridade maior
@@ -947,9 +967,17 @@ function Bot.selectCombatTarget(player, state, settings, others)
 			if not current or (best and best ~= current and healthPercent(best) + gap <= healthPercent(current)) then
 				current = best
 			end
-		elseif not current or (best and pos:getDistance(current:getPosition()) > 1
-			and pos:getDistance(best:getPosition()) < pos:getDistance(current:getPosition())) then
+		elseif not current then
 			current = best
+		elseif best and best ~= current then
+			-- mais perto, contando a vida: troca se o outro ganhar com folga; com o alvo colado,
+			-- só troca por outro também colado (não sai andando no meio da luta)
+			local margin = (cfg().combat or {}).nearestSwitchMargin or 0.75
+			local adjacent = pos:getDistance(current:getPosition()) <= 1
+			if (not adjacent or pos:getDistance(best:getPosition()) <= 1)
+				and nearScore(pos, best) + margin <= nearScore(pos, current) then
+				current = best
+			end
 		end
 	end
 	return current

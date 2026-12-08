@@ -2386,6 +2386,38 @@ local function lowHpTests()
 	check(B.selectCombatTarget(f, {}, B.getSettings(f), { other }) == strong, "alvo: menor vida não rouba o monstro de outro jogador")
 	rat.hp, strong.hp, weak.hp = 0, 0, 0
 
+	-- mais perto com vida (07/12): distâncias parecidas, fica o de menor vida
+	B.set(f, "targetMode", "nearest")
+	f.target = nil
+	local full = mon("Dragon", 102, 100, 100) -- 2 quadrados, 100%
+	local hurt = mon("Dragon", 100, 103, 20) -- 3 quadrados, 20%
+	check(pick() == hurt, "mais perto: 1 quadrado a mais e bem mais fraco ganha")
+	f.target = hurt
+	hurt.hp = 70
+	check(pick() == hurt, "mais perto: não troca por diferença pequena")
+	hurt.hp, full.hp = 0, 0
+	local glued = mon("Dragon", 101, 100, 100) -- colado, 100%
+	local far = mon("Dragon", 103, 100, 5) -- 3 quadrados, 5%
+	f.target = glued
+	check(pick() == glued, "mais perto: com o alvo colado não sai andando para outro")
+	local glued2 = mon("Dragon", 99, 100, 10) -- também colado, 10%
+	check(pick() == glued2, "mais perto: entre dois colados fica o de menor vida")
+	glued.hp, far.hp, glued2.hp = 0, 0, 0
+	f.target = nil
+
+	-- caminho bloqueado por um instante: não larga o alvo (o quadrado piscava)
+	local st = {}
+	local busy = mon("Dragon", 103, 100, 80)
+	busy.pos.blocked = true
+	f.target = busy
+	check(B.selectCombatTarget(f, st, B.getSettings(f), {}) == busy, "alvo: 1ª falha de caminho mantém o alvo")
+	st.nextTargetReview = 0
+	check(B.selectCombatTarget(f, st, B.getSettings(f), {}) == busy, "alvo: 2ª falha de caminho mantém o alvo")
+	st.nextTargetReview = 0
+	check(B.selectCombatTarget(f, st, B.getSettings(f), {}) == nil, "alvo: 3 falhas seguidas larga o alvo")
+	busy.hp = 0
+	f.target = nil
+
 	-- alvo fugindo (06/12): fica nele até matar, mesmo com outro mais perto ou fora do alcance normal
 	B.set(f, "targetMode", "nearest")
 	f.target = nil
