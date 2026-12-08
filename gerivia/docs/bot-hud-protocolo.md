@@ -120,12 +120,12 @@ Validação: bot_mock 390, rotation_test 44 e integration_mock 33. QA isolado co
 {"g":"heal","k":"item","id":238,"name":"great mana potion","v":"40%","s":"mana","tip":"poção"}
 {"g":"attack","k":"spell","w":"exori max frigo","name":"exori max frigo","v":"1º","s":"na ordem","el":"gelo +10%"}
 {"g":"attack","k":"info","name":"Modo ofensivo","s":"movimento automático pela vocação"}
-{"g":"refill","k":"item","id":3155,"name":"sudden death rune","v":"100","s":"fora da reposição","off":true}
+{"g":"refill","k":"item","id":3155,"name":"sudden death rune","v":"100","s":"não repõe","off":true}
 ```
 
 `k`: `spell` (ícone pela palavra `w`), `item` (ícone pelo `id`) ou `info` (só texto). `v` é o número em
 destaque (opcional) e `s` a legenda dele. Reposição: quanto o bot repõe (`repõe`), quanto o botão de corrigir
-põe (`fora da reposição`, `off`) ou, sem VIP, quanto levar (`levar`). `healLines`/`attackLines` continuam
+põe (`não repõe`, `off`) ou, sem VIP, quanto levar (`levar`). `healLines`/`attackLines` continuam
 para clientes antigos.
 
 Sem `hunt`: a sala privada escolhida ou a hunt de maior nível mínimo que o personagem já tem.

@@ -811,7 +811,7 @@ function Bot.presetRefillCards(player, preset)
 		local have = targets[name] or 0
 		local qty = have > 0 and have or refillQty(player, { name }, mult)[name]
 		out[#out + 1] = { g = "refill", k = "item", id = itemIdOf(name), name = name, v = tostring(qty),
-			s = not vip and "levar" or (have > 0 and "repõe" or "fora da reposição"), off = (vip and have <= 0) or nil }
+			s = not vip and "levar" or (have > 0 and "repõe" or "não repõe"), off = (vip and have <= 0) or nil }
 	end
 	add(heal.healPotion)
 	add(heal.manaPotion)
