@@ -133,7 +133,14 @@ Gerivia.BotPresets = {
 		{ name = "stalagmite rune", tier = 3, el = "earth" },
 		{ name = "fireball rune", tier = 2.8, el = "fire" },
 		{ name = "heavy magic missile rune", tier = 2.8, el = "energy" },
+		-- 08/12 (Thiago): "a vantagem da runa é atacar em área". As de área vêm antes; a de alvo
+		-- único só entra para quem tem menos de singleRuneMaxSpells magias de ataque.
+		{ name = "avalanche rune", tier = 3, el = "ice", area = true },
+		{ name = "great fireball rune", tier = 3, el = "fire", area = true },
+		{ name = "thunderstorm rune", tier = 3, el = "energy", area = true },
+		{ name = "stone shower rune", tier = 3, el = "earth", area = true },
 	},
+	singleRuneMaxSpells = 1,
 	-- Quem usa runa de ataque no preset (knight e monk ficam sem).
 	runeVocations = { [1] = true, [2] = true, [3] = true },
 	-- Munição no preset (07/12, pedido do Thiago): pela arma na mão (arco: flecha, besta: bolt,
@@ -145,11 +152,13 @@ Gerivia.BotPresets = {
 	-- Cura: % de vida para a magia e para a poção, % de mana para a poção de mana.
 	heal = {
 		-- 05/12: poção mais baixa (a magia cura antes; poção é para emergência)
-		[1] = { spell = 85, potion = 40, mana = 45 },
-		[2] = { spell = 85, potion = 40, mana = 45 },
-		[3] = { spell = 80, potion = 45, mana = 35 },
-		[4] = { spell = 85, potion = 45, mana = 20 },
-		[9] = { spell = 80, potion = 45, mana = 30 },
+		-- 08/12 (Thiago: "as sugestões de cura estão muito altas"): poção em ~35%; a mana entra em
+		-- 50% ou mais (ver manaMath), por isso o mana daqui é só o mínimo da vocação.
+		[1] = { spell = 85, potion = 35, mana = 50 },
+		[2] = { spell = 85, potion = 35, mana = 50 },
+		[3] = { spell = 80, potion = 35, mana = 50 },
+		[4] = { spell = 85, potion = 35, mana = 50 },
+		[9] = { spell = 80, potion = 35, mana = 50 },
 	},
 	-- % de vida da magia forte (a leve usa heal[voc].spell).
 	heavyHeal = { [1] = 45, [2] = 45, [3] = 50, [4] = 55, [9] = 50 },
@@ -173,11 +182,18 @@ Gerivia.BotPresets = {
 	},
 	healMath = {
 		attackers = 2, -- monstros batendo ao mesmo tempo (hunt puxada: +1)
-		noWaste = 0.5, -- a magia entra quando falta pelo menos metade do que ela cura
+		-- 08/12: a magia entra quando falta 80% do que ela cura (antes 50%: metade da cura se perdia
+		-- e exura san ficava em 90%). Limite = 100 - 0,8 x cura em % da vida.
+		noWaste = 0.8,
+		-- exceção do Thiago: mago (sorcerer/druid) com a cura leve barata mantém a vida cheia,
+		-- porque tem pouca vida: noWaste 0,5 e teto mageLightMax.
+		mageLight = { ["exura"] = true, ["exura infir"] = true },
+		mageLightNoWaste = 0.5, mageLightMax = 90,
 		emergencyRatio = 1.25, -- a magia forte só entra se curar 25% mais que a principal
 		lightMinPct = 10, -- a magia leve precisa curar pelo menos 10% da vida
-		mainMin = 55, mainMax = 90, lightMax = 92,
-		emergencyMin = 25, emergencyMax = 60, gap = 10, -- emergência pelo menos 10 pontos abaixo da principal
+		mainMin = 55, mainMax = 80, lightMax = 85,
+		emergencyMin = 25, emergencyMax = 50, gap = 10, -- emergência pelo menos 10 pontos abaixo da principal
+		potionMin = 25, -- poção de vida nunca abaixo disso (poção grande para pouca vida)
 		dangerNotePct = 60, -- avisa quando um turno ruim tira mais que isso da vida
 	},
 	-- Assistente da hunt (06/12): quanto repor quando a poção/runa usada não está na reposição,
@@ -195,8 +211,12 @@ Gerivia.BotPresets = {
 	manaMarginPct = 5,
 	-- Hunt "puxada" para o nível (personagem até X níveis acima do mínimo): cura mais cedo.
 	hardMargin = 15,
-	hardExtra = 10,
-	maxPercent = 90,
+	hardExtra = 5,
+	maxPercent = 80,
+	-- Poção de mana (08/12, Thiago): "sempre acima de 50%, desde que a poção não deixe a mana em
+	-- 100%" e "sem deixar sem mana para curar". manaAt = min(max(min, base), 100 - cura da poção em %),
+	-- mas nunca abaixo da mana de healCasts magias principais + 1 de emergência (e de cura + ataque).
+	manaMath = { min = 50, healCasts = 2, max = 95 },
 
 	-- Mínimo de monstros na área para a magia de área.
 	areaMin = { [1] = 3, [2] = 3, [3] = 3, [4] = 2, [9] = 2 },

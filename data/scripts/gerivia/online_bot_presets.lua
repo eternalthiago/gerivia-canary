@@ -303,6 +303,37 @@ local function healAmount(f, level, ml)
 end
 Bot.presetHealAmount = healAmount
 
+local function spellMana(words)
+	local sp = words and words ~= "" and Spell(words)
+	local m = sp and sp.mana and tonumber(sp:mana()) or 0
+	return m or 0, sp
+end
+
+-- Poção de mana (08/12, Thiago): "sempre acima de 50% idealmente, desde que a poção não deixe a
+-- mana em 100%" e "sem deixar sem mana para recuperar vida". Devolve o % e a reserva em %.
+-- reserva = healCasts magias principais + 1 de emergência, ou cura + o ataque mais caro, o maior.
+-- A reserva vence o "não encher": desperdiçar um pouco de poção é melhor que morrer.
+function Bot.presetManaAt(player, manaPotion, base, plan, atkCost)
+	local mm = P().manaMath or {}
+	local maxMana = math.max(1, player:getMaxMana())
+	local pot = (botCfg().manaPotions or {})[manaPotion or ""]
+	local potAvg = pot and ((pot[1] + pot[2]) / 2) or 0
+	local want = math.max(mm.min or 50, (base and base.mana) or 0)
+	local at = math.min(want, 100 - 100 * potAvg / maxMana)
+	local main, emergency = plan and plan.main, plan and plan.emergency
+	local heal = main and main.mana or 0
+	local reserve = heal * (mm.healCasts or 2) + (emergency and emergency.mana or 0)
+	-- a conferência do assistente usa a cura mais cara + o ataque mais caro: a sugestão não pode falhar nela
+	local dearest = heal
+	for _, c in ipairs({ emergency or false, plan and plan.light or false }) do
+		if c then dearest = math.max(dearest, c.mana or 0) end
+	end
+	reserve = math.max(reserve, dearest + (atkCost or 0))
+	local reservePct = math.ceil(reserve * 100 / maxMana)
+	at = math.max(at, reservePct)
+	return math.max(1, math.min(mm.max or 95, math.floor(at))), reservePct
+end
+
 -- Escolhe as magias de cura pela conta: principal = a de mais vida por mana que cobre o dano
 -- médio; leve = mais barata para dano pequeno; emergência = a mais forte, no ponto em que um
 -- turno ruim ainda não mata.
@@ -348,10 +379,23 @@ function Bot.presetHealPlan(player, hunt, voc, hard)
 	local function clamp(v, lo, hi)
 		return math.max(lo, math.min(hi, math.floor(v + 0.5)))
 	end
-	local noWaste = m.noWaste or 0.5
-	local hard10 = hard and 10 or 0
+	local noWaste = m.noWaste or 0.8
+	local hardUp = hard and (p.hardExtra or 5) or 0
+	-- mago com exura/exura infir: cura barata e pouca vida, mantém a vida cheia (exceção do Thiago)
+	local mage = Bot.spellHealVocation and Bot.spellHealVocation(player)
+	local function early(c)
+		return mage and (m.mageLight or {})[c.w] and true or false
+	end
+	-- limite que não desperdiça: entra quando falta noWaste x a cura (em % da vida)
+	local function noWasteAt(c, nw)
+		return 100 - (nw or noWaste) * 100 * math.min(c.avg, maxHp) / maxHp
+	end
 	main.role = "main"
-	main.pct = clamp(100 - noWaste * 100 * math.min(main.avg, maxHp) / maxHp + hard10, m.mainMin or 55, m.mainMax or 90)
+	if early(main) then
+		main.pct = clamp(noWasteAt(main, m.mageLightNoWaste or 0.5) + hardUp, m.mainMin or 55, m.mageLightMax or 90)
+	else
+		main.pct = clamp(noWasteAt(main) + hardUp, m.mainMin or 55, m.mainMax or 80)
+	end
 	local emergency
 	for _, c in ipairs(cands) do
 		if c ~= main and c.avg >= main.avg * (m.emergencyRatio or 1.25) and (not emergency or c.avg > emergency.avg) then
@@ -360,10 +404,16 @@ function Bot.presetHealPlan(player, hunt, voc, hard)
 	end
 	if emergency then
 		emergency.role = "emergency"
-		local top = math.min(m.emergencyMax or 60, main.pct - (m.gap or 10))
+		-- não desperdiçar também na emergência; mas a magia que cura mais que o espaço todo
+		-- (conta abaixo do piso) fica pelo perigo: sobrecurar aqui é melhor que morrer
+		local nw = noWasteAt(emergency)
+		if nw < (m.emergencyMin or 25) then
+			nw = 100
+		end
+		local top = math.min(m.emergencyMax or 50, main.pct - (m.gap or 10), nw)
 		emergency.pct = clamp(plan.dangerPct + 5, m.emergencyMin or 25, math.max(m.emergencyMin or 25, top))
 		if main.pct < emergency.pct + (m.gap or 10) then
-			main.pct = math.min(m.mainMax or 90, emergency.pct + (m.gap or 10))
+			main.pct = math.min(early(main) and (m.mageLightMax or 90) or (m.mainMax or 80), emergency.pct + (m.gap or 10))
 		end
 	end
 	local light
@@ -375,7 +425,11 @@ function Bot.presetHealPlan(player, hunt, voc, hard)
 	end
 	if light then
 		light.role = "light"
-		light.pct = clamp(100 - noWaste * 100 * light.avg / maxHp, main.pct + 5, m.lightMax or 92)
+		if early(light) then
+			light.pct = clamp(noWasteAt(light, m.mageLightNoWaste or 0.5), main.pct + 5, m.mageLightMax or 90)
+		else
+			light.pct = clamp(noWasteAt(light), main.pct + 5, m.lightMax or 85)
+		end
 		if light.pct <= main.pct then
 			light = nil
 		end
@@ -395,7 +449,7 @@ function Bot.preset(player, huntId)
 	local margin = level - hunt.minLevel
 	local hard = margin < (p.hardMargin or 15)
 	local base = (p.heal or {})[voc] or { spell = 80, potion = 50, mana = 40 }
-	local extra = hard and (p.hardExtra or 10) or 0
+	local extra = hard and (p.hardExtra or 5) or 0
 
 	local notes = {}
 	if margin < 0 then
@@ -407,7 +461,6 @@ function Bot.preset(player, huntId)
 	-- Cura -------------------------------------------------------------------------------
 	local healthPotion = bestPotion(player, botCfg().healthPotions, "health")
 	local manaPotion = bestPotion(player, botCfg().manaPotions, "mana")
-	local manaAt = pct(base.mana + (hard and 5 or 0))
 	local plan = Bot.presetHealPlan(player, hunt, voc, hard)
 	local main, light, emergency = plan.main, plan.light, plan.emergency
 	local mage = Bot.spellHealVocation and Bot.spellHealVocation(player)
@@ -420,8 +473,11 @@ function Bot.preset(player, huntId)
 	else
 		local pot = (botCfg().healthPotions or {})[healthPotion or ""]
 		local potAvg = pot and ((pot[1] + pot[2]) / 2) or 0
-		potionAt = pct(math.max(base.potion + extra, 100 - (P().healMath or {}).noWaste * 100 * potAvg / plan.maxHp))
-		potionAt = math.min(potionAt, math.max(1, main.pct - 5))
+		-- 08/12: o "não desperdiçar" é teto, não piso (antes math.max: paladin com pouca vida e
+		-- poção forte ia a 85%). Poção forte para pouca vida fica em potionMin.
+		local hm = P().healMath or {}
+		potionAt = pct(math.min(base.potion + extra, 100 - (hm.noWaste or 0.8) * 100 * potAvg / plan.maxHp))
+		potionAt = math.max(hm.potionMin or 25, math.min(potionAt, math.max(1, main.pct - 5)))
 	end
 	if plan.dangerPct >= ((P().healMath or {}).dangerNotePct or 60) then
 		notes[#notes + 1] = string.format("Hunt perigosa para a sua vida: um turno ruim de %d monstros tira até %d%% (%d de %d). Cura forte mais cedo.",
@@ -451,10 +507,15 @@ function Bot.preset(player, huntId)
 		healLines[#healLines + 1] = string.format("%s com vida abaixo de %d%%%s", healthPotion, potionAt, (mage and main) and " (só sem mana para magia)" or "")
 		cards[#cards + 1] = { g = "heal", k = "item", id = itemIdOf(healthPotion), name = healthPotion, v = potionAt .. "%", s = "vida", tip = (mage and main) and "sem mana" or "poção" }
 	end
+	-- poção de mana: o % sai depois do ataque (a reserva conta a magia de ataque mais cara)
+	local manaRule, manaCard, manaLine
 	if manaPotion then
-		rules[#rules + 1] = { kind = "mana", name = manaPotion, pct = manaAt, enabled = true }
-		healLines[#healLines + 1] = string.format("%s com mana abaixo de %d%%", manaPotion, manaAt)
-		cards[#cards + 1] = { g = "heal", k = "item", id = itemIdOf(manaPotion), name = manaPotion, v = manaAt .. "%", s = "mana", tip = "poção" }
+		manaRule = { kind = "mana", name = manaPotion, pct = 0, enabled = true }
+		rules[#rules + 1] = manaRule
+		healLines[#healLines + 1] = ""
+		manaLine = #healLines
+		manaCard = { g = "heal", k = "item", id = itemIdOf(manaPotion), name = manaPotion, s = "mana", tip = "poção" }
+		cards[#cards + 1] = manaCard
 	end
 	local heal = {
 		healRules = rules,
@@ -463,7 +524,7 @@ function Bot.preset(player, huntId)
 		healPotion = healthPotion or "",
 		healAt = healthPotion and potionAt or 0,
 		manaPotion = manaPotion or "",
-		manaAt = manaPotion and manaAt or 0,
+		manaAt = 0,
 	}
 
 	-- Ataque ------------------------------------------------------------------------------
@@ -471,15 +532,21 @@ function Bot.preset(player, huntId)
 		return Bot.canUseSpell(player, c.w)
 	end
 	local singles = rank(player, (p.single or {})[voc], hunt.monsters, spellOk)
-	-- magia de iniciante (tier 1) só entra se não houver outra de verdade
+	-- magia de iniciante (tier 1) vem depois das de verdade; 08/12 (Thiago): mas entra para completar
+	-- as vagas, porque mais magias sobem o magic level e poupam runa
 	if singles[1] and singles[1].tier >= 2.5 then
-		local kept = {}
+		local strong, weak = {}, {}
 		for _, r in ipairs(singles) do
 			if r.tier > 1.5 then
-				kept[#kept + 1] = r
+				strong[#strong + 1] = r
+			else
+				weak[#weak + 1] = r
 			end
 		end
-		singles = kept
+		for _, r in ipairs(weak) do
+			strong[#strong + 1] = r
+		end
+		singles = strong
 	end
 	local max = math.min(p.maxSingle or 3, botCfg().maxAttackSpells or 3)
 	local attackSpells, attackLines = {}, {}
@@ -515,14 +582,25 @@ function Bot.preset(player, huntId)
 		local runes = rank(player, p.runes, hunt.monsters, function(c)
 			return Bot.isAttackRune == nil or Bot.isAttackRune(c.name)
 		end)
+		-- 08/12 (Thiago): runa vale pela área; a de alvo único só para quem ainda tem pouca magia
+		-- (as magias sobem o magic level e não gastam runa à toa)
+		local ordered = {}
 		for _, r in ipairs(runes) do
+			if Bot.hasAreaShape and Bot.hasAreaShape(r.key) then ordered[#ordered + 1] = r end
+		end
+		if #attackSpells <= (p.singleRuneMaxSpells or 1) then
+			for _, r in ipairs(runes) do
+				if not (Bot.hasAreaShape and Bot.hasAreaShape(r.key)) then ordered[#ordered + 1] = r end
+			end
+		end
+		for _, r in ipairs(ordered) do
 			if not (Bot.supplyProblem and Bot.supplyProblem(player, r.key)) then
 				attackRune = r.key
 				local single = not (Bot.hasAreaShape and Bot.hasAreaShape(r.key))
-				local n = ((botCfg().combat or {}).presetSingleRuneMin) or 3
-				attackLines[#attackLines + 1] = "Runa: " .. r.key .. elementNote(r) .. (single and n > 1 and string.format(" com %d+ bichos na tela", n) or "")
-				cards[#cards + 1] = { g = "attack", k = "item", id = itemIdOf(r.key), name = r.key, v = (single and n > 1) and (n .. "+") or nil,
-					s = (single and n > 1) and "na tela" or nil, el = elementTag(r), tip = single and "runa" or "runa de área" }
+				local n = single and (((botCfg().combat or {}).presetSingleRuneMin) or 3) or areaMin
+				attackLines[#attackLines + 1] = "Runa: " .. r.key .. elementNote(r) .. (n > 1 and string.format(single and " com %d+ bichos na tela" or " com %d+ monstros na área", n) or "")
+				cards[#cards + 1] = { g = "attack", k = "item", id = itemIdOf(r.key), name = r.key, v = n > 1 and (n .. "+") or nil,
+					s = n > 1 and (single and "na tela" or "na área") or nil, el = elementTag(r), tip = single and "runa" or "runa de área" }
 				break
 			end
 		end
@@ -557,6 +635,15 @@ function Bot.preset(player, huntId)
 			or string.format("Posição: sai da linha de beams e ondas (%s)", who)
 		cards[#cards + 1] = { g = "attack", k = "info", name = lineMode == "always" and "Na diagonal do alvo" or "Fora da linha de beams",
 			s = "por causa de " .. who }
+	end
+	if manaPotion then
+		local atkCost = spellMana(areaSpell)
+		for _, w in ipairs(attackSpells) do
+			atkCost = math.max(atkCost, (spellMana(w)))
+		end
+		local manaAt = Bot.presetManaAt(player, manaPotion, base, plan, atkCost)
+		manaRule.pct, heal.manaAt, manaCard.v = manaAt, manaAt, manaAt .. "%"
+		healLines[manaLine] = string.format("%s com mana abaixo de %d%%", manaPotion, manaAt)
 	end
 	local attack = {
 		attackSpells = attackSpells,
@@ -618,7 +705,12 @@ function Bot.applyPreset(player, huntId, part)
 		-- runa sem área: o mínimo de bichos na tela vai junto (só se ainda não houver regra dela)
 		local rune = preset.attack.attackRune or ""
 		local n = ((botCfg().combat or {}).presetSingleRuneMin) or 3
-		if rune ~= "" and n > 1 and not Bot.hasAreaShape(rune) and not Bot.parseSpellOpts(Bot.getSettings(player).spellOpts)[rune] then
+		local area = rune ~= "" and Bot.hasAreaShape(rune)
+		if area then
+			-- runa de área: o mesmo mínimo de monstros da magia de área
+			n = tonumber(preset.attack.areaMinMonsters) or n
+		end
+		if rune ~= "" and n > 1 and not Bot.parseSpellOpts(Bot.getSettings(player).spellOpts)[rune] then
 			Hud.apply(player, "spellOpt", { k = rune, min = n })
 		end
 		Bot.set(player, "attackEnabled", 1)
@@ -635,11 +727,6 @@ end
 --  mana:   a poção de mana entra tarde demais para a magia de cura mais cara + um ataque.
 -- Cada uma volta com { kind, text, fix, label } e o painel mostra um botão que chama presetFix.
 
-local function spellMana(words)
-	local sp = words and words ~= "" and Spell(words)
-	local m = sp and sp.mana and tonumber(sp:mana()) or 0
-	return m or 0, sp
-end
 
 local function usedSupplies(s, player)
 	local out, seen = {}, {}

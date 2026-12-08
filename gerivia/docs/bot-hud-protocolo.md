@@ -135,7 +135,24 @@ Sem `hunt`: a sala privada escolhida ou a hunt de maior nível mínimo que o per
 Como monta (`online_bot_presets.lua`, dados em `lib/gerivia_bot_presets.lua`): só o que o personagem consegue usar
 agora; magias por força (tier) × quanto do elemento chega nos monstros da hunt (`getElementList` e imunidades);
 magia que perde mais de 50% para os monstros só entra se não houver outra. Hunt "puxada" (personagem a menos de
-15 níveis do mínimo) cura 10 pontos mais cedo e usa o modo balanceado.
+15 níveis do mínimo) cura 5 pontos mais cedo e usa o modo balanceado.
+
+Cura (08/12, `healMath` e `manaMath`):
+- A magia entra quando falta 80% do que ela cura: limite = 100 − 0,8 × cura em % da vida (`noWaste`).
+  - Principal: entre 55% e 80%. Leve: até 85%. Emergência: até 50% e 10 pontos abaixo da principal.
+  - Emergência que cura mais que a vida inteira fica pelo perigo, não pelo desperdício.
+- Exceção: mago (sorcerer/druid) com exura ou exura infir usa 0,5 e vai até 90%. Tem pouca vida e a magia é barata.
+- Poção de vida: ~35% (`heal[voc].potion`), nunca acima do "não desperdiçar" nem abaixo de 25%.
+  - Antes, o "não desperdiçar" era piso: a poção do paladin ia a 85%.
+- Poção de mana: `min(max(50, base), 100 − cura da poção em %)`.
+  - Nunca abaixo da reserva para curar: 2 principais + 1 emergência, ou a cura mais cara + o ataque mais caro, o que for maior.
+  - A reserva vence o "não encher". Teto 95%.
+  - O bot já não lança ataque que deixe a mana abaixo da cura mais cara (`Bot.attackKeepsHealMana`).
+
+Ataque (08/12):
+- As magias fracas (tier ≤ 1,5) completam as vagas depois das fortes, porque mais magias sobem o magic level.
+- Runas de área (avalanche, great fireball, thunderstorm, stone shower) vêm primeiro, com o mínimo de monstros da área.
+- Runa de alvo único só para quem tem no máximo `singleRuneMaxSpells` (1) magia de ataque.
 Teste: `luajit gerivia/tests/preset_mock.lua data/scripts --tabela` (mostra a sugestão de cada hunt × vocação).
 
 ## Cavebot (hunts salvas com trajeto)

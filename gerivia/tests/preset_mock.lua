@@ -161,7 +161,7 @@ local function newChar(base, level, ml, vip)
 	function p:getMagicLevel() return ml end
 	function p:isPremium() return vip end
 	function p:isVip() return vip end
-	function p:getMaxMana() return 1000 end
+	function p:getMaxMana() return p.maxmana or 1000 end
 	function p:getBankBalance() return p.bank or 1000000 end
 	function p:getMoney() return p.money or 0 end
 	function p:getFreeCapacity() return (p.capOz or 5000) * 100 end
@@ -249,7 +249,7 @@ check(pr.attack.attackSpells[1] == "exori max frigo", "druid contra dragão: 1ª
 check(not has(pr.attack.attackSpells, "exori max tera") and not has(pr.attack.attackSpells, "exori flam"), "druid contra dragão sem terra nem fogo")
 check(pr.attack.areaSpell == "exevo gran mas frigo", "área de gelo contra dragões: " .. tostring(pr.attack.areaSpell))
 check(pr.heal.manaPotion ~= "ultimate mana potion" and pr.heal.manaPotion == "great mana potion", "druid 120 usa great mana potion")
-check(pr.attack.attackRune == "sudden death rune", "druid ML 70 usa SD: " .. tostring(pr.attack.attackRune))
+check(pr.attack.attackRune == "avalanche rune", "druid ML 70 contra dragão: runa de área de gelo (08/12: runa vale pela área): " .. tostring(pr.attack.attackRune))
 
 -- 1b. cartões da sugestão (07/12): cada magia/poção/runa com ícone e número em destaque
 local function cardOf(list, g, name) for _, c in ipairs(list or {}) do if c.g == g and c.name == name then return c end end end
@@ -261,11 +261,73 @@ local ca1 = cardOf(pr.cards, "attack", "exori max frigo")
 check(ca1 and ca1.v == "1º" and ca1.el and ca1.el:find("gelo", 1, true), "cartão: 1ª magia de ataque com o elemento: " .. tostring(ca1 and ca1.el))
 local car = cardOf(pr.cards, "attack", "exevo gran mas frigo")
 check(car and car.v == pr.attack.areaMinMonsters .. "+" and car.s == "monstros", "cartão: área com o mínimo de monstros")
-check(cardOf(pr.cards, "attack", "sudden death rune") and cardOf(pr.cards, "attack", "sudden death rune").k == "item", "cartão: runa com ícone de item")
+local crune = cardOf(pr.cards, "attack", "avalanche rune")
+check(crune and crune.k == "item" and crune.tip == "runa de área" and crune.s == "na área", "cartão: runa de área com ícone de item")
 local refill = Bot.presetRefillCards(druid, pr)
-local rsd = cardOf(refill, "refill", "sudden death rune")
+local rsd = cardOf(refill, "refill", "avalanche rune")
 check(#refill >= 2 and rsd and tonumber(rsd.v) and tonumber(rsd.v) > 0, "cartão: reposição com quantidade da runa")
 check(cardOf(refill, "refill", "great mana potion") ~= nil, "cartão: reposição com a poção de mana")
+
+-- 1c. curas mais baixas (08/12, Thiago: "as sugestões de cura estão muito altas") ----------
+local function realChar(base, lvl, ml)
+	local ch = newChar(base, lvl, ml, true)
+	ch.maxmana = 90 + ({ [1] = 30, [2] = 30, [3] = 15, [4] = 5, [9] = 10 })[base] * (lvl - 8)
+	return ch
+end
+local function ruleKind(rules, kind) for _, r in ipairs(rules) do if r.kind == kind then return r end end end
+-- caso real: paladin "Gerivia" com health potion em 85% e exura san em 90% (o "não desperdiçar"
+-- da poção era piso: math.max). Agora a poção fica perto de 35% e abaixo da magia.
+local pg = realChar(3, 50, 18)
+local pgp = Bot.preset(pg, "orcs")
+local pgPot = ruleKind(pgp.heal.healRules, "health")
+check(pgPot and pgPot.pct <= 40, "paladin: poção de vida perto de 35% (era 85%): " .. tostring(pgPot and pgPot.pct))
+check(pgp.heal.healSpellAt <= 80 and pgPot.pct < pgp.heal.healSpellAt, "paladin: magia principal até 80% (era 90%) e acima da poção: " .. pgp.heal.healSpellAt)
+for _, r in ipairs(pgp.heal.healRules) do
+	check(r.kind ~= "spell" or r.pct <= 85, "paladin: " .. r.name .. " até 85%: " .. r.pct)
+end
+for _, ch in ipairs({ { 4, 50, 8 }, { 3, 100, 25 }, { 9, 50, 15 }, { 4, 20, 4 } }) do
+	local c = realChar(ch[1], ch[2], ch[3])
+	local pp = Bot.preset(c, Bot.presetDefaultHunt(c) or "orcs")
+	for _, r in ipairs(pp.heal.healRules) do
+		if r.kind == "spell" then
+			check(r.pct <= 85, string.format("voc %d nv %d: %s até 85%% (não passa muito de 100%% da vida): %d", ch[1], ch[2], r.name, r.pct))
+		elseif r.kind == "health" then
+			check(r.pct >= 25 and r.pct <= 40, string.format("voc %d nv %d: poção de vida entre 25 e 40%%: %d", ch[1], ch[2], r.pct))
+		end
+	end
+	check(pp.heal.healSpellAt <= 80, string.format("voc %d nv %d: magia principal até 80%%: %d", ch[1], ch[2], pp.heal.healSpellAt))
+end
+-- exceção do Thiago: mago com exura mantém a vida cheia; a cura forte segue a regra nova
+local dm = realChar(2, 100, 70)
+local dmp = Bot.preset(dm, "wyrms")
+local dmEx, dmVita = ruleOf(dmp.heal.healRules, "exura"), ruleOf(dmp.heal.healRules, "exura vita")
+check(dmEx and dmEx.pct >= 85 and dmEx.pct <= 90, "druid 100: exura cedo (85-90%): " .. tostring(dmEx and dmEx.pct))
+check(dmVita and dmVita.pct <= 80, "druid 100: exura vita até 80%: " .. tostring(dmVita and dmVita.pct))
+-- mana: 50% ou mais; menos só se a poção encheria a mana; nunca abaixo da reserva para curar
+for _, ch in ipairs({ { 2, 100, 70 }, { 1, 300, 100 }, { 3, 100, 25 } }) do
+	local c = realChar(ch[1], ch[2], ch[3])
+	local pp = Bot.preset(c, Bot.presetDefaultHunt(c) or "orcs")
+	check(pp.heal.manaAt >= 50 and pp.heal.manaAt <= 95, string.format("voc %d nv %d: poção de mana a partir de 50%%: %d", ch[1], ch[2], pp.heal.manaAt))
+end
+local tiny = realChar(4, 8, 1)
+tiny.maxmana = 150
+local tAt = Bot.presetManaAt(tiny, "mana potion", { mana = 50 }, {}, 0)
+check(tAt == 33, "mana pequena sem magia: a poção (100) não enche a mana (150): 33%, não 50: " .. tAt)
+local ko = realChar(4, 20, 4)
+local kop = Bot.preset(ko, "swamp_trolls")
+local ico = ruleOf(kop.heal.healRules, "exura ico")
+local icoMana = Spell("exura ico"):mana()
+check(ico and kop.heal.manaAt * ko.maxmana >= 2 * icoMana * 100,
+	string.format("knight 20 com exura ico: poção de mana guarda 2 curas (%d de mana): %d%% de %d", 2 * icoMana, kop.heal.manaAt, ko.maxmana))
+local km = realChar(4, 20, 4)
+km.maxmana = 300
+local reserveAt = Bot.presetManaAt(km, "mana potion", { mana = 50 }, { main = { mana = 60 }, emergency = { mana = 50 } }, 0)
+check(reserveAt == 57, "reserva (2 principais + 1 emergência = 170 de 300) vence os 50%: " .. reserveAt)
+Bot.applyPreset(ko, "swamp_trolls", "heal")
+local kChecks = Bot.presetChecks(ko)
+local manaFix
+for _, c in ipairs(kChecks) do if c.kind == "mana" then manaFix = c end end
+check(manaFix == nil, "sugestão aplicada não dispara o aviso de mana do assistente: " .. tostring(manaFix and manaFix.text))
 
 -- 2. knight: cura por magia + poção, sem runa, área com 2 monstros
 local knight = newChar(4, 100, 9, true)
@@ -281,7 +343,7 @@ check(pk.heal.healRules[1].kind == "health" and pk.heal.healRules[2].kind == "sp
 local low = newChar(4, 40, 5, true)
 local hard = Bot.preset(low, "ciclopes")
 check(hard.hard and hard.attack.fightMode == "balanced", "hunt puxada = balanceado")
-check(hard.heal.healSpellAt > pk.heal.healSpellAt or hard.heal.healSpellAt == 90, "hunt puxada cura mais cedo")
+check(hard.heal.healSpellAt > pk.heal.healSpellAt or hard.heal.healSpellAt == 80, "hunt puxada cura mais cedo (teto 80): " .. hard.heal.healSpellAt .. " x " .. pk.heal.healSpellAt)
 
 -- 4. sem magia: só poção e ataque com arma
 local newbie = newChar(4, 8, 0, false)
@@ -306,8 +368,8 @@ local s = Bot.getSettings(druid)
 check(s.attackSpells:find("exori max frigo", 1, true) == 1, "magias gravadas")
 check(s.healRules:find("exura vita", 1, true) and s.healRules:find("exura gran", 1, true) and s.healSpell == "exura gran", "cura em camadas gravada")
 check(s.areaSpell == "exevo gran mas frigo" and s.fightMode ~= "", "área e modo gravados")
-local sdRule = Bot.parseSpellOpts(s.spellOpts)["sudden death rune"]
-check(s.attackRune == "sudden death rune" and sdRule and sdRule.min == 3, "SD do assistente já vem com 3+ bichos na tela: " .. tostring(s.spellOpts))
+local sdRule = Bot.parseSpellOpts(s.spellOpts)["avalanche rune"]
+check(s.attackRune == "avalanche rune" and sdRule and sdRule.min == pr.attack.areaMinMonsters, "runa de área do assistente já vem com o mínimo de monstros da área: " .. tostring(s.spellOpts))
 local ok2 = Bot.applyPreset(druid, "dragoes", "nada")
 check(not ok2, "parte inválida recusada")
 check(Bot.preset(druid, "nao-existe") ~= nil, "hunt desconhecida cai na sugerida")
