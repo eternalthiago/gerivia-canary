@@ -125,7 +125,7 @@ Teste: `luajit gerivia/tests/preset_mock.lua data/scripts --tabela` (mostra a su
 ## Cavebot (hunts salvas com trajeto)
 
 Modo de andar `walkMode = "cave"`. Guardado por personagem em kv `gerivia-cavebot` (até 10 hunts, 120 pontos cada).
-Todas as ações respondem com `{"t":"cavebot","names":[...],"active":"nome","wp":[{t,x,y,z,arg}],"leave":{potions,mana,cap},"current":n,"blocked":bool,"maxWaypoints":120,"maxScripts":10}` (e `error` antes, se falhar).
+Todas as ações respondem com `{"t":"cavebot","names":[...],"active":"nome","wp":[{t,x,y,z,arg}],"leave":{potions,mana,cap},"current":n,"blocked":bool,"maxWaypoints":120,"maxScripts":10,"buyItems":[nomes],"sellItems":[nomes],"maxLines":6,"maxBuyItems":8,"maxSellItems":20}` (e `error` antes, se falhar). `buyItems` = supplies que o personagem pode comprar; `sellItems` = itens com preço na mochila agora (até 30).
 
 | Ação | Campos | O que faz |
 |---|---|---|
@@ -133,14 +133,21 @@ Todas as ações respondem com `{"t":"cavebot","names":[...],"active":"nome","wp
 | `cave_new` | `name` | cria e deixa ativa |
 | `cave_select` | `name` (`""` = nenhuma) | troca a hunt ativa |
 | `cave_delete` | `name` | apaga |
-| `cave_add` | `kind`, `dir` (here/n/s/e/w), `arg`, `at` | grava ponto na posição do personagem (+ direção). `kind="floor"` descobre sozinho escada/buraco (floor), corda (rope), escada de mão/bueiro (ladder) ou pedra para cavar (shovel) |
+| `cave_add` | `kind`, `dir` (here/n/s/e/w), `arg`, `at`, `lines`, `items` | grava ponto na posição do personagem (+ direção). `kind="floor"` descobre sozinho escada/buraco (floor), corda (rope), escada de mão/bueiro (ladder) ou pedra para cavar (shovel) |
 | `cave_remove` | `index` | apaga ponto |
 | `cave_move` | `index`, `delta` (±1) | troca ponto de lugar |
 | `cave_clear` | | apaga o trajeto |
 | `cave_leave` | `potions`, `mana`, `cap` | quando o ponto `check` manda ir repor |
 | `cave_start` | `index` | com o bot ligado, continua a partir do ponto |
+| `cave_city` | `arg` (rótulo, padrão "cidade") | ida e volta da cidade: põe o rótulo "hunt" no começo (se faltar) e grava `check arg`, `goto hunt`, `label arg` no fim |
 
 Tipos: walk, stand, lure (anda sem atacar, ataca com vida < 50%), floor, rope, ladder, shovel, label/goto (`arg` = rótulo), check (`arg` = rótulo para ir repor), sell, buy, deposit (NPC a até 4 sqm), wait (`arg` = segundos).
+Assistentes do painel (07/12/2026), todos com NPC a até 4 sqm:
+- `npc`: `lines` = 1 a 6 falas (até 30 letras; letras, números, espaço e `' - . , ! ?`), ditas ao NPC mais perto, uma a cada 1,5 s.
+- `travel`: `arg` = cidade (mesma regra das falas). Fala "hi", cidade, "yes"; se o personagem não saiu do lugar (10 sqm ou outro andar), para o cavebot com aviso.
+- `withdraw`: `arg` = gp (1 a 10.000.000), sacados do banco para a mochila.
+- `buy` com `items` = `[{"n":nome,"q":manter}]` (1 a 8, nomes do catálogo de supplies); `sell` com `items` = `[nomes]` (1 a 20, com preço de venda). Sem `items`, valem as listas da aba VIP.
+Antes de sell/buy o bot fala "hi" e "trade"; antes de deposit/withdraw, "hi". A hunt salva tem no máximo 8.000 bytes.
 Vender e comprar no NPC usam as listas sellList/sellMode/refillList e, com `cavebot.tradeForAll`, valem para todos; a reposição remota sem sair da hunt segue só VIP. Na zona protegida o cavebot continua andando (sem atacar). Ponto que não dá para alcançar é pulado com aviso `route-blocked`; 3 seguidos param o cavebot.
 
 ## Loot por hunt e capacidade
