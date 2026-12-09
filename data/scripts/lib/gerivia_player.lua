@@ -57,14 +57,26 @@ function Gerivia.accountCreation(player)
 	return creation
 end
 
+-- Início dos dias de iniciante (09/12): a criação da conta, mas nunca antes da abertura do
+-- servidor (geriviaLaunchAt). Quem fez o pré-cadastro ganha os 7 dias inteiros a partir da
+-- abertura, em vez de vê-los passar com o jogo ainda fechado.
+function Gerivia.newbieStart(player)
+	local creation = Gerivia.accountCreation(player)
+	if creation <= 0 then
+		return 0
+	end
+	local launchAt = configKeys and configKeys.GERIVIA_LAUNCH_AT and tonumber(configManager.getNumber(configKeys.GERIVIA_LAUNCH_AT)) or 0
+	return math.max(creation, launchAt)
+end
+
 -- Conta com menos de N dias (bônus de iniciante).
 function Gerivia.isNewbie(player)
 	local cfg = Gerivia.Config.newbie
 	if not cfg.enabled then
 		return false
 	end
-	local creation = Gerivia.accountCreation(player)
-	return creation > 0 and (os.time() - creation) < cfg.days * 86400
+	local start = Gerivia.newbieStart(player)
+	return start > 0 and (os.time() - start) < cfg.days * 86400
 end
 
 -- VIP de boas-vindas: uma vez por CONTA (antes ficava no kv do personagem, e cada personagem
@@ -76,8 +88,8 @@ function Gerivia.claimWelcomeVip(player)
 		return false
 	end
 	local legacy = player:kv():scoped("account"):scoped("gerivia"):get("welcome-vip")
-	local creation = Gerivia.accountCreation(player)
-	local isNew = creation > 0 and (os.time() - creation) < Gerivia.Config.newbie.days * 86400
+	local start = Gerivia.newbieStart(player)
+	local isNew = start > 0 and (os.time() - start) < Gerivia.Config.newbie.days * 86400
 	-- marca a conta de qualquer jeito: conta antiga ou que já ganhou por um personagem não ganha de novo
 	if isNew and not legacy and Gerivia.Config.newbie.welcomeVipDays > 0 then
         -- Registro imediato no banco: site e jogo compartilham a mesma restrição,
@@ -92,8 +104,7 @@ function Gerivia.claimWelcomeVip(player)
 end
 
 function Gerivia.newbieSecondsLeft(player)
-	local creation = Gerivia.accountCreation(player)
-	return math.max(0, creation + Gerivia.Config.newbie.days * 86400 - os.time())
+	return math.max(0, Gerivia.newbieStart(player) + Gerivia.Config.newbie.days * 86400 - os.time())
 end
 
 -- Snapshot em formato "chave=valor;..." (simples de gravar e ler de volta).

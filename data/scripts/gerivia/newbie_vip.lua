@@ -28,7 +28,7 @@ function welcome.onLogin(player)
 
 	local newbieKv = player:kv():scoped("gerivia")
 	if Gerivia.isNewbie(player) then
-		newbieKv:set("newbie-until", Gerivia.accountCreation(player) + cfg.days * 86400)
+		newbieKv:set("newbie-until", Gerivia.newbieStart(player) + cfg.days * 86400)
 		newbieKv:set("newbie-xp-bonus", math.floor(cfg.xpBonus * 100))
 		local left = Gerivia.newbieSecondsLeft(player)
 		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Bônus de iniciante ativo: +%d%% de experiência e loot extra por mais %s.", math.floor(cfg.xpBonus * 100), Gerivia.formatDuration(left)))
