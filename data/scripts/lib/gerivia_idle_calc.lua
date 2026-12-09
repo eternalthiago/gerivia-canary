@@ -176,7 +176,7 @@ function Calc.simulate(p)
 			else
 				count = math.floor(drops * (minC + maxC) / 2 + 0.5)
 			end
-			items[#items + 1] = { name = entry.name, count = count, value = entry.value, rare = entry.rare or false }
+			items[#items + 1] = { id = entry.id, name = entry.name, count = count, value = entry.value, rare = entry.rare or false }
 		end
 	end
 

@@ -7,7 +7,7 @@ Mapa, cliente e gráficos não fazem parte deste repositório.
 
 | Sistema | Arquivos | Como usar |
 | --- | --- | --- |
-| Hunt idle offline | `data/scripts/gerivia/idle_hunt.lua`, `data/scripts/lib/gerivia_idle_*.lua` | `!idle` lista as áreas; `!idle bosque, 8` inicia 8 h e desloga. O resultado é calculado no próximo login. |
+| Hunt idle offline | `data/scripts/gerivia/idle_hunt.lua`, `data/scripts/lib/gerivia_idle_*.lua` | `!idle` lista as áreas; `!idle bosque, 8` inicia 8 h e desloga. O resultado é calculado no próximo login. Desde 09/12 tem as mesmas hunts do bot: 6 áreas feitas à mão e as outras montadas no boot dos monstros do datapack (`Gerivia.ensureIdleAreas`, XP, vida e loot; preços de `gerivia_bot_sell_prices.lua`). Teste e relatório: `luajit gerivia/tests/idle_areas_gen_test.lua data/scripts data-otservbr-global/monster`. |
 | Treino offline pelo painel (VIP) | `data/scripts/lib/gerivia_training.lua`, `panel_hud.lua` (tela `training`), `Gerivia.Config.training` | Painel > Treino offline: o VIP escolhe a skill (o painel recomenda pela vocação e pela arma na mão) e sai para treinar sem ir às estátuas. Mesmo treino do Canary (`offline_training.lua`). Ao sair (treino ou hunt idle), o cliente não reconecta e abre o app do site (`Gerivia.Config.app.url`; `noreconnect` com `go` no opcode 201). Teste: `luajit gerivia/tests/training_mock.lua data/scripts`. |
 | Tabela `idle_hunts` | `data/scripts/gerivia/db_setup.lua` | Criada sozinha na inicialização do servidor. |
 | Loot automático | `config.lua.dist` (`autoLoot = true`, `autoBank = true`) + `newbie_vip.lua` | Ligado por padrão para todo personagem; `!autoloot off/on/all`. Ouro vai para o banco. |
@@ -54,6 +54,7 @@ Todos os números ficam em `data/scripts/lib/gerivia_config.lua` e `gerivia_idle
 
 ```bash
 luajit gerivia/tests/run_tests.lua data/scripts/lib        # calculadora + relatório de balanceamento
+luajit gerivia/tests/idle_areas_gen_test.lua data/scripts data-otservbr-global/monster  # áreas idle das hunts do bot + relatório
 luajit gerivia/tests/integration_mock.lua data/scripts      # fluxo completo com API do Canary imitada
 luajit gerivia/tests/bot_mock.lua data/scripts              # bot online, alertas e venda/reposição VIP
 luajit gerivia/tests/achievements_db.lua data/scripts       # conquistas (regras); com GERIVIA_TEST_DB=<database> roda os SQLs num MariaDB

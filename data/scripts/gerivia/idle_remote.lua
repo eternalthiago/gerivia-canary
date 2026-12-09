@@ -169,6 +169,9 @@ local startup = GlobalEvent("GeriviaIdleRemoteStartup")
 function startup.onStartup()
 	-- espera o db_setup criar as tabelas
 	addEvent(function()
+		if Gerivia.ensureIdleAreas then
+			Gerivia.ensureIdleAreas()
+		end
 		local values = {}
 		for i, area in ipairs(Gerivia.IdleAreas) do
 			values[#values + 1] = string.format("(%s, %d, %s, %d, %d, %d, %s)", db.escapeString(area.id), i, db.escapeString(area.name), math.max(cfg().minLevel, area.minLevel), area.recLevel or 0, area.suppliesPerHour or 0, db.escapeString(table.concat(area.creatures or {}, ", ")))

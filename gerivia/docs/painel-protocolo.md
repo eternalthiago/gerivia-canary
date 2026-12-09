@@ -36,6 +36,10 @@ Tela `idle` (07/12, cartões como os das hunts do bot): cada área em `d.areas` 
 (`[{name, look:{t,h,b,l,f,a,x}}]`, também nas trancadas), e as liberadas trazem ainda `lootIds` (ids dos
 itens de `loot`, mesma ordem) e `difficulty` (`easy`, `medium` abaixo do nível recomendado ou eficiência
 < 75%, `hard` quando pode recuar cedo).
+Desde 09/12 a lista tem as mesmas hunts do bot (ids das hunts do bot; as 6 feitas à mão mantêm os ids
+antigos e respondem também pelo id da hunt do bot), `d.level` (nível do personagem, para o filtro) e, com
+`{"a":"open","s":"idle","id":<área>}`, `d.detail = {id, killsPerHour, xpPerKill, loot:[{id,name,chance,value,rare}]}`
+(chance por abate, 0..1) só da área pedida, para o passo "Loot" do assistente.
 
 Tela `training` (09/12, treino offline sem ir às estátuas; `lib/gerivia_training.lua`): `vip`, `canStart`,
 `reason` (por que não dá agora), `skills` (`[{key, label, level, recommended}]`, chaves `sword`, `axe`,
