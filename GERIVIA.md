@@ -8,6 +8,7 @@ Mapa, cliente e gráficos não fazem parte deste repositório.
 | Sistema | Arquivos | Como usar |
 | --- | --- | --- |
 | Hunt idle offline | `data/scripts/gerivia/idle_hunt.lua`, `data/scripts/lib/gerivia_idle_*.lua` | `!idle` lista as áreas; `!idle bosque, 8` inicia 8 h e desloga. O resultado é calculado no próximo login. |
+| Treino offline pelo painel (VIP) | `data/scripts/lib/gerivia_training.lua`, `panel_hud.lua` (tela `training`), `Gerivia.Config.training` | Painel > Treino offline: o VIP escolhe a skill (o painel recomenda pela vocação e pela arma na mão) e sai para treinar sem ir às estátuas. Mesmo treino do Canary (`offline_training.lua`). Ao sair (treino ou hunt idle), o cliente não reconecta e abre o app do site (`Gerivia.Config.app.url`; `noreconnect` com `go` no opcode 201). Teste: `luajit gerivia/tests/training_mock.lua data/scripts`. |
 | Tabela `idle_hunts` | `data/scripts/gerivia/db_setup.lua` | Criada sozinha na inicialização do servidor. |
 | Loot automático | `config.lua.dist` (`autoLoot = true`, `autoBank = true`) + `newbie_vip.lua` | Ligado por padrão para todo personagem; `!autoloot off/on/all`. Ouro vai para o banco. |
 | Bônus de iniciante (7 dias) | `data/scripts/gerivia/newbie_vip.lua` | +50% XP e 20% de chance de rolagem extra de loot nos 7 primeiros dias da conta; também vale no idle. |
@@ -63,6 +64,7 @@ luajit gerivia/tests/panel_mock.lua data/scripts            # painel do cliente 
 luajit gerivia/tests/rotation_test.lua data/scripts         # revezamento: stamina offline, fila, paradas, validação e estimativa
 luajit gerivia/tests/admin_remote_mock.lua                  # pedidos da equipe pelo MCP e desempenho
 luajit gerivia/tests/vip_notice_mock.lua data/scripts      # aviso de VIP acabando (opcode 205) e renovação na tela
+luajit gerivia/tests/training_mock.lua data/scripts        # treino offline pelo painel: recomendação, validação, saída para o app
 ```
 
 O mercado é testado contra um MariaDB de verdade (procedures, corrida entre duas compras, menus e comandos):
@@ -76,7 +78,7 @@ luajit gerivia/tests/market_db_test.lua data/scripts
 
 ### Mercado: configuração
 
-Os números ficam na tabela `gerivia_market_config` (o jogo e o site leem dela): `fee_gold_bp` (500 = 5%), `fee_brl_bp`, `bid_step_bp` (lance mínimo 5% acima), `anti_snipe_sec` (lance no fim empurra 5 min), `max_active_per_account`, `min_char_level`, `min_price_gold`. Venda em reais fica desligada (`brl_enabled = 0`) até o pagamento real ser aprovado; quando ligada, só conta VIP anuncia em reais.
+Os números ficam na tabela `gerivia_market_config` (o jogo e o site leem dela): `fee_gold_bp` (500 = 5%), `fee_brl_bp`, `bid_step_bp` (lance mínimo 5% acima), `anti_snipe_sec` (lance no fim empurra 5 min), `max_active_per_account`, `min_char_level`, `min_price_gold`. Venda em reais fica desligada (`brl_enabled = 0`) até o Thiago ligar; quando ligada, só conta VIP **com Mercado Pago conectado no site** (`gerivia_market_sellers`, gravada pelo site) anuncia em reais, só a preço fixo. O comprador paga por PIX no site, direto para a conta Mercado Pago do vendedor (split: a taxa `fee_brl_bp` fica com o Gerivia); o anúncio fica reservado durante o pagamento (`gerivia_market_reserve`) e a venda fecha com `gerivia_market_buy_paid`, sem passar pela carteira. Em reais não há leilão nem compra pela carteira (`pix_required`).
 
 ## Cliente web
 
@@ -147,7 +149,7 @@ Testes: `python3 gerivia/tests/cosmetics_catalog_test.py` e `luajit gerivia/test
 
 ## Equipamentos permanentes (preparação)
 
-Catálogo: `gerivia/catalog/equipment.json`, 24 IDs nativos 60000–60023.
+Catálogo: `gerivia/catalog/equipment.json`, 32 IDs nativos 60000–60031 (60024–60031: elmos e calças).
 Preços aprovados em centavos; ofertas permanecem desativadas até liberação.
 Geração: `python3 gerivia/tools/register_equipment.py --client ../client-interface-fixes`
 e `python3 gerivia/tools/equipment_catalog.py --site ../site-market-vip`.

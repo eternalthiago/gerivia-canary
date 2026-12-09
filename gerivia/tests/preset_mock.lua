@@ -558,6 +558,50 @@ Hud.apply(n150, "healRules", { { kind = "mana", name = "great mana potion", pct 
 Bot.presetFix(n150, "refill")
 check((Bot.refillTargets(Bot.getSettings(n150))["great mana potion"] or 0) == 100, "reposição nível 150 com gold: 100")
 
+-- 6f. reposição da sugestão sozinha (08/12, Thiago: "já deixe os dois botões na tela")
+local rs = newChar(1, 120, 70, true)
+local rsPreset = Bot.preset(rs, "dragoes")
+local rsRules = Bot.getSettings(rs).healRules
+if Hud.tradeAllowed(rs) then
+	check(Bot.applyPresetRefill(rs, "dragoes"), "reposição sugerida: aplica sem aplicar a cura antes")
+	local rt = Bot.refillTargets(Bot.getSettings(rs))
+	for _, name in ipairs({ rsPreset.heal.healPotion, rsPreset.heal.manaPotion, rsPreset.attack.attackRune }) do
+		if name and name ~= "" then
+			check((rt[name] or 0) > 0, "reposição sugerida: " .. name .. " entra na reposição")
+		end
+	end
+	check(Bot.getSettings(rs).healRules == rsRules, "reposição sugerida: não mexe na cura")
+	for _, c in ipairs(Bot.presetRefillCards(rs, rsPreset)) do
+		check(c.s == "repõe", "reposição sugerida: cartão " .. c.name .. " passa a repor")
+	end
+	local before = Bot.getSettings(rs).refillList
+	check(Bot.applyPresetRefill(rs, "dragoes") and Bot.getSettings(rs).refillList == before, "reposição sugerida: de novo não muda nada")
+else
+	local ok3, e3 = Bot.applyPresetRefill(rs, "dragoes")
+	check(not ok3 and tostring(e3):find("VIP", 1, true), "reposição sugerida: sem reposição liberada volta erro")
+end
+
+-- 6g. comida na reposição sugerida (09/12, Thiago: "10 brown mushrooms caso aquela hunt não drope comida")
+do
+	local savedLoot = Bot.huntLoot
+	Bot.huntLoot = function() return { { name = "gold coin", id = 3031 }, { name = "dragon scale mail", id = 3386 } } end
+	local fp = Bot.preset(rs, "dragoes")
+	local fname, fq = Bot.presetFood(fp)
+	check(fname == "brown mushroom" and fq == 10, "comida: hunt sem comida sugere 10 brown mushroom")
+	local fc = cardOf(Bot.presetRefillCards(rs, fp), "refill", "brown mushroom")
+	local rt0 = Bot.refillTargets(Bot.getSettings(rs))
+	check(fc and (fc.v == "10" or (rt0["brown mushroom"] or 0) > 0), "comida: cartão de reposição com 10 brown mushroom")
+	if Hud.tradeAllowed(rs) then
+		check(Bot.applyPresetRefill(rs, "dragoes") and (Bot.refillTargets(Bot.getSettings(rs))["brown mushroom"] or 0) == 10, "comida: usar a reposição sugerida põe 10 brown mushroom")
+	end
+	Bot.huntLoot = function() return { { name = "ham", id = 3582 } } end
+	check(Bot.presetFood(fp) == nil, "comida: hunt que dropa ham não sugere comida")
+	Bot.huntLoot = savedLoot
+end
+
+local ok4, e4 = Bot.applyPresetRefill(newChar(1, 120, 70, false), "dragoes")
+check(Hud.tradeAllowed(newChar(1, 120, 70, false)) or (not ok4 and tostring(e4):find("VIP", 1, true)), "reposição sugerida: sem VIP volta erro")
+
 -- 6d. posição (06/12): dragões soltam onda -> mago na diagonal, knight sai da linha
 local pd = Bot.preset(newChar(1, 120, 70, true), "dragoes")
 check(pd.attack.lineMode == "always", "posição: mago nos dragões fica na diagonal: " .. tostring(pd.attack.lineMode))

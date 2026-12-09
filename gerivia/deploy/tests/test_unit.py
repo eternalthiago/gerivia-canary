@@ -188,3 +188,20 @@ class TestEnvFile(unittest.TestCase):
     def test_no_env_file_keeps_container_env(self):
         before = {"Config": {"Image": "old", "Env": ["A=1"]}, "HostConfig": {}, "Name": "/s", "Id": "abc123456789", "NetworkSettings": {"Networks": {}}}
         self.assertEqual(gd.container_create_body(before, {}, "new")["Env"], ["A=1"])
+
+
+class CleanupClientTest(unittest.TestCase):
+    """09/12: a limpeza diária quebrava com KeyError 'container' no cliente web (mode manual)."""
+
+    def test_pula_componente_sem_container(self):
+        calls = []
+        orig = gd.run
+        gd.run = lambda cmd, **kw: (calls.append(cmd), "")[1]
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                cfg = {"components": {"client": {"mode": "manual", "repo": "x", "branch": "main"}},
+                       "backups_dir": d}
+                gd.cleanup(cfg, lambda *a, **k: None)
+        finally:
+            gd.run = orig
+        self.assertFalse(any(c[:2] in (["docker", "rm"], ["docker", "rmi"]) for c in calls))

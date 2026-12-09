@@ -37,6 +37,23 @@ end
 send({ a = "hello" })
 ```
 
+## Saída de propósito (`noreconnect`)
+
+Antes de tirar o personagem do jogo de propósito, o servidor manda
+`{"t":"noreconnect","kind":"idle","go":"https://gerivia.com/app"}` e só tira 1 a 1,5 s depois.
+O cliente não reconecta (nem a reconexão automática, nem a retomada da página recarregada).
+
+| `kind` | Quando | `go` |
+|---|---|---|
+| `idle` | hunt idle iniciada pelo jogador | sim |
+| `training` | treino offline (painel ou estátua) | sim |
+| `idle_auto` | o celular saiu do app e o personagem foi para a idle sozinho | não |
+| sem `kind` | personagem vendido no mercado, revezamento, aviso antes do kick por inatividade | não |
+
+Com `go` (09/12), quando a sessão termina o cliente sai do jogo e abre esse endereço na mesma aba
+(o app do site, onde o jogador acompanha a hunt ou o treino). Só endereços `https://gerivia.com/`.
+`Gerivia.Config.app.url` / `redirectOnLeave` no servidor.
+
 ## Cliente → servidor
 
 | Ação | Campos | O que faz |
@@ -131,6 +148,8 @@ para clientes antigos.
 Sem `hunt`: a sala privada escolhida ou a hunt de maior nível mínimo que o personagem já tem.
 `{"a":"preset_apply","hunt":"dragoes","part":"heal"|"attack"|"all"}` aplica pelas mesmas validações do `set`
 (liga cura/mana/ataque), responde com `preset`, um `alert` e o `state`.
+`"part":"refill"` (08/12) põe na reposição automática as poções, a runa e a munição da sugestão (os cartões
+`refill`), sem mexer na cura nem no ataque; o que já repõe fica como está. Só com a reposição automática liberada (`Hud.tradeAllowed`: VIP ou `cavebot.tradeForAll`); sem ela volta erro.
 
 Como monta (`online_bot_presets.lua`, dados em `lib/gerivia_bot_presets.lua`): só o que o personagem consegue usar
 agora; magias por força (tier) × quanto do elemento chega nos monstros da hunt (`getElementList` e imunidades);

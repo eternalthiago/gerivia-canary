@@ -201,7 +201,9 @@ local function startHunt(player, areaId, hours, group, opts)
 	local pid = player:getId()
 	-- saída de propósito: o cliente web não deve reconectar (senão cancela a hunt)
 	if Gerivia.BotHud and Gerivia.BotHud.send then
-		pcall(Gerivia.BotHud.send, player, { t = "noreconnect" })
+		-- 09/12: e vai para o app do site, onde o jogador acompanha a hunt (sem o app: só não reconecta)
+		local notice = Gerivia.Training and Gerivia.Training.leaveNotice and Gerivia.Training.leaveNotice(opts.auto and "idle_auto" or "idle") or { t = "noreconnect" }
+		pcall(Gerivia.BotHud.send, player, notice)
 	end
 	addEvent(function()
 		local p = Player(pid)

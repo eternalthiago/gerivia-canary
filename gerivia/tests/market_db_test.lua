@@ -244,7 +244,7 @@ local function check(cond, label)
 end
 
 -- Banco limpo
-for _, t in ipairs({ "gerivia_market_ops", "gerivia_market_transfers", "gerivia_market_deliveries", "gerivia_market_bids", "gerivia_market_listings", "gerivia_wallet_ledger", "gerivia_wallets", "gerivia_market_config", "gerivia_market_trials", "gerivia_online" }) do
+for _, t in ipairs({ "gerivia_market_ops", "gerivia_market_transfers", "gerivia_market_deliveries", "gerivia_market_bids", "gerivia_market_listings", "gerivia_wallet_ledger", "gerivia_wallets", "gerivia_market_config", "gerivia_market_trials", "gerivia_online", "gerivia_market_sellers" }) do
 	conn:execute("DROP TABLE IF EXISTS `" .. t .. "`")
 end
 conn:execute("CREATE TABLE IF NOT EXISTS `idle_hunts` (`id` int AUTO_INCREMENT PRIMARY KEY, `player_id` int NOT NULL, `status` varchar(16) NOT NULL)")
@@ -405,7 +405,10 @@ check(Result.getString(rres, "result") == "brl_disabled", "venda em reais deslig
 db.query("UPDATE `gerivia_market_config` SET `value` = 1 WHERE `key` = 'brl_enabled'")
 check(M.call("gerivia_market_list_character", 100, 111, "brl", "fixed", 5000, 86400, now) == "vip_required", "vender em reais exige VIP")
 db.query("UPDATE `accounts` SET `lastday` = " .. (now + 86400) .. " WHERE `id` = 100")
-check(M.call("gerivia_market_list_character", 100, 111, "brl", "fixed", 5000, 86400, now) == "ok", "VIP anuncia em reais quando ligado")
+check(M.call("gerivia_market_list_character", 100, 111, "brl", "fixed", 5000, 86400, now) == "mp_required", "vender em reais exige Mercado Pago conectado")
+db.query("INSERT INTO `gerivia_market_sellers` (`account_id`, `mp_user_id`, `connected_at`) VALUES (100, 555, " .. now .. ")")
+check(M.call("gerivia_market_list_character", 100, 111, "brl", "auction", 5000, 86400, now) == "brl_fixed_only", "leilão em reais não existe")
+check(M.call("gerivia_market_list_character", 100, 111, "brl", "fixed", 5000, 86400, now) == "ok", "VIP com Mercado Pago anuncia em reais quando ligado")
 -- Prazo por conta: pago não libera; sem débito/entrega enquanto restrito.
 db.query("INSERT INTO gerivia_market_trials (account_id, until_at) VALUES (100, " .. (now + 86400) .. "), (101, " .. (now + 86400) .. ")")
 check(M.call("gerivia_market_list_item", 100, 100, 3366, 1, 0, "Trial item", "brl", "fixed", 5000, 86400, now) == "trial_restricted", "teste VIP bloqueia anúncio em reais mesmo com VIP ativo")
@@ -419,7 +422,44 @@ check(M.call("gerivia_market_bid", brlId, 101, 101, 5000, now) == "trial_restric
 db.query("UPDATE gerivia_market_trials SET until_at = " .. now .. " WHERE account_id = 101")
 check(M.call("gerivia_market_bid", brlId, 101, 101, 5000, now) == "trial_restricted", "anúncio de vendedor ainda em teste também fica protegido")
 db.query("UPDATE gerivia_market_trials SET until_at = " .. now .. " WHERE account_id = 100")
-check(M.call("gerivia_market_list_item", 100, 100, 3366, 1, 0, "Trial item", "brl", "fixed", 5000, 86400, now) == "ok", "limite exato de 24h deixa de restringir")
+local okTrial, pixItem = M.call("gerivia_market_list_item", 100, 100, 3366, 1, 0, "Trial item", "brl", "fixed", 5000, 86400, now)
+check(okTrial == "ok", "limite exato de 24h deixa de restringir")
+
+-- Reais por PIX direto: reserva e venda paga (sem carteira) -------------------------------
+local function ledgerCount()
+	local r = db.storeQuery("SELECT COUNT(*) AS n FROM gerivia_wallet_ledger")
+	local n = Result.getNumber(r, "n"); Result.free(r)
+	return n
+end
+check(M.call("gerivia_market_buy", pixItem, 101, 101, now) == "pix_required", "anúncio em reais não sai pela carteira")
+check(M.call("gerivia_market_buy_paid", pixItem, 101, 101, 5000, "mp1", now) == "ok", "pagamento aprovado sem reserva prévia conclui se ninguém reservou")
+db.query("UPDATE gerivia_market_listings SET status = 'active', settled = 1, buyer_account_id = 0, buyer_player_id = 0, sold_price = 0, fee_amount = 0, paid_ref = '' WHERE id = " .. pixItem)
+db.query("DELETE FROM gerivia_market_deliveries WHERE listing_id = " .. pixItem)
+check(M.call("gerivia_market_reserve", pixItem, 100, 100, now + 1800, now) == "own_listing", "vendedor não reserva o próprio anúncio")
+local rv, _, rvAmount = M.call("gerivia_market_reserve", pixItem, 101, 101, now + 1800, now)
+check(rv == "ok" and rvAmount == 5000, "comprador reserva e recebe o preço")
+check(M.call("gerivia_market_reserve", pixItem, 102, 102, now + 1800, now) == "reserved", "outro comprador não reserva enquanto vale a reserva")
+check(M.call("gerivia_market_reserve", pixItem, 101, 101, now + 1900, now) == "ok", "quem reservou pode renovar")
+check(M.cancel(seller, pixItem) == "reserved", "vendedor não cancela durante o pagamento")
+check(M.call("gerivia_market_buy_paid", pixItem, 102, 102, 5000, "mp2", now) == "reserved", "pagamento de outra pessoa não passa na frente")
+check(M.call("gerivia_market_buy_paid", pixItem, 101, 101, 4999, "mp3", now) == "price_changed", "valor menor que o preço é recusado")
+local before = ledgerCount()
+db.query("UPDATE gerivia_market_listings SET ends_at = " .. (now - 1) .. " WHERE id = " .. pixItem)
+db.query("CALL gerivia_market_close_expired(" .. now .. ")")
+check(M.getListing(pixItem).status == "active", "anúncio reservado não expira durante o pagamento")
+check(M.call("gerivia_market_buy_paid", pixItem, 101, 101, 5000, "mp4", now) == "ok", "pagamento aprovado conclui a venda")
+check(M.call("gerivia_market_buy_paid", pixItem, 101, 101, 5000, "mp4", now) == "ok", "mesmo pagamento de novo não falha (webhook repetido)")
+check(M.call("gerivia_market_buy_paid", pixItem, 102, 102, 5000, "mp5", now) == "not_active", "outro pagamento depois da venda é recusado (site estorna)")
+local sold = M.getListing(pixItem)
+check(sold.status == "sold" and sold.sold_price == 5000 and sold.fee_amount == 500, "venda registrada com a taxa de 10%")
+check(ledgerCount() == before, "PIX direto não mexe em carteira (vendedor recebeu no Mercado Pago)")
+local dres = db.storeQuery("SELECT player_id FROM gerivia_market_deliveries WHERE listing_id = " .. pixItem .. " AND reason = 'bought'")
+check(dres and Result.getNumber(dres, "player_id") == 101, "item vai para a fila de entrega do comprador")
+if dres then Result.free(dres) end
+db.query("UPDATE gerivia_market_deliveries SET status = 'delivered' WHERE listing_id = " .. pixItem)
+db.query("DELETE FROM gerivia_market_sellers WHERE account_id = 100")
+local _, pixItem2 = M.call("gerivia_market_list_item", 100, 100, 3366, 1, 0, "Sem MP", "brl", "fixed", 5000, 86400, now)
+check(pixItem2 == 0 or pixItem2 == nil, "sem Mercado Pago não anuncia em reais")
 db.query("UPDATE `gerivia_market_config` SET `value` = 0 WHERE `key` = 'brl_enabled'")
 
 -- Concorrência: duas compras do mesmo anúncio por conexões diferentes ---------------------
@@ -522,7 +562,7 @@ menuSeller.backpack:addItem(3366, 1)
 local _, fixedId = M.listItem(menuSeller, 3366, 0, 1, "fixed", 20000, 86400)
 say(buyer, "!mercado", "")
 press("Abrir", "Itens à venda")
-press("Ver", "#" .. fixedId)
+press("Ver", "#" .. fixedId .. " ")
 press("Comprar")
 check(lastWin().title == "Confirmar compra", "pede confirmação")
 local before = buyer.inbox:count(3366)
