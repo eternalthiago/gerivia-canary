@@ -108,8 +108,12 @@ function S.home(player, msg)
 	local list = {
 		{ id = "bot", label = "Bot de hunt", hint = "Ligar, cura, magias, rota" },
 		{ id = "idle", label = "Hunts idle", hint = "Caçar offline" },
-		{ id = "market", label = "Mercado", hint = "Itens e personagens" },
 	}
+	if Gerivia.Training and Gerivia.Training.cfg().enabled ~= false then
+		-- 09/12: treino offline pelo painel (VIP), sem ir até as estátuas
+		list[#list + 1] = { id = "training", label = "Treino offline", hint = player:isVip() and "Treinar skill fora do jogo" or "Só VIP" }
+	end
+	list[#list + 1] = { id = "market", label = "Mercado", hint = "Itens e personagens" }
 	if enabled(Gerivia.Missions) then
 		list[#list + 1] = { id = "missions", label = "Missões", hint = "Diárias e semanais" }
 	end
@@ -611,6 +615,11 @@ function S.support(player, msg)
 	return d
 end
 
+-- Treino offline (VIP): skills, recomendação e tempo guardado (lib/gerivia_training.lua)
+function S.training(player)
+	return Gerivia.Training.view(player)
+end
+
 function S.bot(player)
 	return { opcode = Gerivia.BotConfig and Gerivia.BotConfig.hud.opcode or 201 }
 end
@@ -650,6 +659,9 @@ local SCREEN_GUARD = {
 	end,
 	market = function()
 		return Gerivia.Market ~= nil
+	end,
+	training = function()
+		return Gerivia.Training ~= nil and Gerivia.Training.cfg().enabled ~= false
 	end,
 }
 
@@ -721,6 +733,18 @@ function A.idle(player, msg)
 		return true, "Convite enviado para a party."
 	end
 	return false, "Ação desconhecida."
+end
+
+-- treino offline: start (skill). Gerivia.Training.start confere VIP, combate e tempo guardado.
+function A.training(player, msg)
+	if msg.op ~= "start" then
+		return false, "Ação desconhecida."
+	end
+	if type(msg.skill) ~= "string" or not Gerivia.Training.skillByKey(msg.skill) then
+		return false, "Escolha a skill."
+	end
+	local ok, text = Gerivia.Training.start(player, msg.skill)
+	return ok, text, ok -- saindo do jogo: sem tela nova
 end
 
 -- convite de hunt em grupo (aceitar/recusar)

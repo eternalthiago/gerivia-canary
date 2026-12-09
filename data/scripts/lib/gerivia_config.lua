@@ -64,6 +64,13 @@ Gerivia.Config = {
 		idleXpBonus = 0.10, -- +10% de XP no idle para VIP (no ativo, use vipBonusExp = 10 no config.lua)
 	},
 
+	-- Treino offline pelo painel (training.lua / gerivia_training.lua, 09/12/2026): o VIP escolhe a
+	-- skill no painel e sai para treinar, sem ir até as estátuas. Sem VIP, só as estátuas.
+	training = {
+		enabled = true,
+		vipOnly = true,
+	},
+
 	-- Aviso de VIP acabando (vip_notice.lua, opcode 205; aprovado pelo Thiago em 08/12/2026).
 	-- Cada faixa aparece uma vez por conta (por data de fim do VIP). O VIP de boas-vindas só avisa na
 	-- última faixa. Planos e preços iguais aos do site (config do mundo, vip.plans): mudou lá, muda aqui.
@@ -98,6 +105,10 @@ Gerivia.Config = {
 	-- App do celular (/app no site): bot ao vivo e controles (app_remote.lua)
 	app = {
 		enabled = true,
+		-- 09/12: ao sair de propósito para a hunt idle ou o treino offline, o cliente web vai para cá
+		-- (onde o jogador acompanha o personagem) em vez de voltar à lista de personagens
+		url = "https://gerivia.com/app",
+		redirectOnLeave = true,
 		liveSeconds = 15, -- de quanto em quanto tempo grava o estado do bot para o app
 		pollSeconds = 5, -- de quanto em quanto tempo lê os pedidos do app
 		maxPerTick = 30, -- pedidos atendidos por rodada

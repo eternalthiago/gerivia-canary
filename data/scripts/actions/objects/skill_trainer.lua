@@ -25,7 +25,8 @@ function skillTrainer.onUse(player, item, fromPosition, target, toPosition, isHo
 	-- login cancelaria o treino offline: avisa antes ({"t":"noreconnect"}, opcode 201) e só tira o
 	-- personagem depois, para o aviso chegar (Canary perde o que é mandado no mesmo tick do remove).
 	if Gerivia and Gerivia.BotHud and Gerivia.BotHud.send then
-		pcall(Gerivia.BotHud.send, player, { t = "noreconnect" })
+		local notice = Gerivia.Training and Gerivia.Training.leaveNotice and Gerivia.Training.leaveNotice("training") or { t = "noreconnect" }
+		pcall(Gerivia.BotHud.send, player, notice) -- 09/12: e vai para o app do site
 		local pid = player:getId()
 		addEvent(function()
 			local p = Player(pid)
