@@ -29,14 +29,18 @@ Gerivia.PrivateHuntConfig = {
 	-- 05/12/2026: salas 25x19 (eram 19x15) para caber a dificuldade alta.
 	autoRooms = { enabled = true, dynamic = true, x = 59000, y = 59000, z = 7, width = 25, height = 19, gap = 8, perHunt = 4, groundId = 416 },
 	-- Dificuldade escolhida pelo VIP: quantos monstros ficam vivos na sala ao mesmo tempo.
-	-- Baixa = spawnPoints da hunt (6 quando não definido); média e alta multiplicam isso,
-	-- até o máximo de pontos da sala (18). XP e loot por monstro não mudam: rende mais
+	-- Baixa = spawnPoints da hunt (6 quando não definido); as outras multiplicam isso,
+	-- até o máximo de pontos da sala (18). 09/12: de meio em meio (6, 9, 12, 15, 18), antes
+	-- era 6, 12, 18 e o pulo da baixa para a média dobrava os monstros. Média e Alta mantêm
+	-- o número de antes (quem já escolheu não muda). XP e loot por monstro não mudam: rende mais
 	-- porque há mais monstros, e o risco sobe junto.
 	defaultSpawnPoints = 6,
 	defaultDifficulty = "baixa",
 	difficulties = {
 		{ id = "baixa", name = "Baixa", multiplier = 1 },
+		{ id = "normal", name = "Normal", multiplier = 1.5 },
 		{ id = "media", name = "Média", multiplier = 2 },
+		{ id = "forte", name = "Forte", multiplier = 2.5 },
 		{ id = "alta", name = "Alta", multiplier = 3 },
 	},
 	hunts = {
@@ -489,7 +493,7 @@ function Gerivia.privateHuntMonsterCount(hunt, difficultyId, maxPoints)
     local cfg = Gerivia.PrivateHuntConfig
     local d = Gerivia.privateHuntDifficulty(difficultyId) or Gerivia.privateHuntDifficulty(cfg.defaultDifficulty)
     local base = math.max(1, math.floor(tonumber(hunt.spawnPoints) or cfg.defaultSpawnPoints))
-    local n = base * d.multiplier
+    local n = math.floor(base * d.multiplier)
     if maxPoints then n = math.min(n, maxPoints) end
     return math.max(1, n)
 end

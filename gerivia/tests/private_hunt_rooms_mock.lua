@@ -49,15 +49,16 @@ end
 local beginner=cfg.hunts[6]
 check(beginner.id=='swamp_trolls' and beginner.minLevel==8,'level 8 beginner hunt is available')
 check(Gerivia.privateHuntMonsterCount(beginner,'baixa',#beginner.rooms[1].spawns)==3,'beginner room keeps three monsters on low difficulty')
--- Dificuldade: baixa = spawnPoints (6 padrão), média x2, alta x3, até os 18 pontos da sala.
+-- Dificuldade: baixa = spawnPoints (6 padrão), depois x1,5, x2, x2,5 e x3, até os 18 pontos da sala.
 local rot=cfg.hunts[1]
 check(#rot.rooms[1].spawns==18,'generated rooms have 18 spawn points')
 local n={}
 for _,d in ipairs(cfg.difficulties) do n[d.id]=Gerivia.privateHuntMonsterCount(rot,d.id,#rot.rooms[1].spawns) end
-check(n.baixa==6 and n.media==12 and n.alta==18,'default difficulty counts 6/12/18')
+check(n.baixa==6 and n.normal==9 and n.media==12 and n.forte==15 and n.alta==18,'default difficulty counts 6/9/12/15/18')
 check(Gerivia.privateHuntMonsterCount(beginner,'alta',18)==9,'beginner high difficulty is 9')
 check(Gerivia.privateHuntMonsterCount(rot,'xx',18)==6,'unknown difficulty falls back to low')
-check(Gerivia.privateHuntCountsText(rot,18)=='Baixa 6 · Média 12 · Alta 18','counts text')
+check(Gerivia.privateHuntCountsText(rot,18)=='Baixa 6 · Normal 9 · Média 12 · Forte 15 · Alta 18','counts text')
+check(Gerivia.privateHuntCountsText(beginner,18)=='Baixa 3 · Normal 4 · Média 6 · Forte 7 · Alta 9','counts text 3 pontos')
 for _,hunt in ipairs(cfg.hunts) do
 	local seen={}
 	for _,sp in ipairs(hunt.rooms[1].spawns) do

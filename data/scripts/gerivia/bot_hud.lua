@@ -190,7 +190,7 @@ function Hud.request(player, buffer)
 	elseif action == "hunt" and Gerivia.PrivateHunt then
 		local hunt, diff = rest:match("^([%w_]+)|(%a+)$")
 		if rest ~= "public" and not hunt and player:isVip() and Gerivia.Menu and Gerivia.Menu.botDifficulty then
-			-- Antes de entrar: janela de dificuldade (baixa, média, alta) com os monstros de cada uma.
+			-- Antes de entrar: janela de dificuldade (baixa até alta) com os monstros de cada uma.
 			Gerivia.Menu.botDifficulty(player, function() end, rest)
 			entry.message = "Escolha a dificuldade para entrar na hunt."
 		else

@@ -70,9 +70,9 @@ check(alive() == 12 and store.privateDifficulty == 'media', 'inválida não muda
 PH.leave(player, room, true)
 check(alive() == 0, 'sair limpa a sala')
 local list = PH.availableFor(player)
-check(#list >= 50 and list[1].countsText and list[1].counts[3].count >= list[1].counts[1].count, 'menu traz as quantidades')
+check(#list >= 50 and list[1].countsText and list[1].counts[5].count >= list[1].counts[1].count, 'menu traz as quantidades')
 for _, r in ipairs(list) do
-	if r.id == 'swamp_trolls' then check(r.countsText == 'Baixa 3 · Média 6 · Alta 9', 'swamp trolls 3/6/9') end
+	if r.id == 'swamp_trolls' then check(r.countsText == 'Baixa 3 · Normal 4 · Média 6 · Forte 7 · Alta 9', 'swamp trolls 3/4/6/7/9') end
 end
 -- Escolher hunt + dificuldade juntas: a sala já nasce com a quantidade certa.
 Gerivia.Bot.active[7] = nil
