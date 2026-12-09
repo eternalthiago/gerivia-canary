@@ -37,7 +37,8 @@ def item_definition(base, product):
     else:
         for x in list(script):
             if x.get('key')=='vocation': script.remove(x)
-    slot = 'feet' if product['family']=='boots' else 'shield' if product['family']=='shield' else 'hand' if product['category']=='weapons' else 'armor'
+    slot = {'boots':'feet','shield':'shield','helmet':'head','hat':'head','legs':'legs','kilt':'legs'}.get(product['family'])
+    if not slot: slot = 'hand' if product['category']=='weapons' else 'armor'
     attribute(script,'slot',slot)
     for key,value in product['statsProposal'].items():
         if key == 'tickMs':
