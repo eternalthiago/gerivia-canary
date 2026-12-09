@@ -148,6 +148,8 @@ para clientes antigos.
 Sem `hunt`: a sala privada escolhida ou a hunt de maior nível mínimo que o personagem já tem.
 `{"a":"preset_apply","hunt":"dragoes","part":"heal"|"attack"|"all"}` aplica pelas mesmas validações do `set`
 (liga cura/mana/ataque), responde com `preset`, um `alert` e o `state`.
+`"part":"refill"` (08/12) põe na reposição automática as poções, a runa e a munição da sugestão (os cartões
+`refill`), sem mexer na cura nem no ataque; o que já repõe fica como está. Só com a reposição automática liberada (`Hud.tradeAllowed`: VIP ou `cavebot.tradeForAll`); sem ela volta erro.
 
 Como monta (`online_bot_presets.lua`, dados em `lib/gerivia_bot_presets.lua`): só o que o personagem consegue usar
 agora; magias por força (tier) × quanto do elemento chega nos monstros da hunt (`getElementList` e imunidades);

@@ -938,6 +938,52 @@ function Bot.presetAmmoRefill(player, ammo)
 	return Hud.apply(player, "refillList", list)
 end
 
+-- Reposição da sugestão (08/12, Thiago: "já deixe os dois botões na tela"): põe na reposição
+-- automática as poções, a runa e a munição que a sugestão usa (os cartões "Reposição"), sem
+-- precisar aplicar a cura ou o ataque antes. O que já repõe fica como está; munição troca a
+-- antiga da mesma arma (presetAmmoRefill). Sem a reposição liberada (VIP) volta erro.
+function Bot.applyPresetRefill(player, huntId)
+	local Hud = Gerivia.BotHud
+	if not (Hud and Hud.tradeAllowed and Hud.tradeAllowed(player)) then
+		return false, "A reposição automática é VIP."
+	end
+	local preset, err = Bot.preset(player, huntId)
+	if not preset then
+		return false, err
+	end
+	local heal, attack = preset.heal or {}, preset.attack or {}
+	local prices = ((botCfg().vip or {}).supplyPrices) or {}
+	local targets = Bot.refillTargets(Bot.getSettings(player))
+	local fresh, seen = {}, {}
+	for _, name in ipairs({ heal.healPotion or "", heal.manaPotion or "", attack.attackRune or "" }) do
+		if name ~= "" and prices[name] and not seen[name] and (targets[name] or 0) <= 0 then
+			seen[name] = true
+			fresh[#fresh + 1] = name
+		end
+	end
+	if #fresh > 0 then
+		-- mesma divisão do orçamento do botão de corrigir (refillQty com todos juntos)
+		for name, q in pairs(refillQty(player, fresh)) do
+			targets[name] = q
+		end
+		local list = {}
+		for name, qty in pairs(targets) do
+			if qty > 0 and prices[name] then
+				list[#list + 1] = { item = name, amount = qty }
+			end
+		end
+		table.sort(list, function(a, b) return a.item < b.item end)
+		local ok, e = Hud.apply(player, "refillList", list)
+		if not ok then
+			return false, e
+		end
+	end
+	if (attack.ammo or "") ~= "" then
+		Bot.presetAmmoRefill(player, attack.ammo)
+	end
+	return true
+end
+
 -- Corrige o que presetChecks apontou (pelas mesmas validações do painel).
 function Bot.presetFix(player, fix)
 	local Hud = Gerivia.BotHud
