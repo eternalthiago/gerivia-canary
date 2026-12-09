@@ -472,7 +472,7 @@ end
 
 function S.tournament(player)
 	local G = Gerivia.Tournament
-	local d = { note = "Crie ou entre numa guilda no painel, em Guilda (ou pelo site). Hunt idle em grupo da mesma guilda ganha XP extra." }
+	local d = { note = "Crie ou entre numa guilda em Mundo > Minha guilda (ou pelo site). Hunt idle em grupo da mesma guilda ganha XP extra." }
 	if G and G.Config.enabled then
 		local week, _, weekEnd = Gerivia.Missions.period("weekly", os.time())
 		G.update(player)

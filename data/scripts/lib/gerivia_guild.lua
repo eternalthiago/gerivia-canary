@@ -244,7 +244,7 @@ function Gd.invite(player, targetName)
 	q("INSERT IGNORE INTO guild_invites (player_id, guild_id, date) VALUES (%d, %d, %d)", t.id, m.guild_id, os.time())
 	local tp = onlinePlayer(t.id)
 	if tp then
-		tp:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("%s convidou você para a guilda %s. Aceite no painel, em Guilda.", player:getName(), m.name))
+		tp:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("%s convidou você para a guilda %s. Aceite em Mundo > Minha guilda.", player:getName(), m.name))
 	end
 	return true, string.format("Convite enviado para %s.", t.name)
 end
@@ -460,7 +460,7 @@ function Gd.declareWar(player, enemyName, frags, days)
 	q("DELETE FROM gerivia_guild_alliances WHERE status = 0 AND ((guild1 = %d AND guild2 = %d) OR (guild1 = %d AND guild2 = %d))", m.guild_id, e.id, e.id, m.guild_id)
 	q("INSERT INTO guild_wars (guild1, guild2, name1, name2, status, started, ended, frags_limit, payment, duration_days) VALUES (%d, %d, %s, %s, 0, %d, 0, %d, 0, %d)",
 		m.guild_id, e.id, esc(m.name), esc(e.name), os.time(), frags, days)
-	Gd.notify(e.id, string.format("A guilda %s declarou guerra à sua guilda (%d abates, %d dias). O líder aceita ou recusa no painel, em Guilda.", m.name, frags, days), 2)
+	Gd.notify(e.id, string.format("A guilda %s declarou guerra à sua guilda (%d abates, %d dias). O líder aceita ou recusa em Mundo > Minha guilda.", m.name, frags, days), 2)
 	return true, string.format("Guerra declarada a %s. Ela começa quando o líder deles aceitar.", e.name)
 end
 
@@ -554,7 +554,7 @@ function Gd.proposeAlliance(player, otherName)
 		return false, string.format("Sua guilda já tem %d aliadas (máximo).", Gd.Config.maxAllies)
 	end
 	q("INSERT INTO gerivia_guild_alliances (guild1, guild2, status, created_by, created_at, started, ended) VALUES (%d, %d, 0, %d, %d, 0, 0)", m.guild_id, o.id, player:getGuid(), os.time())
-	Gd.notify(o.id, string.format("A guilda %s propôs uma aliança. O líder aceita ou recusa no painel, em Guilda.", m.name), 2)
+	Gd.notify(o.id, string.format("A guilda %s propôs uma aliança. O líder aceita ou recusa em Mundo > Minha guilda.", m.name), 2)
 	return true, string.format("Aliança proposta a %s.", o.name)
 end
 
