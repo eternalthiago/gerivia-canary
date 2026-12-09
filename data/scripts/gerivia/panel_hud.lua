@@ -22,8 +22,26 @@ local MARKET_MODES = {
 	{ id = "auction1", label = "Leilão de 1 dia", mode = "auction", days = 1 },
 	{ id = "auction3", label = "Leilão de 3 dias", mode = "auction", days = 3 },
 	{ id = "auction7", label = "Leilão de 7 dias", mode = "auction", days = 7 },
+	-- Em reais: só aparece com brl_enabled; o comprador paga por PIX no site e o valor cai na
+	-- conta Mercado Pago do vendedor (VIP com Mercado Pago conectado no site).
+	{ id = "brl7", label = "Em reais (PIX) por 7 dias: preço em R$, ex.: 25,00", mode = "fixed", days = 7, currency = "brl" },
+	{ id = "brl30", label = "Em reais (PIX) por 30 dias: preço em R$, ex.: 25,00", mode = "fixed", days = 30, currency = "brl" },
 }
 P.MARKET_MODES = MARKET_MODES
+
+-- Tipos de anúncio que valem agora (em reais só com o mercado em reais ligado).
+local function marketModes(cfg)
+	if (cfg.brl_enabled or 0) == 1 then
+		return MARKET_MODES
+	end
+	local out = {}
+	for _, m in ipairs(MARKET_MODES) do
+		if m.currency ~= "brl" then
+			out[#out + 1] = m
+		end
+	end
+	return out
+end
 
 function P.send(player, msg)
 	if not P.Config.enabled or not player.sendExtendedOpcode then
@@ -548,7 +566,7 @@ function S.market(player, msg)
 		wallet = M.wallet(player:getAccountId()),
 		bank = player:getBankBalance(),
 		fee = math.floor((cfg.fee_gold_bp or 0) / 100),
-		modes = MARKET_MODES,
+		modes = marketModes(cfg),
 		maxStack = M.MAX_STACK,
 	}
 	if view == "items" or view == "characters" then
@@ -833,7 +851,7 @@ local function marketResult(r, okText, extra)
 end
 
 local function modeById(id)
-	for _, m in ipairs(MARKET_MODES) do
+	for _, m in ipairs(marketModes(Gerivia.Market.config())) do
 		if m.id == id then
 			return m
 		end
@@ -851,7 +869,7 @@ function A.market(player, msg)
 			return false, M.errorText("not_active")
 		end
 		if l.currency == "brl" then
-			return false, "Anúncio em reais: compre pelo site."
+			return false, "Anúncio em reais: compre pelo site, com PIX."
 		end
 		-- o cliente manda o preço que mostrou: se mudou, não compra
 		if tonumber(msg.price) ~= l.price then
@@ -906,13 +924,24 @@ function A.market(player, msg)
 		return marketResult(M.withdraw(player, amount), M.fmt(amount) .. " gp sacados para o banco.")
 	elseif op == "sell_item" or op == "sell_character" then
 		local m = modeById(msg.mode)
-		local price = money(msg.price)
 		if not m then
 			return false, "Escolha o tipo de anúncio."
 		end
-		if not price then
-			return false, "Preço inválido. Exemplo: 150k"
+		local brl = m.currency == "brl"
+		local price
+		if brl then
+			price = type(msg.price) == "string" and #msg.price <= 20 and M.parseBrl(msg.price) or nil
+			if price and price > 10000000 then
+				price = nil
+			end
+		else
+			price = money(msg.price)
 		end
+		if not price then
+			return false, brl and "Preço inválido. Exemplo: 25,00" or "Preço inválido. Exemplo: 150k"
+		end
+		local priceText = brl and string.format("R$ %s,%02d", M.fmt(math.floor(price / 100)), price % 100) or (M.fmt(price) .. " gp")
+		local tail = m.mode == "auction" and " (lance inicial)" or (brl and "; o comprador paga por PIX no site" or "")
 		local seconds = m.days * 86400
 		if op == "sell_item" then
 			local id, tier, count = int(msg.id, 1, 2 ^ 31), int(msg.tier, 0, 10), int(msg.count, 1, M.MAX_STACK)
@@ -928,8 +957,8 @@ function A.market(player, msg)
 			if not found or count > found.count or (count > 1 and not ItemType(id):isStackable()) then
 				return false, "Esse item não está mais na mochila nessa quantidade."
 			end
-			local r, lid = M.listItem(player, id, tier, count, m.mode, price, seconds)
-			return marketResult(r, string.format("Anúncio #%d criado: %dx %s por %s gp%s.", lid or 0, count, found.name, M.fmt(price), m.mode == "auction" and " (lance inicial)" or ""))
+			local r, lid = M.listItem(player, id, tier, count, m.mode, price, seconds, m.currency)
+			return marketResult(r, string.format("Anúncio #%d criado: %dx %s por %s%s.", lid or 0, count, found.name, priceText, tail))
 		end
 		local pid = int(msg.id, 1, 2 ^ 31)
 		local char
@@ -941,8 +970,8 @@ function A.market(player, msg)
 		if not char then
 			return false, "Escolha outro personagem desta conta."
 		end
-		local r, lid = M.listCharacter(player, char.id, m.mode, price, seconds)
-		return marketResult(r, string.format("Anúncio #%d criado: %s por %s gp%s.", lid or 0, char.name, M.fmt(price), m.mode == "auction" and " (lance inicial)" or ""))
+		local r, lid = M.listCharacter(player, char.id, m.mode, price, seconds, m.currency)
+		return marketResult(r, string.format("Anúncio #%d criado: %s por %s%s.", lid or 0, char.name, priceText, tail))
 	end
 	return false, "Ação desconhecida."
 end

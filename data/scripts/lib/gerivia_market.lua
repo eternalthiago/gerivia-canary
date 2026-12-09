@@ -35,6 +35,12 @@ M.ERRORS = {
 	error = "Erro no mercado. Tente de novo.",
 	not_clean = "Esse item tem atributos especiais e não pode ir ao mercado.",
 	no_item = "Você não tem esse item (limpo) na mochila nessa quantidade.",
+	brl_fixed_only = "Em reais só existe preço fixo (o comprador paga por PIX).",
+	mp_required = "Para vender em reais, conecte sua conta Mercado Pago no site, na carteira do mercado.",
+	pix_required = "Anúncio em reais: compre pelo site, com PIX.",
+	reserved = "Alguém está pagando esse anúncio agora. Tente de novo em alguns minutos.",
+	seller_unavailable = "O vendedor não pode receber agora. Tente outro anúncio.",
+	price_changed = "Valor pago diferente do preço.",
 }
 
 function M.errorText(code)
@@ -78,6 +84,34 @@ function M.parseAmount(text)
 		return nil
 	end
 	return math.floor(n * mult + 0.5)
+end
+
+-- Reais: "25", "25,50", "25.50", "R$ 1.234,56" -> centavos
+function M.parseBrl(text)
+	if not text then
+		return nil
+	end
+	local s = text:lower():gsub("r%$", ""):gsub("%s", "")
+	local int, frac = s:match("^([%d%.]+),(%d%d?)$")
+	if not int then
+		int, frac = s:match("^(%d+)%.(%d%d)$")
+	end
+	if not int then
+		int, frac = s:match("^([%d%.]+)$"), "0"
+	end
+	if not int then
+		return nil
+	end
+	int = int:gsub("%.", "")
+	local n = tonumber(int)
+	if not n then
+		return nil
+	end
+	if #frac == 1 then
+		frac = frac .. "0"
+	end
+	local cents = n * 100 + tonumber(frac)
+	return cents > 0 and cents or nil
 end
 
 function M.formatLeft(seconds)
@@ -326,7 +360,8 @@ end
 
 -- Anunciar ----------------------------------------------------------------------------------
 
-function M.listItem(player, id, tier, count, mode, price, seconds)
+function M.listItem(player, id, tier, count, mode, price, seconds, currency)
+	currency = currency == "brl" and "brl" or "gold"
 	local it = ItemType(id)
 	if not M.takeItems(player, id, tier, count) then
 		return "no_item"
@@ -335,7 +370,7 @@ function M.listItem(player, id, tier, count, mode, price, seconds)
 	if tier > 0 then
 		title = title .. " (tier " .. tier .. ")"
 	end
-	local r, listingId = M.call("gerivia_market_list_item", player:getAccountId(), player:getGuid(), id, count, tier, title, "gold", mode, price, seconds, os.time())
+	local r, listingId = M.call("gerivia_market_list_item", player:getAccountId(), player:getGuid(), id, count, tier, title, currency, mode, price, seconds, os.time())
 	if r ~= "ok" then
 		-- Devolve o que saiu da mochila.
 		local backpack = player:getSlotItem(CONST_SLOT_BACKPACK)
@@ -361,8 +396,9 @@ function M.listItem(player, id, tier, count, mode, price, seconds)
 	return r, listingId
 end
 
-function M.listCharacter(player, playerId, mode, price, seconds)
-	return M.call("gerivia_market_list_character", player:getAccountId(), playerId, "gold", mode, price, seconds, os.time())
+function M.listCharacter(player, playerId, mode, price, seconds, currency)
+	currency = currency == "brl" and "brl" or "gold"
+	return M.call("gerivia_market_list_character", player:getAccountId(), playerId, currency, mode, price, seconds, os.time())
 end
 
 function M.buy(player, listingId)

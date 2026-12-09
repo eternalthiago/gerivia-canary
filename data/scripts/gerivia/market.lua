@@ -16,6 +16,9 @@ local MODES = {
 	{ label = "Leilão de 1 dia", mode = "auction", days = 1 },
 	{ label = "Leilão de 3 dias", mode = "auction", days = 3 },
 	{ label = "Leilão de 7 dias", mode = "auction", days = 7 },
+	-- Em reais: só VIP com Mercado Pago conectado no site; o comprador paga por PIX no site.
+	{ label = "Em reais (PIX), preço fixo por 7 dias", mode = "fixed", days = 7, currency = "brl" },
+	{ label = "Em reais (PIX), preço fixo por 30 dias", mode = "fixed", days = 30, currency = "brl" },
 }
 local QUANTITIES = { 1, 5, 10, 25, 50, 100 }
 local WALLET_STEPS = { 10000, 100000, 1000000 }
@@ -148,7 +151,8 @@ function Menu.marketListing(player, listingId)
 	lines[#lines + 1] = "Sua carteira: " .. M.fmt(gold) .. " gp"
 
 	if l.currency == "brl" then
-		lines[#lines + 1] = "Anúncio em reais: compre pelo site."
+		lines[#lines + 1] = "Preço: " .. M.money(l.price, "brl")
+		lines[#lines + 1] = "Anúncio em reais: compre pelo site, com PIX (gerivia.com > Mercado)."
 		return window(player, "Anúncio #" .. l.id, table.concat(lines, "\n"), {}, { { "Voltar", Menu.market } })
 	end
 
@@ -266,21 +270,32 @@ function Menu.marketSellQuantity(player, g)
 end
 
 function Menu.marketSellMode(player, sale)
-	local choices = {}
-	for i, m in ipairs(MODES) do
-		choices[i] = m.label
-	end
 	local cfg = M.config()
-	window(player, "Tipo de anúncio", string.format("Como vender %s?\nTaxa de %d%% descontada na venda.", sale.kind == "item" and (sale.count .. "x " .. sale.name) or sale.name, math.floor((cfg.fee_gold_bp or 0) / 100)), choices, {
+	local modes, choices = {}, {}
+	for _, m in ipairs(MODES) do
+		if m.currency ~= "brl" or (cfg.brl_enabled or 0) == 1 then
+			modes[#modes + 1] = m
+			choices[#choices + 1] = m.label
+		end
+	end
+	local feeText = string.format("Taxa de %d%% em gold", math.floor((cfg.fee_gold_bp or 0) / 100))
+	if (cfg.brl_enabled or 0) == 1 then
+		feeText = feeText .. string.format(" e %d%% em reais (o valor em reais cai na sua conta Mercado Pago na hora da venda)", math.floor((cfg.fee_brl_bp or 0) / 100))
+	end
+	window(player, "Tipo de anúncio", string.format("Como vender %s?\n%s.", sale.kind == "item" and (sale.count .. "x " .. sale.name) or sale.name, feeText), choices, {
 		{
 			"Escolher",
 			function(p, idx)
-				local m = MODES[idx or 0]
+				local m = modes[idx or 0]
 				if not m then
 					return
 				end
-				sale.mode, sale.days, sale.expires = m.mode, m.days, os.time() + 300
+				sale.mode, sale.days, sale.currency, sale.expires = m.mode, m.days, m.currency or "gold", os.time() + 300
 				M.pending[p:getGuid()] = sale
+				if sale.currency == "brl" then
+					msg(p, "diga !preco <valor> com o preço em reais (ex.: !preco 25,00). Vale por 5 minutos.")
+					return
+				end
 				local what = m.mode == "auction" and "o lance inicial" or "o preço"
 				msg(p, string.format("diga !preco <valor> com %s em gold (ex.: !preco 150k). Vale por 5 minutos.", what))
 			end,
@@ -426,20 +441,26 @@ talk("!preco", function(player, param)
 		msg(player, "escolha antes o que vender: !mercado -> Vender.")
 		return
 	end
-	local price = M.parseAmount(param)
+	local brl = sale.currency == "brl"
+	local price
+	if brl then
+		price = M.parseBrl(param)
+	else
+		price = M.parseAmount(param)
+	end
 	if not price then
-		msg(player, "valor inválido. Exemplo: !preco 150k")
+		msg(player, brl and "valor inválido. Exemplo: !preco 25,00" or "valor inválido. Exemplo: !preco 150k")
 		return
 	end
 	M.pending[player:getGuid()] = nil
 	local seconds = sale.days * 86400
 	local r, id
 	if sale.kind == "item" then
-		r, id = M.listItem(player, sale.id, sale.tier, sale.count, sale.mode, price, seconds)
+		r, id = M.listItem(player, sale.id, sale.tier, sale.count, sale.mode, price, seconds, sale.currency)
 	else
-		r, id = M.listCharacter(player, sale.playerId, sale.mode, price, seconds)
+		r, id = M.listCharacter(player, sale.playerId, sale.mode, price, seconds, sale.currency)
 	end
-	result(player, r, string.format("anúncio #%d criado: %s por %s gp%s.", id or 0, sale.kind == "item" and (sale.count .. "x " .. sale.name) or sale.name, M.fmt(price), sale.mode == "auction" and " (lance inicial)" or ""))
+	result(player, r, string.format("anúncio #%d criado: %s por %s%s.", id or 0, sale.kind == "item" and (sale.count .. "x " .. sale.name) or sale.name, M.money(price, brl and "brl" or "gold"), sale.mode == "auction" and " (lance inicial)" or (brl and "; o comprador paga por PIX no site" or "")))
 end)
 
 talk("!lance", function(player, param)

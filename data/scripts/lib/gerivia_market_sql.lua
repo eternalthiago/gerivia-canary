@@ -167,6 +167,26 @@ CREATE TABLE IF NOT EXISTS `gerivia_market_transfers` (
     CONSTRAINT `gerivia_market_transfers_listing` UNIQUE (`listing_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]]
 
+-- Mercado em reais por PIX com split (08/12): o comprador paga o anúncio direto e o Mercado Pago
+-- divide na hora (vendedor recebe na conta MP dele, a taxa do mercado fica com o Gerivia).
+-- Vendedor em reais precisa ter conectado o Mercado Pago no site; o site grava aqui (o token fica
+-- só no banco do site). Enquanto alguém paga o PIX, o anúncio fica reservado para essa pessoa.
+T[#T + 1] = [[
+CREATE TABLE IF NOT EXISTS `gerivia_market_sellers` (
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `mp_user_id` bigint(20) UNSIGNED NOT NULL,
+    `connected_at` int(11) UNSIGNED NOT NULL,
+    CONSTRAINT `gerivia_market_sellers_pk` PRIMARY KEY (`account_id`),
+    CONSTRAINT `gerivia_market_sellers_accounts_fk` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]]
+
+T[#T + 1] = [[
+ALTER TABLE `gerivia_market_listings`
+    ADD COLUMN IF NOT EXISTS `reserved_by` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS `reserved_player` int(11) NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS `reserved_until` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS `paid_ref` varchar(40) NOT NULL DEFAULT '']]
+
 -- Quem está online agora (gravado no login e apagado no logout pelo jogo). A tabela
 -- `players_online` do Canary só é atualizada a cada 10 minutos.
 T[#T + 1] = [[
@@ -303,7 +323,7 @@ END]],
 P[#P + 1] = {
 	"gerivia_market_settle",
 	[[
-CREATE PROCEDURE `gerivia_market_settle`(IN p_listing INT UNSIGNED, IN p_buyer_account INT UNSIGNED, IN p_buyer_player INT, IN p_price BIGINT UNSIGNED, IN p_now INT UNSIGNED)
+CREATE PROCEDURE `gerivia_market_settle`(IN p_listing INT UNSIGNED, IN p_buyer_account INT UNSIGNED, IN p_buyer_player INT, IN p_price BIGINT UNSIGNED, IN p_now INT UNSIGNED, IN p_credit TINYINT)
 BEGIN
     DECLARE v_kind VARCHAR(16);
     DECLARE v_currency VARCHAR(4);
@@ -320,7 +340,8 @@ BEGIN
     IF v_currency = 'brl' THEN
         SET v_fee = GREATEST(v_fee, LEAST(p_price, gerivia_market_cfg('min_fee_brl')));
     END IF;
-    IF p_price > v_fee THEN
+    -- p_credit = 0: pago por PIX com split, o vendedor já recebeu no Mercado Pago.
+    IF p_credit = 1 AND p_price > v_fee THEN
         CALL gerivia_wallet_credit(v_seller, v_currency, p_price - v_fee, 'venda', p_listing, p_now);
     END IF;
     UPDATE `gerivia_market_listings`
@@ -354,6 +375,10 @@ BEGIN
         SET p_reason = 'trial_restricted';
     ELSEIF p_currency = 'brl' AND gerivia_market_is_vip(p_account, p_now) = 0 THEN
         SET p_reason = 'vip_required';
+    ELSEIF p_currency = 'brl' AND p_mode <> 'fixed' THEN
+        SET p_reason = 'brl_fixed_only';
+    ELSEIF p_currency = 'brl' AND NOT EXISTS (SELECT 1 FROM `gerivia_market_sellers` WHERE `account_id` = p_account) THEN
+        SET p_reason = 'mp_required';
     ELSEIF p_price < gerivia_market_cfg(IF(p_currency = 'brl', 'min_price_brl', 'min_price_gold')) THEN
         SET p_reason = 'price_too_low';
     ELSEIF v_active >= gerivia_market_cfg('max_active_per_account') THEN
@@ -499,8 +524,8 @@ proc: BEGIN
         CALL gerivia_market_fail(p_token, 'trial_restricted', p_now);
         LEAVE proc;
     END IF;
-    IF v_currency = 'brl' AND gerivia_market_cfg('brl_enabled') = 0 THEN
-        CALL gerivia_market_fail(p_token, 'brl_disabled', p_now);
+    IF v_currency = 'brl' THEN
+        CALL gerivia_market_fail(p_token, 'pix_required', p_now);
         LEAVE proc;
     END IF;
     IF v_kind = 'item' THEN
@@ -517,7 +542,145 @@ proc: BEGIN
         CALL gerivia_market_fail(p_token, 'no_funds', p_now);
         LEAVE proc;
     END IF;
-    CALL gerivia_market_settle(p_listing, p_account, p_player, v_price, p_now);
+    CALL gerivia_market_settle(p_listing, p_account, p_player, v_price, p_now, 1);
+    CALL gerivia_market_ok(p_token, p_listing, v_price, p_now);
+END]],
+}
+
+-- PIX direto (08/12): reserva o anúncio em reais para quem vai pagar. Enquanto a reserva vale,
+-- ninguém mais paga, o vendedor não cancela e o anúncio não expira. Repetir pela mesma conta
+-- renova a reserva. amount = preço. p_player = personagem que recebe o item.
+P[#P + 1] = {
+	"gerivia_market_reserve",
+	[[
+CREATE PROCEDURE `gerivia_market_reserve`(IN p_token VARCHAR(40), IN p_listing INT UNSIGNED, IN p_account INT UNSIGNED, IN p_player INT, IN p_until INT UNSIGNED, IN p_now INT UNSIGNED)
+proc: BEGIN
+    DECLARE v_found TINYINT DEFAULT 1;
+    DECLARE v_status VARCHAR(16);
+    DECLARE v_kind VARCHAR(16);
+    DECLARE v_mode VARCHAR(8);
+    DECLARE v_currency VARCHAR(4);
+    DECLARE v_seller INT UNSIGNED;
+    DECLARE v_price BIGINT UNSIGNED;
+    DECLARE v_ends INT UNSIGNED;
+    DECLARE v_by INT UNSIGNED;
+    DECLARE v_until INT UNSIGNED;
+    DECLARE v_owner INT UNSIGNED DEFAULT 0;
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_found = 0;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION CALL gerivia_market_fail(p_token, 'error', p_now);
+    START TRANSACTION;
+    SELECT `status`, `kind`, `mode`, `currency`, `seller_account_id`, `price`, `ends_at`, `reserved_by`, `reserved_until`
+        INTO v_status, v_kind, v_mode, v_currency, v_seller, v_price, v_ends, v_by, v_until
+        FROM `gerivia_market_listings` WHERE `id` = p_listing FOR UPDATE;
+    IF v_found = 0 THEN
+        CALL gerivia_market_fail(p_token, 'not_found', p_now);
+        LEAVE proc;
+    END IF;
+    IF v_status <> 'active' OR (v_ends <= p_now AND NOT (v_by = p_account AND v_until > p_now)) THEN
+        CALL gerivia_market_fail(p_token, 'not_active', p_now);
+        LEAVE proc;
+    END IF;
+    IF v_currency <> 'brl' OR v_mode <> 'fixed' THEN
+        CALL gerivia_market_fail(p_token, 'invalid', p_now);
+        LEAVE proc;
+    END IF;
+    IF v_seller = p_account THEN
+        CALL gerivia_market_fail(p_token, 'own_listing', p_now);
+        LEAVE proc;
+    END IF;
+    IF gerivia_market_cfg('brl_enabled') = 0 THEN
+        CALL gerivia_market_fail(p_token, 'brl_disabled', p_now);
+        LEAVE proc;
+    END IF;
+    IF gerivia_market_trial_until(p_account) > p_now OR gerivia_market_trial_until(v_seller) > p_now THEN
+        CALL gerivia_market_fail(p_token, 'trial_restricted', p_now);
+        LEAVE proc;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM `gerivia_market_sellers` WHERE `account_id` = v_seller) THEN
+        CALL gerivia_market_fail(p_token, 'seller_unavailable', p_now);
+        LEAVE proc;
+    END IF;
+    IF v_until > p_now AND v_by <> p_account THEN
+        CALL gerivia_market_fail(p_token, 'reserved', p_now);
+        LEAVE proc;
+    END IF;
+    IF v_kind = 'item' THEN
+        SELECT `account_id` INTO v_owner FROM `players` WHERE `id` = p_player;
+        IF v_found = 0 OR v_owner <> p_account THEN
+            CALL gerivia_market_fail(p_token, 'invalid', p_now);
+            LEAVE proc;
+        END IF;
+    ELSE
+        SET p_player = 0;
+    END IF;
+    UPDATE `gerivia_market_listings` SET `reserved_by` = p_account, `reserved_player` = p_player, `reserved_until` = p_until
+        WHERE `id` = p_listing;
+    CALL gerivia_market_ok(p_token, p_listing, v_price, p_now);
+END]],
+}
+
+-- PIX direto: pagamento aprovado. Conclui a venda sem passar pela carteira (o vendedor já recebeu
+-- pelo split do Mercado Pago). p_ref = referência do pagamento: repetir com a mesma devolve 'ok'.
+-- Falha (anúncio vendido/anulado, valor menor que o preço) => o site estorna o PIX.
+P[#P + 1] = {
+	"gerivia_market_buy_paid",
+	[[
+CREATE PROCEDURE `gerivia_market_buy_paid`(IN p_token VARCHAR(40), IN p_listing INT UNSIGNED, IN p_account INT UNSIGNED, IN p_player INT, IN p_paid BIGINT UNSIGNED, IN p_ref VARCHAR(40), IN p_now INT UNSIGNED)
+proc: BEGIN
+    DECLARE v_found TINYINT DEFAULT 1;
+    DECLARE v_status VARCHAR(16);
+    DECLARE v_kind VARCHAR(16);
+    DECLARE v_mode VARCHAR(8);
+    DECLARE v_currency VARCHAR(4);
+    DECLARE v_seller INT UNSIGNED;
+    DECLARE v_price BIGINT UNSIGNED;
+    DECLARE v_by INT UNSIGNED;
+    DECLARE v_until INT UNSIGNED;
+    DECLARE v_paid_ref VARCHAR(40);
+    DECLARE v_buyer INT UNSIGNED;
+    DECLARE v_owner INT UNSIGNED DEFAULT 0;
+    DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_found = 0;
+    DECLARE EXIT HANDLER FOR SQLEXCEPTION CALL gerivia_market_fail(p_token, 'error', p_now);
+    START TRANSACTION;
+    SELECT `status`, `kind`, `mode`, `currency`, `seller_account_id`, `price`, `reserved_by`, `reserved_until`, `paid_ref`, `buyer_account_id`
+        INTO v_status, v_kind, v_mode, v_currency, v_seller, v_price, v_by, v_until, v_paid_ref, v_buyer
+        FROM `gerivia_market_listings` WHERE `id` = p_listing FOR UPDATE;
+    IF v_found = 0 THEN
+        CALL gerivia_market_fail(p_token, 'not_found', p_now);
+        LEAVE proc;
+    END IF;
+    IF v_status = 'sold' AND v_paid_ref = p_ref AND p_ref <> '' AND v_buyer = p_account THEN
+        CALL gerivia_market_ok(p_token, p_listing, v_price, p_now);
+        LEAVE proc;
+    END IF;
+    IF v_status <> 'active' THEN
+        CALL gerivia_market_fail(p_token, 'not_active', p_now);
+        LEAVE proc;
+    END IF;
+    IF v_currency <> 'brl' OR v_mode <> 'fixed' OR p_ref = '' OR v_seller = p_account THEN
+        CALL gerivia_market_fail(p_token, 'invalid', p_now);
+        LEAVE proc;
+    END IF;
+    -- reservado para outra pessoa que ainda pode pagar: não passa na frente
+    IF v_until > p_now AND v_by <> p_account THEN
+        CALL gerivia_market_fail(p_token, 'reserved', p_now);
+        LEAVE proc;
+    END IF;
+    IF p_paid < v_price THEN
+        CALL gerivia_market_fail(p_token, 'price_changed', p_now);
+        LEAVE proc;
+    END IF;
+    IF v_kind = 'item' THEN
+        SELECT `account_id` INTO v_owner FROM `players` WHERE `id` = p_player;
+        IF v_found = 0 OR v_owner <> p_account THEN
+            CALL gerivia_market_fail(p_token, 'invalid', p_now);
+            LEAVE proc;
+        END IF;
+    ELSE
+        SET p_player = 0;
+    END IF;
+    UPDATE `gerivia_market_listings` SET `paid_ref` = p_ref, `reserved_until` = 0 WHERE `id` = p_listing;
+    CALL gerivia_market_settle(p_listing, p_account, p_player, v_price, p_now, 0);
     CALL gerivia_market_ok(p_token, p_listing, v_price, p_now);
 END]],
 }
@@ -571,8 +734,8 @@ proc: BEGIN
         CALL gerivia_market_fail(p_token, 'trial_restricted', p_now);
         LEAVE proc;
     END IF;
-    IF v_currency = 'brl' AND gerivia_market_cfg('brl_enabled') = 0 THEN
-        CALL gerivia_market_fail(p_token, 'brl_disabled', p_now);
+    IF v_currency = 'brl' THEN
+        CALL gerivia_market_fail(p_token, 'pix_required', p_now);
         LEAVE proc;
     END IF;
     IF v_bid = 0 THEN
@@ -640,13 +803,14 @@ P[#P + 1] = {
 CREATE PROCEDURE `gerivia_market_cancel`(IN p_token VARCHAR(40), IN p_listing INT UNSIGNED, IN p_account INT UNSIGNED, IN p_now INT UNSIGNED)
 proc: BEGIN
     DECLARE v_found TINYINT DEFAULT 1;
+    DECLARE v_reserved INT UNSIGNED DEFAULT 0;
     DECLARE v_status VARCHAR(16);
     DECLARE v_seller INT UNSIGNED;
     DECLARE v_bid BIGINT UNSIGNED;
     DECLARE CONTINUE HANDLER FOR NOT FOUND SET v_found = 0;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION CALL gerivia_market_fail(p_token, 'error', p_now);
     START TRANSACTION;
-    SELECT `status`, `seller_account_id`, `bid` INTO v_status, v_seller, v_bid
+    SELECT `status`, `seller_account_id`, `bid`, `reserved_until` INTO v_status, v_seller, v_bid, v_reserved
         FROM `gerivia_market_listings` WHERE `id` = p_listing FOR UPDATE;
     IF v_found = 0 OR v_seller <> p_account THEN
         CALL gerivia_market_fail(p_token, 'not_found', p_now);
@@ -658,6 +822,10 @@ proc: BEGIN
     END IF;
     IF v_bid > 0 THEN
         CALL gerivia_market_fail(p_token, 'has_bids', p_now);
+        LEAVE proc;
+    END IF;
+    IF v_reserved > p_now THEN
+        CALL gerivia_market_fail(p_token, 'reserved', p_now);
         LEAVE proc;
     END IF;
     CALL gerivia_market_close_unsold(p_listing, 'cancelled', p_now);
@@ -712,14 +880,14 @@ BEGIN
         SET v_found = 1;
         START TRANSACTION;
         SELECT `id`, `bid`, `bidder_account_id`, `bidder_player_id` INTO v_id, v_bid, v_bidder, v_bidder_player
-            FROM `gerivia_market_listings` WHERE `status` = 'active' AND `ends_at` <= p_now
+            FROM `gerivia_market_listings` WHERE `status` = 'active' AND `ends_at` <= p_now AND `reserved_until` <= p_now
             ORDER BY `ends_at` LIMIT 1 FOR UPDATE SKIP LOCKED;
         IF v_found = 0 THEN
             COMMIT;
             LEAVE loop_expired;
         END IF;
         IF v_bid > 0 THEN
-            CALL gerivia_market_settle(v_id, v_bidder, v_bidder_player, v_bid, p_now);
+            CALL gerivia_market_settle(v_id, v_bidder, v_bidder_player, v_bid, p_now, 1);
         ELSE
             CALL gerivia_market_close_unsold(v_id, 'expired', p_now);
         END IF;
