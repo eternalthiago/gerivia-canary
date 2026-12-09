@@ -18,6 +18,8 @@ Gerivia.BotConfig = {
 	targetRangeY = 5,
 	maxWaypoints = 30,
 	maxAttackSpells = 3,
+	-- runas que as regras de cura (healRules, kind "rune") usam no próprio personagem (09/12)
+	healRunes = { "ultimate healing rune", "intense healing rune" },
 	-- Depois de um reinício do servidor, o bot de quem estava caçando religa sozinho quando o
 	-- personagem entra de novo (dentro deste prazo, em minutos; 0 desliga). VIP volta para a hunt privada.
 	resumeAfterRestartMinutes = 120,

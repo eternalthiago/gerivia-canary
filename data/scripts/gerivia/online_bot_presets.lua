@@ -739,7 +739,7 @@ local function usedSupplies(s, player)
 	local rules = Bot.parseHealRules(s.healRules)
 	if #rules > 0 then
 		for _, r in ipairs(rules) do
-			if r.enabled and (r.kind == "health" or r.kind == "mana") then
+			if r.enabled and (r.kind == "health" or r.kind == "mana" or r.kind == "rune") then
 				add(r.name)
 			end
 		end

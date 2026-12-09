@@ -279,6 +279,9 @@ local function itemIds()
 	for _, name in ipairs((cfg().war or {}).paralyzeRunes or {}) do
 		add(name)
 	end
+	for _, name in ipairs(cfg().healRunes or {}) do
+		add(name)
+	end
 	for _, f in ipairs((cfg().eat or {}).foods or {}) do
 		out[f.name] = f.id
 	end
@@ -301,9 +304,10 @@ local function options(player)
 		healSpells = knownSpells(player, 2),
 		maxAttackSpells = cfg().maxAttackSpells,
 		attackRunes = cfg().attackRunes,
+		healRunes = cfg().healRunes or {}, -- runas das regras de cura (kind "rune")
         supplyStatus = (function()
             local out={}
-            for _,names in ipairs({sortedKeys(cfg().healthPotions),sortedKeys(cfg().manaPotions),cfg().attackRunes or {}}) do
+            for _,names in ipairs({sortedKeys(cfg().healthPotions),sortedKeys(cfg().manaPotions),cfg().attackRunes or {},cfg().healRunes or {}}) do
                 for _,name in ipairs(names) do out[name]={count=Bot.supplyCount(player,name) or 0,problem=Bot.supplyProblem(player,name)} end
             end
             return out

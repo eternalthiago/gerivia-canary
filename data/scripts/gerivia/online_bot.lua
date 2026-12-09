@@ -454,6 +454,48 @@ function Bot.parseHealRules(encoded)
     return out
 end
 
+-- Runa de cura nas regras (09/12, Thiago: "ou runa"): UH/IH no próprio personagem.
+function Bot.isHealRune(name)
+	for _, r in ipairs(cfg().healRunes or {}) do
+		if r == name then
+			return true
+		end
+	end
+	return false
+end
+
+local healRuneIds = {}
+function Bot.useHealRune(player, state, name)
+	if nowMs() < (state.nextHealSpell or 0) or not player.useRuneOnCreature then
+		return false
+	end
+	local id = healRuneIds[name]
+	if not id then
+		local itemType = ItemType(name)
+		id = itemType and itemType:getId() or 0
+		healRuneIds[name] = id
+	end
+	if id == 0 or player:getItemCount(id) < 1 then
+		return false
+	end
+	local problem = Bot.supplyProblem and Bot.supplyProblem(player, name)
+	if problem then
+		Bot.alert(player, "rune-rule", problem, state)
+		return false
+	end
+	-- a runa de cura usa a recarga do grupo de cura (como exura)
+	if CONDITION_SPELLGROUPCOOLDOWN and player.hasCondition and player:hasCondition(CONDITION_SPELLGROUPCOOLDOWN, 2) then
+		return false
+	end
+	state.nextHealSpell = nowMs() + cfg().spellAttemptMs
+	if player:useRuneOnCreature(id, player) then
+		state.runesUsed = (state.runesUsed or 0) + 1
+		state.supplyCost = (state.supplyCost or 0) + (Bot.supplyPrice and Bot.supplyPrice(name) or 0)
+		return true
+	end
+	return false
+end
+
 function Bot.validateHealRules(rules)
     if type(rules) ~= 'table' or #rules > 8 then return nil end
     local out = {}
@@ -465,7 +507,8 @@ function Bot.validateHealRules(rules)
         local kind, name = rule.kind, rule.name:lower()
         if not ((kind=='spell' and Bot.configurableSpell(name,2))
             or (kind=='health' and cfg().healthPotions[name])
-            or (kind=='mana' and cfg().manaPotions[name])) then return nil end
+            or (kind=='mana' and cfg().manaPotions[name])
+            or (kind=='rune' and Bot.isHealRune(name))) then return nil end
         out[i] = string.format('%s=%s:%d:%d',kind,name,rule.pct,rule.enabled and 1 or 0)
     end
     for k in pairs(rules) do if type(k)~='number' or k%1~=0 or k<1 or k>#rules then return nil end end
@@ -768,6 +811,8 @@ local function heal(player, state, s)
                             return
                         end
                     end
+                elseif rule.kind == 'rune' then
+                    if Bot.useHealRune(player, state, rule.name) then return end
                 elseif not Bot.potionProblem(player,rule.name) and usePotion(player,state,rule.name,mana) then return end
             end
         end
