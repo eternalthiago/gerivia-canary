@@ -147,7 +147,7 @@ Testes: `python3 gerivia/tests/cosmetics_catalog_test.py` e `luajit gerivia/test
 
 ## Equipamentos permanentes (preparação)
 
-Catálogo: `gerivia/catalog/equipment.json`, 24 IDs nativos 60000–60023.
+Catálogo: `gerivia/catalog/equipment.json`, 32 IDs nativos 60000–60031 (60024–60031: elmos e calças).
 Preços aprovados em centavos; ofertas permanecem desativadas até liberação.
 Geração: `python3 gerivia/tools/register_equipment.py --client ../client-interface-fixes`
 e `python3 gerivia/tools/equipment_catalog.py --site ../site-market-vip`.

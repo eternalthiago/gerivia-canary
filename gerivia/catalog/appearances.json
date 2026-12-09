@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "sourceCatalogSha256": "7e446c93916b351a4e0ea8cdc051121c0b377c368e6f04f0a41e1dc155ede90c",
-  "appearanceSha256": "4448877f7e439afe3dcfc0f7bbe89ac5ba458d8bbcf5246b0e02e19a75fab1be",
+  "sourceCatalogSha256": "de4af29d49124ea36209a3d24b815e4354dea0a34445d7ed48a7f8d128753cc4",
+  "appearanceSha256": "f65ee8c3e6d6236482c1eb2b94fdaebce0e5a6c743d21f1fab396e5e62b91108",
   "variants": [
     {
       "id": 60000,
@@ -146,6 +146,54 @@
       "sourceId": 50275,
       "name": "Oyoroi Gerivia",
       "data": "CPfUAxIeCAIQAhoYCAEQARgBIAEomaMOQABKCAgAEAEYICAfGiSQAQGSAgIIBKICDggBEPfUAxj31AMoBTBkggMCCATwAwX4A0siDk95b3JvaSBHZXJpdmlhKipHZXJpdmlhIGVxdWlwbWVudC4gUGVybWFuZW50IGFuZCB0cmFkYWJsZS4="
+    },
+    {
+      "id": 60024,
+      "sourceId": 3385,
+      "name": "Elmo do Guardiao VIP",
+      "data": "CPjUAxIeCAIQAhoYCAEQARgBIAEo+f4LQABKCAgEEAIYFyAbGieQAQGSAgIIAaICEggHEPjUAxj41AMoASgCKAUwMoIDAggC4gMCCAIiFEVsbW8gZG8gR3VhcmRpYW8gVklQKipHZXJpdmlhIGVxdWlwbWVudC4gUGVybWFuZW50IGFuZCB0cmFkYWJsZS4="
+    },
+    {
+      "id": 60025,
+      "sourceId": 3385,
+      "name": "Elmo do Guardiao Gerivia",
+      "data": "CPnUAxIeCAIQAhoYCAEQARgBIAEo+f4LQABKCAgEEAIYFyAbGieQAQGSAgIIAaICEggHEPnUAxj51AMoASgCKAUwZIIDAggC4gMCCAIiGEVsbW8gZG8gR3VhcmRpYW8gR2VyaXZpYSoqR2VyaXZpYSBlcXVpcG1lbnQuIFBlcm1hbmVudCBhbmQgdHJhZGFibGUu"
+    },
+    {
+      "id": 60026,
+      "sourceId": 3382,
+      "name": "Calca do Guardiao VIP",
+      "data": "CPrUAxIeCAIQAhoYCAEQARgBIAEo9v4LQABKCAgCEAAYHCAgGiiQAQGSAgIIB6ICEggIEPrUAxj61AMoASgCKAUwMoIDAggC8AMB8AMCIhVDYWxjYSBkbyBHdWFyZGlhbyBWSVAqKkdlcml2aWEgZXF1aXBtZW50LiBQZXJtYW5lbnQgYW5kIHRyYWRhYmxlLg=="
+    },
+    {
+      "id": 60027,
+      "sourceId": 3382,
+      "name": "Calca do Guardiao Gerivia",
+      "data": "CPvUAxIeCAIQAhoYCAEQARgBIAEo9v4LQABKCAgCEAAYHCAgGiiQAQGSAgIIB6ICEggIEPvUAxj71AMoASgCKAUwZIIDAggC8AMB8AMCIhlDYWxjYSBkbyBHdWFyZGlhbyBHZXJpdmlhKipHZXJpdmlhIGVxdWlwbWVudC4gUGVybWFuZW50IGFuZCB0cmFkYWJsZS4="
+    },
+    {
+      "id": 60028,
+      "sourceId": 7992,
+      "name": "Chapeu Arcano VIP",
+      "data": "CPzUAxIeCAIQAhoYCAEQARgBIAEotaQMQABKCAgEEAgYFCARGiuQAQGSAgIIAaICEAgHEPzUAxj81AMoAygEMDKCAwIIAeIDAggC8AME8AMDIhFDaGFwZXUgQXJjYW5vIFZJUCoqR2VyaXZpYSBlcXVpcG1lbnQuIFBlcm1hbmVudCBhbmQgdHJhZGFibGUu"
+    },
+    {
+      "id": 60029,
+      "sourceId": 7992,
+      "name": "Chapeu Arcano Gerivia",
+      "data": "CP3UAxIeCAIQAhoYCAEQARgBIAEotaQMQABKCAgEEAgYFCARGiuQAQGSAgIIAaICEAgHEP3UAxj91AMoAygEMGSCAwIIAeIDAggC8AME8AMDIhVDaGFwZXUgQXJjYW5vIEdlcml2aWEqKkdlcml2aWEgZXF1aXBtZW50LiBQZXJtYW5lbnQgYW5kIHRyYWRhYmxlLg=="
+    },
+    {
+      "id": 60030,
+      "sourceId": 645,
+      "name": "Saia Arcana VIP",
+      "data": "CP7UAxIeCAIQAhoYCAEQARgBIAEonugLQABKCAgEEAIYFyAbGiCQAQGSAgIIB6ICEAgIEP7UAxj+1AMoAygEMDKCAwIIAiIPU2FpYSBBcmNhbmEgVklQKipHZXJpdmlhIGVxdWlwbWVudC4gUGVybWFuZW50IGFuZCB0cmFkYWJsZS4="
+    },
+    {
+      "id": 60031,
+      "sourceId": 645,
+      "name": "Saia Arcana Gerivia",
+      "data": "CP/UAxIeCAIQAhoYCAEQARgBIAEonugLQABKCAgEEAIYFyAbGiCQAQGSAgIIB6ICEAgIEP/UAxj/1AMoAygEMGSCAwIIAiITU2FpYSBBcmNhbmEgR2VyaXZpYSoqR2VyaXZpYSBlcXVpcG1lbnQuIFBlcm1hbmVudCBhbmQgdHJhZGFibGUu"
     }
   ]
 }

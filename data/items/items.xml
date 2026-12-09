@@ -85812,5 +85812,137 @@ Granted by TibiaGoals.com"/>
 		</attribute>
 		<attribute key="showAttributes" value="1" />
 	</item>
+	<item id="60024" article="a" name="Elmo do Guardiao VIP">
+		<attribute key="primarytype" value="helmets" />
+		<attribute key="armor" value="8" />
+		<attribute key="weight" value="2950" />
+		<attribute key="imbuementslot" value="2">
+			<attribute key="mana leech" value="3" />
+			<attribute key="skillboost axe" value="3" />
+			<attribute key="skillboost sword" value="3" />
+			<attribute key="skillboost club" value="3" />
+			<attribute key="skillboost shielding" value="3" />
+			<attribute key="skillboost distance" value="3" />
+		</attribute>
+		<attribute key="script" value="moveevent">
+			<attribute key="slot" value="head" />
+			<attribute key="level" value="50" />
+			<attribute key="unproperly" value="false" />
+			<attribute key="vocation" value="Knight;true, Paladin;true, Monk;true, Elite Knight, Royal Paladin, Exalted Monk" />
+		</attribute>
+		<attribute key="description" value="Permanent Gerivia equipment. Can be traded and sold." />
+		<attribute key="showAttributes" value="1" />
+	</item>
+	<item id="60025" article="a" name="Elmo do Guardiao Gerivia">
+		<attribute key="primarytype" value="helmets" />
+		<attribute key="armor" value="10" />
+		<attribute key="weight" value="2950" />
+		<attribute key="imbuementslot" value="2">
+			<attribute key="mana leech" value="3" />
+			<attribute key="skillboost axe" value="3" />
+			<attribute key="skillboost sword" value="3" />
+			<attribute key="skillboost club" value="3" />
+			<attribute key="skillboost shielding" value="3" />
+			<attribute key="skillboost distance" value="3" />
+		</attribute>
+		<attribute key="script" value="moveevent">
+			<attribute key="slot" value="head" />
+			<attribute key="level" value="100" />
+			<attribute key="unproperly" value="false" />
+			<attribute key="vocation" value="Knight;true, Paladin;true, Monk;true, Elite Knight, Royal Paladin, Exalted Monk" />
+		</attribute>
+		<attribute key="description" value="Permanent Gerivia equipment. Can be traded and sold." />
+		<attribute key="showAttributes" value="1" />
+	</item>
+	<item id="60026" name="Calca do Guardiao VIP">
+		<attribute key="primarytype" value="legs" />
+		<attribute key="armor" value="9" />
+		<attribute key="weight" value="6500" />
+		<attribute key="script" value="moveevent">
+			<attribute key="slot" value="legs" />
+			<attribute key="vocation" value="Knight;true, Paladin;true, Monk;true, Elite Knight, Royal Paladin, Exalted Monk" />
+			<attribute key="level" value="50" />
+			<attribute key="unproperly" value="false" />
+		</attribute>
+		<attribute key="description" value="Permanent Gerivia equipment. Can be traded and sold." />
+		<attribute key="showAttributes" value="1" />
+	</item>
+	<item id="60027" name="Calca do Guardiao Gerivia">
+		<attribute key="primarytype" value="legs" />
+		<attribute key="armor" value="11" />
+		<attribute key="weight" value="6500" />
+		<attribute key="script" value="moveevent">
+			<attribute key="slot" value="legs" />
+			<attribute key="vocation" value="Knight;true, Paladin;true, Monk;true, Elite Knight, Royal Paladin, Exalted Monk" />
+			<attribute key="level" value="100" />
+			<attribute key="unproperly" value="false" />
+		</attribute>
+		<attribute key="description" value="Permanent Gerivia equipment. Can be traded and sold." />
+		<attribute key="showAttributes" value="1" />
+	</item>
+	<item id="60028" article="a" name="Chapeu Arcano VIP">
+		<attribute key="primarytype" value="helmets" />
+		<attribute key="armor" value="3" />
+		<attribute key="weight" value="900" />
+		<attribute key="imbuementslot" value="2">
+			<attribute key="mana leech" value="3" />
+			<attribute key="skillboost magic level" value="3" />
+		</attribute>
+		<attribute key="script" value="moveevent">
+			<attribute key="slot" value="head" />
+			<attribute key="vocation" value="Sorcerer;true, Druid;true, Master Sorcerer, Elder Druid" />
+			<attribute key="level" value="50" />
+			<attribute key="unproperly" value="false" />
+		</attribute>
+		<attribute key="description" value="Permanent Gerivia equipment. Can be traded and sold." />
+		<attribute key="showAttributes" value="1" />
+		<attribute key="magiclevelpoints" value="1" />
+	</item>
+	<item id="60029" article="a" name="Chapeu Arcano Gerivia">
+		<attribute key="primarytype" value="helmets" />
+		<attribute key="armor" value="4" />
+		<attribute key="weight" value="900" />
+		<attribute key="imbuementslot" value="2">
+			<attribute key="mana leech" value="3" />
+			<attribute key="skillboost magic level" value="3" />
+		</attribute>
+		<attribute key="script" value="moveevent">
+			<attribute key="slot" value="head" />
+			<attribute key="vocation" value="Sorcerer;true, Druid;true, Master Sorcerer, Elder Druid" />
+			<attribute key="level" value="100" />
+			<attribute key="unproperly" value="false" />
+		</attribute>
+		<attribute key="description" value="Permanent Gerivia equipment. Can be traded and sold." />
+		<attribute key="showAttributes" value="1" />
+		<attribute key="magiclevelpoints" value="2" />
+	</item>
+	<item id="60030" name="Saia Arcana VIP">
+		<attribute key="primarytype" value="legs" />
+		<attribute key="armor" value="5" />
+		<attribute key="weight" value="1800" />
+		<attribute key="script" value="moveevent">
+			<attribute key="slot" value="legs" />
+			<attribute key="level" value="50" />
+			<attribute key="unproperly" value="false" />
+			<attribute key="vocation" value="Sorcerer;true, Druid;true, Master Sorcerer, Elder Druid" />
+		</attribute>
+		<attribute key="description" value="Permanent Gerivia equipment. Can be traded and sold." />
+		<attribute key="showAttributes" value="1" />
+		<attribute key="magiclevelpoints" value="1" />
+	</item>
+	<item id="60031" name="Saia Arcana Gerivia">
+		<attribute key="primarytype" value="legs" />
+		<attribute key="armor" value="7" />
+		<attribute key="weight" value="1800" />
+		<attribute key="script" value="moveevent">
+			<attribute key="slot" value="legs" />
+			<attribute key="level" value="100" />
+			<attribute key="unproperly" value="false" />
+			<attribute key="vocation" value="Sorcerer;true, Druid;true, Master Sorcerer, Elder Druid" />
+		</attribute>
+		<attribute key="description" value="Permanent Gerivia equipment. Can be traded and sold." />
+		<attribute key="showAttributes" value="1" />
+		<attribute key="magiclevelpoints" value="2" />
+	</item>
 	<!-- GERIVIA EQUIPMENT GENERATED END -->
 </items>
