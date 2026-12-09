@@ -23,7 +23,7 @@ Tu.Steps = {
 	{
 		id = "menu",
 		name = "Abrir o painel",
-		text = "Quase tudo no Gerivia fica no painel. Toque no botão Gerivia em cima do mapa (no celular, na aba Mais) e veja as opções.",
+		text = "Quase tudo no Gerivia fica no menu no alto da tela. Abra qualquer opção dele, por exemplo Herói > Missões e prêmios (no celular, na aba Mais).",
 		gold = 2000,
 	},
 	{
