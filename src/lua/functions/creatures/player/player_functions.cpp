@@ -21,6 +21,7 @@
 #include "creatures/players/vocations/vocation.hpp"
 #include "server/network/protocol/protocolgame.hpp"
 #include "game/game.hpp"
+#include "io/ioguild.hpp"
 #include "game/scheduling/save_manager.hpp"
 #include "io/iobestiary.hpp"
 #include "io/iologindata.hpp"
@@ -251,6 +252,7 @@ void PlayerFunctions::init(lua_State* L) {
 
 	Lua::registerMethod(L, "Player", "getGuildNick", PlayerFunctions::luaPlayerGetGuildNick);
 	Lua::registerMethod(L, "Player", "setGuildNick", PlayerFunctions::luaPlayerSetGuildNick);
+	Lua::registerMethod(L, "Player", "reloadGuildWars", PlayerFunctions::luaPlayerReloadGuildWars);
 
 	Lua::registerMethod(L, "Player", "getGroup", PlayerFunctions::luaPlayerGetGroup);
 	Lua::registerMethod(L, "Player", "setGroup", PlayerFunctions::luaPlayerSetGroup);
@@ -2154,6 +2156,22 @@ int PlayerFunctions::luaPlayerGetGuildNick(lua_State* L) {
 	} else {
 		lua_pushnil(L);
 	}
+	return 1;
+}
+
+int PlayerFunctions::luaPlayerReloadGuildWars(lua_State* L) {
+	// player:reloadGuildWars(): Gerivia, guerra começou ou acabou sem o jogador sair e entrar
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	if (!player) {
+		lua_pushnil(L);
+		return 1;
+	}
+	player->guildWarVector.clear();
+	if (const auto &guild = player->getGuild()) {
+		IOGuild::getWarList(guild->getId(), player->guildWarVector);
+	}
+	g_game().updateCreatureSkull(player);
+	Lua::pushBoolean(L, true);
 	return 1;
 }
 

@@ -75,7 +75,12 @@ function War.isFriend(player, s, other)
 		return true
 	end
 	local gid = guildId(player)
-	if gid and gid == guildId(other) then
+	local ogid = guildId(other)
+	if gid and gid == ogid then
+		return true
+	end
+	-- guilda aliada (gerivia_guild.lua) conta como amiga
+	if gid and ogid and Gerivia.Guild and Gerivia.Guild.allied(gid, ogid) then
 		return true
 	end
 	return false
@@ -95,6 +100,10 @@ function War.isEnemy(player, s, other)
 		return false
 	end
 	if cachedSet(s.enemies)[other:getName():lower()] then
+		return true
+	end
+	-- guilda em guerra com a sua entra como inimiga no modo "lista"
+	if isInWar and isInWar(player:getId(), other:getId()) then
 		return true
 	end
 	local g = guildName(other)
