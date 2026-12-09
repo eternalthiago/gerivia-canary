@@ -344,6 +344,12 @@ check("hello registra o painel", P.hasClient(p))
 check("hello traz os selos (missão + task para resgatar + tutorial)", hello and hello.badges and hello.badges.total == 2 and hello.badges.missions == 1 and hello.badges.boosts == 2)
 check("selos não marcam o passo 'menu' do tutorial", #tutorialMarks == 0)
 
+sent = say(p, { a = "open", s = "missions" })
+check("abrir qualquer tela do painel cumpre o passo 'menu'", tutorialMarks[1] == "menu")
+tutorialMarks[1] = nil
+sent = say(p, { a = "open", s = "nao_existe" })
+check("tela desconhecida não cumpre o passo", #tutorialMarks == 0)
+
 sent = say(p, { a = "open", s = "home" })
 local home = lastOf(sent, "screen")
 check("tela inicial", home and home.s == "home" and home.d.vip == true and #home.d.systems >= 7)

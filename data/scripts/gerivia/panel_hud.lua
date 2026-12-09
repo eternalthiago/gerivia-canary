@@ -51,9 +51,6 @@ local S = {}
 
 function S.home(player, msg)
 	local Tu = Gerivia.Tutorial
-	if Tu and Tu.mark and not msg.quiet then
-		Tu.mark(player, "menu")
-	end
 	local d = {
 		name = player:getName(),
 		level = player:getLevel(),
@@ -987,6 +984,12 @@ function P.handle(player, buffer)
 	if msg.a == "badges" then
 		return P.send(player, { t = "badges", badges = P.badges(player) })
 	elseif msg.a == "open" then
+		-- tutorial "Abrir o painel": vale qualquer tela do menu (no PC o menu no alto abre
+		-- direto Missões, Tasks, Eventos... sem passar pela tela inicial)
+		local Tu = Gerivia.Tutorial
+		if Tu and Tu.mark and S[screen] then
+			pcall(Tu.mark, player, "menu")
+		end
 		return P.sendScreen(player, screen, msg)
 	elseif msg.a == "do" then
 		local fn = A[screen]
