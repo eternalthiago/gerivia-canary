@@ -1401,7 +1401,10 @@ std::shared_ptr<KV> Player::kv() const {
 
 bool Player::canSee(const Position &pos) {
 	if (!client) {
-		return false;
+		// Gerivia: personagem no mundo sem cliente (celular em segundo plano com a conexão segura,
+		// revezamento do bot) vê a mesma área da tela do cliente. Antes não via nada: todo alvo era
+		// recusado (Creature::setAttackedCreature) e o bot só curava e apanhava, sem matar nada.
+		return Creature::canSee(getPosition(), pos, MAP_MAX_CLIENT_VIEW_PORT_X, MAP_MAX_CLIENT_VIEW_PORT_Y);
 	}
 	return client->canSee(pos);
 }

@@ -56,6 +56,12 @@ function R.decide(c, info, t)
 	return out
 end
 
+-- A hunt idle automática recusou só porque o personagem está em combate (idle_hunt.lua): isso
+-- passa sozinho, então a conexão segura tenta de novo em vez de desistir e tirar do jogo.
+function R.idleRetryLater(why)
+	return type(why) == "string" and why:find("^Em combate") ~= nil
+end
+
 function R.duration(seconds)
 	seconds = math.max(0, math.floor(seconds))
 	if seconds < 60 then

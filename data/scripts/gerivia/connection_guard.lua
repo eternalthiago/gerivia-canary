@@ -191,10 +191,20 @@ function Guard.check(player)
 				logger.info("[Gerivia] conexão caída: {} foi para a hunt idle", player:getName())
 				return -- o idle_hunt tira o personagem do jogo em 1,5 s
 			end
-			g.idleFailed = tostring(why or "?")
-			logger.info("[Gerivia] conexão caída: {} não pôde ir para a hunt idle ({})", player:getName(), g.idleFailed)
-			pcall(function() failKv(player):set("idleFalhou", g.idleFailed) end)
-			d.keep = (Bot and Bot.active[pid]) and true or (os.time() - g.lostAt < (c.graceSeconds or 300))
+			if R.idleRetryLater(why) then
+				-- só a luta impediu: segue segurado (o modo defesa cura e revida) e tenta de novo
+				-- quando acalmar. Antes desistia aqui e o Canary tirava o personagem no meio da hunt.
+				if not g.idleRetryLogged then
+					g.idleRetryLogged = true
+					logger.info("[Gerivia] conexão caída: {} vai para a hunt idle quando a luta acabar", player:getName())
+				end
+				d.keep = true
+			else
+				g.idleFailed = tostring(why or "?")
+				logger.info("[Gerivia] conexão caída: {} não pôde ir para a hunt idle ({})", player:getName(), g.idleFailed)
+				pcall(function() failKv(player):set("idleFalhou", g.idleFailed) end)
+				d.keep = (Bot and Bot.active[pid]) and true or (os.time() - g.lostAt < (c.graceSeconds or 300))
+			end
 		end
 	end
 	if d.keep ~= held then

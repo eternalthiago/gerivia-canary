@@ -68,6 +68,8 @@ Servidor local para testar: ver `GERIVIA.md` (seção "Testar num servidor local
   `item:hasAttribute(ITEM_ATTRIBUTE_UNIQUEID)`.
 - `player:remove()` deixa o objeto Lua inválido.
 - Personagem sem cliente cai por ping timeout em 60 s fora de combate (o revezamento desliga isso).
+- `Player::canSee` sem cliente usava "não vê nada" do Canary: todo alvo era recusado e o bot sem
+  cliente não matava (só curava e apanhava). Agora vê a área da tela do cliente (08/12).
 - KV: chave ausente fica lembrada (`missing_` em `kv.cpp`) até um `set`; quem grava `kv_store` direto no banco com o jogo ligado não é visto.
 - Extended opcode só chega a cliente com OS >= 10 (OTClient).
 - Todo restart tira os bots do jogo; quem está em sala privada vai para o templo. Avise antes de publicar.
