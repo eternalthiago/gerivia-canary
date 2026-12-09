@@ -37,6 +37,23 @@ end
 send({ a = "hello" })
 ```
 
+## Saída de propósito (`noreconnect`)
+
+Antes de tirar o personagem do jogo de propósito, o servidor manda
+`{"t":"noreconnect","kind":"idle","go":"https://gerivia.com/app"}` e só tira 1 a 1,5 s depois.
+O cliente não reconecta (nem a reconexão automática, nem a retomada da página recarregada).
+
+| `kind` | Quando | `go` |
+|---|---|---|
+| `idle` | hunt idle iniciada pelo jogador | sim |
+| `training` | treino offline (painel ou estátua) | sim |
+| `idle_auto` | o celular saiu do app e o personagem foi para a idle sozinho | não |
+| sem `kind` | personagem vendido no mercado, revezamento, aviso antes do kick por inatividade | não |
+
+Com `go` (09/12), quando a sessão termina o cliente sai do jogo e abre esse endereço na mesma aba
+(o app do site, onde o jogador acompanha a hunt ou o treino). Só endereços `https://gerivia.com/`.
+`Gerivia.Config.app.url` / `redirectOnLeave` no servidor.
+
 ## Cliente → servidor
 
 | Ação | Campos | O que faz |

@@ -29,7 +29,7 @@ Código do servidor: `data/scripts/gerivia/panel_hud.lua`. Cliente: módulo `gam
 
 ### Telas (`s`)
 
-`home`, `idle`, `missions`, `tasks`, `boosts`, `events`, `achievements`, `ranking`, `tournament`,
+`home`, `idle`, `training`, `missions`, `tasks`, `boosts`, `events`, `achievements`, `ranking`, `tournament`,
 `tutorial`, `market`, `bot`, `support`. Sistema desligado no servidor: `d.unavailable` com o motivo.
 
 Tela `idle` (07/12, cartões como os das hunts do bot): cada área em `d.areas` traz `monsters`
@@ -37,11 +37,19 @@ Tela `idle` (07/12, cartões como os das hunts do bot): cada área em `d.areas` 
 itens de `loot`, mesma ordem) e `difficulty` (`easy`, `medium` abaixo do nível recomendado ou eficiência
 < 75%, `hard` quando pode recuar cedo).
 
+Tela `training` (09/12, treino offline sem ir às estátuas; `lib/gerivia_training.lua`): `vip`, `canStart`,
+`reason` (por que não dá agora), `skills` (`[{key, label, level, recommended}]`, chaves `sword`, `axe`,
+`club`, `distance`, `magic`, `fist`), `recommended` (chave), `why` (motivo da recomendação),
+`bankSeconds` (tempo de treino guardado), `maxSeconds` (43200 = 12 h por saída), `minSeconds` (600) e
+`appUrl`. Recomendação: magos nível mágico, paladino distância, monge punhos; knight e sem vocação a
+arma na mão, senão a melhor skill de corpo a corpo.
+
 ### Ações (`do`)
 
 | `s` | `op` | Campos | Validação no servidor |
 |---|---|---|---|
 | `idle` | `start` / `group` | `area` (id), `hours` | Área existe, horas inteiras de 1 ao máximo (VIP ou não); `Idle.check` (PZ, nível, stamina, gold, uma por conta/IP). `group` só para o líder da party. |
+| `training` | `start` | `skill` (chave) | Skill da lista; VIP (`Config.training.vipOnly`); sem combate; sem hunt idle; pelo menos 10 min de treino guardado. Marca a skill, manda `noreconnect` com `kind` `training` (opcode 201) e tira o personagem 1,5 s depois. Sem tela nova. |
 | `invite` | `accept` / `refuse` | `leader` (guid) | `GroupHunt.answer` confere se o convite existe. |
 | `missions` | `claim` | `scope` (`daily`/`weekly`), `id` | `Missions.claim`. |
 | `tasks` | `claim` / `reroll` | `slot` (inteiro) | `Tasks.claim` / `Tasks.reroll`. |
