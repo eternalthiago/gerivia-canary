@@ -64,6 +64,9 @@ d = R.decide(c, { hasClient = false, lostAt = T - 30 * 60, botActive = true, inF
 check(d.stopBot and not d.keep, "bot: 30 min, idle falhou: solta")
 
 -- textos
+check(R.idleRetryLater("Em combate.") == true, "hunt idle recusada em combate: tenta de novo")
+check(R.idleRetryLater("sem stamina para a hunt idle") == false, "outro motivo: desiste")
+check(R.idleRetryLater(nil) == false, "sem motivo: desiste")
 check(R.duration(42) == "42 s", "duração s")
 check(R.duration(130) == "2 min 10 s", "duração min s")
 check(R.duration(3660) == "1 h 1 min", "duração h")
@@ -146,6 +149,20 @@ idleAnswer = { true }
 P.client, P.lost, P.fight = false, 0, false
 now = now + 10; think(1000); now = now + 130; think(1000)
 check(#idleCalls == 2 and P.held == true, "guard: foi para a hunt idle (segura até sair)")
+
+-- produção 08/12 (Eternal Lyst): a hunt idle recusou "Em combate." e o personagem saiu na hora.
+-- Agora segue segurado e tenta de novo; quando aceita, vai para a hunt idle.
+events.GeriviaConnectionGuardLogout.onLogout(P)
+idleAnswer = { false, "Em combate." }
+P.client, P.lost, P.held, P.fight = true, 0, false, false
+think(1000)
+P.client = false; now = now + 10; think(1000); now = now + 400; think(1000)
+local callsBefore = #idleCalls
+check(callsBefore >= 3 and P.held == true, "guard: idle recusado em combate, continua segurado")
+check(kvs.idleFalhou == "", "guard: em combate não grava motivo de falha")
+idleAnswer = { true }
+now = now + 1; think(1000)
+check(#idleCalls == callsBefore + 1 and P.held == true, "guard: tenta de novo e vai para a hunt idle")
 
 -- bot ligado: volta com resumo em janela
 events.GeriviaConnectionGuardLogout.onLogout(P)
