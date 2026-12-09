@@ -1207,10 +1207,19 @@ function Hud.handle(player, buffer)
 		if not Bot.applyPreset then
 			ok, err = false, "Sugestões indisponíveis."
 		else
-			ok, err = Bot.applyPreset(player, hunt, msg.part)
+			-- part "refill" (08/12): só a reposição da sugestão, com o botão dela no alto do painel
+			if msg.part == "refill" then
+				if Bot.applyPresetRefill then
+					ok, err = Bot.applyPresetRefill(player, hunt)
+				else
+					ok, err = false, "Sugestões indisponíveis."
+				end
+			else
+				ok, err = Bot.applyPreset(player, hunt, msg.part)
+			end
 			if ok then
 				Hud.sendPreset(player, hunt)
-				Hud.send(player, { t = "alert", text = msg.part == "heal" and "Cura sugerida aplicada." or (msg.part == "attack" and "Ataque sugerido aplicado." or "Cura e ataque sugeridos aplicados.") })
+				Hud.send(player, { t = "alert", text = msg.part == "refill" and "Reposição sugerida aplicada." or (msg.part == "heal" and "Cura sugerida aplicada." or (msg.part == "attack" and "Ataque sugerido aplicado." or "Cura e ataque sugeridos aplicados.")) })
 			end
 		end
 	elseif a == "bless_buy" then
