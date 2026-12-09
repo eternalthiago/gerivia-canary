@@ -580,6 +580,25 @@ else
 	local ok3, e3 = Bot.applyPresetRefill(rs, "dragoes")
 	check(not ok3 and tostring(e3):find("VIP", 1, true), "reposição sugerida: sem reposição liberada volta erro")
 end
+
+-- 6g. comida na reposição sugerida (09/12, Thiago: "10 brown mushrooms caso aquela hunt não drope comida")
+do
+	local savedLoot = Bot.huntLoot
+	Bot.huntLoot = function() return { { name = "gold coin", id = 3031 }, { name = "dragon scale mail", id = 3386 } } end
+	local fp = Bot.preset(rs, "dragoes")
+	local fname, fq = Bot.presetFood(fp)
+	check(fname == "brown mushroom" and fq == 10, "comida: hunt sem comida sugere 10 brown mushroom")
+	local fc = cardOf(Bot.presetRefillCards(rs, fp), "refill", "brown mushroom")
+	local rt0 = Bot.refillTargets(Bot.getSettings(rs))
+	check(fc and (fc.v == "10" or (rt0["brown mushroom"] or 0) > 0), "comida: cartão de reposição com 10 brown mushroom")
+	if Hud.tradeAllowed(rs) then
+		check(Bot.applyPresetRefill(rs, "dragoes") and (Bot.refillTargets(Bot.getSettings(rs))["brown mushroom"] or 0) == 10, "comida: usar a reposição sugerida põe 10 brown mushroom")
+	end
+	Bot.huntLoot = function() return { { name = "ham", id = 3582 } } end
+	check(Bot.presetFood(fp) == nil, "comida: hunt que dropa ham não sugere comida")
+	Bot.huntLoot = savedLoot
+end
+
 local ok4, e4 = Bot.applyPresetRefill(newChar(1, 120, 70, false), "dragoes")
 check(Hud.tradeAllowed(newChar(1, 120, 70, false)) or (not ok4 and tostring(e4):find("VIP", 1, true)), "reposição sugerida: sem VIP volta erro")
 

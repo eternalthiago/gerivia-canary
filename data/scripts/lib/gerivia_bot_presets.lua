@@ -148,6 +148,9 @@ Gerivia.BotPresets = {
 	-- reposição automática (VIP) no lugar da munição antiga, com ammoRefillMult x a quantidade das poções.
 	ammoVocations = { [3] = true },
 	ammoRefillMult = 3,
+	-- comida (09/12): hunt cujos monstros não dropam comida ganha este item na reposição sugerida
+	foodRefillItem = "brown mushroom",
+	foodRefillQty = 10, -- 0 desliga
 
 	-- Cura: % de vida para a magia e para a poção, % de mana para a poção de mana.
 	heal = {
