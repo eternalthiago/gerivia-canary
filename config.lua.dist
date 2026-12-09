@@ -32,7 +32,7 @@ maintainModeMessage = ""
 -- NOTE: loginProtectionTime in MS
 worldType = "retro-pvp"
 hotkeyAimbotEnabled = true
-protectionLevel = 7
+protectionLevel = 50
 pzLocked = 60 * 1000
 removeChargesFromRunes = true
 removeChargesFromPotions = true
