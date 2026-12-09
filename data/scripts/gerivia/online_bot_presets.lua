@@ -880,6 +880,32 @@ local function refillQty(player, names, mult)
 	return out
 end
 
+-- Comida da sugestão (09/12, Thiago): se nenhum monstro da hunt dropa comida (eat.foods), a
+-- reposição sugerida leva foodRefillItem (brown mushroom, 10) para o bot não ficar com fome.
+-- Devolve nome e quantidade, ou nil quando a hunt já dá comida.
+function Bot.presetFood(preset)
+	local p = P()
+	local name, qty = p.foodRefillItem or "brown mushroom", tonumber(p.foodRefillQty) or 10
+	local prices = ((botCfg().vip or {}).supplyPrices) or {}
+	if qty <= 0 or not prices[name] or not preset or not preset.hunt or not Bot.huntLoot then
+		return nil
+	end
+	local loot = Bot.huntLoot(preset.hunt)
+	if not loot then
+		return nil
+	end
+	local foods = {}
+	for _, f in ipairs(((botCfg().eat or {}).foods) or {}) do
+		foods[f.id] = true
+	end
+	for _, e in ipairs(loot) do
+		if foods[e.id] then
+			return nil
+		end
+	end
+	return name, qty
+end
+
 -- Cartões "Reposição" da sugestão: poções, runa e munição que ela usa, com quanto o bot repõe
 -- (o que já está na reposição automática, ou a quantidade que o botão de corrigir põe).
 -- Sem VIP a reposição automática não existe: o número vira quanto levar.
@@ -890,13 +916,13 @@ function Bot.presetRefillCards(player, preset)
 	local targets = Bot.refillTargets(Bot.getSettings(player))
 	local heal, attack = preset.heal or {}, preset.attack or {}
 	local out, seen = {}, {}
-	local function add(name, mult)
+	local function add(name, mult, fixed)
 		if not name or name == "" or seen[name] or not prices[name] then
 			return
 		end
 		seen[name] = true
 		local have = targets[name] or 0
-		local qty = have > 0 and have or refillQty(player, { name }, mult)[name]
+		local qty = have > 0 and have or fixed or refillQty(player, { name }, mult)[name]
 		out[#out + 1] = { g = "refill", k = "item", id = itemIdOf(name), name = name, v = tostring(qty),
 			s = not vip and "levar" or (have > 0 and "repõe" or "não repõe"), off = (vip and have <= 0) or nil }
 	end
@@ -904,6 +930,8 @@ function Bot.presetRefillCards(player, preset)
 	add(heal.manaPotion)
 	add(attack.attackRune)
 	add(attack.ammo, P().ammoRefillMult or 3)
+	local food, foodQty = Bot.presetFood(preset)
+	add(food, nil, foodQty)
 	return out
 end
 
@@ -961,10 +989,17 @@ function Bot.applyPresetRefill(player, huntId)
 			fresh[#fresh + 1] = name
 		end
 	end
-	if #fresh > 0 then
+	local food, foodQty = Bot.presetFood(preset)
+	local addFood = food and (targets[food] or 0) <= 0
+	if #fresh > 0 or addFood then
 		-- mesma divisão do orçamento do botão de corrigir (refillQty com todos juntos)
-		for name, q in pairs(refillQty(player, fresh)) do
-			targets[name] = q
+		if #fresh > 0 then
+			for name, q in pairs(refillQty(player, fresh)) do
+				targets[name] = q
+			end
+		end
+		if addFood then
+			targets[food] = foodQty
 		end
 		local list = {}
 		for name, qty in pairs(targets) do
