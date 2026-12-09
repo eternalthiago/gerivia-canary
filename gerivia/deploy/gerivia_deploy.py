@@ -1131,6 +1131,8 @@ def cleanup(cfg, log, only=None):
     for name, comp in cfg["components"].items():
         if only and name != only:
             continue
+        if comp.get("mode") != "auto" or "container" not in comp:
+            continue  # cliente web: publicado por tools/publicar.sh, sem container (limpo por extra_prev_dirs)
         base = comp["container"]
         for suffix in ("-old-", "-bad-"):
             for c in pick_old([n for n in names if n.startswith(base + suffix)], keep):
@@ -1210,9 +1212,13 @@ def main(argv):
         return 0 if Notifier(cfg, Log()).__call__(text[:1000]) else 1
     if cmd == "limpar":
         lock = Lock(os.path.join(cfg["deploy_dir"], "deploy.lock"))
-        if not lock.acquire():
-            print("uma publicação está rodando agora (deploy.lock): limpo depois")
-            return 1
+        # publicação rodando: espera até 30 min em vez de falhar (o timer só roda 1x por dia)
+        deadline = time.time() + 1800
+        while not lock.acquire():
+            if time.time() > deadline:
+                print("uma publicação está rodando há mais de 30 min (deploy.lock): limpo amanhã")
+                return 1
+            time.sleep(30)
         cleanup(cfg, Log())
         return 0
     if cmd not in ("publicar", "voltar", "marcar", "env") or len(args) < 2 or args[1] not in cfg["components"]:
