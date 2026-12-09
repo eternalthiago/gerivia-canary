@@ -215,5 +215,28 @@ check(has(h.skip, 3577), "painel marca não lootear")
 Hud.handle(h, Gerivia.toJson({ a = "loot_bulk", hunt = "rots", what = "junk" }))
 check(has(h.skip, 9999), "painel em massa")
 
+-- comida: com 1 h na mochila, para de pegar comida dos corpos; volta quando o estoque baixa
+Gerivia.BotConfig.eat = Gerivia.BotConfig.eat or {}
+Gerivia.BotConfig.eat.foods = { { id = 3577, name = "meat", seconds = 180 } }
+Gerivia.BotConfig.loot.foodCarryMaxSeconds = 3600
+local f = newChar({ vip = true, items = { [3577] = 19 } })
+local fst = { lastAlert = {} }
+Bot.lootTick(f, fst, Bot.getSettings(f))
+check(Bot.foodStockSeconds(f) == 19 * 180 and not Bot.foodFull(f) and not has(f.skip or {}, 3577), "19 meats (57 min): ainda pega comida")
+f.items[3577] = 20
+fakeMs = fakeMs + 5000
+Bot.lootTick(f, fst, Bot.getSettings(f))
+check(fst.foodFull and has(f.skip, 3577), "20 meats (1 h): para de pegar comida na hora")
+check(not has(f.skip, 5897), "o resto do loot continua")
+f.items[3577] = 10
+fakeMs = fakeMs + 5000
+Bot.lootTick(f, fst, Bot.getSettings(f))
+check(not fst.foodFull and not has(f.skip, 3577), "comeu e baixou: volta a pegar comida")
+Gerivia.BotConfig.loot.foodCarryMaxSeconds = 0
+f.items[3577] = 100
+fakeMs = fakeMs + 5000
+Bot.lootTick(f, fst, Bot.getSettings(f))
+check(not has(f.skip, 3577), "0 desliga o limite")
+
 print(string.format("%d/%d verificações do loot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)
