@@ -208,7 +208,23 @@ function Bot.itemIdsByName(name)
 	return id > 0 and { id } or {}
 end
 
-local function skipIds(player, s, lowCap)
+-- Comida na mochila, em segundos de estômago (cada comida do bot vale o tempo que dá ao comer).
+function Bot.foodStockSeconds(player)
+	local total = 0
+	for _, f in ipairs((Gerivia.BotConfig.eat or {}).foods or {}) do
+		total = total + player:getItemCount(f.id) * (f.seconds or 0)
+	end
+	return total
+end
+
+-- Já tem comida bastante (loot.foodCarryMaxSeconds): para de pegar comida dos corpos, para não
+-- encher a cap em hunt que dropa muita comida. Volta a pegar quando o estoque baixa.
+function Bot.foodFull(player)
+	local max = cfg().foodCarryMaxSeconds or 0
+	return max > 0 and Bot.foodStockSeconds(player) >= max
+end
+
+local function skipIds(player, s, lowCap, foodFull)
 	local ids, seen = {}, {}
 	local function add(name)
 		for _, id in ipairs(Bot.itemIdsByName(name)) do
@@ -220,6 +236,14 @@ local function skipIds(player, s, lowCap)
 	end
 	for _, name in ipairs(Bot.split(s.lootSkip or "")) do
 		add(name)
+	end
+	if foodFull then
+		for _, f in ipairs((Gerivia.BotConfig.eat or {}).foods or {}) do
+			if not seen[f.id] then
+				seen[f.id] = true
+				ids[#ids + 1] = f.id
+			end
+		end
 	end
 	if lowCap and (tonumber(s.lootLowCap) or 0) ~= 0 then
 		-- cap baixa: só pega o que vale a pena por oz (moedas sempre, vão para o banco)
@@ -240,7 +264,7 @@ function Bot.applyLootSkip(player, lowCap)
 		return false
 	end
 	local s = Bot.getSettings(player)
-	return player:setQuickLootSkipList(skipIds(player, s, lowCap))
+	return player:setQuickLootSkipList(skipIds(player, s, lowCap, Bot.foodFull(player)))
 end
 
 -- Capacidade -------------------------------------------------------------------------------
@@ -276,6 +300,11 @@ function Bot.lootTick(player, state, s)
 		low = false
 	elseif state.capLow then
 		low = true
+	end
+	local foodFull = Bot.foodFull(player)
+	if foodFull ~= (state.foodFull or false) then
+		state.foodFull = foodFull
+		state.nextSkipApply = 0
 	end
 	if low ~= (state.capLow or false) then
 		state.capLow = low

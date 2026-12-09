@@ -241,6 +241,7 @@ Gerivia.BotConfig = {
 		lowCapMinGpPerOz = 20, -- com a cap baixa, só pega item que vale ao menos isto por oz
 		checkMs = 3000,
 		capSellEveryMs = 15000, -- VIP com a cap baixa: vende na hora, no máximo a cada 15 s
+		foodCarryMaxSeconds = 3600, -- com 1 h de comida na mochila, para de pegar comida dos corpos (0 = sempre pega)
 	},
 	-- cavebot (online_bot_cavebot.lua): hunts salvas com trajeto, troca de andar e ida à cidade
 	cavebot = {
