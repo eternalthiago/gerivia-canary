@@ -70,9 +70,9 @@ gameProtocolPort = 7172
 legacy1100GameProtocolPort = 0
 legacy860GameProtocolPort = 0
 statusProtocolPort = 7171
-maxPlayers = 0
+maxPlayers = 1000 -- Gerivia: limite de jogadores online (também aparece no status/otservlist)
 serverName = "Gerivia"
-serverMotd = "Welcome to the OTServBR-Global!"
+serverMotd = "Bem-vindo ao Gerivia! Novidades e ajuda em gerivia.com"
 statusTimeout = 5 * 1000
 replaceKickOnLogin = true
 maxPacketsPerSecond = 25
@@ -590,10 +590,10 @@ sortLootByChance = true -- Gerivia: com loot x2 e moedas x3 o corpo pode encher;
 -- lowLevelBonusExp works up to level 50
 rateUseStages = true
 lowLevelBonusExp = 50
-rateExp = 1
-rateSkill = 1
+rateExp = 10 -- Gerivia: só aparece no status; a XP real vem de data/stages.lua (x10 até o 8)
+rateSkill = 15 -- Gerivia: só aparece no status; skills abaixo de 10 usam o stage x1 de data/stages.lua
 rateLoot = 2 -- Gerivia 05/12/2026: itens x2 (moedas x3 em data/scripts/gerivia/economy.lua)
-rateMagic = 1
+rateMagic = 10 -- Gerivia: só aparece no status; o magic level real vem de data/stages.lua
 rateSpawn = 1
 
 -- Killing in the name of Quest
@@ -648,9 +648,9 @@ defaultPriority = "high"
 startupDatabaseOptimization = true
 
 -- Status server information
-ownerName = "OpenTibiaBR"
-ownerEmail = "opentibiabr@outlook.com"
-url = "http://docs.opentibiabr.com/"
+ownerName = "Gerivia"
+ownerEmail = "contato@gerivia.com"
+url = "https://gerivia.com"
 location = "South America"
 
 -- Sends Discord webhook notifications on startup, raids and shutdown.

@@ -30,6 +30,12 @@ experienceStages = {
 
 skillsStages = {
 	{
+		-- Gerivia: skills abaixo de 10 ficam x1 (antes vinham de rateSkill = 1)
+		minlevel = 0,
+		maxlevel = 9,
+		multiplier = 1,
+	},
+	{
 		minlevel = 10,
 		maxlevel = 60,
 		multiplier = 15,
