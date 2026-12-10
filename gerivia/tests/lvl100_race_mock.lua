@@ -121,6 +121,9 @@ db = {
 			end
 			return rows({ { c = c } })
 		end
+		if sql:find("FROM `gerivia_lvl100_race` WHERE `position` =", 1, true) then
+			return race[tonumber(sql:match("`position` = (%d+)"))] and rows({ { x = 1 } }) or false
+		end
 		if sql:find("FROM `gerivia_lvl100_race` WHERE", 1, true) then
 			local guid = tonumber(sql:match("`player_id` = (%d+)"))
 			local acc = tonumber(sql:match("`account_id` = (%d+)"))
@@ -341,7 +344,7 @@ check(race[2] == nil and #deliveries == 1, "um prêmio por conta e por personage
 -- entrega durável: item na caixa de entrada, mensagem de prêmio
 local done = E.deliverTo(a)
 check(done == 1 and a.inbox[1] == 60001, "bota entregue no inbox")
-check(a.msgs[#a.msgs]:find("^Prêmio Gerivia: Botas da Vitalidade Gerivia"), "mensagem de prêmio (não de loja)")
+check(a.msgs[#a.msgs] == "Prêmio Gerivia: chegou na caixa de entrada do depot: Botas da Vitalidade Gerivia.", "mensagem de prêmio (não de loja)")
 check(E.deliverTo(a) == 0 and #a.inbox == 1, "não entrega em dobro")
 R.queueDeliveries(now)
 check(#deliveries == 1, "refazer a fila não duplica")
@@ -377,14 +380,22 @@ check(race[6] == nil and #deliveries == 5, "6º não ganha")
 R.full = false -- mesmo sem a memória, o banco segura
 check(R.claim(sixth, now) == nil and R.full == true and race[6] == nil, "banco segura o limite de 5")
 
+-- Linha apagada à mão (posição 2): a vaga volta a valer, sem travar
+race[2] = nil
+R.full = false
+local late = newPlayer({ guid = 41, account = 41, name = "Vaga Dois", level = 99 })
+advance(late, 100)
+check(race[2] and race[2].player_name == "Vaga Dois" and R.full == true, "posição livre é reaproveitada")
+check(broadcasts[#broadcasts]:find("Vaga Dois foi o 2º", 1, true) and broadcasts[#broadcasts]:find("Os prêmios acabaram", 1, true), "aviso com posição e fim")
+
 -- Boot depois: lembra que acabou e refaz entrega que faltou
 R.full = false
-table.remove(deliveries, 5)
+table.remove(deliveries, 6)
 handlers.global.GeriviaLvl100Startup.onStartup()
 runEvents()
 check(R.full == true, "boot lembra que acabou")
 check(storageSnapshots == 1, "boot depois da abertura não marca de novo")
-check(#deliveries == 5, "boot repõe entrega que faltou")
+check(#deliveries == 6, "boot repõe entrega que faltou")
 check(#logs.error == 0, "sem erros no log")
 
 print(string.format("lvl100_race_mock: %d verificações OK", checks))

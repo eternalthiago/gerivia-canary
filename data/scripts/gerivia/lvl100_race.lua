@@ -3,6 +3,7 @@ local R = Gerivia.Lvl100Race
 
 local startup = GlobalEvent("GeriviaLvl100Startup")
 function startup.onStartup()
+	R.markPreLaunchAll(os.time())
 	-- depois de equipment_shop.lua criar a fila de entregas
 	addEvent(function()
 		R.startup(os.time())

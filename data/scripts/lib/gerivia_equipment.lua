@@ -62,7 +62,7 @@ function E.deliverTo(player)
             end
             done=done+1
             local from=(type(row.ref)=='string' and row.ref:sub(1,7)=='premio-') and 'Prêmio Gerivia: ' or 'Loja Gerivia: '
-            player:sendTextMessage(MESSAGE_EVENT_ADVANCE,from..E.itemProduct(row.itemId).name..' recebido na caixa de entrada do depot.')
+            player:sendTextMessage(MESSAGE_EVENT_ADVANCE,from..'chegou na caixa de entrada do depot: '..E.itemProduct(row.itemId).name..'.')
         end
         -- A crash before this update is recovered by the committed player receipt.
         local marked=db.query('UPDATE `gerivia_equipment_deliveries` SET `status`=\'delivered\',`delivered_at`='..os.time()..' WHERE `status`=\'pending\' AND `id`='..row.id..' AND `player_id`='..guid..' AND `account_id`='..account)

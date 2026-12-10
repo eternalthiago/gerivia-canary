@@ -144,7 +144,21 @@ function R.claim(player, now)
 		Result.free(resultId)
 		return nil
 	end
-	local position = total + 1
+	-- menor posição livre (se alguém apagar uma linha à mão, a vaga volta a valer)
+	local position
+	for pos = 1, c.winners do
+		local r = db.storeQuery(string.format("SELECT 1 AS `x` FROM `gerivia_lvl100_race` WHERE `position` = %d", pos))
+		if r then
+			Result.free(r)
+		else
+			position = pos
+			break
+		end
+	end
+	if not position then
+		R.full = true
+		return nil
+	end
 	-- PK em `position` e UNIQUE em player/conta: se algo já ocupou a vaga, o INSERT falha.
 	if not db.query(string.format(
 		"INSERT INTO `gerivia_lvl100_race` (`position`, `player_id`, `account_id`, `player_name`, `reached_at`) VALUES (%d, %d, %d, %s, %d)",
@@ -152,18 +166,18 @@ function R.claim(player, now)
 	)) then
 		return nil
 	end
-	if position >= c.winners then
+	if total + 1 >= c.winners then
 		R.full = true
 	end
 	if not R.queueDeliveries(now) then
 		logger.error("[GeriviaLvl100] fila de entrega falhou para {}; tenta de novo no próximo boot", player:getName())
 	end
 	logger.info("[GeriviaLvl100] {} foi o {}º a chegar ao nível {}", player:getName(), position, c.level)
-	R.announce(player, position, p)
+	R.announce(player, position, p, c.winners - total - 1)
 	return position
 end
 
-function R.announce(player, position, p)
+function R.announce(player, position, p, left)
 	local c = cfg()
 	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format(
 		"Parabéns! Você foi o %dº a chegar ao nível %d no Gerivia e ganhou %s. O item chega na caixa de entrada do depot.",
@@ -173,25 +187,29 @@ function R.announce(player, position, p)
 		player:getPosition():sendMagicEffect(CONST_ME_FIREWORK_YELLOW)
 	end
 	if Game.broadcastMessage then
-		local left = c.winners - position
 		local tail = left > 0 and string.format(" Ainda há %d %s.", left, left == 1 and "prêmio" or "prêmios") or " Os prêmios acabaram."
 		Game.broadcastMessage(string.format("Corrida ao nível %d: %s foi o %dº a chegar e ganhou %s!%s", c.level, player:getName(), position, p.name, tail), MESSAGE_EVENT_ADVANCE)
 	end
 end
 
--- No boot: lembra se já acabou e refaz entregas que não entraram na fila.
+-- Boot antes da abertura (no onStartup, antes de qualquer login): marca todos que já têm o
+-- nível, inclusive quem não entra de novo antes da abertura. O storage é lido no próximo login.
+function R.markPreLaunchAll(now)
+	local c = cfg()
+	if not c.enabled or R.launchAt() <= 0 or R.running(now) then
+		return false
+	end
+	return db.query(string.format(
+		"INSERT INTO `player_storage` (`player_id`, `key`, `value`) SELECT `id`, %d, 1 FROM `players` WHERE `level` >= %d ON DUPLICATE KEY UPDATE `value` = 1",
+		c.preLaunchStorage, c.level
+	)) and true or false
+end
+
+-- No boot (depois da loja criar a fila): lembra se já acabou e refaz entregas que faltaram.
 function R.startup(now)
 	local c = cfg()
 	if not c.enabled then
 		return
-	end
-	if R.launchAt() > 0 and not R.running(now) then
-		-- Boot antes da abertura: marca todos que já têm o nível (inclusive quem não entra de novo
-		-- antes da abertura). Ninguém está online no boot; o storage é lido no próximo login.
-		db.query(string.format(
-			"INSERT INTO `player_storage` (`player_id`, `key`, `value`) SELECT `id`, %d, 1 FROM `players` WHERE `level` >= %d ON DUPLICATE KEY UPDATE `value` = 1",
-			c.preLaunchStorage, c.level
-		))
 	end
 	local total = count()
 	R.full = total ~= nil and total >= c.winners
