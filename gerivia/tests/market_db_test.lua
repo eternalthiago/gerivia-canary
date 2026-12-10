@@ -367,7 +367,7 @@ check(seller.inbox:count(3366) == 1, "item cancelado volta")
 -- Personagem -------------------------------------------------------------------------------
 check(M.listCharacter(seller, 100, "fixed", 500000, 86400) == "char_online", "personagem online não pode ser anunciado")
 check(M.listCharacter(seller, 101, "fixed", 500000, 86400) == "invalid", "personagem de outra conta não pode ser anunciado")
-conn:execute("INSERT INTO `idle_hunts` (`player_id`, `status`) VALUES (110, 'active')")
+conn:execute("INSERT INTO `idle_hunts` (`player_id`, `account_id`, `area_id`, `started_at`, `max_seconds`, `rng_seed`, `snapshot`, `status`) VALUES (110, 100, 'teste', 0, 3600, 0, '', 'active')")
 check(M.listCharacter(seller, 110, "fixed", 500000, 86400) == "idle_active", "personagem em hunt idle não pode ser anunciado")
 conn:execute("DELETE FROM `idle_hunts`")
 local rc, charL = M.listCharacter(seller, 110, "fixed", 500000, 86400)
