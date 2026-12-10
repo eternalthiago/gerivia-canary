@@ -108,7 +108,7 @@ Result = {
 	free = function() end,
 }
 
-local ITEMS = { ["health potion"] = { id=266, w=270 }, ["ham"] = { id = 3582, w = 300 }, ["meat"] = { id = 3577, w = 1300 }, ["sudden death rune"] = { id = 3155, w = 70 }, ["paralyse rune"] = { id = 3165, w = 70 }, ["power bolt"] = { id = 3450, w = 90 }, ["arrow"] = { id = 3447, w = 70 }, ["great spirit potion"] = { id = 7642, w = 310 }, ["great health potion"] = { id = 239, w = 310 }, ["great mana potion"] = { id = 238, w = 310 }, ["strong mana potion"] = { id = 237, w = 290 }, ["wolf paw"] = { id = 5897, w = 80 } }
+local ITEMS = { ["health potion"] = { id=266, w=270 }, ["ham"] = { id = 3582, w = 300 }, ["meat"] = { id = 3577, w = 1300 }, ["sudden death rune"] = { id = 3155, w = 70 }, ["paralyse rune"] = { id = 3165, w = 70 }, ["power bolt"] = { id = 3450, w = 90 }, ["arrow"] = { id = 3447, w = 70 }, ["great spirit potion"] = { id = 7642, w = 310 }, ["great health potion"] = { id = 239, w = 310 }, ["great mana potion"] = { id = 238, w = 310 }, ["strong mana potion"] = { id = 237, w = 290 }, ["wolf paw"] = { id = 5897, w = 80 }, ["ultimate healing rune"] = { id = 3160, w = 70 } }
 function ItemType(name)
 	local d = ITEMS[name]
 	return {
@@ -2658,6 +2658,30 @@ do
     local tooMany={};for i=1,9 do tooMany[i]={kind='health',name='health potion',pct=60,enabled=true} end
     check(H.apply(p,'healRules',tooMany)==false,'limite de oito regras validado no servidor')
     check(H.apply(p,'healRules',{})==true and B.getSettings(p).healRules=='','retorno ao modo simples preservado')
+end
+-- Runa de cura nas regras (09/12): UH/IH no próprio personagem, na ordem das regras.
+do
+    local B,H=Gerivia.Bot,Gerivia.BotHud
+    local uh=ItemType('ultimate healing rune'):getId()
+    local p=newPlayer({id=196,level=80,magicLevel=20,vocationName="Druid",vocationBase=2,items={[uh]=2}})
+    p.runed={}
+    function p:useRuneOnCreature(id,target)
+        if (self.items[id] or 0)<1 then return false end
+        self.items[id]=self.items[id]-1;self.runed[#self.runed+1]={id=id,target=target};return true
+    end
+    check(H.apply(p,'healRules',{{kind='rune',name='ultimate healing rune',pct=50,enabled=true}})==true,'runa de cura aceita nas regras')
+    check(B.getSettings(p).healRules=='rune=ultimate healing rune:50:1','runa de cura gravada')
+    check(H.apply(p,'healRules',{{kind='rune',name='sudden death rune',pct=50,enabled=true}})==false,'runa de ataque recusada na cura')
+    local state={nextHealSpell=0,nextPotion=0,potionsUsed=0,lastAlert={}}
+    p.hp=80;p.maxhp=100
+    B.heal(p,state,B.getSettings(p));check(#p.runed==0,'acima do limite nao usa a runa')
+    p.hp=40
+    B.heal(p,state,B.getSettings(p));check(#p.runed==1 and p.runed[1].target==p and p.items[uh]==1,'abaixo do limite usa a runa em si mesmo')
+    B.heal(p,state,B.getSettings(p));check(#p.runed==1,'espera a recarga antes de outra runa')
+    state.nextHealSpell=0;p.items[uh]=0
+    B.heal(p,state,B.getSettings(p));check(#p.runed==1,'sem runa nao tenta')
+    local o=H.options and H.options(p)
+    check(o==nil or (o.healRunes and o.healRunes[1]=='ultimate healing rune'),'opcoes mandam as runas de cura')
 end
 -- Mago (06/12): poção de vida só quando falta mana para a magia de cura.
 do
