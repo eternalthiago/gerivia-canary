@@ -1320,7 +1320,9 @@ function Bot.retreatDirection(player, target, monsters, threats, want)
 			local score, minD = Bot.retreatScore(player, target, monsters, threats, np, want, ctx)
 			if minD >= stayMin then -- nunca fica mais perto de um monstro do que já está
 				if dir >= 4 then
-					score = score - 3 -- passo na diagonal demora mais
+					-- passo na diagonal demora 3x no Canary (WALK_DIAGONAL_EXTRA_COST): o monstro alcança.
+					-- Só vale se ganhar distância que nenhum passo reto ganha (10/12).
+					score = score - (combatCfg().kiteDiagonalPenalty or 12)
 				end
 				if score > bestScore then
 					best, bestScore = dir, score
@@ -1473,18 +1475,90 @@ function Bot.lineStep(player, target, threats, mode, want)
 	return best
 end
 
+-- Recuo do "manter distância" (10/12: o mago andava e parava e o dragão chegava a 1-2 sqm).
+-- Antes só recuava com o monstro a menos que a distância (closest < want) e parava assim que
+-- chegava nela: o monstro dava mais um passo, o bot esperava o próximo tick (500 ms; sem cliente
+-- 1 s) e o passo seguinte, muitas vezes na diagonal (3x mais lento no Canary). Agora:
+-- * começa a recuar com o alvo OU qualquer outro monstro mais perto que a distância (< want) e,
+--   já recuando (monstro perseguindo), continua andando com ele na distância escolhida (<= want):
+--   fica entre want e want+1 sem parar a cada passo. Monstro parado a want sqm não faz andar
+--   (strike de mago tem alcance 3: o padrão de druid e sorcerer é 3);
+-- * um passo por ordem (o Canary dá o passo assim que o anterior termina; ordem de vários passos
+--   espera um passo inteiro antes de sair) e uma conferência extra entre um tick e outro
+--   (combat.kiteFollowMs), para o próximo passo já estar na fila quando o anterior acabar;
+-- * com monstro a até want+1 (state.kiteAlert) não usa o tick leve (sem cliente: 1x por segundo).
+-- true = está recuando (ou encurralado): não se aproxima neste tick.
+function Bot.kiteStep(player, state, s, target, want, threats, followUp)
+	local p = player:getPosition()
+	local around = nearbyMonsters(player, want + 3)
+	local closest = p:getDistance(target:getPosition())
+	for _, m in ipairs(around) do
+		closest = math.min(closest, p:getDistance(m:getPosition()))
+	end
+	local id = target:getId()
+	if closest > want + 1 then
+		state.kiteTarget, state.kiteAlert = nil, nil
+		return false
+	end
+	-- monstro a até want+1: confere de novo antes do próximo tick e não usa o tick leve
+	state.kiteAlert = id
+	local every = tonumber(combatCfg().kiteFollowMs) or 0
+	if not followUp and every > 0 and not state.kiteFollowPending and player.getId then
+		state.kiteFollowPending = true
+		addEvent(Bot.kiteFollow, every, player:getId(), state.session, id)
+	end
+	local kiting = state.kiteTarget == id
+	if closest > want or (closest == want and not kiting) then
+		return false -- longe o bastante, ou parado na distância certa: fica e ataca
+	end
+	local dir = Bot.retreatDirection(player, target, around, threats, want)
+	if not dir then
+		return closest < want -- encurralado perto demais: fica e ataca, sem se aproximar
+	end
+	stepDirections(player, { dir })
+	state.phase = "retreating"
+	state.kiteTarget = id
+	return true
+end
+
+-- Conferência do recuo entre dois ticks (só o movimento; alvo, cura e ataque ficam no tick).
+function Bot.kiteFollow(playerId, session, targetId)
+	local state = Bot.active[playerId]
+	if not state then
+		return
+	end
+	state.kiteFollowPending = nil
+	if state.session ~= session or state.kiteAlert ~= targetId then
+		return
+	end
+	local player = Player(playerId)
+	local target = player and player:getTarget()
+	if not target or target:getId() ~= targetId or (state.guid and player:getGuid() ~= state.guid) then
+		return
+	end
+	local s = Bot.getSettings(player)
+	if s.walkEnabled == 0 or Bot.chaseModeNow(player, s) ~= "distance" or Bot.isFleeing(target, s) then
+		return
+	end
+	Bot.kiteStep(player, state, s, target, Bot.keepDistanceNow(player, s), Bot.lineThreats(player, s, target), true)
+end
+
 -- Movimento com alvo: persegue, fica parado ou mantém distância (recua se chegar perto,
 -- aproxima se ficar longe ou sem visão). Devolve o modo usado.
 function Bot.combatMove(player, state, s, target)
 	-- Support never cancels/replaces the player's own walking queue.
 	if s.walkEnabled == 0 then
 		if state.followId then player:setFollowCreature(nil);state.followId=nil end
+		state.kiteTarget, state.kiteAlert = nil, nil
 		if player.setChaseMode then player:setChaseMode(false) end
 		return "stand"
 	end
 	local mode = Bot.chaseModeNow(player, s)
 	if mode == "distance" and Bot.isFleeing(target, s) then
 		mode = "chase" -- alvo fugindo: corre atrás de perto para finalizar
+	end
+	if mode ~= "distance" then
+		state.kiteTarget, state.kiteAlert = nil, nil
 	end
 	local threats = mode ~= "stand" and Bot.lineThreats(player, s, target) or {}
 	-- perseguir com posição: colado no alvo e fora da linha, segura o lugar (não volta a seguir)
@@ -1531,26 +1605,15 @@ function Bot.combatMove(player, state, s, target)
 		Bot.stopWalking(player)
 		return mode
 	end
+	local want = Bot.keepDistanceNow(player, s)
+	if Bot.kiteStep(player, state, s, target, want, threats) then
+		return mode
+	end
 	if player.getAutoWalkSize and player:getAutoWalkSize() > 0 then
 		return mode -- ainda dando o passo anterior
 	end
-	local want = Bot.keepDistanceNow(player, s)
 	local p, tp = player:getPosition(), target:getPosition()
 	local d = p:getDistance(tp)
-	-- recua se o alvo OU qualquer outro monstro chegou perto demais
-	local around = nearbyMonsters(player, want + 3)
-	local closest = d
-	for _, m in ipairs(around) do
-		closest = math.min(closest, p:getDistance(m:getPosition()))
-	end
-	if closest < want then
-		local dir = Bot.retreatDirection(player, target, around, threats, want)
-		if dir then
-			stepDirections(player, { dir })
-			state.phase = "retreating"
-		end
-		return mode
-	end
 	local sight = not p.isSightClear or p:isSightClear(tp)
 	if d > want + 1 or not sight then
 		local path = player:getPathTo(tp, want, want, true, true, 12) or player:getPathTo(tp, 1, want, true, true, 12)
@@ -2939,6 +3002,9 @@ function Bot.tick(playerId, session)
 		end
 	end
 
+	if not target then
+		state.kiteTarget, state.kiteAlert = nil, nil
+	end
 	if target then
 		state.mode = "attack"
 		state.exploreGoal = nil
@@ -3002,7 +3068,8 @@ end
 
 function Bot.lightTick(player, state, s, c)
 	local every = tonumber(c.noClientFullMs) or 0
-	if every <= (c.tickMs or 0) or state.defense or (Bot.War and Bot.War.enabled(s)) then
+	-- recuando de um monstro (kite): o passo completo roda sempre, senão o bot só anda 1x por segundo
+	if every <= (c.tickMs or 0) or state.defense or state.kiteAlert or (Bot.War and Bot.War.enabled(s)) then
 		return false
 	end
 	local t = nowMs()
