@@ -161,6 +161,15 @@ do
 	G.autoIdle(P)
 	check(idleCalls[#idleCalls].area == "a", "nenhuma área confortável: vai para a mais fácil")
 	tooHard = {}
+	-- 10/12 (Eternal Lyst): com hunt escolhida para o bot, o idle vai para ela (mesmo nome), não para a que mais rende
+	Gerivia.IdleAreas[1].name = "Ninho dos Dragões"
+	Gerivia.PrivateHunt = { chosen = function() return { id = "dragoes", name = "Ninho dos Dragões" } end }
+	G.autoIdle(P)
+	check(idleCalls[#idleCalls].area == "a", "idle automático usa a hunt escolhida no bot")
+	Gerivia.PrivateHunt = { chosen = function() return { id = "c", name = "C" } end }
+	G.autoIdle(P)
+	check(idleCalls[#idleCalls].area == "b", "hunt escolhida acima do nível: volta para a melhor área")
+	Gerivia.PrivateHunt = nil
 end
 
 -- produção 08/12 (Eternal Lyst): a hunt idle recusou "Em combate." e o personagem saiu na hora.

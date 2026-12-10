@@ -84,9 +84,35 @@ local function welcomeBack(player, g)
 	end
 end
 
--- Hunt idle automática: a área que mais rende XP entre as que o personagem aguenta de verdade
--- (nível e equipamento, IdleCalc.comfortable); sem nenhuma assim, a de menor nível recomendado.
--- Horas: o que a stamina e o ouro permitem. Devolve true, ou false e o motivo.
+-- Área do idle igual à hunt que o jogador escolheu para o bot (mesmo id ou mesmo nome), se o
+-- nível permitir. 10/12: a Eternal Lyst caçava no Ninho dos Dragões e o idle automático a levou
+-- para warlocks, que ela nunca escolheu.
+function Guard.chosenIdleArea(player)
+	local PH = Gerivia.PrivateHunt
+	local h = PH and PH.chosen and PH.chosen(player)
+	if not h then
+		return nil
+	end
+	local area = Gerivia.getIdleArea and Gerivia.getIdleArea(h.id)
+	if not area then
+		for _, a in ipairs(Gerivia.IdleAreas or {}) do
+			if a.name == h.name then
+				area = a
+				break
+			end
+		end
+	end
+	local minLevel = math.max(Gerivia.Config.idle.minLevel or 1, area and area.minLevel or 1)
+	if area and player:getLevel() >= minLevel then
+		return area
+	end
+	return nil
+end
+
+-- Hunt idle automática: a hunt escolhida para o bot; sem ela, a área que mais rende XP entre as
+-- que o personagem aguenta de verdade (nível e equipamento, IdleCalc.comfortable); sem nenhuma
+-- assim, a de menor nível recomendado. Horas: o que a stamina e o ouro permitem.
+-- Devolve true, ou false e o motivo.
 function Guard.autoIdle(player)
 	local I, IC = Gerivia.Idle, Gerivia.IdleCalc
 	if not (I and I.start and IC and Gerivia.IdleAreas) then
@@ -109,7 +135,7 @@ function Guard.autoIdle(player)
 			end
 		end
 	end
-	best = best or easiest
+	best = Guard.chosenIdleArea(player) or best or easiest
 	if not best then
 		return false, "nível baixo para a hunt idle (mínimo " .. c.minLevel .. ")"
 	end
