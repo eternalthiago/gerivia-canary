@@ -2606,6 +2606,9 @@ function Bot.stop(player, reason)
 		Bot.recordSession(player, state, reason)
 	end
 	if state.privateRoom and Gerivia.PrivateHunt then
+		if reason == "morte" and Gerivia.PrivateHunt.noteDanger then
+			Gerivia.PrivateHunt.noteDanger(player, state.privateRoom.huntId)
+		end
 		Gerivia.PrivateHunt.leave(player, state.privateRoom, reason ~= "morte")
 	end
 	Bot.dbUpdate(player, state, reason)
@@ -2709,6 +2712,24 @@ local function supplyCount(player, name)
 end
 Bot.supplyCount = supplyCount
 
+-- 10/12: sala privada forte demais. Logo depois de entrar, se a vida despencar, o bot tira o
+-- personagem da sala (templo) e desliga, em vez de deixá-lo morrer em segundos.
+function Bot.escapeRoom(player, state, hp, c)
+	local stop = c.stop or {}
+	local room = state.privateRoom
+	if state.defense or not room or not room.enteredAt then
+		return false
+	end
+	if os.time() - room.enteredAt > (stop.escapeWindowSeconds or 60) or hp >= (stop.escapeHealthPercent or 40) then
+		return false
+	end
+	if Gerivia.PrivateHunt and Gerivia.PrivateHunt.noteDanger then
+		Gerivia.PrivateHunt.noteDanger(player, room.huntId)
+	end
+	Bot.stop(player, "vida caiu rápido ao entrar em " .. (room.name or "sala privada") .. ": voltou ao templo")
+	return true
+end
+
 function Bot.tick(playerId, session)
 	local player = Player(playerId)
 	local state = Bot.active[playerId]
@@ -2771,6 +2792,9 @@ function Bot.tick(playerId, session)
 
 	-- alertas e paradas de segurança
 	local hp = healthPercent(player)
+	if Bot.escapeRoom(player, state, hp, c) then
+		return
+	end
 	if hp < c.alerts.lowHealthPercent then
 		Bot.alert(player, "low-health", string.format("Vida baixa: %d%%.", math.floor(hp)), state)
 	end
@@ -3085,11 +3109,12 @@ function Bot.start(player, options)
 		return false, "A hunt escolhida exige VIP ativo."
 	end
 	if player:isVip() and Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player) then
-		local room, err = Gerivia.PrivateHunt.enter(player, nil, state.rotation ~= nil)
+		local room, err, why = Gerivia.PrivateHunt.enter(player, nil, state.rotation ~= nil)
 		if room then
 			state.privateRoom = room
 		else
-			if options and options.strictPrivate then
+			-- morreu há pouco nessa hunt: não liga (nem no mapa aberto, longe da sala escolhida)
+			if why == "blocked" or (options and options.strictPrivate) then
 				Bot.active[player:getId()] = nil
 				return false, err
 			end

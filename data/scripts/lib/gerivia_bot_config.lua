@@ -294,6 +294,13 @@ Gerivia.BotConfig = {
 
 	stop = {
 		noSupplyAndHealthPercent = 40, -- para se acabar a poção e a vida estiver abaixo disso
+		-- 10/12: sala privada forte demais (Lac, nível 84 de brass, morreu 3 vezes em lobisomens em
+		-- menos de 15 s cada). Nos primeiros segundos na sala, se a vida cair abaixo disso, o bot
+		-- tira o personagem da sala (templo) e desliga.
+		escapeWindowSeconds = 60,
+		escapeHealthPercent = 40,
+		-- Morreu (ou fugiu) numa hunt privada: o bot não entra de novo nela por esse tempo.
+		privateDeathBlockMinutes = 30,
 		minCapacity = 5, -- para se a capacidade acabar
 	},
 

@@ -246,6 +246,32 @@ function PH.safeSpot(player)
 	return tile ~= nil and tile:hasFlag(TILESTATE_PROTECTIONZONE)
 end
 
+-- 10/12: morreu (ou o bot fugiu) numa hunt privada = o bot não entra nela de novo por um tempo.
+-- Antes ele religava na mesma sala e morria de novo em segundos.
+local function blockMinutes()
+	local stop = Gerivia.BotConfig and Gerivia.BotConfig.stop or {}
+	return tonumber(stop.privateDeathBlockMinutes) or 30
+end
+
+function PH.noteDanger(player, huntId)
+	if player and huntId then
+		kv(player):set("dangerHunt", huntId .. ":" .. os.time())
+	end
+end
+
+-- Segundos que faltam para o bot poder voltar a essa hunt (0 = pode).
+function PH.blockedSeconds(player, huntId)
+	local v = kv(player):get("dangerHunt")
+	if type(v) ~= "string" then
+		return 0
+	end
+	local id, at = v:match("^(.+):(%d+)$")
+	if not id or id ~= huntId then
+		return 0
+	end
+	return math.max(0, tonumber(at) + blockMinutes() * 60 - os.time())
+end
+
 function PH.enter(player, huntId, trusted)
 	if not cfg().enabled or not player:isVip() then return nil, "Hunt dedicada exige VIP ativo." end
 	if not trusted and not PH.safeSpot(player) then
@@ -257,6 +283,10 @@ function PH.enter(player, huntId, trusted)
 	end
 	if player:getLevel() < h.minLevel then
 		return nil, "Você precisa de nível " .. h.minLevel .. " para " .. h.name .. "."
+	end
+	local blocked = PH.blockedSeconds(player, h.id)
+	if blocked > 0 then
+		return nil, string.format("Seu personagem morreu há pouco em %s. O bot só volta para lá em %d min: escolha uma hunt mais fácil ou melhore o equipamento.", h.name, math.ceil(blocked / 60)), "blocked"
 	end
 	if player:isPzLocked() then
 		return nil, "Saia de combate antes de ir para o respawn privado."
@@ -285,7 +315,7 @@ function PH.enter(player, huntId, trusted)
 			room.entry:sendMagicEffect(CONST_ME_TELEPORT)
 			addEvent(PH.check, cfg().checkEveryMs, key, entry.session)
 			player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Você entrou no seu respawn privado: %s. Dificuldade %s: %d monstros.", h.name, d.name, entryCount(entry)))
-			return { key = key, route = room.route, name = h.name, huntId = h.id }
+			return { key = key, route = room.route, name = h.name, huntId = h.id, enteredAt = os.time() }
 		end
 	end
 	return nil, "Todas as salas de " .. h.name .. " estão ocupadas."

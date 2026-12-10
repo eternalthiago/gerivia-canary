@@ -112,8 +112,10 @@ function P:getStamina() return 2400 end
 function P:getMoney() return 0 end
 function P:getBankBalance() return 100000 end
 Gerivia.Config = { idle = { minLevel = 8, maxSessionHours = 12, vipMaxSessionHours = 24 } }
-Gerivia.IdleAreas = { { id = "a", minLevel = 10, suppliesPerHour = 100 }, { id = "b", minLevel = 40, suppliesPerHour = 100 }, { id = "c", minLevel = 80, suppliesPerHour = 1 } }
-Gerivia.IdleCalc = { estimate = function(area) return { xp = area.id == "b" and 900 or 500, risky = false } end }
+Gerivia.IdleAreas = { { id = "a", minLevel = 10, recLevel = 12, suppliesPerHour = 100 }, { id = "b", minLevel = 40, recLevel = 48, suppliesPerHour = 100 }, { id = "c", minLevel = 80, recLevel = 96, suppliesPerHour = 1 } }
+local tooHard = {}
+Gerivia.IdleCalc = { estimate = function(area) return { xp = area.id == "b" and 900 or 500, risky = false } end,
+	comfortable = function(_, area) return not tooHard[area.id] end }
 local idleCalls = {}
 local idleAnswer = { false, "Esta conta já tem um personagem em hunt idle." }
 Gerivia.Idle = { snapshot = function() return {} end, xpRate = function() return 1 end,
@@ -149,6 +151,26 @@ idleAnswer = { true }
 P.client, P.lost, P.fight = false, 0, false
 now = now + 10; think(1000); now = now + 130; think(1000)
 check(#idleCalls == 2 and P.held == true, "guard: foi para a hunt idle (segura até sair)")
+-- 10/12 (Lac): a área que mais rende, mas que o personagem não aguenta, fica de fora
+do
+	local G = Gerivia.ConnectionGuard
+	tooHard.b = true
+	G.autoIdle(P)
+	check(idleCalls[#idleCalls].area == "a", "idle automático pula a área que o personagem não aguenta")
+	tooHard.a = true
+	G.autoIdle(P)
+	check(idleCalls[#idleCalls].area == "a", "nenhuma área confortável: vai para a mais fácil")
+	tooHard = {}
+	-- 10/12 (Eternal Lyst): com hunt escolhida para o bot, o idle vai para ela (mesmo nome), não para a que mais rende
+	Gerivia.IdleAreas[1].name = "Ninho dos Dragões"
+	Gerivia.PrivateHunt = { chosen = function() return { id = "dragoes", name = "Ninho dos Dragões" } end }
+	G.autoIdle(P)
+	check(idleCalls[#idleCalls].area == "a", "idle automático usa a hunt escolhida no bot")
+	Gerivia.PrivateHunt = { chosen = function() return { id = "c", name = "C" } end }
+	G.autoIdle(P)
+	check(idleCalls[#idleCalls].area == "b", "hunt escolhida acima do nível: volta para a melhor área")
+	Gerivia.PrivateHunt = nil
+end
 
 -- produção 08/12 (Eternal Lyst): a hunt idle recusou "Em combate." e o personagem saiu na hora.
 -- Agora segue segurado e tenta de novo; quando aceita, vai para a hunt idle.
