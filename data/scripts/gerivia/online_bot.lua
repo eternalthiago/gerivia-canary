@@ -1312,7 +1312,9 @@ function Bot.retreatDirection(player, target, monsters, threats, want)
 	end
 	local ctx = retreatCtx(player, monsters)
 	local stay, stayMin = Bot.retreatScore(player, target, monsters, threats, p, want, ctx)
-	local best, bestScore = nil, stay
+	-- ficar parado com o monstro perseguindo = ele chega mais perto no próximo passo: andar de lado
+	-- (mesma distância, ex.: ao longo da parede) vale mais que esperar (combat.kiteStayPenalty, 10/12)
+	local best, bestScore = nil, stay - (combatCfg().kiteStayPenalty or 10)
 	for dir = 0, 7 do
 		local o = DIR_OFFSET[dir]
 		local np = Position(p.x + o[1], p.y + o[2], p.z)
@@ -1475,6 +1477,22 @@ function Bot.lineStep(player, target, threats, mode, want)
 	return best
 end
 
+-- Monstro do qual vale recuar: o alvo e os hostis (rabbit, deer e outros bichos passivos não
+-- atacam; contar com eles travava o recuo num campo cheio deles).
+function Bot.kiteThreat(m, target)
+	if m == target or (target and m.getId and m:getId() == target:getId()) then
+		return true
+	end
+	local ok, hostile = pcall(function()
+		local mt = m.getType and m:getType()
+		if mt and mt.isHostile then
+			return mt:isHostile()
+		end
+		return true
+	end)
+	return not ok or hostile ~= false
+end
+
 -- Recuo do "manter distância" (10/12: o mago andava e parava e o dragão chegava a 1-2 sqm).
 -- Antes só recuava com o monstro a menos que a distância (closest < want) e parava assim que
 -- chegava nela: o monstro dava mais um passo, o bot esperava o próximo tick (500 ms; sem cliente
@@ -1490,7 +1508,12 @@ end
 -- true = está recuando (ou encurralado): não se aproxima neste tick.
 function Bot.kiteStep(player, state, s, target, want, threats, followUp)
 	local p = player:getPosition()
-	local around = nearbyMonsters(player, want + 3)
+	local around = {}
+	for _, m in ipairs(nearbyMonsters(player, want + 3)) do
+		if Bot.kiteThreat(m, target) then
+			around[#around + 1] = m
+		end
+	end
 	local closest = p:getDistance(target:getPosition())
 	for _, m in ipairs(around) do
 		closest = math.min(closest, p:getDistance(m:getPosition()))

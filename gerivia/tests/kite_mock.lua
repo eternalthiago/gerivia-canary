@@ -154,10 +154,33 @@ st.kiteAlert = 77
 check(Bot.lightTick(w, st, settings, { tickMs = 500, noClientFullMs = 1000 }) == false, "monstro perto: sem tick leve")
 st.kiteAlert = nil
 
--- simulação: dragão perseguindo por 30 s, mago um pouco mais rápido (400 ms x 500 ms por sqm)
-local function simulate(dragStepMs)
-	local mage = walker(100, 100)
-	local dragon = monster(104, 100)
+-- Simulação: um monstro persegue o personagem (qualquer vocação com manter distância, qualquer
+-- monstro e mapa). o = { want, monStepMs, me = {x,y}, mon = {x,y}, walls = { ["x,y"] = true }, secs }.
+-- O personagem anda 1 sqm a cada 400 ms (diagonal 3x); o monstro anda reto em direção a ele
+-- (desvia pelo outro eixo se a parede bloquear) até encostar.
+local function simulate(o)
+	walls = o.walls or {}
+	settings.keepDistance = o.want or 3
+	local mage = walker(o.me and o.me[1] or 100, o.me and o.me[2] or 100)
+	local dragon = monster(o.mon and o.mon[1] or 104, o.mon and o.mon[2] or 100)
+	local realWalk = mage.walk
+	local r = { minD = 99, maxStill = 0, intoWall = 0, closer = 0 }
+	function mage:walk()
+		if self.queue and self.now >= self.readyAt then
+			local off = ({ [0] = { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 }, { -1, 1 }, { 1, 1 }, { -1, -1 }, { 1, -1 } })[self.queue]
+			local nx, ny = self.pos.x + off[1], self.pos.y + off[2]
+			if walls[nx .. "," .. ny] or (nx == dragon.pos.x and ny == dragon.pos.y) then
+				r.intoWall = r.intoWall + 1
+				self.queue = nil
+				return
+			end
+			local before = self.pos:getDistance(dragon.pos)
+			realWalk(self)
+			if self.pos:getDistance(dragon.pos) < before then
+				r.closer = r.closer + 1 -- andou em direção ao monstro
+			end
+		end
+	end
 	mage.target = dragon
 	world = { dragon }
 	world.now = 0
@@ -165,8 +188,9 @@ local function simulate(dragStepMs)
 	local state = { session = 7 }
 	Bot.active[900] = state
 	Player = function() return mage end
-	local minD, dragonReady, stillTicks, maxStill = 99, 0, 0, 0
-	for t = 0, 30000, 50 do
+	local monReady, stillTicks = 0, 0
+	local want = settings.keepDistance
+	for t = 0, (o.secs or 30) * 1000, 50 do
 		world.now, mage.now = t, t
 		mage:walk()
 		local pending = events
@@ -181,40 +205,110 @@ local function simulate(dragStepMs)
 		if t % 500 == 0 then
 			local before2 = mage.steps
 			Bot.combatMove(mage, state, settings, dragon)
-			if t > 2000 and mage:getPosition():getDistance(dragon.pos) <= 3 and mage.steps == before2 and not mage.queue and t >= mage.readyAt then
-				stillTicks = stillTicks + 1 -- perto e parado à toa
-				maxStill = math.max(maxStill, stillTicks)
+			if t > 2000 and mage:getPosition():getDistance(dragon.pos) <= want and mage.steps == before2 and not mage.queue and t >= mage.readyAt then
+				stillTicks = stillTicks + 1 -- perto e parado
+				r.maxStill = math.max(r.maxStill, stillTicks)
 			else
 				stillTicks = 0
 			end
 		end
-		-- dragão anda um sqm em direção ao mago (reto, quando dá), até encostar
-		if t >= dragonReady then
+		if t >= monReady then
 			local dx, dy = mage.pos.x - dragon.pos.x, mage.pos.y - dragon.pos.y
 			if math.max(math.abs(dx), math.abs(dy)) > 1 then
 				local sx = dx ~= 0 and dx / math.abs(dx) or 0
 				local sy = dy ~= 0 and dy / math.abs(dy) or 0
-				if math.abs(dx) >= math.abs(dy) then sy = 0 else sx = 0 end
-				dragon.pos = Position(dragon.pos.x + sx, dragon.pos.y + sy, 7)
-				dragonReady = t + dragStepMs
+				local first, second = { sx, 0 }, { 0, sy }
+				if math.abs(dy) > math.abs(dx) then first, second = second, first end
+				for _, st in ipairs({ first, second }) do
+					local nx, ny = dragon.pos.x + st[1], dragon.pos.y + st[2]
+					if (st[1] ~= 0 or st[2] ~= 0) and not walls[nx .. "," .. ny] and not (nx == mage.pos.x and ny == mage.pos.y) then
+						dragon.pos = Position(nx, ny, 7)
+						monReady = t + o.monStepMs
+						break
+					end
+				end
 			end
 		end
 		if t > 2000 then
-			minD = math.min(minD, mage:getPosition():getDistance(dragon.pos))
+			local dd = mage:getPosition():getDistance(dragon.pos)
+			r.minD = math.min(r.minD, dd)
+			r.samples = (r.samples or 0) + 1
+			r.near = (r.near or 0) + (dd <= 1 and 1 or 0)
 		end
 	end
 	Bot.active[900] = nil
-	return minD, mage, maxStill
+	walls = {}
+	r.steps, r.diagSteps, r.pos = mage.steps, mage.diagSteps, mage:getPosition()
+	return r
 end
-local minD, mage, maxStill = simulate(500)
-check(minD >= 3, "dragão perseguindo 30 s: mago fica a 3 sqm ou mais (mínimo foi " .. minD .. ")")
-check(mage.steps >= 40, "anda de forma contínua (" .. mage.steps .. " passos em 30 s)")
-check(mage.diagSteps == 0, "sem passo na diagonal em campo aberto (" .. mage.diagSteps .. ")")
-check(maxStill == 0, "depois de começar a recuar, nunca fica parado com o dragão a 3 sqm ou menos (" .. maxStill .. " ticks)")
--- dragão tão rápido quanto o mago: não dá para abrir distância, mas nunca encosta (>= 2 sqm)
-minD, mage, maxStill = simulate(400)
-check(minD >= 2, "dragão na mesma velocidade: mínimo " .. minD .. " sqm")
-check(maxStill == 0, "mesma velocidade: nunca para perto do dragão")
+
+-- mago (3 sqm) x dragão um pouco mais lento (500 ms por sqm)
+local r = simulate({ want = 3, monStepMs = 500 })
+check(r.minD >= 3, "mago x dragão: fica a 3 sqm ou mais (mínimo " .. r.minD .. ")")
+check(r.steps >= 40, "mago x dragão: anda de forma contínua (" .. r.steps .. " passos em 30 s)")
+check(r.diagSteps == 0, "mago x dragão: sem diagonal em campo aberto (" .. r.diagSteps .. ")")
+check(r.maxStill == 0, "mago x dragão: nunca fica parado com o monstro perto (" .. r.maxStill .. " ticks)")
+-- mesma velocidade: não dá para abrir distância, mas nunca encosta
+r = simulate({ want = 3, monStepMs = 400 })
+check(r.minD >= 2 and r.maxStill == 0, "mago x monstro na mesma velocidade: mínimo " .. r.minD .. " sqm, sem parar")
+-- paladino (4 sqm) x dragão e x monstro lento (900 ms, tipo rotworm), vindo na diagonal
+r = simulate({ want = 4, monStepMs = 500, mon = { 105, 104 } })
+check(r.minD >= 4 and r.maxStill == 0, "paladino x dragão: fica a 4 sqm ou mais (mínimo " .. r.minD .. ")")
+r = simulate({ want = 4, monStepMs = 900, mon = { 96, 95 } })
+check(r.minD >= 4 and r.closer == 0, "paladino x monstro lento: mínimo " .. r.minD .. " sqm, nunca anda para ele")
+-- monstro mais rápido que o personagem (300 ms, tipo wolf): não escapa, mas nunca anda para ele
+r = simulate({ want = 3, monStepMs = 300 })
+check(r.closer == 0 and r.intoWall == 0, "monstro mais rápido: nunca anda em direção a ele nem para a parede")
+
+-- encurralado: sala fechada 9x9 (paredes em x/y 95 e 105), começa perto da parede oeste
+local room = {}
+for i = 95, 105 do
+	room["95," .. i], room["105," .. i], room[i .. ",95"], room[i .. ",105"] = true, true, true, true
+end
+r = simulate({ want = 3, monStepMs = 500, me = { 97, 100 }, mon = { 101, 100 }, walls = room })
+check(r.intoWall == 0, "sala fechada: nunca tenta andar para a parede (" .. r.intoWall .. ")")
+check(r.closer == 0, "sala fechada: nunca anda em direção ao monstro (" .. r.closer .. ")")
+check(r.maxStill == 0, "sala fechada: nunca fica parado com o monstro perto")
+check(r.near / r.samples < 0.7, string.format("sala 9x9: colado no monstro em menos de 70%% do tempo (%.0f%%; antes 89%%)", 100 * r.near / r.samples))
+-- sala 15x15 começando a 2 sqm da parede: anda ao longo da parede em vez de esperar o monstro
+local big = {}
+for i = 92, 108 do
+	big["92," .. i], big["108," .. i], big[i .. ",92"], big[i .. ",108"] = true, true, true, true
+end
+r = simulate({ want = 3, monStepMs = 500, me = { 94, 100 }, mon = { 98, 100 }, walls = big })
+check(r.intoWall == 0 and r.closer == 0 and r.maxStill == 0, "sala 15x15: sem parede, sem andar para o monstro, sem parar")
+check(r.near / r.samples < 0.1, string.format("sala 15x15: colado no monstro em menos de 10%% do tempo (%.0f%%; antes 87%%)", 100 * r.near / r.samples))
+-- beco sem saída: corredor de 1 sqm para oeste (y = 100), fechado em x = 94
+local alley = {}
+for x = 94, 100 do
+	alley[x .. ",99"], alley[x .. ",101"] = true, true
+end
+alley["94,100"] = true
+r = simulate({ want = 3, monStepMs = 500, me = { 98, 100 }, mon = { 101, 100 }, walls = alley, secs = 10 })
+check(r.pos.x == 95 and r.pos.y == 100, "beco: recua até o fim do corredor (" .. r.pos.x .. "," .. r.pos.y .. ")")
+check(r.intoWall == 0 and r.closer == 0, "beco: sem passo para a parede nem para o monstro")
+-- no fim do beco com o monstro colado: fica e ataca, sem tentar se aproximar
+walls = alley
+local wb = walker(95, 100)
+local mb = monster(96, 100)
+world = { mb }
+world.now = 0
+local stb = { session = 1 }
+check(Bot.kiteStep(wb, stb, settings, mb, 3, {}) == true and wb.steps == 0, "beco: encurralado fica parado (não anda nem se aproxima)")
+walls = {}
+settings.keepDistance = 3
+
+-- bicho passivo (rabbit) colado não faz recuar; o mesmo bicho hostil faz
+local wr = walker(100, 100)
+local tgt = monster(104, 100)
+local rabbit = monster(99, 100)
+rabbit.getId = function() return 78 end
+rabbit.getType = function() return { isHostile = function() return false end } end
+world = { tgt, rabbit }
+world.now = 0
+check(Bot.kiteStep(wr, { session = 1 }, settings, tgt, 3, {}) == false and wr.steps == 0, "rabbit colado (não hostil): não recua dele")
+rabbit.getType = function() return { isHostile = function() return true end } end
+check(Bot.kiteStep(wr, { session = 1 }, settings, tgt, 3, {}) == true and wr.steps == 1, "monstro hostil colado (não é o alvo): recua")
 
 Game.getSpectators, addEvent, Player, Bot.getSettings = realSpect, realAdd, realPlayer, realSettings
 print(string.format("%d/%d verificações do recuo passaram", checks - fails, checks))
