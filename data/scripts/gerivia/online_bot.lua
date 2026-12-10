@@ -65,6 +65,7 @@ local defaults = {
 	sellMode = "list", -- list (vende só sellList) | all (vende todo item com preço, menos sellExcept e supplies)
 	sellExcept = "", -- itens separados por ; que o modo all nunca vende
 	lootSkip = "", -- itens separados por ; que o loot automático deixa no corpo (online_bot_loot.lua)
+	lootDepot = "", -- VIP: itens separados por ; que o bot manda direto para o depot (inbox)
 	lootLowCap = 1, -- com a cap abaixo da reserva, só lootear o que vale a pena por oz
 	refillAmount = 0, -- formato antigo: mesma quantidade para as poções de cura e mana
 	refillList = "", -- "nome=quantidade;nome=quantidade" (VIP)
@@ -2265,6 +2266,35 @@ function Bot.sellLoot(player, s)
 	return earned
 end
 
+-- VIP: manda para o depot (inbox) os itens da mochila marcados "DP" no loot. Devolve quantos.
+function Bot.depotLoot(player, s)
+	if not player:isVip() or (s.lootDepot or "") == "" then
+		return 0
+	end
+	local inbox = player.getInbox and player:getInbox()
+	local backpack = player:getSlotItem(CONST_SLOT_BACKPACK)
+	if not inbox or not backpack or not backpack:isContainer() then
+		return 0
+	end
+	local want = {}
+	for _, name in ipairs(split(s.lootDepot)) do
+		want[name] = true
+	end
+	local moved = 0
+	for _, item in ipairs(backpack:getItems(true)) do
+		if want[item:getName():lower()] and not keepItem(item) then
+			local count = item:getCount()
+			if item:moveTo(inbox) then
+				moved = moved + count
+			end
+		end
+	end
+	if moved > 0 then
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Guardou %d itens no depot (inbox).", moved))
+	end
+	return moved
+end
+
 -- Lista de reposição: { [nome] = quantidade }. Usa refillList; se vazia, o formato antigo.
 function Bot.refillTargets(s)
 	local targets = {}
@@ -2702,6 +2732,9 @@ function Bot.tick(playerId, session)
 		state.nextService = nowMs() + c.vip.serviceEveryMs
 		if c.vip.autoSell and Bot.sellEnabled(s) then
 			state.lootValue = (state.lootValue or 0) + Bot.sellLoot(player, s)
+		end
+		if Bot.depotLoot then
+			Bot.depotLoot(player, s)
 		end
 		if c.vip.autoRefill then
 			state.suppliesSpent = (state.suppliesSpent or 0) + Bot.refill(player, s, state)

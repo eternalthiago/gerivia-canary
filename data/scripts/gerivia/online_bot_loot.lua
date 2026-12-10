@@ -159,10 +159,13 @@ local function isMoney(name)
 	return name == "gold coin" or name == "platinum coin" or name == "crystal coin"
 end
 
--- status de cada item: sell | keep | skip
+-- status de cada item: sell | depot (VIP, vai para o depot) | keep (fica na mochila) | skip
 function Bot.lootStatus(s, name)
 	if toSet(Bot.split(s.lootSkip or ""))[name] then
 		return "skip"
+	end
+	if toSet(Bot.split(s.lootDepot or ""))[name] then
+		return "depot"
 	end
 	if Bot.sellMode(s) == "all" then
 		if Bot.sellPriceByName(name) and not toSet(Bot.split(s.sellExcept or ""))[name] and not (Bot.sellKeeps(s))[name] then
@@ -322,6 +325,11 @@ function Bot.lootTick(player, state, s)
 	if not low then
 		return
 	end
+	-- VIP: o que vai para o depot sai da mochila já (libera cap)
+	if player:isVip() and Bot.depotLoot and nowMs() >= (state.nextCapDepot or 0) then
+		state.nextCapDepot = nowMs() + (cfg().capSellEveryMs or 15000)
+		Bot.depotLoot(player, s)
+	end
 	-- VIP: vende na hora, sem esperar o ciclo de 1 minuto, e repõe com a cap liberada
 	local c = Gerivia.BotConfig
 	if player:isVip() and c.vip.autoSell and Bot.sellEnabled(s) and nowMs() >= (state.nextCapSell or 0) then
@@ -365,6 +373,7 @@ function Bot.lootMessage(player, huntId)
 		hunts = hunts,
 		items = items,
 		canSell = Hud and Hud.tradeAllowed and Hud.tradeAllowed(player) or player:isVip(),
+		canDepot = player:isVip() and true or false,
 		vip = player:isVip(),
 		sellMode = Bot.sellMode(s),
 		lowCap = (tonumber(s.lootLowCap) or 0) ~= 0,
@@ -375,7 +384,7 @@ end
 
 local MAX_SKIP = 200
 
--- muda um item: status = sell | keep | skip
+-- muda um item: status = sell | depot | keep | skip
 function Bot.setLootStatus(player, name, status)
 	if type(name) ~= "string" or #name > 60 then
 		return false, "Item inválido."
@@ -387,6 +396,7 @@ function Bot.setLootStatus(player, name, status)
 	end
 	local s = Bot.getSettings(player)
 	local sell, except, skip = Bot.split(s.sellList or ""), Bot.split(s.sellExcept or ""), Bot.split(s.lootSkip or "")
+	local depot = without(Bot.split(s.lootDepot or ""), name)
 	local Hud = Gerivia.BotHud
 	local canSell = Hud and Hud.tradeAllowed and Hud.tradeAllowed(player) or player:isVip()
 	if status == "sell" then
@@ -402,7 +412,13 @@ function Bot.setLootStatus(player, name, status)
 			sell = withItem(sell, name)
 		end
 		skip = without(skip, name)
-	elseif status == "keep" then
+	elseif status == "keep" or status == "depot" then
+		if status == "depot" then
+			if not player:isVip() then
+				return false, "Mandar loot direto para o depot é benefício VIP."
+			end
+			depot = withItem(depot, name)
+		end
 		sell = without(sell, name)
 		skip = without(skip, name)
 		if Bot.sellMode(s) == "all" and Bot.sellPriceByName(name) then
@@ -416,15 +432,18 @@ function Bot.setLootStatus(player, name, status)
 			return false, "Máximo de " .. MAX_SKIP .. " itens sem lootear."
 		end
 	else
-		return false, "Escolha vender, guardar ou não lootear."
+		return false, "Escolha vender, DP, BP ou não lootear."
 	end
 	local max = (Gerivia.BotConfig.vip or {}).maxSellList or 200
-	if #sell > max or #except > max then
+	if #sell > max or #except > max or #depot > max then
 		return false, "Lista cheia (máximo " .. max .. " itens)."
 	end
 	Bot.set(player, "sellList", table.concat(sell, ";"))
 	Bot.set(player, "sellExcept", table.concat(except, ";"))
 	Bot.set(player, "lootSkip", table.concat(skip, ";"))
+	if table.concat(depot, ";") ~= (s.lootDepot or "") then
+		Bot.set(player, "lootDepot", table.concat(depot, ";"))
+	end
 	local state = Bot.active[player:getId()]
 	Bot.applyLootSkip(player, state and state.capLow)
 	return true

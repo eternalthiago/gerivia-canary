@@ -136,6 +136,37 @@ Gerivia.BotConfig.cavebot.tradeForAll = false
 check(select(2, Bot.setLootStatus(nv, "mace", "sell")):find("VIP"), "sem tradeForAll vender é VIP")
 check(Bot.setLootStatus(nv, "worm junk", "skip"), "não lootear vale para todos")
 Gerivia.BotConfig.cavebot.tradeForAll = true
+-- DP (VIP): o item vai direto para o depot; BP (keep) fica na mochila
+check(select(2, Bot.setLootStatus(nv, "wolf paw", "depot")):find("VIP"), "DP é VIP")
+local dp = newChar({ vip = true })
+check(Bot.setLootStatus(dp, "wolf paw", "sell"), "DP: começa vendendo")
+check(Bot.setLootStatus(dp, "wolf paw", "depot") and Bot.lootStatus(Bot.getSettings(dp), "wolf paw") == "depot", "marca DP")
+check(not has(Bot.split(Bot.getSettings(dp).sellList), "wolf paw") and not has(dp.skip, 5897), "DP sai da venda e continua looteando")
+local inbox, bpItems = { got = {} }, {}
+local function fakeItem(name, count, o)
+	o = o or {}
+	local it = { removed = false }
+	function it:getName() return name end
+	function it:getCount() return count end
+	function it:isContainer() return o.container or false end
+	function it:getTier() return o.tier or 0 end
+	function it:getActionId() return 0 end
+	function it:moveTo(dest) if dest == inbox then inbox.got[#inbox.got + 1] = name .. " x" .. count; return true end return false end
+	return it
+end
+bpItems = { fakeItem("Wolf Paw", 3), fakeItem("mace", 1), fakeItem("wolf paw", 1, { tier = 1 }) }
+local bp = { isContainer = function() return true end, getItems = function() return bpItems end }
+function dp:getInbox() return inbox end
+function dp:getSlotItem() return bp end
+check(Bot.depotLoot(dp, Bot.getSettings(dp)) == 3 and #inbox.got == 1 and inbox.got[1] == "Wolf Paw x3", "manda só os DP para o inbox (item com tier fica)")
+check(dp.alerts[#dp.alerts]:find("depot"), "avisa que guardou no depot")
+dp.vip = false
+check(Bot.depotLoot(dp, Bot.getSettings(dp)) == 0, "sem VIP não manda")
+dp.vip = true
+check(Bot.setLootStatus(dp, "wolf paw", "keep") and Bot.lootStatus(Bot.getSettings(dp), "wolf paw") == "keep" and Bot.getSettings(dp).lootDepot == "", "BP tira do DP")
+Bot.setLootStatus(dp, "wolf paw", "depot")
+check(Bot.setLootStatus(dp, "wolf paw", "skip") and Bot.getSettings(dp).lootDepot == "", "não pegar tira do DP")
+check(Bot.lootMessage(dp, "rots").canDepot == true and Bot.lootMessage(nv, "rots").canDepot == false, "mensagem diz se pode DP")
 
 -- 3. em massa
 local b = newChar({ vip = true })
