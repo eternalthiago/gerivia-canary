@@ -541,6 +541,7 @@ function Hud.status(player)
 	local out = {
 		t = "status",
 		on = state ~= nil,
+		healOff = state == nil and Bot.guarding ~= nil and Bot.guarding[player:getId()] ~= nil or nil, -- bot desligado, cura ligada
 		minutesLeft = math.floor(Bot.minutesLeftToday(player)),
 		unlimited = Bot.isUnlimited(),
 		vip = player:isVip(),

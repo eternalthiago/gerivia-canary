@@ -230,3 +230,17 @@ Campos do `status`/`state` para a barra embaixo do mapa (cliente, patch 0065):
 | `ammo` | sempre que o personagem usa munição | `{name, id (client id), count}`: flecha/bolt no slot de munição ou arremesso na mão; sem nada equipado, a da reposição que serve na arma. Arco/besta sem munição: `{name: "", id: 0, count: 0, weapon}`. Sem arma de distância nem arremesso na reposição: ausente. |
 
 Teste: `bot_mock.lua` (bloco "barra do bot").
+
+## Cura com o bot desligado (09/12)
+
+Desligou o bot (menos por morte, logout ou servidor), ele continua curando: `Bot.startGuard` roda um ciclo à parte
+(`Bot.guarding`, fora de `Bot.active`) que usa as regras de cura e mana do bot e, do suporte, só tira paralyze e
+condições. Não anda, não ataca, não come, não troca anel/amuleto nem conta no limite do dia. Termina quando o bot ou
+o modo defesa ligam, no logout ou com a chave `healWhenOff = 0`.
+
+| Chave / campo | O que é |
+|---|---|
+| `healWhenOff` (settings, `set`) | `true`/`false`, padrão `true`. Ligar com o bot parado já começa a curar. |
+| `healOff` (`status`) | `true` com o bot desligado e a cura ligada. |
+
+Teste: `bot_mock.lua` (bloco "Bot desligado continua curando").

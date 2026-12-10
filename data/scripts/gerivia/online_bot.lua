@@ -114,6 +114,7 @@ local defaults = {
 	manaShieldAt = 0, -- utamo vita: 0 = nunca, 100 = sempre, X = com vida abaixo de X%
 	antiParalyze = 1, -- paralisado: usa a magia de cura (tira o paralyze)
 	cureConditions = 1, -- veneno, fogo, eletrificado, sangramento, maldição: usa a exana certa
+	healWhenOff = 1, -- 09/12: bot desligado continua curando e tirando paralyze/condições (Bot.startGuard)
 	buffSpells = "", -- buffs mantidos com monstro perto (separados por ;)
 	ringNormal = "", -- anel usado normalmente
 	ringLow = "", -- anel de emergência
@@ -2619,6 +2620,78 @@ function Bot.stop(player, reason)
 	if Gerivia.Rotation and Gerivia.Rotation.onBotStop then
 		Gerivia.Rotation.onBotStop(player, reason)
 	end
+	if not Bot.GUARD_SKIP[reason] then
+		Bot.startGuard(player)
+	end
+end
+
+-- Cura com o bot desligado (09/12, Thiago: "quando for desligado o bot [...] mantém a parte de
+-- recuperar a vida [...] a parte de suporte habilitada"). Ciclo à parte, fora de Bot.active (o HUD,
+-- o app e a queda de conexão continuam vendo o bot desligado): só cura com as regras do bot e tira
+-- paralyze e condições. Não anda, não ataca, não come, não conta no limite do dia. Termina quando o
+-- bot ou o modo defesa ligam, no logout, na morte ou com healWhenOff = 0.
+Bot.guarding = Bot.guarding or {}
+Bot.GUARD_SKIP = { ["morte"] = true, ["logout"] = true, ["suspenso pelo servidor"] = true }
+
+function Bot.guardSettings(s)
+	-- do suporte, só paralyze e condições (sem mana shield, haste e buffs, que gastam mana à toa)
+	s.manaShieldAt, s.hasteSpell, s.buffSpells = 0, "", ""
+	return s
+end
+
+function Bot.guardTick(playerId, session)
+	local g = Bot.guarding[playerId]
+	if not g or g.session ~= session then
+		return
+	end
+	local player = Player(playerId)
+	if not player or player:getGuid() ~= g.guid or Bot.active[playerId] or not cfg().enabled then
+		Bot.guarding[playerId] = nil
+		return
+	end
+	local s = Bot.getSettings(player)
+	if (tonumber(s.healWhenOff) or 1) == 0 then
+		Bot.guarding[playerId] = nil
+		if Bot.onChange then
+			Bot.onChange(player)
+		end
+		return
+	end
+	heal(player, g, Bot.guardSettings(s))
+	if Bot.supportTick then
+		Bot.supportTick(player, g, s)
+	end
+	addEvent(Bot.guardTick, cfg().tickMs, playerId, session)
+end
+
+function Bot.startGuard(player)
+	if not player or Bot.active[player:getId()] or not cfg().enabled then
+		return false
+	end
+	local s = Bot.getSettings(player)
+	if (tonumber(s.healWhenOff) or 1) == 0 then
+		return false
+	end
+	if s.healPotion == "" and s.healSpell == "" and #Bot.parseHealRules(s.healRules) == 0 then
+		return false
+	end
+	Bot.sessionCounter = (Bot.sessionCounter or 0) + 1
+	Bot.guarding[player:getId()] = {
+		session = Bot.sessionCounter,
+		guid = player:getGuid(),
+		guard = true,
+		startedAt = now(),
+		potionsUsed = 0,
+		nextPotion = 0,
+		nextHealSpell = 0,
+		nextAttackSpell = 0,
+		lastAlert = {},
+	}
+	addEvent(Bot.guardTick, cfg().tickMs, player:getId(), Bot.sessionCounter)
+	if Bot.onChange then
+		Bot.onChange(player)
+	end
+	return true
 end
 
 local supplyIds = {}

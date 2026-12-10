@@ -256,7 +256,8 @@ function Bot.supportTick(player, state, s)
 		end
 	end
 	-- 3. anel e amuleto (não gasta magia)
-	if nowMs() >= (state.nextGearSwap or 0) then
+	-- (com o bot desligado, Bot.startGuard, não troca anel/amuleto nem munição)
+	if not state.guard and nowMs() >= (state.nextGearSwap or 0) then
 		state.nextGearSwap = nowMs() + 1000
 		Bot.swapGear(player, state, s, CONST_SLOT_RING, s.ringNormal, s.ringLow, s.ringLowAt)
 		Bot.swapGear(player, state, s, CONST_SLOT_NECKLACE, s.amuletNormal, s.amuletLow, s.amuletLowAt)
@@ -338,7 +339,7 @@ end
 
 Gerivia.BotHud.extra.support = {
 	keys = {
-		hasteSpell = true, manaShieldAt = true, antiParalyze = true, cureConditions = true, buffSpells = true,
+		hasteSpell = true, manaShieldAt = true, antiParalyze = true, cureConditions = true, buffSpells = true, healWhenOff = true,
 		ringNormal = true, ringLow = true, ringLowAt = true, amuletNormal = true, amuletLow = true, amuletLowAt = true,
 	},
 	settings = function(player, s)
@@ -347,6 +348,7 @@ Gerivia.BotHud.extra.support = {
 			manaShieldAt = tonumber(s.manaShieldAt) or 0,
 			antiParalyze = (tonumber(s.antiParalyze) or 0) ~= 0,
 			cureConditions = (tonumber(s.cureConditions) or 0) ~= 0,
+			healWhenOff = (tonumber(s.healWhenOff) or 1) ~= 0,
 			buffSpells = Bot.split(s.buffSpells),
 			ringNormal = s.ringNormal, ringLow = s.ringLow, ringLowAt = tonumber(s.ringLowAt) or 0,
 			amuletNormal = s.amuletNormal, amuletLow = s.amuletLow, amuletLowAt = tonumber(s.amuletLowAt) or 0,
@@ -371,11 +373,15 @@ Gerivia.BotHud.extra.support = {
 	end,
 	apply = function(player, key, value)
 		local c = cfg()
-		if key == "antiParalyze" or key == "cureConditions" then
+		if key == "antiParalyze" or key == "cureConditions" or key == "healWhenOff" then
 			if value ~= true and value ~= false and value ~= 0 and value ~= 1 then
 				return false, "Valor inválido."
 			end
 			Bot.set(player, key, (value == true or value == 1) and 1 or 0)
+			-- ligou "curar com o bot desligado" com o bot parado: já começa a curar
+			if key == "healWhenOff" and (value == true or value == 1) and Bot.startGuard and not (Bot.guarding or {})[player:getId()] then
+				Bot.startGuard(player)
+			end
 		elseif key == "hasteSpell" then
 			value = type(value) == "string" and value:lower() or nil
 			if value == nil or (value ~= "" and not inList(c.hasteSpells, value)) then

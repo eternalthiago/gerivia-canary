@@ -2899,5 +2899,37 @@ end
     B.stop(a, 'teste')
     db.query, db.storeQuery, Result = qBefore, sBefore, rBefore
 end)()
+-- Bot desligado continua curando (09/12): ciclo à parte, sem andar nem atacar
+do
+	local B = Gerivia.Bot
+	local g = newPlayer({ id = 4101, items = { [239] = 20 } })
+	B.set(g, "healPotion", "great health potion")
+	B.set(g, "healAt", 60)
+	B.start(g)
+	check(B.active[4101] ~= nil, "guarda: liga o bot")
+	B.stop(g, "desligado pelo jogador")
+	check(B.active[4101] == nil and B.guarding[4101] ~= nil, "guarda: desligou o bot e a cura continua")
+	g.hp = 400
+	local moves = #g.moves
+	for _ = 1, 3 do
+		tick()
+	end
+	check(g.hp > 400 and #g.moves == moves and not g.target, "guarda: cura sem andar nem atacar")
+	B.start(g)
+	tick()
+	check(B.active[4101] ~= nil and B.guarding[4101] == nil, "guarda: ligar o bot de novo encerra a guarda")
+	B.set(g, "healWhenOff", 0)
+	B.stop(g, "desligado pelo jogador")
+	check(B.guarding[4101] == nil, "guarda: desligada pelo jogador não começa")
+	B.set(g, "healWhenOff", 1)
+	B.start(g)
+	B.stop(g, "morte")
+	check(B.guarding[4101] == nil, "guarda: não começa depois da morte")
+	B.startGuard(g)
+	check(B.guarding[4101] ~= nil, "guarda: começa de novo")
+	B.set(g, "healWhenOff", 0)
+	tick()
+	check(B.guarding[4101] == nil, "guarda: desligar a chave encerra a cura")
+end
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)
