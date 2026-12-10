@@ -267,7 +267,8 @@ local function deliverItems(player, items)
 	local goldFromMissing = 0
 	local delivered, list = {}, {}
 	for _, it in ipairs(items) do
-		local itemType = ItemType(it.name)
+		-- áreas geradas guardam o id (nomes repetidos: ItemType(nome) pode dar o decorativo)
+		local itemType = it.id and ItemType(it.id) or ItemType(it.name)
 		local id = itemType and itemType:getId() or 0
 		-- Item inexistente ou que não pode ser carregado (ex.: "wheat" do mapa) vira ouro.
 		if id == 0 or not inbox or not itemType:isPickupable() then
@@ -456,3 +457,13 @@ function loginEvent.onLogin(player)
 end
 
 loginEvent:register()
+
+-- 09/12: as hunts do bot viram áreas idle quando os monstros já carregaram
+if GlobalEvent then
+	local idleAreasStartup = GlobalEvent("GeriviaIdleAreasStartup")
+	function idleAreasStartup.onStartup()
+		Gerivia.ensureIdleAreas()
+		return true
+	end
+	idleAreasStartup:register()
+end

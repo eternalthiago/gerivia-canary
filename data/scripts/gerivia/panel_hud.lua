@@ -204,8 +204,8 @@ local function idleCard(area)
 		local name = best[i].name
 		names[i] = name
 		-- itemIdsByName: o menor id do nome ("sword" 3264, não o decorativo 5857)
-		local list = Bot.itemIdsByName and Bot.itemIdsByName(name)
-		local id = type(list) == "table" and list[1] or nil
+		local list = not best[i].id and Bot.itemIdsByName and Bot.itemIdsByName(name)
+		local id = best[i].id or (type(list) == "table" and list[1] or nil)
 		if not id then
 			local t = ItemType and ItemType(name)
 			id = t and t.getId and t:getId() or 0
@@ -228,7 +228,28 @@ local function idleDifficulty(player, area, efficiency, risky)
 	return "easy"
 end
 
-function S.idle(player)
+-- Loot da área para o assistente (passo "Loot"): todos os itens, com a chance por abate.
+local function idleDetail(area)
+	local loot = {}
+	for _, l in ipairs(area.loot or {}) do
+		local id = l.id
+		if not id then
+			local Bot = Gerivia.Bot or {}
+			local list = Bot.itemIdsByName and Bot.itemIdsByName(l.name)
+			id = type(list) == "table" and list[1] or 0
+		end
+		loot[#loot + 1] = { id = id, name = l.name, chance = l.chance, value = l.value, rare = l.rare and true or nil }
+	end
+	table.sort(loot, function(x, y)
+		return x.chance * x.value > y.chance * y.value
+	end)
+	return { id = area.id, loot = loot, killsPerHour = area.killsPerHour, xpPerKill = area.xpPerKill }
+end
+
+function S.idle(player, msg)
+	if Gerivia.ensureIdleAreas then
+		Gerivia.ensureIdleAreas()
+	end
 	local c = Gerivia.Config.idle
 	local snap = Gerivia.Idle.snapshot(player)
 	local rate = Gerivia.Idle.xpRate(player)
@@ -253,12 +274,18 @@ function S.idle(player)
 	end
 	local d = {
 		areas = areas,
+		level = player:getLevel(),
 		maxHours = player:isVip() and c.vipMaxSessionHours or c.maxSessionHours,
 		inPz = player:getTile():hasFlag(TILESTATE_PROTECTIONZONE) and not player:isPzLocked(),
 		money = player:getMoney() + player:getBankBalance(),
 		stamina = player:getStamina(),
 		boost = Gerivia.Boosts and Gerivia.Boosts.idlePending(player) or 0,
 	}
+	-- 09/12: o assistente pede o loot de uma hunt (open com id): só dela, para a mensagem não crescer
+	local want = msg and type(msg.id) == "string" and #msg.id <= 40 and Gerivia.getIdleArea(msg.id)
+	if want then
+		d.detail = idleDetail(want)
+	end
 	local G = Gerivia.GroupHunt
 	if G and c.group.enabled then
 		local party = player:getParty()

@@ -404,6 +404,11 @@ check("idle: área sem nível vem trancada", idle.d.areas[2].locked == true and 
 local a1, a2 = idle.d.areas[1], idle.d.areas[2]
 check("idle: cartão com a aparência das criaturas (também trancada)", a1.monsters[1].name == "wolf" and a1.monsters[1].look.t == 27 and a2.monsters[1].look.t == 34)
 check("idle: cartão com id do loot de destaque e dificuldade", #a1.lootIds == 1 and a1.loot[1] == "wolf paw" and (a1.difficulty == "easy" or a1.difficulty == "medium" or a1.difficulty == "hard") and a2.difficulty == nil)
+check("idle: nível do personagem para o filtro e sem detalhe sem pedir", idle.d.level == p:getLevel() and idle.d.detail == nil)
+idle = lastOf(say(p, { a = "open", s = "idle", id = "bosque" }), "screen")
+check("idle: detalhe do loot só da hunt pedida", idle.d.detail and idle.d.detail.id == "bosque" and idle.d.detail.loot[1].name == "wolf paw")
+idle = lastOf(say(p, { a = "open", s = "idle", id = { "x" } }), "screen")
+check("idle: id inválido não traz detalhe", idle.d.detail == nil and #idle.d.areas == 2)
 
 -- mercado
 local function market(t)

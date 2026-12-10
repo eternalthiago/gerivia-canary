@@ -149,20 +149,203 @@ Gerivia.IdleAreas = {
 }
 
 -- Idle areas are persisted by ID, so every menu can share this level order.
-table.sort(Gerivia.IdleAreas, function(a,b)
-	if a.minLevel ~= b.minLevel then return a.minLevel < b.minLevel end
-	return a.id < b.id
-end)
+local function sortAreas()
+	table.sort(Gerivia.IdleAreas, function(a, b)
+		if a.minLevel ~= b.minLevel then
+			return a.minLevel < b.minLevel
+		end
+		return a.id < b.id
+	end)
+end
+sortAreas()
+
+-- 09/12: a hunt idle tem as mesmas hunts do bot (Gerivia.PrivateHuntConfig.hunts). As 6 áreas
+-- acima continuam com os números ajustados à mão; as outras são montadas dos monstros do
+-- datapack (experiência, vida e loot) quando o servidor sobe (os monstros carregam depois das
+-- libs). Hunt do bot que já tem área própria: IdleAreaOfHunt.
+Gerivia.IdleAreaOfHunt = {
+	swamp_trolls = "trolls",
+	rotworms = "trigal",
+	minotauros = "bosque",
+	ciclopes = "minas",
+	dragoes = "pantano",
+	aranhas = "ruinas",
+}
+
+local Gen = {}
+Gerivia.IdleAreaGen = Gen
+
+Gen.coins = { [3031] = 1, [3035] = 100, [3043] = 10000 } -- gold, platinum e crystal coin
+Gen.maxLoot = 12 -- itens por área (os que mais rendem por abate)
+Gen.rareChance = 0.002 -- abaixo disso o item é raro (cai com rareChanceMultiplier no idle)
+Gen.maxRecGear = 220 -- gearScore de um bom equipamento; acima disso ninguém chegaria
+Gen.maxSuppliesShare = 0.4 -- supplies por hora: no máximo 40% do ouro + itens da hunt
+
+local function round(v)
+	return math.floor(v + 0.5)
+end
+
+-- Abates por hora de um jogador ativo: cai com a vida dos monstros (55 de vida ~ 280/h, 1.000 ~ 180/h,
+-- 30.000 ~ 80/h). Mesma ordem dos números feitos à mão acima.
+function Gen.killsPerHour(hp)
+	local v = 420 - 80 * math.log(math.max(1, hp)) / math.log(10)
+	return math.max(80, math.min(350, round(v)))
+end
+
+-- Monta uma área da hunt do bot. info(nome) devolve { xp, hp, loot = {{ id, chance (0..1), min, max }} }
+-- ou nil; price(id) devolve { nome, preço } ou nil. Devolve nil se nenhum monstro existir.
+function Gen.build(hunt, info, price)
+	local mons, xp, hp = {}, 0, 0
+	local drops, gold = {}, 0
+	for _, name in ipairs(hunt.monsters or {}) do
+		local m = info(name)
+		if m then
+			mons[#mons + 1] = name
+			xp = xp + (m.xp or 0)
+			hp = hp + (m.hp or 0)
+			for _, l in ipairs(m.loot or {}) do
+				local minC = math.max(1, l.min or 1)
+				local maxC = math.max(minC, l.max or 1)
+				local coin = Gen.coins[l.id]
+				if coin then
+					gold = gold + l.chance * (minC + maxC) / 2 * coin
+				else
+					local pr = price(l.id)
+					if pr and (pr[2] or 0) > 0 then
+						local d = drops[l.id]
+						if not d then
+							d = { id = l.id, name = pr[1], value = pr[2], chance = 0, min = minC, max = maxC }
+							drops[l.id] = d
+						end
+						d.chance = d.chance + l.chance
+						d.min = math.min(d.min, minC)
+						d.max = math.max(d.max, maxC)
+					end
+				end
+			end
+		end
+	end
+	if #mons == 0 then
+		return nil
+	end
+	local n = #mons
+	local loot = {}
+	for _, d in pairs(drops) do
+		d.chance = d.chance / n
+		if d.chance > 0 then
+			loot[#loot + 1] = d
+		end
+	end
+	table.sort(loot, function(a, b)
+		local va, vb = a.chance * (a.min + a.max) * a.value, b.chance * (b.min + b.max) * b.value
+		if va ~= vb then
+			return va > vb
+		end
+		return a.id < b.id
+	end)
+	for i = #loot, Gen.maxLoot + 1, -1 do
+		loot[i] = nil
+	end
+	for _, d in ipairs(loot) do
+		d.chance = math.min(1, math.floor(d.chance * 100000 + 0.5) / 100000)
+		d.rare = d.chance < Gen.rareChance or nil
+	end
+	local minLevel = math.max(1, math.floor(tonumber(hunt.minLevel) or 1))
+	local rec = round(minLevel * 1.2)
+	local kph = Gen.killsPerHour(hp / n)
+	-- supplies: crescem com o nível, mas nunca passam de 40% do que a hunt rende por hora no idle
+	local perKill = gold / n
+	for _, d in ipairs(loot) do
+		perKill = perKill + d.chance * (d.min + d.max) / 2 * d.value
+	end
+	local idleFactor = ((Gerivia.Config or {}).idle or {}).idleFactor or 0.5
+	local supplies = math.min(0.4 * rec * rec, Gen.maxSuppliesShare * kph * idleFactor * perKill)
+	return {
+		id = hunt.id,
+		name = hunt.name or hunt.id,
+		recLevel = rec,
+		recGear = math.min(Gen.maxRecGear, math.max(5, round(rec * 2.1))),
+		minLevel = minLevel,
+		creatures = mons,
+		killsPerHour = kph,
+		xpPerKill = round(xp / n),
+		goldMin = 0,
+		goldMax = round(2 * gold / n),
+		suppliesPerHour = math.max(10, round(supplies)),
+		loot = loot,
+		generated = true,
+	}
+end
+
+-- Acrescenta as hunts do bot que ainda não têm área. Pode chamar de novo: só faz uma vez, e só
+-- quando os monstros já existem (MonsterType).
+local built = false
+function Gerivia.ensureIdleAreas(info, price)
+	if built then
+		return false
+	end
+	if not info then
+		if not MonsterType then
+			return false
+		end
+		info = function(name)
+			local mt = MonsterType(name)
+			if not mt then
+				return nil
+			end
+			local loot = {}
+			for _, l in ipairs(mt:getLoot() or {}) do
+				loot[#loot + 1] = { id = l.itemId, chance = (tonumber(l.chance) or 0) / 100000, min = l.minCount, max = l.maxCount }
+			end
+			return { xp = mt:experience(), hp = mt:maxHealth(), loot = loot }
+		end
+		-- o primeiro monstro da lista tem de existir: senão os monstros ainda não carregaram
+		local first = ((Gerivia.PrivateHuntConfig or {}).hunts or {})[1]
+		if first and first.monsters and first.monsters[1] and not MonsterType(first.monsters[1]) then
+			return false
+		end
+	end
+	price = price or function(id)
+		return (Gerivia.BotSellPrices or {})[id]
+	end
+	built = true
+	local have = {}
+	for _, a in ipairs(Gerivia.IdleAreas) do
+		have[a.id] = true
+	end
+	local added = 0
+	for _, hunt in ipairs(((Gerivia.PrivateHuntConfig or {}).hunts) or {}) do
+		if type(hunt.id) == "string" and not have[hunt.id] and not Gerivia.IdleAreaOfHunt[hunt.id] then
+			local area = Gen.build(hunt, info, price)
+			if area then
+				Gerivia.IdleAreas[#Gerivia.IdleAreas + 1] = area
+				have[area.id] = true
+				added = added + 1
+			end
+		end
+	end
+	sortAreas()
+	if logger and added > 0 then
+		logger.info("[Gerivia] hunt idle: {} hunts do bot viraram áreas idle ({} no total)", added, #Gerivia.IdleAreas)
+	end
+	return true
+end
 
 function Gerivia.getIdleArea(id)
 	if not id then
 		return nil
 	end
+	Gerivia.ensureIdleAreas()
 	id = id:lower()
 	for _, area in ipairs(Gerivia.IdleAreas) do
 		if area.id == id then
 			return area
 		end
+	end
+	-- id da hunt do bot que usa uma área feita à mão (ex.: "rotworms" -> "trigal")
+	local alias = Gerivia.IdleAreaOfHunt[id]
+	if alias then
+		return Gerivia.getIdleArea(alias)
 	end
 	return nil
 end
