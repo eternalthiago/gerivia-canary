@@ -31,6 +31,7 @@
       "priceCents": 1490,
       "registeredItemId": 60000,
       "appearanceReferenceItemId": 3079,
+      "appearanceItemId": 34098,
       "minLevelProposal": 8,
       "statsProposal": {
         "healthGain": 6,
@@ -61,6 +62,7 @@
       "priceCents": 2490,
       "registeredItemId": 60001,
       "appearanceReferenceItemId": 3079,
+      "appearanceItemId": 3555,
       "minLevelProposal": 100,
       "statsProposal": {
         "healthGain": 9,
@@ -91,6 +93,7 @@
       "priceCents": 790,
       "registeredItemId": 60002,
       "appearanceReferenceItemId": 3414,
+      "appearanceItemId": 28721,
       "minLevelProposal": 50,
       "statsProposal": {
         "defense": 40
@@ -119,6 +122,7 @@
       "priceCents": 1490,
       "registeredItemId": 60003,
       "appearanceReferenceItemId": 3414,
+      "appearanceItemId": 34099,
       "minLevelProposal": 100,
       "statsProposal": {
         "defense": 44
@@ -147,6 +151,7 @@
       "priceCents": 990,
       "registeredItemId": 60004,
       "appearanceReferenceItemId": 3366,
+      "appearanceItemId": 28719,
       "minLevelProposal": 50,
       "statsProposal": {
         "armor": 18
@@ -175,6 +180,7 @@
       "priceCents": 1790,
       "registeredItemId": 60005,
       "appearanceReferenceItemId": 3366,
+      "appearanceItemId": 3360,
       "minLevelProposal": 100,
       "statsProposal": {
         "armor": 21
@@ -203,6 +209,7 @@
       "priceCents": 990,
       "registeredItemId": 60006,
       "appearanceReferenceItemId": 3288,
+      "appearanceItemId": 28723,
       "minLevelProposal": 50,
       "statsProposal": {
         "attack": 55,
@@ -230,6 +237,7 @@
       "priceCents": 1990,
       "registeredItemId": 60007,
       "appearanceReferenceItemId": 3288,
+      "appearanceItemId": 34082,
       "minLevelProposal": 100,
       "statsProposal": {
         "attack": 62,
@@ -257,6 +265,7 @@
       "priceCents": 990,
       "registeredItemId": 60008,
       "appearanceReferenceItemId": 3319,
+      "appearanceItemId": 28724,
       "minLevelProposal": 50,
       "statsProposal": {
         "attack": 55,
@@ -284,6 +293,7 @@
       "priceCents": 1990,
       "registeredItemId": 60009,
       "appearanceReferenceItemId": 3319,
+      "appearanceItemId": 34084,
       "minLevelProposal": 100,
       "statsProposal": {
         "attack": 62,
@@ -311,6 +321,7 @@
       "priceCents": 990,
       "registeredItemId": 60010,
       "appearanceReferenceItemId": 3309,
+      "appearanceItemId": 28725,
       "minLevelProposal": 50,
       "statsProposal": {
         "attack": 55,
@@ -338,6 +349,7 @@
       "priceCents": 1990,
       "registeredItemId": 60011,
       "appearanceReferenceItemId": 3309,
+      "appearanceItemId": 34086,
       "minLevelProposal": 100,
       "statsProposal": {
         "attack": 62,
@@ -365,6 +377,7 @@
       "priceCents": 990,
       "registeredItemId": 60012,
       "appearanceReferenceItemId": 27455,
+      "appearanceItemId": 28718,
       "minLevelProposal": 50,
       "statsProposal": {
         "attack": 8,
@@ -392,6 +405,7 @@
       "priceCents": 1990,
       "registeredItemId": 60013,
       "appearanceReferenceItemId": 27455,
+      "appearanceItemId": 34088,
       "minLevelProposal": 100,
       "statsProposal": {
         "attack": 12,
@@ -419,6 +433,7 @@
       "priceCents": 990,
       "registeredItemId": 60014,
       "appearanceReferenceItemId": 27457,
+      "appearanceItemId": 28717,
       "minLevelProposal": 50,
       "statsProposal": {
         "minDamage": 90,
@@ -448,6 +463,7 @@
       "priceCents": 1990,
       "registeredItemId": 60015,
       "appearanceReferenceItemId": 27457,
+      "appearanceItemId": 34091,
       "minLevelProposal": 100,
       "statsProposal": {
         "minDamage": 120,
@@ -477,6 +493,7 @@
       "priceCents": 990,
       "registeredItemId": 60016,
       "appearanceReferenceItemId": 27458,
+      "appearanceItemId": 28716,
       "minLevelProposal": 50,
       "statsProposal": {
         "minDamage": 90,
@@ -506,6 +523,7 @@
       "priceCents": 1990,
       "registeredItemId": 60017,
       "appearanceReferenceItemId": 27458,
+      "appearanceItemId": 34090,
       "minLevelProposal": 100,
       "statsProposal": {
         "minDamage": 120,
@@ -535,6 +553,7 @@
       "priceCents": 990,
       "registeredItemId": 60018,
       "appearanceReferenceItemId": 10391,
+      "appearanceItemId": 50161,
       "minLevelProposal": 50,
       "statsProposal": {
         "attack": 55,
@@ -562,6 +581,7 @@
       "priceCents": 1990,
       "registeredItemId": 60019,
       "appearanceReferenceItemId": 10391,
+      "appearanceItemId": 50159,
       "minLevelProposal": 100,
       "statsProposal": {
         "attack": 62,
@@ -589,6 +609,7 @@
       "priceCents": 990,
       "registeredItemId": 60020,
       "appearanceReferenceItemId": 8043,
+      "appearanceItemId": 34096,
       "minLevelProposal": 50,
       "statsProposal": {
         "armor": 12,
@@ -618,6 +639,7 @@
       "priceCents": 1790,
       "registeredItemId": 60021,
       "appearanceReferenceItemId": 8043,
+      "appearanceItemId": 11687,
       "minLevelProposal": 100,
       "statsProposal": {
         "armor": 15,
@@ -647,6 +669,7 @@
       "priceCents": 990,
       "registeredItemId": 60022,
       "appearanceReferenceItemId": 50275,
+      "appearanceItemId": 50254,
       "minLevelProposal": 50,
       "statsProposal": {
         "armor": 14,
@@ -674,6 +697,7 @@
       "priceCents": 1790,
       "registeredItemId": 60023,
       "appearanceReferenceItemId": 50275,
+      "appearanceItemId": 50275,
       "minLevelProposal": 100,
       "statsProposal": {
         "armor": 18,
@@ -701,6 +725,7 @@
       "priceCents": 790,
       "registeredItemId": 60024,
       "appearanceReferenceItemId": 3385,
+      "appearanceItemId": 28715,
       "minLevelProposal": 50,
       "statsProposal": {
         "armor": 8
@@ -731,6 +756,7 @@
       "priceCents": 1490,
       "registeredItemId": 60025,
       "appearanceReferenceItemId": 3385,
+      "appearanceItemId": 3365,
       "minLevelProposal": 100,
       "statsProposal": {
         "armor": 10
@@ -761,6 +787,7 @@
       "priceCents": 990,
       "registeredItemId": 60026,
       "appearanceReferenceItemId": 3382,
+      "appearanceItemId": 28720,
       "minLevelProposal": 50,
       "statsProposal": {
         "armor": 9
@@ -791,6 +818,7 @@
       "priceCents": 1790,
       "registeredItemId": 60027,
       "appearanceReferenceItemId": 3382,
+      "appearanceItemId": 3364,
       "minLevelProposal": 100,
       "statsProposal": {
         "armor": 11
@@ -821,6 +849,7 @@
       "priceCents": 790,
       "registeredItemId": 60028,
       "appearanceReferenceItemId": 7992,
+      "appearanceItemId": 36671,
       "minLevelProposal": 50,
       "statsProposal": {
         "armor": 3,
@@ -850,6 +879,7 @@
       "priceCents": 1490,
       "registeredItemId": 60029,
       "appearanceReferenceItemId": 7992,
+      "appearanceItemId": 5903,
       "minLevelProposal": 100,
       "statsProposal": {
         "armor": 4,
@@ -879,6 +909,7 @@
       "priceCents": 990,
       "registeredItemId": 60030,
       "appearanceReferenceItemId": 645,
+      "appearanceItemId": 36667,
       "minLevelProposal": 50,
       "statsProposal": {
         "armor": 5,
@@ -908,6 +939,7 @@
       "priceCents": 1790,
       "registeredItemId": 60031,
       "appearanceReferenceItemId": 645,
+      "appearanceItemId": 43876,
       "minLevelProposal": 100,
       "statsProposal": {
         "armor": 7,

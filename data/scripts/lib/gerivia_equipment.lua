@@ -69,3 +69,33 @@ function E.deliverTo(player)
     end
     return done
 end
+
+-- Aura do set Gerivia (cliente web): cabeça, corpo, pernas e pés com itens da linha Gerivia.
+E.auraShader = 'Outfit - Gerivia Aura'
+E.auraSlots = {CONST_SLOT_HEAD or 1, CONST_SLOT_ARMOR or 4, CONST_SLOT_LEGS or 7, CONST_SLOT_FEET or 8}
+
+function E.isGeriviaTier(itemId)
+    local p = E.itemProduct(itemId)
+    return p ~= nil and p.tier == 'gerivia'
+end
+
+function E.hasFullGeriviaSet(player)
+    for _, slot in ipairs(E.auraSlots) do
+        local item = player:getSlotItem(slot)
+        if not item or not E.isGeriviaTier(item:getId()) then return false end
+    end
+    return true
+end
+
+-- Liga/desliga a aura. Não mexe em shader que não seja o da aura.
+function E.updateAura(player)
+    if not player or type(player.setShader) ~= 'function' then return false end
+    local want = E.hasFullGeriviaSet(player)
+    local current = player:getShader() or ''
+    if want and current ~= E.auraShader then
+        player:setShader(E.auraShader)
+    elseif not want and current == E.auraShader then
+        player:setShader('')
+    end
+    return want
+end

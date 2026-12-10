@@ -52,7 +52,12 @@ class NativeEquipmentTest(unittest.TestCase):
     def test_same_real_sprites_but_independent_trade_identity(self):
         for p in self.catalog['products']:
             new=self.objects[p['registeredItemId']];base=self.objects[p['appearanceReferenceItemId']]
-            self.assertEqual([r for n,w,v,r in fields(new) if n==2],[r for n,w,v,r in fields(base) if n==2])
+            look=self.objects[p.get('appearanceItemId',p['appearanceReferenceItemId'])]
+            # Desenhos do item de aparência; flags (luz, uso, classificação...) do item base.
+            self.assertEqual([r for n,w,v,r in fields(new) if n==2],[r for n,w,v,r in fields(look) if n==2])
+            skip={36,40,41,44,53,54,55,56}
+            self.assertEqual({n:r for n,w,v,r in fields(first(new,3)) if n not in skip},
+                {n:r for n,w,v,r in fields(first(base,3)) if n not in skip})
             market=first(first(new,3),36)
             self.assertEqual(first(market,2),p['registeredItemId'])
             self.assertEqual(first(market,3),p['registeredItemId'])

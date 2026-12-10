@@ -163,6 +163,12 @@ O site deve serializar INSERT/commit por conta e personagem: os IDs de entrega
 precisam se tornar visíveis em ordem para o comprovante crescente. Nunca
 reinicie/trunque a identidade de gerivia_equipment_deliveries.
 
+Aparência (10/12): `appearanceReferenceItemId` é a base dos atributos e das flags; `appearanceItemId`
+é só o desenho (VIP = linha Falcon, Gerivia = Soul/dourados). Imagens do site: sprite do `appearanceItemId`.
+Aura: quem veste cabeça, corpo, pernas e pés da linha Gerivia recebe o shader `Outfit - Gerivia Aura`
+(`equipment_aura.lua`, `Gerivia.Equipment.updateAura`); o brilho dos itens e a aura são desenhados pelo
+cliente web (módulo `game_gerivia_brilho`). O cliente de PC não mostra. Teste: `equipment_aura_mock.lua`.
+
 Itens permanentes são negociáveis e não exigem VIP ativo após a compra.
 No QA nativo, login/entrega/gravação/saída persistiram inbox + recibo; repetição
 não duplicou. Não há concessões automáticas para personagens de produção.
