@@ -31,6 +31,7 @@ Mapa, cliente e gráficos não fazem parte deste repositório.
 | Mercado de itens e personagens (gold) | `data/scripts/gerivia/market.lua`, `data/scripts/lib/gerivia_market.lua`, `data/scripts/lib/gerivia_market_sql.lua` | `!mercado` (ou `!menu` -> Mercado). Preço fixo e leilão, pagos com a carteira do mercado (gold da conta, depositado do banco). Itens saem da mochila (escrow) e chegam na caixa de entrada do depot; personagem anunciado não entra no jogo e, vendido, troca de conta. Taxa de 5%. Mesmas regras no site: ficam em procedures do MariaDB criadas na inicialização. Comandos: `!mercado <nome>`, `!preco <valor>`, `!lance <id> <valor>`, `!carteira depositar/sacar <valor>`. |
 | VIP (+10% XP, idle até 16 h) | `config.lua.dist` (`vipSystemEnabled = true`, `vipBonusExp = 10`) + calculadora | VIP = dias de premium da conta. |
 | Aviso de VIP acabando | `data/scripts/gerivia/vip_notice.lua`, `Gerivia.Config.vipNotice`, `player:reloadVip()` (C++) | Janela no cliente web (opcode 205) com 3 dias, 1 dia e 6 h para acabar e depois que acabou, uma vez por faixa por conta. "Renovar" abre `gerivia.com/vip/renovar` por cima do jogo; o servidor confere o banco (a cada 20 s por 30 min, depois a cada 5 min perto do fim) e relê a conta de todos os personagens online quando o pagamento cai. Protocolo: `gerivia/docs/vip-aviso-protocolo.md`. Teste: `luajit gerivia/tests/vip_notice_mock.lua data/scripts`. |
+luajit gerivia/tests/level_race_mock.lua data/scripts       # corridas de nível 100 e 200: vagas, um por conta, bota e set por vocação
 
 Todos os números ficam em `data/scripts/lib/gerivia_config.lua` e `gerivia_idle_areas.lua`.
 
@@ -66,6 +67,7 @@ luajit gerivia/tests/rotation_test.lua data/scripts         # revezamento: stami
 luajit gerivia/tests/admin_remote_mock.lua                  # pedidos da equipe pelo MCP e desempenho
 luajit gerivia/tests/vip_notice_mock.lua data/scripts      # aviso de VIP acabando (opcode 205) e renovação na tela
 luajit gerivia/tests/training_mock.lua data/scripts        # treino offline pelo painel: recomendação, validação, saída para o app
+luajit gerivia/tests/level_race_mock.lua data/scripts       # corridas de nível 100 e 200: vagas, um por conta, bota e set por vocação
 ```
 
 O mercado é testado contra um MariaDB de verdade (procedures, corrida entre duas compras, menus e comandos):

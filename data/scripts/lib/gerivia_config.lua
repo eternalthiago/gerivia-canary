@@ -137,4 +137,27 @@ Gerivia.Config = {
 		seconds = 60,
 		keepDays = 30,
 	},
+
+	-- Corridas de nível (level_race.lua, lib/gerivia_level_race.lua): os primeiros a chegar ao nível
+	-- depois da abertura (geriviaLaunchAt) ganham o prêmio; um por conta em cada corrida. Equipe,
+	-- contas de teste e quem já tinha o nível antes da abertura ficam fora. Entrega pela fila durável
+	-- da loja (gerivia_equipment_deliveries), ref "<ref>-<produto>".
+	levelRace = {
+		enabled = true,
+		maxPublicGroupId = 1, -- GMs e tutores ficam fora
+		preLaunchStorage = 950601, -- maior nível visto antes da abertura
+		races = {
+			{ level = 100, winners = 5, ref = "premio-lvl100", products = { "boots_gerivia" } }, -- Botas da Vitalidade Gerivia
+			{ level = 200, winners = 1, ref = "premio-lvl200", set = "gerivia" }, -- set Gerivia completo da vocação
+		},
+		-- Peças de cada set por vocação base (igual aos kits Gerivia do site, src/shop/kits.js).
+		-- Lista dentro da lista = escolhe pela maior skill (knight: espada, machado ou martelo).
+		sets = {
+			[4] = { { "sword", "axe", "club" }, "helmet", "armor", "legs", "shield", "boots" }, -- Knight
+			[3] = { "bow", "helmet", "armor", "legs", "boots" }, -- Paladin
+			[1] = { "wand", "hat", "robe", "kilt", "shield", "boots" }, -- Sorcerer
+			[2] = { "rod", "hat", "robe", "kilt", "shield", "boots" }, -- Druid
+			[9] = { "fist", "helmet", "oyoroi", "legs", "boots" }, -- Monk
+		},
+	},
 }

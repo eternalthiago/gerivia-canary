@@ -31,10 +31,10 @@ end
 function E.deliverTo(player)
     if not player or not player.saveNow then return 0,'durable save API unavailable' end
     local guid,account=player:getGuid(),player:getAccountId()
-    local res=db.storeQuery('SELECT `id`,`item_id`,`product_id` FROM `gerivia_equipment_deliveries` WHERE `status`=\'pending\' AND `player_id`='..guid..' AND `account_id`='..account..' ORDER BY `id` LIMIT 10')
+    local res=db.storeQuery('SELECT `id`,`item_id`,`product_id`,`ref` FROM `gerivia_equipment_deliveries` WHERE `status`=\'pending\' AND `player_id`='..guid..' AND `account_id`='..account..' ORDER BY `id` LIMIT 10')
     if not res then return 0 end
     local rows={}
-    repeat rows[#rows+1]={id=Result.getNumber(res,'id'),itemId=Result.getNumber(res,'item_id'),productId=Result.getString(res,'product_id')}
+    repeat rows[#rows+1]={id=Result.getNumber(res,'id'),itemId=Result.getNumber(res,'item_id'),productId=Result.getString(res,'product_id'),ref=Result.getString(res,'ref')}
     until not Result.next(res)
     Result.free(res)
     local done=0
@@ -61,7 +61,8 @@ function E.deliverTo(player)
                 return done,'player save failed'
             end
             done=done+1
-            player:sendTextMessage(MESSAGE_EVENT_ADVANCE,'Loja Gerivia: '..E.itemProduct(row.itemId).name..' recebido na caixa de entrada do depot.')
+            local from=(type(row.ref)=='string' and row.ref:sub(1,7)=='premio-') and 'Prêmio Gerivia: ' or 'Loja Gerivia: '
+            player:sendTextMessage(MESSAGE_EVENT_ADVANCE,from..'chegou na caixa de entrada do depot: '..E.itemProduct(row.itemId).name..'.')
         end
         -- A crash before this update is recovered by the committed player receipt.
         local marked=db.query('UPDATE `gerivia_equipment_deliveries` SET `status`=\'delivered\',`delivered_at`='..os.time()..' WHERE `status`=\'pending\' AND `id`='..row.id..' AND `player_id`='..guid..' AND `account_id`='..account)
