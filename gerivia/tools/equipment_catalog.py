@@ -32,6 +32,7 @@ def validate(catalog, items):
         assert isinstance(product['clientProfessions'], list)
         assert product['ownership'] == 'permanent' and product['expires'] is False
         assert product['appearanceReferenceItemId'] in items, f'missing visual reference: {sku}'
+        assert product.get('appearanceItemId', product['appearanceReferenceItemId']) in items, f'missing appearance item: {sku}'
         assert type(product['minLevelProposal']) is int and product['minLevelProposal'] >= 8
         assert product['statsProposal'] and all(type(v) is int and v > 0 for v in product['statsProposal'].values())
         pair = families.setdefault(product['family'], {})

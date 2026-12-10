@@ -54,8 +54,9 @@ def rewrite(data, replacements):
     for number in sorted(replacements.keys() - written): out.extend(replacements[number])
     return b''.join(out)
 
-def variant(source, product):
+def variant(source, product, look=None):
     # Appearance: id=1, frame_group=2, flags=3, name=4, description=5.
+    # look: outra aparência só para os desenhos (frame groups); as flags continuam as do source.
     flags = first(source, 3)
     if flags is None: raise ValueError('appearance has no flags')
     market = first(flags, 36)
@@ -67,7 +68,8 @@ def variant(source, product):
     # Remove NPC sale hints, transformation/expiry and cyclopedia aliases to the base item.
     flags = rewrite(flags, {36: [field(36, market)], 40: [], 41: [], 44: [],
                             53: [], 54: [], 55: [], 56: []})
-    return rewrite(source, {1: [field(1, item_id)], 3: [field(3, flags)],
+    frames = {2: [raw for number, _, _, raw in fields(look) if number == 2]} if look is not None else {}
+    return rewrite(source, {1: [field(1, item_id)], **frames, 3: [field(3, flags)],
         4: [field(4, product['name'].encode())],
         5: [field(5, b'Gerivia equipment. Permanent and tradable.')]})
 

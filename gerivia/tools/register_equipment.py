@@ -56,11 +56,13 @@ def generate(catalog, xml_text, appearances):
     objects = {first(value,1):value for number,wire,value,_ in fields(appearances) if number==1 and wire==2}
     variants, blocks = {}, []
     for product in catalog['products']:
+        # appearanceReferenceItemId: base dos atributos e das flags; appearanceItemId: só os desenhos.
         item_id, base_id = product['registeredItemId'],product['appearanceReferenceItemId']
+        look_id = product.get('appearanceItemId', base_id)
         if item_id in definitions and definitions[item_id].get('name') != product['name']:
             raise ValueError('item XML ID collision')
-        if base_id not in objects: raise ValueError('missing source appearance')
-        variants[item_id] = variant(objects[base_id],product)
+        if base_id not in objects or look_id not in objects: raise ValueError('missing source appearance')
+        variants[item_id] = variant(objects[base_id],product,objects[look_id] if look_id != base_id else None)
         blocks.append(item_definition(definitions[base_id],product))
     clean_xml = xml_text
     if START in clean_xml:
@@ -72,7 +74,7 @@ def generate(catalog, xml_text, appearances):
     output=patch_appearances(appearances,variants)
     artifact={'schemaVersion':1,'sourceCatalogSha256':hashlib.sha256((ROOT/'gerivia/catalog/equipment.json').read_bytes()).hexdigest(),
               'appearanceSha256':hashlib.sha256(output).hexdigest(),
-              'variants':[{'id':p['registeredItemId'],'sourceId':p['appearanceReferenceItemId'],
+              'variants':[{'id':p['registeredItemId'],'sourceId':p.get('appearanceItemId',p['appearanceReferenceItemId']),
                   'name':p['name'],'data':base64.b64encode(variants[p['registeredItemId']]).decode()} for p in catalog['products']]}
     return clean_xml,output,artifact
 
