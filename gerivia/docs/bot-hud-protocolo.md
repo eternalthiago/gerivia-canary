@@ -204,8 +204,8 @@ Vender e comprar no NPC usam as listas sellList/sellMode/refillList e, com `cave
 
 ## Loot por hunt e capacidade
 
-- `{"a":"loot_hunt","hunt":"id"}` → `{"t":"loot","hunt","huntName","hunts":[{id,name,minLevel}],"items":[{name,id,weight(oz),chance(%),price|null,monsters,status}],"canSell","vip","sellMode","lowCap","freeCap","capReserve"}`. Sem `hunt` usa a hunt privada escolhida ou a do nível.
-- `{"a":"loot_set","hunt","name","status":"sell|keep|skip"}`: vender (sellList, ou tira de sellExcept no modo tudo), guardar, não lootear (`lootSkip`). Responde `loot` e `state`.
+- `{"a":"loot_hunt","hunt":"id"}` → `{"t":"loot","hunt","huntName","hunts":[{id,name,minLevel}],"items":[{name,id,weight(oz),chance(%),price|null,monsters,status}],"canSell","canDepot","vip","sellMode","lowCap","freeCap","capReserve"}`. Sem `hunt` usa a hunt privada escolhida ou a do nível.
+- `{"a":"loot_set","hunt","name","status":"sell|depot|keep|skip"}`: vender (sellList, ou tira de sellExcept no modo tudo), DP (**VIP**, `lootDepot`: o bot manda o item da mochila para o inbox do depot no ciclo do VIP e quando a cap fica baixa), BP (`keep`, fica na mochila), não lootear (`lootSkip`). Responde `loot` e `state`.
 - `{"a":"loot_bulk","hunt","what":"junk|sellAll|reset"}`: não lootear tudo que não vende / vender tudo que vende / guardar tudo.
 - Chave `lootLowCap` (bool, padrão ligado): com a cap abaixo da reserva (peso que falta para a reposição + `loot.capReserveOz`), deixa de lootear o que vale menos de `loot.lowCapMinGpPerOz` gp/oz e, se VIP, vende na hora e repõe.
 - "Não lootear" usa `player:setQuickLootSkipList(ids)` (C++ novo), aplicado ao entrar no jogo.
