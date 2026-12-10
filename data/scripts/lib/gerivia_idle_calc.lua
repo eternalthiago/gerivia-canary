@@ -57,6 +57,15 @@ function Calc.efficiency(snapshot, area)
 	return clamp(0.6 * levelRatio + 0.4 * gearRatio, 0.2, 1.0)
 end
 
+-- O personagem aguenta a área de verdade? Nível e equipamento separados (na eficiência, nível
+-- alto esconde equipamento fraco). Usado pelo idle automático (connection_guard.lua).
+function Calc.comfortable(snapshot, area, cfg)
+	local icfg = cfg and cfg.idle or {}
+	local levelRatio = (snapshot.level or 1) / math.max(1, area.recLevel)
+	local gearRatio = (snapshot.gear or 0) / math.max(1, area.recGear)
+	return levelRatio >= (icfg.autoMinLevelRatio or 0.9) and gearRatio >= (icfg.autoMinGearRatio or 0.6)
+end
+
 -- Tempo efetivo em segundos: limitado pelo teto da sessão e pela stamina.
 function Calc.effectiveSeconds(elapsed, maxSeconds, staminaMinutes)
 	return math.max(0, math.min(elapsed, maxSeconds, (staminaMinutes or 0) * 60))

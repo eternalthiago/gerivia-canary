@@ -99,6 +99,16 @@ do
 	check(eEco.gold == math.floor(ePlain.gold * 3) or math.abs(eEco.gold - ePlain.gold * 3) <= 3, "estimativa usa o gold x3")
 end
 
+-- 7b. idle automático (10/12): Lac, nível 65 de brass (gear ~45), não aguenta lobisomens (rec 78/164)
+do
+	local wolves = { recLevel = 78, recGear = 164 }
+	local lac = { level = 65, gear = 45 }
+	check(C.efficiency(lac, wolves) >= cfg.idle.retreatEfficiency, "a eficiência sozinha achava lobisomens seguro")
+	check(not C.comfortable(lac, wolves, cfg), "nível 65 de brass não aguenta lobisomens")
+	check(not C.comfortable({ level = 90, gear = 45 }, wolves, cfg), "nível alto não compensa equipamento fraco")
+	check(C.comfortable({ level = 75, gear = 110 }, wolves, cfg), "nível e equipamento perto do recomendado aguentam")
+end
+
 -- 8. risco de recuo só abaixo da eficiência limite
 local retreats = 0
 for s = 1, 400 do

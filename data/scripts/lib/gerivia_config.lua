@@ -17,6 +17,11 @@ Gerivia.Config = {
 		exactRollMaxKills = 500, -- acima disso o loot usa aproximação estatística
 		retreatEfficiency = 0.5, -- abaixo dessa eficiência existe risco de recuo
 		retreatSlope = 1.6, -- chance de recuo = (retreatEfficiency - E) * retreatSlope
+		-- Idle automático (conexão caída): só áreas em que o personagem aguenta de verdade, porque o
+		-- jogador costuma levar o bot para a mesma área depois (10/12). Nível e equipamento contam
+		-- separado: nível alto não compensa equipamento fraco.
+		autoMinLevelRatio = 0.9, -- nível >= 90% do recomendado
+		autoMinGearRatio = 0.6, -- equipamento >= 60% do recomendado
 		maxActiveHuntsPerIp = 2, -- contas com hunt idle ativa por IP
 		maxActivePerAccount = 1, -- personagens da mesma conta em hunt idle ao mesmo tempo (conta grátis)
 		vipMaxActivePerAccount = 0, -- conta VIP: 0 = todos os personagens (decisão do Thiago, 05/12)

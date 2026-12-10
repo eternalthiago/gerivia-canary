@@ -849,6 +849,34 @@ end
 check(left == 0, "criaturas da sala somem ao sair")
 check(Gerivia.PrivateHunt.availableFor(m)[1].free == 1, "sala liberada")
 
+-- 10/12: vida despenca logo ao entrar = sai da sala e desliga; não volta para a mesma hunt por 30 min
+do
+m.pz = true
+Gerivia.Bot.start(m)
+check(Gerivia.Bot.active[10] and Gerivia.Bot.active[10].privateRoom, "entra de novo na sala")
+m.hp = 300
+tick()
+check(not Gerivia.Bot.active[10], "vida a 30% logo ao entrar: o bot desliga")
+check(m.pos.x == 50, "fuga: volta para o templo")
+check(Gerivia.PrivateHunt.availableFor(m)[1].free == 1, "fuga: sala liberada")
+m.hp = 1000
+local okBlocked, errBlocked = Gerivia.Bot.start(m)
+check(not okBlocked and not Gerivia.Bot.active[10] and errBlocked and errBlocked:find("morreu há pouco", 1, true), "depois da fuga não religa na mesma hunt (nem no mapa aberto)")
+now = now + 31 * 60
+Gerivia.Bot.start(m)
+check(Gerivia.Bot.active[10] and Gerivia.Bot.active[10].privateRoom, "30 min depois pode voltar")
+now = now + 61
+m.hp = 300
+tick()
+check(Gerivia.Bot.active[10], "depois do primeiro minuto a vida baixa não tira da sala")
+m.hp = 1000
+Gerivia.Bot.stop(m, "morte")
+local okDead = Gerivia.Bot.start(m)
+check(not okDead and not Gerivia.Bot.active[10], "morreu na hunt privada: o bot não religa nela")
+check(select(2, Gerivia.PrivateHunt.enter(m, "minotauros")):find("30 min", 1, true), "mensagem diz quanto falta")
+now = now + 31 * 60
+end
+
 -- ---------- sessões do bot no banco (para o site) ----------
 local sp = newPlayer({ id = 20, items = { [239] = 50 }, bank = 100000, vip = true, level = 80, bp = { { name = "wolf paw", count = 4 } } })
 Gerivia.Bot.set(sp, "healPotion", "great health potion")

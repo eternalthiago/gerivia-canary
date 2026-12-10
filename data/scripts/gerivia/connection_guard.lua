@@ -84,8 +84,9 @@ local function welcomeBack(player, g)
 	end
 end
 
--- Hunt idle automática: a área que mais rende XP para o nível (sem risco de recuo, se houver)
--- e as horas que a stamina e o ouro permitem. Devolve true, ou false e o motivo.
+-- Hunt idle automática: a área que mais rende XP entre as que o personagem aguenta de verdade
+-- (nível e equipamento, IdleCalc.comfortable); sem nenhuma assim, a de menor nível recomendado.
+-- Horas: o que a stamina e o ouro permitem. Devolve true, ou false e o motivo.
 function Guard.autoIdle(player)
 	local I, IC = Gerivia.Idle, Gerivia.IdleCalc
 	if not (I and I.start and IC and Gerivia.IdleAreas) then
@@ -94,16 +95,21 @@ function Guard.autoIdle(player)
 	local c = Gerivia.Config.idle
 	local snap = I.snapshot(player)
 	local rate = I.xpRate(player)
-	local best, bestXp, bestSafe = nil, -1, false
+	local best, bestXp, easiest = nil, -1, nil
 	for _, area in ipairs(Gerivia.IdleAreas) do
 		if player:getLevel() >= math.max(c.minLevel, area.minLevel) then
-			local e = IC.estimate(area, snap, 1, Gerivia.Config, rate)
-			local safe = not e.risky
-			if (safe and not bestSafe) or (safe == bestSafe and e.xp > bestXp) then
-				best, bestXp, bestSafe = area, e.xp, safe
+			if IC.comfortable(snap, area, Gerivia.Config) then
+				local e = IC.estimate(area, snap, 1, Gerivia.Config, rate)
+				if e.xp > bestXp then
+					best, bestXp = area, e.xp
+				end
+			end
+			if not easiest or area.recLevel < easiest.recLevel then
+				easiest = area
 			end
 		end
 	end
+	best = best or easiest
 	if not best then
 		return false, "nível baixo para a hunt idle (mínimo " .. c.minLevel .. ")"
 	end
