@@ -150,8 +150,50 @@ local function reloadCandidates(player, s)
 	return names
 end
 
+-- 09/12: a sugestão pode escolher uma munição que não está equipada (ex.: assassin star com
+-- spear na mão). A reposição compra; quando ela chega na mochila, sai a munição que não está na
+-- reposição (a do loot, a antiga) e entra a da reposição. Só troca munição por munição.
+local function upgradeAmmo(player, s, want)
+	local targets = {}
+	for name, qty in pairs(Bot.refillTargets(s)) do
+		if qty > 0 and Bot.ammoFits(name, want) then
+			targets[name] = true
+		end
+	end
+	if next(targets) == nil then
+		return false
+	end
+	local slots = want ~= 0 and { CONST_SLOT_AMMO } or { CONST_SLOT_LEFT, CONST_SLOT_RIGHT }
+	for _, slot in ipairs(slots) do
+		local name, cur = slotName(player, slot)
+		if cur and name ~= "" and not targets[name] and Bot.ammoFits(name, want) then
+			local best, bestAtk
+			for target in pairs(targets) do
+				local item = findInBackpack(player, target)
+				local t = ItemType(target)
+				local atk = tonumber(t.getAttack and t:getAttack()) or 0
+				if item and (not best or atk > bestAtk) then
+					best, bestAtk = item, atk
+				end
+			end
+			if not best then
+				return false
+			end
+			local bp = player:getSlotItem(CONST_SLOT_BACKPACK)
+			if not bp or not cur:moveTo(bp) then
+				return false
+			end
+			return best:moveToSlot(player, slot) and true or false
+		end
+	end
+	return false
+end
+
 function Bot.reloadAmmo(player, s)
 	local want = Bot.ammoWeapon(player)
+	if upgradeAmmo(player, s, want) then
+		return true
+	end
 	local slot
 	if want ~= 0 then
 		if player:getSlotItem(CONST_SLOT_AMMO) then

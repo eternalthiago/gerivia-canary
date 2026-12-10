@@ -212,6 +212,14 @@ local function newChar(base, level, ml, vip)
 		return it
 	end
 	p.give = function(name) p.bag[#p.bag + 1] = mkItem(name, p) end
+	-- reposição (Bot.refill): uma pilha por compra, pelo nome do id
+	function p:addItem(id, count)
+		local t = ItemType(id)
+		p.give(t and t.getName and t:getName() or tostring(id))
+		p.bought = (p.bought or 0) + (count or 1)
+		return p.bag[#p.bag]
+	end
+	function p:setBankBalance(v) p.bank = v end
 	function p:getSlotItem(slot)
 		if slot == CONST_SLOT_BACKPACK then return { backpack = true } end
 		return self.slots[slot]
@@ -708,6 +716,27 @@ local pw = pal(50, "bow")
 Hud.apply(pw, "refillList", { { item = "onyx arrow", amount = 100 }, { item = "spear", amount = 10 } })
 pw.give("spear"); pw.give("onyx arrow")
 check(Bot.reloadAmmo(pw, Bot.getSettings(pw)) and pw.slots[CONST_SLOT_AMMO].name == "onyx arrow", "arco: flecha no slot de munição, não spear")
+-- 09/12: a sugestão escolheu munição que não está equipada: quando a reposição traz, troca
+local up = pal(80, "spear")
+Hud.apply(up, "refillList", { { item = "assassin star", amount = 50 } })
+check(not Bot.reloadAmmo(up, Bot.getSettings(up)) and up.slots[CONST_SLOT_LEFT].name == "spear", "estrela ainda não chegou: fica a spear")
+up.give("assassin star")
+check(Bot.reloadAmmo(up, Bot.getSettings(up)) and up.slots[CONST_SLOT_LEFT].name == "assassin star", "estrela da reposição na mochila: troca a spear")
+check(up.bag[#up.bag].name == "spear", "a spear volta para a mochila")
+check(not Bot.reloadAmmo(up, Bot.getSettings(up)), "já com a estrela: não mexe")
+local upb = pal(50, "bow")
+upb.give("arrow"); upb.bag[#upb.bag]:moveToSlot(upb, CONST_SLOT_AMMO)
+Hud.apply(upb, "refillList", { { item = "onyx arrow", amount = 100 } })
+upb.give("onyx arrow")
+check(Bot.reloadAmmo(upb, Bot.getSettings(upb)) and upb.slots[CONST_SLOT_AMMO].name == "onyx arrow", "arco: flecha comum sai, onyx arrow da reposição entra")
+local ap = pal(80, "spear")
+local apAmmo = ammoOf(ap)
+check(apAmmo == "assassin star", "paladino 80 com spear: sugestão é assassin star: " .. tostring(apAmmo))
+check(Bot.applyPreset(ap, "dragoes", "attack") and ap.slots[CONST_SLOT_LEFT].name == "assassin star", "aplicar a sugestão: compra a estrela e já equipa no lugar da spear")
+local ups = pal(80, "sword")
+Hud.apply(ups, "refillList", { { item = "assassin star", amount = 50 } })
+ups.give("assassin star")
+check(not Bot.reloadAmmo(ups, Bot.getSettings(ups)) and ups.slots[CONST_SLOT_LEFT].name == "sword", "espada na mão: não troca por estrela")
 local heavy = pal(30)
 heavy.capOz = 1000
 Bot.applyPreset(heavy, "dragoes", "attack")

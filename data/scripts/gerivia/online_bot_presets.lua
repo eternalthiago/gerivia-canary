@@ -963,7 +963,18 @@ function Bot.presetAmmoRefill(player, ammo)
 		end
 	end
 	table.sort(list, function(a, b) return a.item < b.item end)
-	return Hud.apply(player, "refillList", list)
+	local ok, err = Hud.apply(player, "refillList", list)
+	-- 09/12: a munição nova pode não estar equipada (ex.: assassin star com spear na mão):
+	-- VIP compra já (sem esperar o ciclo do VIP); sem VIP a compra é no NPC pelo cavebot. Se a
+	-- nova estiver na mochila, troca a da mão/slot por ela.
+	if ok and Bot.reloadAmmo then
+		local s = Bot.getSettings(player)
+		if player:isVip() and Bot.refill then
+			Bot.refill(player, s, Bot.active and Bot.active[player:getId()] or nil)
+		end
+		Bot.reloadAmmo(player, s)
+	end
+	return ok, err
 end
 
 -- Reposição da sugestão (08/12, Thiago: "já deixe os dois botões na tela"): põe na reposição
