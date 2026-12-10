@@ -5,8 +5,9 @@
 --   * só conta depois da abertura; antes dela nada é registrado;
 --   * equipe (group_id > maxPublicGroupId), contas de teste (gerivia_contas_teste) e as contas
 --     fora das premiações (excludedAccountIds e gerivia_award_excluded) ficam fora;
---   * quem já tinha o nível antes da abertura fica fora (storage preLaunchStorage, marcado no
---     login e no onAdvance antes da abertura);
+--   * quem já tinha o nível antes da abertura fica fora: storage preLaunchStorage (marcado no
+--     boot, no login e no onAdvance antes da abertura) ou marco do nível em gerivia_milestones
+--     com data anterior à abertura;
 --   * um prêmio por conta e no máximo `winners` (PK em `position`, UNIQUE em player e conta);
 --   * a entrega vai para a fila durável da loja (gerivia_equipment_deliveries, ref única por
 --     conta), que põe o item na caixa de entrada do depot com recibo no personagem.
@@ -83,6 +84,11 @@ function R.eligible(player, now)
 		return false
 	end
 	if player:getStorageValue(c.preLaunchStorage) == 1 then
+		return false
+	end
+	local resultId = db.storeQuery(string.format("SELECT 1 AS `x` FROM `gerivia_milestones` WHERE `player_id` = %d AND `level` = %d AND `reached_at` < %d", player:getGuid(), c.level, R.launchAt()))
+	if resultId then
+		Result.free(resultId)
 		return false
 	end
 	return not excludedAccount(player:getAccountId())
@@ -175,11 +181,20 @@ end
 
 -- No boot: lembra se já acabou e refaz entregas que não entraram na fila.
 function R.startup(now)
-	if not cfg().enabled then
+	local c = cfg()
+	if not c.enabled then
 		return
 	end
+	if R.launchAt() > 0 and not R.running(now) then
+		-- Boot antes da abertura: marca todos que já têm o nível (inclusive quem não entra de novo
+		-- antes da abertura). Ninguém está online no boot; o storage é lido no próximo login.
+		db.query(string.format(
+			"INSERT INTO `player_storage` (`player_id`, `key`, `value`) SELECT `id`, %d, 1 FROM `players` WHERE `level` >= %d ON DUPLICATE KEY UPDATE `value` = 1",
+			c.preLaunchStorage, c.level
+		))
+	end
 	local total = count()
-	R.full = total ~= nil and total >= cfg().winners
+	R.full = total ~= nil and total >= c.winners
 	if total and total > 0 then
 		R.queueDeliveries(now)
 	end

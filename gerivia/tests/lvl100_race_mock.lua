@@ -75,6 +75,7 @@ end
 -- Banco em memória: só os SQLs que a corrida e a entrega usam.
 local race, deliveries, testAccounts, deliverySeq = {}, {}, { [50] = true }, 0
 local failRaceInsert = false
+local storageSnapshots = 0
 local function rows(list)
 	if #list == 0 then
 		return false
@@ -102,6 +103,12 @@ db = {
 		if sql:find("FROM `gerivia_contas_teste`", 1, true) then
 			local id = tonumber(sql:match("`account_id` = (%d+)"))
 			return testAccounts[id] and rows({ { x = 1 } }) or false
+		end
+		if sql:find("FROM `gerivia_milestones`", 1, true) then
+			local guid = tonumber(sql:match("`player_id` = (%d+)"))
+			local before = tonumber(sql:match("`reached_at` < (%d+)"))
+			check(before == LAUNCH and sql:find("`level` = 100", 1, true), "marco 100 antes da abertura")
+			return guid == 9 and rows({ { x = 1 } }) or false
 		end
 		if sql:find("FROM `gerivia_award_excluded`", 1, true) then
 			local id = tonumber(sql:match("`account_id` = (%d+)"))
@@ -138,6 +145,11 @@ db = {
 		error("SQL inesperado: " .. sql)
 	end,
 	query = function(sql)
+		if sql:find("INSERT INTO `player_storage`", 1, true) then
+			check(sql:find("SELECT `id`, 950601, 1 FROM `players` WHERE `level` >= 100", 1, true), "boot antes da abertura marca nível 100+")
+			storageSnapshots = storageSnapshots + 1
+			return true
+		end
 		if sql:find("INSERT INTO `gerivia_lvl100_race`", 1, true) then
 			if failRaceInsert then
 				return false
@@ -276,6 +288,7 @@ check((Gerivia.Awards.Config.excludedAccountIds or {})[1] ~= nil, "awards lib ca
 handlers.global.GeriviaLvl100Startup.onStartup()
 runEvents()
 check(R.full == false, "boot sem ganhadores")
+check(storageSnapshots == 1, "boot antes da abertura marca quem já tem o nível")
 local veteran = newPlayer({ guid = 1, account = 10, name = "Veterano", level = 120 })
 handlers.ev.GeriviaLvl100Login.onLogin(veteran)
 check(veteran.storage[C.preLaunchStorage] == 1, "nível 100 antes da abertura fica marcado no login")
@@ -298,6 +311,10 @@ local tester = newPlayer({ guid = 5, account = 50, name = "Conta Teste", level =
 advance(tester, 100)
 local excluded = newPlayer({ guid = 6, account = 3, name = "Excluida", level = 99 })
 advance(excluded, 100)
+local milestone = newPlayer({ guid = 9, account = 16, name = "Marco Antigo", level = 100 })
+handlers.ev.GeriviaLvl100Login.onLogin(milestone)
+runEvents()
+check(next(race) == nil, "marco 100 antes da abertura: não ganha")
 local excludedDb = newPlayer({ guid = 8, account = 15, name = "Fora Premios", level = 99 })
 advance(excludedDb, 100)
 check(next(race) == nil, "equipe, conta de teste e conta excluída ficam fora")
@@ -366,6 +383,7 @@ table.remove(deliveries, 5)
 handlers.global.GeriviaLvl100Startup.onStartup()
 runEvents()
 check(R.full == true, "boot lembra que acabou")
+check(storageSnapshots == 1, "boot depois da abertura não marca de novo")
 check(#deliveries == 5, "boot repõe entrega que faltou")
 check(#logs.error == 0, "sem erros no log")
 
