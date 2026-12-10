@@ -39,7 +39,7 @@ function PH.chosenName(player)
 	return h and h.name or nil
 end
 
--- Dificuldade (baixa, média, alta): quantos monstros a sala mantém vivos.
+-- Dificuldade (baixa, normal, média, forte, alta): quantos monstros a sala mantém vivos.
 function PH.difficulty(player)
 	local id = kv(player):get("privateDifficulty")
 	local d = Gerivia.privateHuntDifficulty(id) or Gerivia.privateHuntDifficulty(cfg().defaultDifficulty)

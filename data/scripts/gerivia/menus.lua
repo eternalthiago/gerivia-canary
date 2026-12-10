@@ -1116,7 +1116,7 @@ function Menu.botPrivate(player)
 	for i, r in ipairs(rooms) do
 		choices[i] = string.format("%s (nível %d+) - monstros: %s", r.name, r.minLevel, r.countsText) .. (r.dynamic and "" or string.format(" - %d livres de %d", r.free, r.total))
 	end
-	local msg = #rooms > 0 and "Escolha a hunt. Cada sala é só sua. Os números são os monstros vivos ao mesmo tempo em cada dificuldade (baixa, média, alta); depois de escolher a hunt você escolhe a dificuldade.\nCom o bot ligado, escolher outra hunt troca a sala e continua a caçada. Ao desligar, volta para o templo." or "Nenhuma sala privada configurada no servidor."
+	local msg = #rooms > 0 and "Escolha a hunt. Cada sala é só sua. Os números são os monstros vivos ao mesmo tempo em cada dificuldade (baixa, normal, média, forte, alta); depois de escolher a hunt você escolhe a dificuldade.\nCom o bot ligado, escolher outra hunt troca a sala e continua a caçada. Ao desligar, volta para o templo." or "Nenhuma sala privada configurada no servidor."
 	window(player, "Respawn privado (VIP)", msg, choices, {
 		{
 			"Escolher",
