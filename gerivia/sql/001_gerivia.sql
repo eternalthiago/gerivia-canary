@@ -423,3 +423,15 @@ CREATE TABLE IF NOT EXISTS `gerivia_guild_alliances` (
     CONSTRAINT `gerivia_guild_alliances_g1_fk` FOREIGN KEY (`guild1`) REFERENCES `guilds` (`id`) ON DELETE CASCADE,
     CONSTRAINT `gerivia_guild_alliances_g2_fk` FOREIGN KEY (`guild2`) REFERENCES `guilds` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Corrida ao nível 100: os primeiros a chegar ao nível depois da abertura (um por conta).
+CREATE TABLE IF NOT EXISTS `gerivia_lvl100_race` (
+    `position` tinyint(3) UNSIGNED NOT NULL,
+    `player_id` int(11) NOT NULL,
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `player_name` varchar(255) NOT NULL,
+    `reached_at` int(11) UNSIGNED NOT NULL,
+    CONSTRAINT `gerivia_lvl100_race_pk` PRIMARY KEY (`position`),
+    UNIQUE KEY `gerivia_lvl100_race_player` (`player_id`),
+    UNIQUE KEY `gerivia_lvl100_race_account` (`account_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

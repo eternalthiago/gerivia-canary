@@ -241,6 +241,18 @@ CREATE TABLE IF NOT EXISTS `gerivia_contas_teste` (
     `created_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
     CONSTRAINT `gerivia_contas_teste_pk` PRIMARY KEY (`account_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
+	-- Corrida ao nível 100: os primeiros depois da abertura (lib/gerivia_lvl100_race.lua)
+	db.query([[
+CREATE TABLE IF NOT EXISTS `gerivia_lvl100_race` (
+    `position` tinyint(3) UNSIGNED NOT NULL,
+    `player_id` int(11) NOT NULL,
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `player_name` varchar(255) NOT NULL,
+    `reached_at` int(11) UNSIGNED NOT NULL,
+    CONSTRAINT `gerivia_lvl100_race_pk` PRIMARY KEY (`position`),
+    UNIQUE KEY `gerivia_lvl100_race_player` (`player_id`),
+    UNIQUE KEY `gerivia_lvl100_race_account` (`account_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
 	-- Alianças entre guildas (data/scripts/lib/gerivia_guild.lua)
 	db.query([[
 CREATE TABLE IF NOT EXISTS `gerivia_guild_alliances` (

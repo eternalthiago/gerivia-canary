@@ -132,4 +132,17 @@ Gerivia.Config = {
 		seconds = 60,
 		keepDays = 30,
 	},
+
+	-- Corrida ao nível 100 (lvl100_race.lua, lib/gerivia_lvl100_race.lua): os primeiros a chegar ao
+	-- nível depois da abertura (geriviaLaunchAt) ganham o item; um por conta. Equipe e contas de
+	-- teste ficam fora. A entrega usa a fila durável da loja (gerivia_equipment_deliveries).
+	lvl100Race = {
+		enabled = true,
+		level = 100,
+		winners = 5,
+		productId = "boots_gerivia", -- Botas da Vitalidade Gerivia (60001)
+		ref = "premio-lvl100", -- ref da entrega; UNIQUE (account_id, ref) segura um por conta
+		maxPublicGroupId = 1, -- GMs e tutores ficam fora
+		preLaunchStorage = 950601, -- marca quem já tinha o nível antes da abertura
+	},
 }
