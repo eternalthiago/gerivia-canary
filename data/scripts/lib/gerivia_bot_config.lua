@@ -62,6 +62,12 @@ Gerivia.BotConfig = {
 		minDistance = 2,
 		maxDistance = 5,
 		approachSteps = 2, -- passos por ordem ao se aproximar (pouco, para reagir rápido)
+		-- Recuo (manter distância): conferência extra entre dois ticks, para o próximo passo já estar
+		-- na fila quando o anterior terminar (0 desliga), e quanto o passo na diagonal perde na nota
+		-- (a diagonal demora 3x; 20 = um sqm de distância). 10/12/2026: mago andava e parava.
+		kiteFollowMs = 250,
+		kiteDiagonalPenalty = 12,
+		kiteStayPenalty = 10, -- recuo: quanto ficar parado perde para um passo que não aproxima (encostado na parede)
 		-- Magia de área: só é usada com pelo menos N criaturas neste raio (sqm) em volta do personagem.
 		areaRadius = {
 			["exori"] = 1,
