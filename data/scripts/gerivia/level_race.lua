@@ -1,7 +1,7 @@
--- Gerivia: corrida ao nível 100 (regras em data/scripts/lib/gerivia_lvl100_race.lua).
-local R = Gerivia.Lvl100Race
+-- Gerivia: corridas de nível 100 e 200 (regras em data/scripts/lib/gerivia_level_race.lua).
+local R = Gerivia.LevelRace
 
-local startup = GlobalEvent("GeriviaLvl100Startup")
+local startup = GlobalEvent("GeriviaLevelRaceStartup")
 function startup.onStartup()
 	R.markPreLaunchAll(os.time())
 	-- depois de equipment_shop.lua criar a fila de entregas
@@ -12,18 +12,18 @@ function startup.onStartup()
 end
 startup:register()
 
-local login = CreatureEvent("GeriviaLvl100Login")
+local login = CreatureEvent("GeriviaLevelRaceLogin")
 function login.onLogin(player)
-	if not Gerivia.Config.lvl100Race.enabled then
+	if not Gerivia.Config.levelRace.enabled then
 		return true
 	end
-	player:registerEvent("GeriviaLvl100Advance")
+	player:registerEvent("GeriviaLevelRaceAdvance")
 	local now = os.time()
 	if not R.running(now) then
 		R.markPreLaunch(player, now)
 		return true
 	end
-	if R.full then
+	if R.allFull() or player:getLevel() < R.minLevel() then
 		return true
 	end
 	-- nível ganho sem onAdvance (XP da hunt idle entregue no login)
@@ -31,23 +31,23 @@ function login.onLogin(player)
 	addEvent(function()
 		local p = Player(pid)
 		if p then
-			R.claim(p, os.time())
+			R.claimAll(p, os.time())
 		end
 	end, 3000)
 	return true
 end
 login:register()
 
-local advance = CreatureEvent("GeriviaLvl100Advance")
+local advance = CreatureEvent("GeriviaLevelRaceAdvance")
 function advance.onAdvance(player, skill, oldLevel, newLevel)
-	if skill ~= SKILL_LEVEL or newLevel < Gerivia.Config.lvl100Race.level then
+	if skill ~= SKILL_LEVEL or newLevel < R.minLevel() then
 		return true
 	end
 	local now = os.time()
 	if not R.running(now) then
 		R.markPreLaunch(player, now)
-	elseif not R.full then
-		R.claim(player, now)
+	elseif not R.allFull() then
+		R.claimAll(player, now)
 	end
 	return true
 end
