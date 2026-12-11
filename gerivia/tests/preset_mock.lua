@@ -688,6 +688,27 @@ do
 		Bot.presetFix(p5, "refill")
 		t = Bot.refillTargets(Bot.getSettings(p5))
 		check(t["great mana potion"] == 50 and (t["ultimate mana potion"] or 0) > 0 and (t["health potion"] or 0) > 0, "troca de poção: duas poções de mana em uso ficam as duas")
+		-- ordem dos botões: só a reposição não tira a poção que a cura atual ainda usa;
+		-- aplicar a cura sugerida depois tira a antiga e a nova fica com a quantidade maior
+		local p6 = newChar(1, 140, 80, true)
+		Hud.apply(p6, "healRules", { { kind = "health", name = "strong health potion", pct = 50, enabled = true },
+			{ kind = "mana", name = "great mana potion", pct = 30, enabled = true } })
+		refillOf(p6, { ["strong health potion"] = 60, ["great mana potion"] = 80 })
+		Bot.applyPresetRefill(p6, "dragoes")
+		t = Bot.refillTargets(Bot.getSettings(p6))
+		check(t["strong health potion"] == 60 and t["great mana potion"] == 80 and (t["health potion"] or 0) > 0 and (t["ultimate mana potion"] or 0) > 0, "troca de poção: só a reposição mantém as que a cura usa")
+		check(Bot.applyPreset(p6, "dragoes", "heal"), "troca de poção: aplica a cura sugerida")
+		t = Bot.refillTargets(Bot.getSettings(p6))
+		check(t["strong health potion"] == nil and t["great mana potion"] == nil and (t["health potion"] or 0) >= 60 and (t["ultimate mana potion"] or 0) >= 80, "troca de poção: a cura sugerida tira as antigas da reposição: " .. Bot.getSettings(p6).refillList)
+		-- cura primeiro, reposição depois
+		local p7 = newChar(1, 140, 80, true)
+		refillOf(p7, { ["strong health potion"] = 45, ["great mana potion"] = 55 })
+		Bot.applyPreset(p7, "dragoes", "heal")
+		t = Bot.refillTargets(Bot.getSettings(p7))
+		check(t["strong health potion"] == nil and t["health potion"] == 45 and t["great mana potion"] == nil and t["ultimate mana potion"] == 55, "troca de poção: cura sugerida troca na reposição: " .. Bot.getSettings(p7).refillList)
+		Bot.applyPresetRefill(p7, "dragoes")
+		t = Bot.refillTargets(Bot.getSettings(p7))
+		check(t["health potion"] == 45 and t["ultimate mana potion"] == 55 and t["strong health potion"] == nil, "troca de poção: reposição depois da cura não volta a antiga")
 	end
 end
 

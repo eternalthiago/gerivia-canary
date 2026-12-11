@@ -696,6 +696,8 @@ function Bot.applyPreset(player, huntId, part)
 		end
 		Bot.set(player, "healEnabled", 1)
 		Bot.set(player, "manaEnabled", 1)
+		-- poção antiga que a cura nova não usa sai da reposição (a nova herda a quantidade)
+		Bot.presetSwapRefill(player)
 	end
 	if part ~= "heal" then
 		local ok, e = apply(preset.attack, { "attackSpells", "areaSpell", "areaMinMonsters", "attackRune", "fightMode", "chaseMode", "lineMode" })
@@ -794,6 +796,41 @@ local function swapPotion(targets, name, role, protect)
 		changed = true
 	end
 	return changed
+end
+
+-- Depois de aplicar a cura sugerida: na reposição (VIP), cada poção que a cura usa toma o lugar
+-- da do mesmo papel que ela não usa mais. Sem VIP ou sem mudança não faz nada.
+function Bot.presetSwapRefill(player)
+	local Hud = Gerivia.BotHud
+	if not (Hud and Hud.tradeAllowed and Hud.tradeAllowed(player)) then
+		return false
+	end
+	local s = Bot.getSettings(player)
+	local targets = Bot.refillTargets(s)
+	local prices = ((botCfg().vip or {}).supplyPrices) or {}
+	local used, roles = usedSupplies(s, player)
+	local protect, changed = {}, false
+	for _, name in ipairs(used) do
+		protect[name] = true
+	end
+	for _, name in ipairs(used) do
+		if prices[name] then
+			for role in pairs(roles[name] or {}) do
+				changed = swapPotion(targets, name, role, protect) or changed
+			end
+		end
+	end
+	if not changed then
+		return false
+	end
+	local list = {}
+	for name, qty in pairs(targets) do
+		if qty > 0 and prices[name] then
+			list[#list + 1] = { item = name, amount = qty }
+		end
+	end
+	table.sort(list, function(a, b) return a.item < b.item end)
+	return Hud.apply(player, "refillList", list)
 end
 
 local function manaPlan(player, s)
@@ -1025,17 +1062,21 @@ function Bot.applyPresetRefill(player, huntId)
 	local targets = Bot.refillTargets(Bot.getSettings(player))
 	-- poção antiga do mesmo papel sai e a da sugestão herda a quantidade (swapPotion);
 	-- a runa não troca: a antiga pode ser de outra função (área x alvo único)
+	-- a que a cura atual ainda usa fica (sem aplicar a cura, o bot ainda bebe a antiga;
+	-- aplicar a cura sugerida tira a antiga depois, em presetSwapRefill)
 	local protect, swapped = {}, false
-	for _, name in ipairs({ heal.healPotion or "", heal.manaPotion or "" }) do
-		if name ~= "" and prices[name] then
-			protect[name] = true
-		end
+	for _, name in ipairs((usedSupplies(Bot.getSettings(player), player))) do
+		protect[name] = true
 	end
-	if protect[heal.healPotion or ""] then
-		swapped = swapPotion(targets, heal.healPotion, "health", protect) or swapped
+	local healName, manaName = heal.healPotion or "", heal.manaPotion or ""
+	for _, name in ipairs({ healName, manaName }) do
+		protect[name] = true
 	end
-	if protect[heal.manaPotion or ""] then
-		swapped = swapPotion(targets, heal.manaPotion, "mana", protect) or swapped
+	if healName ~= "" and prices[healName] then
+		swapped = swapPotion(targets, healName, "health", protect) or swapped
+	end
+	if manaName ~= "" and prices[manaName] then
+		swapped = swapPotion(targets, manaName, "mana", protect) or swapped
 	end
 	local fresh, seen = {}, {}
 	for _, name in ipairs({ heal.healPotion or "", heal.manaPotion or "", attack.attackRune or "" }) do
