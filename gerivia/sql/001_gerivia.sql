@@ -455,6 +455,13 @@ CREATE TABLE IF NOT EXISTS `gerivia_vote_rewards` (
     CONSTRAINT `vote_reward_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Hora do último voto no TopIdle da conta (o site grava; vote_notice.lua mostra o aviso "vote hoje").
+CREATE TABLE IF NOT EXISTS `gerivia_vote_last` (
+    `account_id` int unsigned NOT NULL PRIMARY KEY,
+    `voted_at` int unsigned NOT NULL DEFAULT 0,
+    CONSTRAINT `vote_last_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 -- Nível das hunts trocado pela equipe sem publicar (lib/gerivia_hunt_levels.lua; o site grava pelo MCP).
 CREATE TABLE IF NOT EXISTS `gerivia_hunt_levels` (
     `hunt_id` varchar(64) NOT NULL PRIMARY KEY,

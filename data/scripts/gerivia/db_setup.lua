@@ -290,6 +290,13 @@ CREATE TABLE IF NOT EXISTS `gerivia_vote_rewards` (
     INDEX `vote_reward_pending` (`status`,`player_id`,`account_id`),
     CONSTRAINT `vote_reward_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
+	-- Hora do último voto no TopIdle (o site grava; gerivia/vote_notice.lua)
+	db.query([[
+CREATE TABLE IF NOT EXISTS `gerivia_vote_last` (
+    `account_id` int unsigned NOT NULL PRIMARY KEY,
+    `voted_at` int unsigned NOT NULL DEFAULT 0,
+    CONSTRAINT `vote_last_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
 	-- Nível das hunts trocado pela equipe (lib/gerivia_hunt_levels.lua)
 	db.query([[
 CREATE TABLE IF NOT EXISTS `gerivia_hunt_levels` (
