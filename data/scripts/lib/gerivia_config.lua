@@ -107,6 +107,23 @@ Gerivia.Config = {
 		},
 	},
 
+	-- Aviso "vote hoje" no cliente web (vote_notice.lua, opcode 206, 11/12/2026): faixa com o botão Votar
+	-- para quem não votou no TopIdle nas últimas 24 h (o TopIdle grátis libera 1 voto por dia). O site grava
+	-- a hora do último voto da conta em gerivia_vote_last; o servidor lê no login e de tempos em tempos.
+	voteNotice = {
+		enabled = true,
+		opcode = 206,
+		windowSeconds = 24 * 3600, -- votou há menos que isso: sem aviso
+		firstCheckSeconds = 15, -- espera depois do login antes de mostrar
+		recheckSeconds = 600, -- confere o banco a cada 10 min
+		watchSeconds = 20, -- depois de clicar em Votar, confere a cada 20 s...
+		watchMinutes = 15, -- ...por 15 min
+		snoozeSeconds = 3 * 3600, -- fechou no X: volta depois de 3 h
+		tickSeconds = 20,
+		maxMessagesPerSecond = 3,
+		url = "https://gerivia.com/votar",
+	},
+
 	-- App do celular (/app no site): bot ao vivo e controles (app_remote.lua)
 	app = {
 		enabled = true,
