@@ -65,7 +65,7 @@ function L.publish()
 		end
 	end
 	if #values > 0 then
-		db.query("INSERT INTO `gerivia_hunt_levels` (`hunt_id`, `name`, `base_level`, `current_level`) VALUES " .. table.concat(values, ", ")
+		return db.query("INSERT INTO `gerivia_hunt_levels` (`hunt_id`, `name`, `base_level`, `current_level`) VALUES " .. table.concat(values, ", ")
 			.. " ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `base_level` = VALUES(`base_level`), `current_level` = VALUES(`current_level`)")
 	end
 end
@@ -85,8 +85,8 @@ function L.load()
 		logger.info("[Gerivia] nível da hunt {}: {} -> {}", ch.id, ch.from, ch.to)
 	end
 	if #changed > 0 or not L.published then
-		L.publish()
-		L.published = true
+		-- só marca como publicado se gravou (a tabela pode ainda não existir no primeiro boot)
+		L.published = L.publish() and true or false
 	end
 	if #changed > 0 and Gerivia.publishIdleAreas then
 		Gerivia.publishIdleAreas()
