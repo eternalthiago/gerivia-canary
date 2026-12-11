@@ -57,6 +57,8 @@ CREATE TABLE IF NOT EXISTS `gerivia_bot_sessions` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 ALTER TABLE `gerivia_bot_sessions` ADD COLUMN IF NOT EXISTS `rotation` tinyint(1) NOT NULL DEFAULT 0;
+ALTER TABLE `gerivia_bot_sessions` ADD COLUMN IF NOT EXISTS `private_hunt` varchar(64) NULL;
+ALTER TABLE `gerivia_bot_sessions` ADD COLUMN IF NOT EXISTS `difficulty` varchar(16) NULL;
 
 -- App do celular (app_remote.lua): estado do bot ao vivo (a cada 15 s) e pedidos do app.
 CREATE TABLE IF NOT EXISTS `gerivia_bot_live` (
@@ -451,4 +453,15 @@ CREATE TABLE IF NOT EXISTS `gerivia_vote_rewards` (
     UNIQUE KEY `vote_reward_ref` (`account_id`,`ref`),
     INDEX `vote_reward_pending` (`status`,`player_id`,`account_id`),
     CONSTRAINT `vote_reward_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Nível das hunts trocado pela equipe sem publicar (lib/gerivia_hunt_levels.lua; o site grava pelo MCP).
+CREATE TABLE IF NOT EXISTS `gerivia_hunt_levels` (
+    `hunt_id` varchar(64) NOT NULL PRIMARY KEY,
+    `name` varchar(96) NOT NULL DEFAULT '',
+    `base_level` int unsigned NOT NULL DEFAULT 0,
+    `current_level` int unsigned NOT NULL DEFAULT 0,
+    `min_level` int unsigned NULL,
+    `updated_at` int unsigned NOT NULL DEFAULT 0,
+    `updated_by` varchar(64) NOT NULL DEFAULT ''
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

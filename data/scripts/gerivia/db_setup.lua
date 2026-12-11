@@ -68,6 +68,9 @@ CREATE TABLE IF NOT EXISTS `gerivia_bot_sessions` (
 		logger.error("[Gerivia] Falha ao criar a tabela gerivia_bot_sessions")
 	end
 	db.query("ALTER TABLE `gerivia_bot_sessions` ADD COLUMN IF NOT EXISTS `rotation` tinyint(1) NOT NULL DEFAULT 0")
+	-- hunt privada e dificuldade da sessão (MCP hunts_problemas)
+	db.query("ALTER TABLE `gerivia_bot_sessions` ADD COLUMN IF NOT EXISTS `private_hunt` varchar(64) NULL")
+	db.query("ALTER TABLE `gerivia_bot_sessions` ADD COLUMN IF NOT EXISTS `difficulty` varchar(16) NULL")
 	-- Revezamento de personagens no bot (bot_rotation.lua)
 	ok = db.query([[
 CREATE TABLE IF NOT EXISTS `gerivia_bot_rotation` (
@@ -286,6 +289,17 @@ CREATE TABLE IF NOT EXISTS `gerivia_vote_rewards` (
     UNIQUE KEY `vote_reward_ref` (`account_id`,`ref`),
     INDEX `vote_reward_pending` (`status`,`player_id`,`account_id`),
     CONSTRAINT `vote_reward_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
+	-- Nível das hunts trocado pela equipe (lib/gerivia_hunt_levels.lua)
+	db.query([[
+CREATE TABLE IF NOT EXISTS `gerivia_hunt_levels` (
+    `hunt_id` varchar(64) NOT NULL PRIMARY KEY,
+    `name` varchar(96) NOT NULL DEFAULT '',
+    `base_level` int unsigned NOT NULL DEFAULT 0,
+    `current_level` int unsigned NOT NULL DEFAULT 0,
+    `min_level` int unsigned NULL,
+    `updated_at` int unsigned NOT NULL DEFAULT 0,
+    `updated_by` varchar(64) NOT NULL DEFAULT ''
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
 	return true
 end

@@ -165,6 +165,18 @@ end
 tick:interval(math.max(1, Gerivia.Config.idle.remote and Gerivia.Config.idle.remote.pollSeconds or 5) * 1000)
 tick:register()
 
+-- Áreas da hunt idle para o site (também depois de a equipe trocar o nível de uma hunt).
+function Gerivia.publishIdleAreas()
+	local values = {}
+	for i, area in ipairs(Gerivia.IdleAreas) do
+		values[#values + 1] = string.format("(%s, %d, %s, %d, %d, %d, %s)", db.escapeString(area.id), i, db.escapeString(area.name), math.max(cfg().minLevel, area.minLevel), area.recLevel or 0, area.suppliesPerHour or 0, db.escapeString(table.concat(area.creatures or {}, ", ")))
+	end
+	db.query("DELETE FROM `gerivia_idle_areas`")
+	if #values > 0 then
+		db.query("INSERT INTO `gerivia_idle_areas` (`id`, `sort`, `name`, `min_level`, `rec_level`, `supplies_per_hour`, `creatures`) VALUES " .. table.concat(values, ", "))
+	end
+end
+
 local startup = GlobalEvent("GeriviaIdleRemoteStartup")
 function startup.onStartup()
 	-- espera o db_setup criar as tabelas
@@ -172,14 +184,7 @@ function startup.onStartup()
 		if Gerivia.ensureIdleAreas then
 			Gerivia.ensureIdleAreas()
 		end
-		local values = {}
-		for i, area in ipairs(Gerivia.IdleAreas) do
-			values[#values + 1] = string.format("(%s, %d, %s, %d, %d, %d, %s)", db.escapeString(area.id), i, db.escapeString(area.name), math.max(cfg().minLevel, area.minLevel), area.recLevel or 0, area.suppliesPerHour or 0, db.escapeString(table.concat(area.creatures or {}, ", ")))
-		end
-		db.query("DELETE FROM `gerivia_idle_areas`")
-		if #values > 0 then
-			db.query("INSERT INTO `gerivia_idle_areas` (`id`, `sort`, `name`, `min_level`, `rec_level`, `supplies_per_hour`, `creatures`) VALUES " .. table.concat(values, ", "))
-		end
+		Gerivia.publishIdleAreas()
 		-- pedido que ficou parado durante a reinicialização
 		db.query(string.format("UPDATE `gerivia_idle_requests` SET `status` = 'failed', `message` = 'O servidor reiniciou. Tente de novo.', `done_at` = %d WHERE `status` = 'pending' AND `created_at` < %d", os.time(), os.time() - (rcfg().expireSeconds or 600)))
 	end, 2000)
