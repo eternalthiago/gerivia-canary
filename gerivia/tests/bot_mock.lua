@@ -2678,6 +2678,21 @@ end
 	local md = mage.moves[#mage.moves]
 	check(st4.phase == "sidestep" and (md == 0 or md == 2 or md >= 4), "linha: mantendo distância, sai de lado da onda")
 	d2.hp = 0
+	-- 11/12: monstro que fica de longe (Orc Spearman, targetDistance 4) a 4 sqm do mago que quer 3:
+	-- aproxima (strike tem alcance 3); monstro comum a 4 sqm (want+1) segue sem andar
+	B.set(mage, "lineMode", "off")
+	local spear = mon("Orc Spearman", 104, 100)
+	function spear:getType() return { targetDistance = function() return 4 end } end
+	local st5 = { lastAlert = {} }
+	B.combatMove(mage, st5, B.getSettings(mage), spear)
+	check(st5.phase == "approaching", "longe: chega perto do monstro que fica a 4 sqm")
+	spear.hp = 0
+	local troll = mon("Troll", 104, 100)
+	local st6 = { lastAlert = {} }
+	B.combatMove(mage, st6, B.getSettings(mage), troll)
+	check(st6.phase ~= "approaching", "longe: monstro que vem até você não faz andar a want+1")
+	troll.hp = 0
+	check(not B.targetKeepsDistance(troll) and B.targetKeepsDistance(spear), "longe: targetDistance do tipo do monstro")
 	-- HUD
 	check(H.apply(mage, "lineMode", "beam") ~= false and H.apply(mage, "lineMode", "zigzag") == false, "linha: HUD valida a posição")
 end

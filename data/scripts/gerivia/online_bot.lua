@@ -1592,6 +1592,15 @@ function Bot.kiteFollow(playerId, session, targetId)
 	Bot.kiteStep(player, state, s, target, Bot.keepDistanceNow(player, s), Bot.lineThreats(player, s, target), true)
 end
 
+-- Monstro que fica de longe (targetDistance > 1 no tipo dele, ex.: Orc Spearman 4, arqueiros).
+function Bot.targetKeepsDistance(target)
+	local ok, dist = pcall(function()
+		local mt = target.getType and target:getType()
+		return mt and mt.targetDistance and mt:targetDistance()
+	end)
+	return ok and (tonumber(dist) or 1) > 1
+end
+
 -- Movimento com alvo: persegue, fica parado ou mantém distância (recua se chegar perto,
 -- aproxima se ficar longe ou sem visão). Devolve o modo usado.
 function Bot.combatMove(player, state, s, target)
@@ -1664,7 +1673,9 @@ function Bot.combatMove(player, state, s, target)
 	local p, tp = player:getPosition(), target:getPosition()
 	local d = p:getDistance(tp)
 	local sight = not p.isSightClear or p:isSightClear(tp)
-	if d > want + 1 or not sight then
+	-- 11/12: monstro que também mantém distância (Orc Spearman fica a 4) nunca vem até want; com a folga
+	-- de want+1 o druid ficava a 4 sqm e os strikes (alcance 3) não chegavam. Esse aproxima até want.
+	if d > want + 1 or not sight or (d > want and Bot.targetKeepsDistance(target)) then
 		local path = player:getPathTo(tp, want, want, true, true, 12) or player:getPathTo(tp, 1, want, true, true, 12)
 		if path and path[1] then
 			local steps = Bot.safeSteps(p, Bot.forwardPath(path), combatCfg().approachSteps or 2)
