@@ -77,5 +77,10 @@ function onSpeak(player, type, message)
 			end
 		end
 	end
+	-- Gerivia: pergunta de jogador no Help vai para os tutores (respondida pelo MCP do site).
+	if playerGroupType < GROUP_TYPE_TUTOR and db and db.escapeString then
+		local text = message:gsub("[%c]", " "):sub(1, 255)
+		db.asyncQuery(string.format("INSERT INTO `gerivia_tutor_messages` (`tutor_id`, `player_id`, `player_name`, `channel`, `text`, `created_at`) VALUES (0, %d, %s, 'help', %s, %d)", player:getGuid(), db.escapeString(player:getName()), db.escapeString(text), os.time()))
+	end
 	return type
 end

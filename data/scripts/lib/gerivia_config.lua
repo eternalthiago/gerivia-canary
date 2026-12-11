@@ -184,6 +184,19 @@ Gerivia.Config = {
 	-- gerivia_hunt_levels a cada pollSeconds. Vale para bot, sala privada e hunt idle gerada da hunt.
 	huntLevels = { pollSeconds = 60, min = 1, max = 2000 },
 
+	-- Tutores da equipe (grupo 2, gerivia_tutors.lua): ficam online sem cliente no templo de Thais,
+	-- dão boas-vindas a quem entra ali e respondem pelo MCP do site (mensagem privada e canal Help).
+	tutors = {
+		enabled = true,
+		pollSeconds = 5, -- confere se estão online, aplica as respostas pendentes
+		town = "Thais",
+		welcomeRadius = 8, -- quem entra até essa distância do templo ganha as boas-vindas
+		welcomeDelayMs = 2500,
+		welcomeEveryHours = 12, -- a mesma pessoa no máximo uma vez nesse intervalo
+		keepDays = 30, -- mensagens e respostas mais velhas são apagadas
+		maxText = 255,
+	},
+
 	voteRewards = {
 		receiptStorage = 950602,
 		supplies = {

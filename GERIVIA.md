@@ -212,3 +212,13 @@ Servidor de dinheiro rápido, aprovado pelo Thiago. Valores em `Gerivia.Config.e
   baú do caçador x4; tutorial 33.000 gp no total; conquistas com gold pela pontuação;
   torneio 300k/150k/75k para cada membro da guilda no pódio.
 Teste: `luajit gerivia/tests/economy_test.lua data/scripts`.
+
+## Tutores da equipe (MCP)
+- Personagens do grupo 2 (Tutor) ficam online sem cliente no templo de Thais (`lib/gerivia_tutors.lua`,
+  `gerivia/tutors.lua`, `Gerivia.Config.tutors`). Cada tutor numa conta própria (limite de 1 online por conta).
+- Quem entra no jogo perto do templo ganha boas-vindas (uma vez a cada 12 h por personagem).
+- Mensagem privada para o tutor: `Game::playerSpeakTo` (C++) grava em `gerivia_tutor_messages`; canal Help:
+  `data/chatchannels/scripts/help.lua`. A equipe responde pelo MCP do site (`tutor_mensagens`, `tutor_responder`),
+  que grava em `gerivia_tutor_replies`; o servidor envia a cada 5 s. Mensagens com mais de 30 dias são apagadas.
+- Teste: `luajit gerivia/tests/tutors_mock.lua data/scripts`.
+
