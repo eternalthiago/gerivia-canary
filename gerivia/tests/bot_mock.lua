@@ -871,7 +871,7 @@ check(m.pos.x == 50, "fuga: volta para o templo")
 check(Gerivia.PrivateHunt.availableFor(m)[1].free == 1, "fuga: sala liberada")
 m.hp = 1000
 local okBlocked, errBlocked = Gerivia.Bot.start(m)
-check(not okBlocked and not Gerivia.Bot.active[10] and errBlocked and errBlocked:find("morreu há pouco", 1, true), "depois da fuga não religa na mesma hunt (nem no mapa aberto)")
+check(not okBlocked and not Gerivia.Bot.active[10] and errBlocked and errBlocked:find("vida caiu rápido", 1, true) and not errBlocked:find("morreu", 1, true), "depois da fuga não religa na mesma hunt (nem no mapa aberto)")
 now = now + 31 * 60
 Gerivia.Bot.start(m)
 check(Gerivia.Bot.active[10] and Gerivia.Bot.active[10].privateRoom, "30 min depois pode voltar")

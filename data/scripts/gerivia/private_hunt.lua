@@ -248,28 +248,55 @@ end
 
 -- 10/12: morreu (ou o bot fugiu) numa hunt privada = o bot não entra nela de novo por um tempo.
 -- Antes ele religava na mesma sala e morria de novo em segundos.
-local function blockMinutes()
+-- 11/12: fuga (vida caiu rápido, sem morrer) bloqueia menos tempo e tem aviso próprio; baixar a
+-- dificuldade libera a hunt na hora (é justamente o que o jogador deve fazer).
+local function blockMinutes(kind)
 	local stop = Gerivia.BotConfig and Gerivia.BotConfig.stop or {}
+	if kind == "escape" then
+		return tonumber(stop.privateEscapeBlockMinutes) or 5
+	end
 	return tonumber(stop.privateDeathBlockMinutes) or 30
 end
 
-function PH.noteDanger(player, huntId)
+local function multiplierOf(id)
+	local d = id and Gerivia.privateHuntDifficulty(id)
+	return d and d.multiplier or nil
+end
+
+-- kind: "death" (padrão) ou "escape".
+function PH.noteDanger(player, huntId, kind)
 	if player and huntId then
-		kv(player):set("dangerHunt", huntId .. ":" .. os.time())
+		kind = kind == "escape" and "escape" or "death"
+		local d = PH.difficulty(player)
+		kv(player):set("dangerHunt", string.format("%s:%d:%s:%s", huntId, os.time(), kind, d and d.id or ""))
 	end
 end
 
--- Segundos que faltam para o bot poder voltar a essa hunt (0 = pode).
+-- Segundos que faltam para o bot poder voltar a essa hunt (0 = pode) e o motivo ("death"/"escape").
 function PH.blockedSeconds(player, huntId)
 	local v = kv(player):get("dangerHunt")
 	if type(v) ~= "string" then
 		return 0
 	end
-	local id, at = v:match("^(.+):(%d+)$")
+	local id, at, kind, diff = v:match("^(.-):(%d+):?(%a*):?([%a_]*)$")
 	if not id or id ~= huntId then
 		return 0
 	end
-	return math.max(0, tonumber(at) + blockMinutes() * 60 - os.time())
+	kind = kind == "escape" and "escape" or "death"
+	-- Escolheu uma dificuldade menor do que a da saída: pode tentar de novo.
+	local before, now = multiplierOf(diff), PH.difficulty(player)
+	if before and now and now.multiplier < before then
+		return 0, kind
+	end
+	return math.max(0, tonumber(at) + blockMinutes(kind) * 60 - os.time()), kind
+end
+
+function PH.blockedMessage(h, blocked, kind)
+	local mins = math.ceil(blocked / 60)
+	if kind == "escape" then
+		return string.format("A vida caiu rápido em %s e o bot saiu de lá. Ele volta em %d min, ou agora se você baixar a dificuldade.", h.name, mins)
+	end
+	return string.format("Seu personagem morreu há pouco em %s. O bot só volta para lá em %d min, ou agora se você baixar a dificuldade.", h.name, mins)
 end
 
 function PH.enter(player, huntId, trusted)
@@ -284,9 +311,9 @@ function PH.enter(player, huntId, trusted)
 	if player:getLevel() < h.minLevel then
 		return nil, "Você precisa de nível " .. h.minLevel .. " para " .. h.name .. "."
 	end
-	local blocked = PH.blockedSeconds(player, h.id)
+	local blocked, kind = PH.blockedSeconds(player, h.id)
 	if blocked > 0 then
-		return nil, string.format("Seu personagem morreu há pouco em %s. O bot só volta para lá em %d min: escolha uma hunt mais fácil ou melhore o equipamento.", h.name, math.ceil(blocked / 60)), "blocked"
+		return nil, PH.blockedMessage(h, blocked, kind), "blocked"
 	end
 	if player:isPzLocked() then
 		return nil, "Saia de combate antes de ir para o respawn privado."
