@@ -151,6 +151,16 @@ está online (outfit nos dois sexos, como a loja nativa), salva o personagem e s
 Dar de novo não duplica, então falha ao salvar/marcar só repete a entrega. Fica por personagem.
 Testes: `python3 gerivia/tests/cosmetics_catalog_test.py` e `luajit gerivia/tests/cosmetics_mock.lua data/scripts`.
 
+## Prêmio do voto no TopIdle
+
+O site recebe o aviso do voto (assinado), sorteia o prêmio e entrega boosts e VIP direto. Quando sai
+suprimento, grava `gerivia_vote_rewards` (kind `supply`, pending) para o personagem que votou.
+`vote_rewards.lua` entrega a cada 5 s a quem está online: `gerivia_vote_rewards.lua` escolhe os itens pela
+vocação base e pelo nível na hora (tabela em `Gerivia.Config.voteRewards.supplies`) e põe na caixa de
+entrada do depot. Recibo crescente em player_storage 950602, salvo junto com os itens: cair entre salvar e
+marcar não duplica. O site trava o personagem ao gravar, para os ids ficarem visíveis em ordem.
+Teste: `luajit gerivia/tests/vote_rewards_mock.lua data/scripts`.
+
 ## Equipamentos permanentes (preparação)
 
 Catálogo: `gerivia/catalog/equipment.json`, 34 IDs nativos 60000–60033 (60024–60031: elmos e calças;

@@ -437,3 +437,18 @@ CREATE TABLE IF NOT EXISTS `gerivia_level_race` (
     UNIQUE KEY `gerivia_level_race_player` (`level`, `player_id`),
     UNIQUE KEY `gerivia_level_race_account` (`level`, `account_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Prêmios do voto no TopIdle (o portal enfileira; vote_rewards.lua entrega).
+CREATE TABLE IF NOT EXISTS `gerivia_vote_rewards` (
+    `id` int NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `account_id` int unsigned NOT NULL,
+    `player_id` int NOT NULL,
+    `kind` varchar(16) NOT NULL,
+    `ref` varchar(96) NOT NULL,
+    `status` enum('pending','delivered') NOT NULL DEFAULT 'pending',
+    `created_at` int unsigned NOT NULL,
+    `delivered_at` int unsigned NOT NULL DEFAULT 0,
+    UNIQUE KEY `vote_reward_ref` (`account_id`,`ref`),
+    INDEX `vote_reward_pending` (`status`,`player_id`,`account_id`),
+    CONSTRAINT `vote_reward_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

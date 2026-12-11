@@ -272,6 +272,21 @@ CREATE TABLE IF NOT EXISTS `gerivia_guild_alliances` (
     CONSTRAINT `gerivia_guild_alliances_g1_fk` FOREIGN KEY (`guild1`) REFERENCES `guilds` (`id`) ON DELETE CASCADE,
     CONSTRAINT `gerivia_guild_alliances_g2_fk` FOREIGN KEY (`guild2`) REFERENCES `guilds` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
+	-- Prêmios do voto no TopIdle (data/scripts/lib/gerivia_vote_rewards.lua)
+	db.query([[
+CREATE TABLE IF NOT EXISTS `gerivia_vote_rewards` (
+    `id` int NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `account_id` int unsigned NOT NULL,
+    `player_id` int NOT NULL,
+    `kind` varchar(16) NOT NULL,
+    `ref` varchar(96) NOT NULL,
+    `status` enum('pending','delivered') NOT NULL DEFAULT 'pending',
+    `created_at` int unsigned NOT NULL,
+    `delivered_at` int unsigned NOT NULL DEFAULT 0,
+    UNIQUE KEY `vote_reward_ref` (`account_id`,`ref`),
+    INDEX `vote_reward_pending` (`status`,`player_id`,`account_id`),
+    CONSTRAINT `vote_reward_account` FOREIGN KEY (`account_id`) REFERENCES `accounts` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
 	return true
 end
 
