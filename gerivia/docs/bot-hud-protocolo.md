@@ -145,6 +145,12 @@ destaque (opcional) e `s` a legenda dele. Reposição: quanto o bot repõe (`rep
 põe (`não repõe`, `off`) ou, sem VIP, quanto levar (`levar`). `healLines`/`attackLines` continuam
 para clientes antigos.
 
+`{"a":"bless_buy"}` compra todas as bless que faltam (`lib/gerivia_bless.lua`, mesmo preço e regra do
+`Blessings.BuyAllBlesses`: fora de combate ou em área protegida; paga da mochila e depois do banco). Sempre
+responde: `alert` com `action:"bless_buy"` (comprou, ou já tinha todas) ou `error` com o motivo (em combate,
+quanto falta de gp, indisponível), e o `state`. O mesmo texto vai na tela do jogo (`MESSAGE_EVENT_ADVANCE`),
+porque no PC o aviso do HUD do bot só aparece com o painel aberto (10/12).
+
 Sem `hunt`: a sala privada escolhida ou a hunt de maior nível mínimo que o personagem já tem.
 `{"a":"preset_apply","hunt":"dragoes","part":"heal"|"attack"|"all"}` aplica pelas mesmas validações do `set`
 (liga cura/mana/ataque), responde com `preset`, um `alert` e o `state`.
