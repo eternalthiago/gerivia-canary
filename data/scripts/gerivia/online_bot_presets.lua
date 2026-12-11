@@ -312,7 +312,8 @@ end
 -- Poção de mana (08/12, Thiago): "sempre acima de 50% idealmente, desde que a poção não deixe a
 -- mana em 100%" e "sem deixar sem mana para recuperar vida". Devolve o % e a reserva em %.
 -- reserva = healCasts magias principais + 1 de emergência, ou cura + o ataque mais caro, o maior.
--- A reserva vence o "não encher": desperdiçar um pouco de poção é melhor que morrer.
+-- 11/12 (Thiago, knight 125 com strong mana em 87%): o "não encher" vence a reserva. O bot só bebe
+-- quando falta a média da poção (Bot.manaPotionNeed), então um % acima disso não adianta nada.
 function Bot.presetManaAt(player, manaPotion, base, plan, atkCost)
 	local mm = P().manaMath or {}
 	local maxMana = math.max(1, player:getMaxMana())
@@ -320,6 +321,7 @@ function Bot.presetManaAt(player, manaPotion, base, plan, atkCost)
 	local potAvg = pot and ((pot[1] + pot[2]) / 2) or 0
 	local want = math.max(mm.min or 50, (base and base.mana) or 0)
 	local at = math.min(want, 100 - 100 * potAvg / maxMana)
+	local noWaste = pot and Bot.manaNoWastePct(player, manaPotion) or 100
 	local main, emergency = plan and plan.main, plan and plan.emergency
 	local heal = main and main.mana or 0
 	local reserve = heal * (mm.healCasts or 2) + (emergency and emergency.mana or 0)
@@ -330,7 +332,7 @@ function Bot.presetManaAt(player, manaPotion, base, plan, atkCost)
 	end
 	reserve = math.max(reserve, dearest + (atkCost or 0))
 	local reservePct = math.ceil(reserve * 100 / maxMana)
-	at = math.max(at, reservePct)
+	at = math.min(math.max(at, reservePct), noWaste)
 	return math.max(1, math.min(mm.max or 95, math.floor(at))), reservePct
 end
 
@@ -905,7 +907,9 @@ function Bot.presetChecks(player)
 			out[#out + 1] = { kind = "mana", text = string.format("Sua mana máxima (%d) não paga %s ao mesmo tempo.", maxMana, spells) }
 		elseif not manaRule then
 			out[#out + 1] = { kind = "mana", text = string.format("Sem poção de mana configurada: %s gastam %d de mana. Ponha uma na aba Cura.", spells, need) }
-		elseif at < need then
+		elseif at < need and manaRule.pct < Bot.manaNoWastePct(player, manaRule.name) then
+			-- acima do "não encher" o bot espera faltar a média da poção: subir o % não adianta
+			wantPct = math.min(wantPct, Bot.manaNoWastePct(player, manaRule.name))
 			out[#out + 1] = { kind = "mana", fix = "mana", label = string.format("Poção de mana com %d%%", wantPct), pct = wantPct,
 				text = string.format("A poção de mana entra com %d%% (%d de mana), menos que %s = %d. Sugerido: %d%%.", manaRule.pct, at, spells, need, wantPct) }
 		end

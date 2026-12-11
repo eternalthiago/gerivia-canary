@@ -331,6 +331,20 @@ local km = realChar(4, 20, 4)
 km.maxmana = 300
 local reserveAt = Bot.presetManaAt(km, "mana potion", { mana = 50 }, { main = { mana = 60 }, emergency = { mana = 50 } }, 0)
 check(reserveAt == 57, "reserva (2 principais + 1 emergência = 170 de 300) vence os 50%: " .. reserveAt)
+-- 11/12 (Thiago, knight 125 com strong mana em 87%): a sugestão nunca deixa a poção encher a mana
+local k125 = realChar(4, 125, 12)
+for _, hunt in ipairs({ Bot.presetDefaultHunt(k125) or "orcs", "minotauros" }) do
+	local kp = Bot.preset(k125, hunt)
+	local pot = kp.heal.manaPotion
+	local range = pot ~= "" and Gerivia.BotConfig.manaPotions[pot]
+	if range then
+		local need = (range[1] + range[2]) / 2
+		check(k125.maxmana * (100 - kp.heal.manaAt) / 100 >= need,
+			string.format("knight 125 (%s): %s em %d%% falta >= %d de %d de mana", hunt, pot, kp.heal.manaAt, need, k125.maxmana))
+	end
+end
+local bigReserve = Bot.presetManaAt(k125, "strong mana potion", { mana = 50 }, { main = { mana = 90 }, emergency = { mana = 200 } }, 340)
+check(bigReserve == 77, "reserva grande (cura + ataque = 540 de 675) não passa do 'não encher' (77%): " .. bigReserve)
 Bot.applyPreset(ko, "swamp_trolls", "heal")
 local kChecks = Bot.presetChecks(ko)
 local manaFix
