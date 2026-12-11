@@ -603,6 +603,29 @@ local function potionAmount(name, list)
 	return math.random(range[1], range[2])
 end
 
+-- Poção de mana sem desperdício (11/12, Thiago: "prever pra não encher 100%"): só bebe quando
+-- falta pelo menos a média que a poção recupera. Poção maior que manaWasteMaxPct% da mana
+-- (personagem com pouca mana) fica sem a regra: a mana para curar vem antes.
+-- Devolve a mana que precisa faltar (0 = sem regra).
+function Bot.manaPotionNeed(player, name)
+	local range = cfg().manaPotions[name or ""]
+	if not range then
+		return 0
+	end
+	local avg = (range[1] + range[2]) / 2
+	local maxPct = (cfg().economy or {}).manaWasteMaxPct or 50
+	if avg * 100 > math.max(1, player:getMaxMana()) * maxPct then
+		return 0
+	end
+	return avg
+end
+
+-- O maior % de mana em que a poção ainda não enche a mana (para o gatilho sugerido).
+function Bot.manaNoWastePct(player, name)
+	local maxMana = math.max(1, player:getMaxMana())
+	return math.floor(100 - 100 * Bot.manaPotionNeed(player, name) / maxMana)
+end
+
 -- Motivo para o personagem não poder beber a poção (nível/vocação), ou nil.
 function Bot.potionProblem(player, name)
 	local rule = (cfg().potionRules or {})[name]
@@ -645,6 +668,9 @@ local function usePotion(player, state, name, isMana)
 	local mpAmount = potionAmount(name, cfg().manaPotions)
 	if not (isMana and mpAmount or (not isMana and hpAmount)) then
 		return false
+	end
+	if isMana and player:getMaxMana() - player:getMana() < Bot.manaPotionNeed(player, name) then
+		return false -- encheria a mana e jogaria parte da poção fora
 	end
 	player:removeItem(id, 1)
 	if hpAmount then
@@ -1867,8 +1893,10 @@ local function castAttack(player, state, s, target, others)
 	end
 	-- knight, paladin e monk: magia de ataque de alvo único não gasta a mana guardada para curar
 	-- (senão a mana acaba no ataque e o bot compra/bebe poção de mana para bater)
+	-- (o gatilho efetivo: acima do "não encher" a poção espera faltar a média dela)
 	local keep = (economyCfg().keepManaVocations or {})[vocationBase(player)]
-	if keep and (tonumber(s.manaAt) or 0) > 0 and manaPercent(player) < (tonumber(s.manaAt) or 0) + keep then
+	local manaAt = math.min(tonumber(s.manaAt) or 0, Bot.manaNoWastePct(player, s.manaPotion))
+	if keep and manaAt > 0 and manaPercent(player) < manaAt + keep then
 		return
 	end
 	for _, words in ipairs(spells) do

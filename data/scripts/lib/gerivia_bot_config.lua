@@ -122,6 +122,9 @@ Gerivia.BotConfig = {
 	economy = {
 		potionEmergencyPct = 35, -- abaixo disso a poção de vida vem antes da magia de cura
 		idleManaDrop = 20, -- sem luta por perto, a poção de mana só abaixo de (limite - 20)%
+		-- poção de mana só quando falta a média que ela recupera (não enche e desperdiça);
+		-- poção maior que esse % da mana máxima fica sem a regra (pouca mana: a mana para curar vem antes)
+		manaWasteMaxPct = 50,
 		fightRadius = 7,
 		-- vocação base -> pontos de % acima do limite da poção de mana que a magia de ataque
 		-- de alvo único não gasta (knight, paladin, monk)

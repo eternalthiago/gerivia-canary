@@ -590,6 +590,15 @@ ms = ms + 5000
 tick()
 check(p.target == wolf, "ataca só alvo da lista")
 check(p.cast[#p.cast] == "exori", "usa magia de ataque")
+-- knight com poção de mana salva em 87% (11/12): o ataque guarda a mana acima do gatilho efetivo
+-- (76% com strong mana em 640), não de 87 + 15 = 102% (nunca atacava)
+Gerivia.Bot.set(p, "manaAt", 87)
+p.maxmana, p.mana, p.cast = 640, 600, {}
+ms = ms + 5000
+tick()
+check(p.cast[#p.cast] == "exori", "knight com mana em 87%: ainda usa magia de ataque com 94% de mana")
+Gerivia.Bot.set(p, "manaAt", 40)
+p.maxmana, p.mana = 500, 500
 
 -- jogador por perto: divide o respawn (não ataca criatura mais perto dele)
 local other = newPlayer({ id = 2 })
@@ -2805,6 +2814,24 @@ do
     p.mana=50;state.nextPotion=0
     B.heal(p,state,B.getSettings(p));check(p.items[237]==mstock-1,'economia: sem luta bebe mana bem baixa (10%)')
     check(B.manaLimit(p,state,40)==20,'economia: limite de mana cai 20 pontos fora de luta')
+end
+-- Poção de mana sem desperdício (11/12): só bebe quando falta a média da poção (strong: 150).
+do
+    local B=Gerivia.Bot
+    local p=newPlayer({id=199,level=125,vocationName="Knight",vocationBase=4,items={[237]=5}})
+    p.maxmana=640
+    B.set(p,'healPotion','');B.set(p,'healSpell','');B.set(p,'manaPotion','strong mana potion');B.set(p,'manaAt',90)
+    local state={nextHealSpell=0,nextPotion=0,potionsUsed=0,lastAlert={},fighting=true}
+    local inFight=B.inFight;B.inFight=function() return true end
+    p.mana=540;B.heal(p,state,B.getSettings(p))
+    check(p.items[237]==5 and p.mana==540,'mana sem desperdício: faltando 100 (< 150) não bebe strong mana')
+    p.mana=490;state.nextPotion=0;B.heal(p,state,B.getSettings(p))
+    check(p.items[237]==4,'mana sem desperdício: faltando 150 bebe')
+    check(B.manaPotionNeed(p,'strong mana potion')==150 and B.manaNoWastePct(p,'strong mana potion')==76,'mana sem desperdício: precisa faltar 150 (76% de 640)')
+    p.maxmana=150;p.mana=100;state.nextPotion=0;B.heal(p,state,B.getSettings(p))
+    check(p.items[237]==3 and B.manaPotionNeed(p,'strong mana potion')==0,'mana pequena: poção maior que a metade da mana segue só o %')
+    check(B.manaPotionNeed(p,'great health potion')==0,'poção de vida não tem a regra de mana')
+    B.inFight=inFight
 end
 -- Support owns protection/combat, never the player's movement queue.
 do
