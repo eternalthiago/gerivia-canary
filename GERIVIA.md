@@ -163,10 +163,11 @@ Teste: `luajit gerivia/tests/vote_rewards_mock.lua data/scripts`.
 
 ## Nível das hunts sem publicar
 
-A equipe troca o nível mínimo de uma hunt pelo MCP (`hunt_nivel`), que grava `gerivia_hunt_levels`.
+O servidor publica as hunts em `gerivia_hunt_levels` (nome, nível original, nível que vale). A equipe troca
+o nível pelo MCP (`hunt_nivel`), que grava `min_level` (vazio = original).
 `hunt_levels.lua` lê a tabela a cada 60 s (`Gerivia.Config.huntLevels`) e `gerivia_hunt_levels.lua` aplica:
 bot, sala privada e a hunt idle gerada da hunt (recomendado = mínimo x 1,2; as 6 áreas feitas à mão
-não mudam). Apagar a linha volta ao nível do `gerivia_private_hunt_config.lua`. `gerivia_bot_sessions`
+não mudam). `min_level` vazio volta ao nível do `gerivia_private_hunt_config.lua`. `gerivia_bot_sessions`
 grava `private_hunt` e `difficulty` para o MCP `hunts_problemas` (mortes e fugas por hunt).
 Teste: `luajit gerivia/tests/hunt_levels_mock.lua data/scripts`.
 

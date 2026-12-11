@@ -55,10 +55,25 @@ function L.apply(overrides)
 	return changed
 end
 
--- Lê a tabela e aplica. Sem tabela (ainda não criada), não mexe em nada.
+-- Lista das hunts para o site/MCP: nome, nível original e o que vale agora. min_level (a troca) é do site.
+function L.publish()
+	local values = {}
+	for _, h in ipairs(hunts()) do
+		if type(h.id) == "string" then
+			values[#values + 1] = string.format("(%s, %s, %d, %d)", db.escapeString(h.id), db.escapeString(h.name or h.id),
+				L.original[h.id] or h.minLevel or 1, h.minLevel or 1)
+		end
+	end
+	if #values > 0 then
+		db.query("INSERT INTO `gerivia_hunt_levels` (`hunt_id`, `name`, `base_level`, `current_level`) VALUES " .. table.concat(values, ", ")
+			.. " ON DUPLICATE KEY UPDATE `name` = VALUES(`name`), `base_level` = VALUES(`base_level`), `current_level` = VALUES(`current_level`)")
+	end
+end
+
+-- Lê as trocas (min_level preenchido) e aplica. Sem tabela (ainda não criada), não mexe em nada.
 function L.load()
 	local rows = {}
-	local res = db.storeQuery("SELECT `hunt_id`, `min_level` FROM `gerivia_hunt_levels`")
+	local res = db.storeQuery("SELECT `hunt_id`, `min_level` FROM `gerivia_hunt_levels` WHERE `min_level` IS NOT NULL")
 	if res then
 		repeat
 			rows[Result.getString(res, "hunt_id")] = Result.getNumber(res, "min_level")
@@ -68,6 +83,10 @@ function L.load()
 	local changed = L.apply(rows)
 	for _, ch in ipairs(changed) do
 		logger.info("[Gerivia] nível da hunt {}: {} -> {}", ch.id, ch.from, ch.to)
+	end
+	if #changed > 0 or not L.published then
+		L.publish()
+		L.published = true
 	end
 	if #changed > 0 and Gerivia.publishIdleAreas then
 		Gerivia.publishIdleAreas()

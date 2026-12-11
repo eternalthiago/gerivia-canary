@@ -294,7 +294,10 @@ CREATE TABLE IF NOT EXISTS `gerivia_vote_rewards` (
 	db.query([[
 CREATE TABLE IF NOT EXISTS `gerivia_hunt_levels` (
     `hunt_id` varchar(64) NOT NULL PRIMARY KEY,
-    `min_level` int unsigned NOT NULL,
+    `name` varchar(96) NOT NULL DEFAULT '',
+    `base_level` int unsigned NOT NULL DEFAULT 0,
+    `current_level` int unsigned NOT NULL DEFAULT 0,
+    `min_level` int unsigned NULL,
     `updated_at` int unsigned NOT NULL DEFAULT 0,
     `updated_by` varchar(64) NOT NULL DEFAULT ''
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])

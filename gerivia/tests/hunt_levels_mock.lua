@@ -38,4 +38,21 @@ check(dr.minLevel == 115, 'troca de novo')
 L.apply({})
 check(dr.minLevel == 100 and area.minLevel == 100 and area.recLevel == 120, 'apagar a linha volta ao original')
 check(rw.minLevel == 20, 'rotworms volta ao 20')
+
+-- load/publish com banco falso: só as linhas com min_level valem; publica a lista uma vez e a cada troca.
+local queries, rows = {}, { { hunt_id = 'hydras', min_level = 140 } }
+db = { escapeString = function(v) return "'" .. tostring(v):gsub("'", "''") .. "'" end,
+	query = function(q) queries[#queries + 1] = q return true end,
+	storeQuery = function(q) check(q:find('min_level` IS NOT NULL', 1, true), 'lê só as trocas'); return #rows > 0 and 1 or false end }
+local i = 1
+Result = { getString = function(_, k) return rows[i][k] end, getNumber = function(_, k) return rows[i][k] end,
+	next = function() i = i + 1 return rows[i] ~= nil end, free = function() i = 1 end }
+local published = 0
+Gerivia.publishIdleAreas = function() published = published + 1 end
+check(#L.load() == 1 and dr.minLevel == 140, 'load aplica a troca')
+check(#queries == 1 and queries[1]:find("('hydras', 'Ninho das Hydras', 100, 140)", 1, true), 'publica nome, original e atual')
+check(published == 1, 'hunt idle republicada para o site')
+check(#L.load() == 0 and #queries == 1, 'sem troca não regrava')
+rows = {}
+check(#L.load() == 1 and dr.minLevel == 100 and #queries == 2 and published == 2, 'min_level vazio volta ao original e republica')
 print(checks .. ' verificações do nível das hunts passaram')
