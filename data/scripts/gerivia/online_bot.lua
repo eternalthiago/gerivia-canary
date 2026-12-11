@@ -2631,6 +2631,16 @@ local function settingsJson(player)
 	})
 end
 
+-- Hunt privada e dificuldade da sessão (MCP hunts_problemas). Só grava enquanto está numa sala.
+local function huntColumns(player, state)
+	local room = state.privateRoom
+	if not room or not room.huntId then
+		return ""
+	end
+	local d = Gerivia.PrivateHunt and Gerivia.PrivateHunt.difficulty and Gerivia.PrivateHunt.difficulty(player)
+	return string.format(", `private_hunt` = %s, `difficulty` = %s", db.escapeString(room.huntId), db.escapeString(d and d.id or ""))
+end
+
 function Bot.dbStart(player, state)
 	state.savedSettingsJson = settingsJson(player)
 	db.query(string.format("INSERT INTO `gerivia_bot_sessions` (`player_id`, `started_at`, `updated_at`, `private_room`, `rotation`, `settings`) VALUES (%d, %d, %d, %d, %d, %s)", player:getGuid(), state.startedAt, state.startedAt, state.privateRoom and 1 or 0, state.rotation and 1 or 0, db.escapeString(state.savedSettingsJson)))
@@ -2638,6 +2648,10 @@ function Bot.dbStart(player, state)
 	if resultId then
 		state.dbId = Result.getNumber(resultId, "id")
 		Result.free(resultId)
+	end
+	local hunt = huntColumns(player, state)
+	if hunt ~= "" and state.dbId then
+		db.query(string.format("UPDATE `gerivia_bot_sessions` SET %s WHERE `id` = %d", hunt:sub(3), state.dbId))
 	end
 end
 
@@ -2657,7 +2671,7 @@ function Bot.dbUpdate(player, state, stopReason)
 		state.savedSettingsJson = js
 	end
 	db.query(
-		string.format("UPDATE `gerivia_bot_sessions` SET `updated_at` = %d, `xp` = %d, `potions_used` = %d, `kills` = %d, `loot_value` = %d, `supplies_spent` = %d%s%s WHERE `id` = %d", now(), math.max(0, player:getExperience() - state.startXp), state.potionsUsed, state.kills or 0, state.lootValue or 0, state.suppliesSpent or 0, settings, final, state.dbId)
+		string.format("UPDATE `gerivia_bot_sessions` SET `updated_at` = %d, `xp` = %d, `potions_used` = %d, `kills` = %d, `loot_value` = %d, `supplies_spent` = %d%s%s%s WHERE `id` = %d", now(), math.max(0, player:getExperience() - state.startXp), state.potionsUsed, state.kills or 0, state.lootValue or 0, state.suppliesSpent or 0, settings, huntColumns(player, state), final, state.dbId)
 	)
 end
 

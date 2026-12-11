@@ -163,6 +163,10 @@ Gerivia.Config = {
 	-- Prêmio do voto no TopIdle: o site sorteia e enfileira "supply"; o jogo escolhe os itens
 	-- pela vocação base e pelo nível na hora de entregar (gerivia_vote_rewards.lua).
 	-- Cada linha: nível mínimo e { id do item, quantidade }. Vale a maior linha <= nível.
+	-- Nível mínimo das hunts trocado pela equipe (MCP hunt_nivel), sem publicar: o servidor lê a tabela
+	-- gerivia_hunt_levels a cada pollSeconds. Vale para bot, sala privada e hunt idle gerada da hunt.
+	huntLevels = { pollSeconds = 60, min = 1, max = 2000 },
+
 	voteRewards = {
 		receiptStorage = 950602,
 		supplies = {

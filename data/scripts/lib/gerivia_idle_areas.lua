@@ -158,6 +158,7 @@ local function sortAreas()
 	end)
 end
 sortAreas()
+Gerivia.sortIdleAreas = sortAreas
 
 -- 09/12: a hunt idle tem as mesmas hunts do bot (Gerivia.PrivateHuntConfig.hunts). As 6 áreas
 -- acima continuam com os números ajustados à mão; as outras são montadas dos monstros do
