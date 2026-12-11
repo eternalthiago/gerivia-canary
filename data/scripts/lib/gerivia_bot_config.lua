@@ -307,6 +307,8 @@ Gerivia.BotConfig = {
 		escapeHealthPercent = 40,
 		-- Morreu (ou fugiu) numa hunt privada: o bot não entra de novo nela por esse tempo.
 		privateDeathBlockMinutes = 30,
+		-- Fugiu (vida caiu rápido, sem morrer): bloqueio menor. Baixar a dificuldade libera na hora.
+		privateEscapeBlockMinutes = 5,
 		minCapacity = 5, -- para se a capacidade acabar
 	},
 

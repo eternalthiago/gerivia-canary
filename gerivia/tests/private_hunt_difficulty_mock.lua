@@ -85,4 +85,31 @@ check(not PH.chooseWith(player, 'rotworms', 'x') and store.privateDifficulty == 
 check(not PH.chooseWith(player, 'naoexiste', 'baixa') and store.privateDifficulty == 'alta', 'hunt inválida não grava dificuldade')
 player.vip = false
 check(not PH.setDifficulty(player, 'alta'), 'sem VIP não escolhe dificuldade')
+
+-- 11/12: fuga (vida caiu rápido) x morte. Fuga bloqueia 5 min com aviso próprio; baixar a dificuldade libera.
+player.vip = true
+Gerivia.BotConfig = { stop = { privateDeathBlockMinutes = 30, privateEscapeBlockMinutes = 5 } }
+store.privateHunt = 'rotworms'
+store.privateDifficulty = 'alta'
+PH.noteDanger(player, 'rotworms', 'escape')
+local secs, kind = PH.blockedSeconds(player, 'rotworms')
+check(kind == 'escape' and secs > 240 and secs <= 300, 'fuga bloqueia 5 min')
+local r3, err3, why3 = PH.enter(player)
+check(not r3 and why3 == 'blocked' and err3:find('vida caiu rápido', 1, true) and not err3:find('morreu', 1, true), 'fuga não fala em morte')
+check(PH.blockedSeconds(player, 'swamp_trolls') == 0, 'outra hunt não fica bloqueada')
+store.privateDifficulty = 'forte'
+check(PH.blockedSeconds(player, 'rotworms') == 0, 'baixar a dificuldade libera na hora')
+local r4 = PH.enter(player)
+check(r4 ~= nil, 'entra de novo com dificuldade menor')
+PH.leave(player, r4, true)
+store.privateDifficulty = 'forte'
+PH.noteDanger(player, 'rotworms', 'death')
+secs, kind = PH.blockedSeconds(player, 'rotworms')
+check(kind == 'death' and secs > 1700, 'morte bloqueia 30 min')
+local _, err5 = PH.enter(player)
+check(err5:find('morreu há pouco', 1, true), 'morte continua com o aviso de morte')
+store.privateDifficulty = 'alta'
+check(PH.blockedSeconds(player, 'rotworms') > 0, 'subir a dificuldade não libera')
+store.dangerHunt = 'rotworms:' .. os.time()
+check(PH.blockedSeconds(player, 'rotworms') > 1700, 'formato antigo (sem motivo) vale como morte')
 print(checks .. ' verificações da dificuldade passaram')

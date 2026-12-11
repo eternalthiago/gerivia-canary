@@ -2693,7 +2693,7 @@ function Bot.stop(player, reason)
 	end
 	if state.privateRoom and Gerivia.PrivateHunt then
 		if reason == "morte" and Gerivia.PrivateHunt.noteDanger then
-			Gerivia.PrivateHunt.noteDanger(player, state.privateRoom.huntId)
+			Gerivia.PrivateHunt.noteDanger(player, state.privateRoom.huntId, "death")
 		end
 		Gerivia.PrivateHunt.leave(player, state.privateRoom, reason ~= "morte")
 	end
@@ -2810,7 +2810,7 @@ function Bot.escapeRoom(player, state, hp, c)
 		return false
 	end
 	if Gerivia.PrivateHunt and Gerivia.PrivateHunt.noteDanger then
-		Gerivia.PrivateHunt.noteDanger(player, room.huntId)
+		Gerivia.PrivateHunt.noteDanger(player, room.huntId, "escape")
 	end
 	Bot.stop(player, "vida caiu rápido ao entrar em " .. (room.name or "sala privada") .. ": voltou ao templo")
 	return true
@@ -3203,7 +3203,7 @@ function Bot.start(player, options)
 		if room then
 			state.privateRoom = room
 		else
-			-- morreu há pouco nessa hunt: não liga (nem no mapa aberto, longe da sala escolhida)
+			-- morreu ou fugiu há pouco nessa hunt: não liga (nem no mapa aberto, longe da sala escolhida)
 			if why == "blocked" or (options and options.strictPrivate) then
 				Bot.active[player:getId()] = nil
 				return false, err
