@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "sourceCatalogSha256": "43ee5c7fb7e11c3d7e7afeadfc374c88a24411259630d058f1f4b2fa962d9e2d",
-  "appearanceSha256": "be032554cba81854f8cbb7edf3ce01e8a3ec3af02274849acc4d74e160723f1f",
+  "sourceCatalogSha256": "bb4f1a062bd440c4ac2f0028d604664c1f500743061537efedac1e9a90041b7a",
+  "appearanceSha256": "bc30b9d46698839eb5a39b6a3bca65fe75de62d941e24f6195397b6c77ba48ad",
   "variants": [
     {
       "id": 60000,
@@ -194,6 +194,18 @@
       "sourceId": 43876,
       "name": "Saia Arcana Gerivia",
       "data": "CP/UAxKEAQgCEAIafggBEAEYASABKKCEDiihhA4oooQOKKOEDiikhA4opYQOKKaEDiinhA4oqIQOKKmEDjJAEAAgADIECGQQZDIECGQQZDIECGQQZDIECGQQZDIECGQQZDIECGQQZDIECGQQZDIECGQQZDIECGQQZDIECGQQZEAASggIABAAGCAgIBogkAEBkgICCAeiAhAICBD/1AMY/9QDKAMoBDBkggMCCAIiE1NhaWEgQXJjYW5hIEdlcml2aWEqKkdlcml2aWEgZXF1aXBtZW50LiBQZXJtYW5lbnQgYW5kIHRyYWRhYmxlLg=="
+    },
+    {
+      "id": 60032,
+      "sourceId": 9604,
+      "name": "Backpack VIP",
+      "data": "CIDVAxIeCAIQAhoYCAEQARgBIAEok6sMQABKCAgCEAMYHCAbGh4oATgBkAEBkgICCAOiAgoIBBCA1QMYgNUD4gMCCAEiDEJhY2twYWNrIFZJUCoqR2VyaXZpYSBlcXVpcG1lbnQuIFBlcm1hbmVudCBhbmQgdHJhZGFibGUu"
+    },
+    {
+      "id": 60033,
+      "sourceId": 2871,
+      "name": "Backpack Gerivia",
+      "data": "CIHVAxIeCAIQAhoYCAEQARgBIAEoq/kLQABKCAgCEAMYHCAbGh4oATgBkAEBkgICCAOiAgoIBBCB1QMYgdUD4gMCCAEiEEJhY2twYWNrIEdlcml2aWEqKkdlcml2aWEgZXF1aXBtZW50LiBQZXJtYW5lbnQgYW5kIHRyYWRhYmxlLg=="
     }
   ]
 }

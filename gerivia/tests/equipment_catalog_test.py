@@ -16,7 +16,7 @@ class EquipmentDraftTest(unittest.TestCase):
         self.items = {int(x.attrib['id']) for x in ET.parse(ROOT / 'data/items/items.xml').getroot() if 'id' in x.attrib}
 
     def test_actual_catalog_has_registered_visuals_and_permanent_pairs(self):
-        self.assertEqual(module.validate(self.catalog, self.items), 32)
+        self.assertEqual(module.validate(self.catalog, self.items), 34)
 
     def test_drafts_cannot_be_purchasable_or_used_as_delivery_ids(self):
         mutations = [lambda c: c.update(purchaseEnabled=False),
@@ -37,7 +37,7 @@ class EquipmentDraftTest(unittest.TestCase):
         draft = copy.deepcopy(self.catalog)
         draft.update(status='prototype', purchaseEnabled=False)
         for p in draft['products']: p['status'] = 'prototype'
-        self.assertEqual(module.validate(draft, self.items), 32)
+        self.assertEqual(module.validate(draft, self.items), 34)
         draft['purchaseEnabled'] = True
         with self.assertRaises(AssertionError): module.validate(draft, self.items)
 
@@ -50,5 +50,17 @@ class EquipmentDraftTest(unittest.TestCase):
     def test_gerivia_cannot_be_weaker_than_vip(self):
         self.catalog['products'][1]['statsProposal']['manaGain'] = 1
         with self.assertRaises(AssertionError): module.validate(self.catalog, self.items)
+
+    def test_backpack_rules(self):
+        index = {p['id']: i for i, p in enumerate(self.catalog['products'])}
+        for patch in ({'statsProposal': {'containerSize': 20}}, {'statsProposal': {'containerSize': 256}},
+                      {'statsProposal': {'containerSize': 40, 'armor': 1}}, {'vocations': [4]}):
+            with self.subTest(patch=patch):
+                changed = copy.deepcopy(self.catalog)
+                changed['products'][index['backpack_vip']].update(patch)
+                with self.assertRaises(AssertionError): module.validate(changed, self.items)
+        changed = copy.deepcopy(self.catalog)
+        changed['products'][index['backpack_gerivia']]['statsProposal']['containerSize'] = 30
+        with self.assertRaises(AssertionError): module.validate(changed, self.items)
 
 if __name__ == '__main__': unittest.main()

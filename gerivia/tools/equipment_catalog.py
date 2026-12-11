@@ -27,7 +27,7 @@ def validate(catalog, items):
         assert product['category'] in categories
         assert product['status'] == catalog['status']
         assert type(product['priceCents']) is int and 0 < product['priceCents'] <= 100000000
-        assert type(product['registeredItemId']) is int and 60000 <= product['registeredItemId'] < 60032
+        assert type(product['registeredItemId']) is int and 60000 <= product['registeredItemId'] < 60034
         assert product['tradable'] is True
         assert isinstance(product['clientProfessions'], list)
         assert product['ownership'] == 'permanent' and product['expires'] is False
@@ -35,6 +35,11 @@ def validate(catalog, items):
         assert product.get('appearanceItemId', product['appearanceReferenceItemId']) in items, f'missing appearance item: {sku}'
         assert type(product['minLevelProposal']) is int and product['minLevelProposal'] >= 8
         assert product['statsProposal'] and all(type(v) is int and v > 0 for v in product['statsProposal'].values())
+        if product['category'] == 'containers':
+            # Mochila: só a capacidade muda; o cliente 15.25 recebe a capacidade em 1 byte.
+            assert product['family'] == 'backpack' and set(product['statsProposal']) == {'containerSize'}, sku
+            assert 20 < product['statsProposal']['containerSize'] <= 255, sku
+            assert product['vocations'] == [1, 2, 3, 4, 9] and not product['vocationRegistration'], sku
         pair = families.setdefault(product['family'], {})
         assert product['tier'] in ('vip', 'gerivia') and product['tier'] not in pair
         pair[product['tier']] = product

@@ -153,7 +153,9 @@ Testes: `python3 gerivia/tests/cosmetics_catalog_test.py` e `luajit gerivia/test
 
 ## Equipamentos permanentes (preparação)
 
-Catálogo: `gerivia/catalog/equipment.json`, 32 IDs nativos 60000–60031 (60024–60031: elmos e calças).
+Catálogo: `gerivia/catalog/equipment.json`, 34 IDs nativos 60000–60033 (60024–60031: elmos e calças;
+60032 Backpack VIP com 36 espaços e 60033 Backpack Gerivia com 48, categoria `containers`: base 2854,
+slot de mochila, sem nível para equipar, cabem dentro de outra mochila).
 Preços aprovados em centavos; ofertas permanecem desativadas até liberação.
 Geração: `python3 gerivia/tools/register_equipment.py --client ../client-interface-fixes`
 e `python3 gerivia/tools/equipment_catalog.py --site ../site-market-vip`.

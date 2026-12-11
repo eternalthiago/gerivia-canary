@@ -64,7 +64,7 @@ def variant(source, product, look=None):
     item_id = product['registeredItemId']
     market = rewrite(market, {2: [field(2, item_id)], 3: [field(3, item_id)],
         5: [field(5, v) for v in product['clientProfessions']],
-        6: [field(6, product['minLevelProposal'])]})
+        6: [] if product['category'] == 'containers' else [field(6, product['minLevelProposal'])]})
     # Remove NPC sale hints, transformation/expiry and cyclopedia aliases to the base item.
     flags = rewrite(flags, {36: [field(36, market)], 40: [], 41: [], 44: [],
                             53: [], 54: [], 55: [], 56: []})
