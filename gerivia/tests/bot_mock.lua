@@ -515,6 +515,7 @@ dofile(root .. "/lib/gerivia_bot_config.lua")
 dofile(root .. "/lib/gerivia_bot_sell_prices.lua")
 dofile(root .. "/lib/gerivia_bot_line_monsters.lua")
 dofile(root .. "/lib/gerivia_connection_rules.lua")
+dofile(root .. "/lib/gerivia_bless.lua")
 assert(Gerivia.BotConfig.unlimitedOnline, "policy default must be unlimited")
 Gerivia.BotConfig.unlimitedOnline = false -- retain coverage of the legacy optional limited policy
 dofile(root .. "/lib/gerivia_private_hunt_config.lua")
@@ -1022,7 +1023,7 @@ check(Gerivia.Bot.getSettings(h).eatEnabled == 0 and lastHud("state").settings.e
 say({ a = "set", k = "eatEnabled", v = "sim" })
 check(lastHud("error") and Gerivia.Bot.getSettings(h).eatEnabled == 0, "comer sozinho só aceita booleano")
 say({ a = "set", k = "eatEnabled", v = true })
--- bless pelo painel (07/12): preço no status e compra sem comando de chat
+-- bless pelo painel (07/12): preço no status e compra sem comando de chat; sempre avisa (10/12)
 do
 	local owned = {}
 	local BL = { { id = 1 }, { id = 2 }, { id = 3 } }
@@ -1030,26 +1031,40 @@ do
 		getBlessingCost = function(level, byCommand, enhanced) return 100 end,
 		BuyAllBlesses = function(player)
 			local quote = Gerivia.BotHud.blessQuote(player)
-			if player.bankMoney >= quote.cost then
-				player.bankMoney = player.bankMoney - quote.cost
+			if player.bank >= quote.cost then
+				player.bank = player.bank - quote.cost
 				for _, b in ipairs(BL) do owned[b.id] = true end
 			end
 			return true
 		end }
 	function h:getBlessings(filter, has) local out = {} for _, b in ipairs(BL) do if has(self, b) then out[#out + 1] = b end end return out end
 	function h:hasBlessing(b) return owned[type(b) == "table" and b.id or b] == true end
-	h.bankMoney = 50
+	function h:getMoney() return 0 end
+	function h:getCondition() return nil end
+	local oldTile = Tile
+	Tile = function() return { hasFlag = function() return false end } end
+	local bank0 = h.bank
+	h.bank = 50
 	local q = Gerivia.BotHud.blessQuote(h)
 	check(q and q.missing == 3 and q.cost == 300, "bless: faltam 3, custam 300")
 	check(Gerivia.BotHud.status(h).bless.cost == 300, "bless: preço vai no status do painel")
 	say({ a = "bless_buy" })
-	check(lastHud("error") and lastHud("error").text:find("300", 1, true), "bless: sem gold avisa o preço")
-	h.bankMoney = 500
+	local e = lastHud("error")
+	check(e and e.action == "bless_buy" and e.text:find("Faltam 250 gp", 1, true) and e.text:find("300", 1, true), "bless: sem gold avisa quanto falta e o preço")
+	check(h.msgs[#h.msgs] == e.text, "bless: o aviso também aparece na tela do jogo")
+	h.bank = 500
 	tick()
 	say({ a = "bless_buy" })
-	check(Gerivia.BotHud.blessQuote(h).missing == 0 and h.bankMoney == 200, "bless: compra todas pelo painel")
+	local al = lastHud("alert")
+	check(Gerivia.BotHud.blessQuote(h).missing == 0 and h.bank == 200, "bless: compra todas pelo painel")
+	check(al and al.action == "bless_buy" and al.text:find("Bless compradas", 1, true) and h.msgs[#h.msgs] == al.text, "bless: comprou avisa no HUD e na tela")
+	tick()
+	say({ a = "bless_buy" })
+	check(h.bank == 200 and h.msgs[#h.msgs] == "Você já tem todas as bless.", "bless: já tem todas avisa e não cobra")
+	h.bank = bank0
+	Tile = oldTile
 	Blessings = nil
-	h.getBlessings, h.hasBlessing = nil, nil
+	h.getBlessings, h.hasBlessing, h.getMoney, h.getCondition = nil, nil, nil, nil
 end
 -- barra do bot (07/12): pausa pela barra, nome da hunt, próxima reposição e munição
 do
