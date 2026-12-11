@@ -308,6 +308,34 @@ CREATE TABLE IF NOT EXISTS `gerivia_hunt_levels` (
     `updated_at` int unsigned NOT NULL DEFAULT 0,
     `updated_by` varchar(64) NOT NULL DEFAULT ''
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
+	-- Tutores da equipe: mensagens dos jogadores e respostas pelo MCP (lib/gerivia_tutors.lua)
+	db.query([[
+CREATE TABLE IF NOT EXISTS `gerivia_tutor_messages` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `tutor_id` int NOT NULL DEFAULT 0,
+    `player_id` int NOT NULL DEFAULT 0,
+    `player_name` varchar(64) NOT NULL DEFAULT '',
+    `channel` enum('pm','help') NOT NULL DEFAULT 'pm',
+    `text` varchar(255) NOT NULL DEFAULT '',
+    `status` enum('new','answered','ignored') NOT NULL DEFAULT 'new',
+    `created_at` int unsigned NOT NULL,
+    INDEX `gerivia_tutor_messages_status` (`status`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
+	db.query([[
+CREATE TABLE IF NOT EXISTS `gerivia_tutor_replies` (
+    `id` int unsigned NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    `message_id` int unsigned NOT NULL DEFAULT 0,
+    `tutor_id` int NOT NULL DEFAULT 0,
+    `player_id` int NOT NULL DEFAULT 0,
+    `channel` enum('pm','help','say') NOT NULL DEFAULT 'pm',
+    `text` varchar(255) NOT NULL DEFAULT '',
+    `requested_by` varchar(64) NOT NULL DEFAULT '',
+    `status` enum('pending','done','failed') NOT NULL DEFAULT 'pending',
+    `message` varchar(255) NOT NULL DEFAULT '',
+    `created_at` int unsigned NOT NULL,
+    `done_at` int unsigned NOT NULL DEFAULT 0,
+    INDEX `gerivia_tutor_replies_status` (`status`, `id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
 	return true
 end
 

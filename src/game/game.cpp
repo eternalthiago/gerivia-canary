@@ -7550,6 +7550,18 @@ bool Game::playerSpeakTo(const std::shared_ptr<Player> &player, SpeakClasses typ
 	toPlayer->sendPrivateMessage(player, type, text);
 	toPlayer->onCreatureSay(player, type, text);
 
+	// Gerivia: tutor da equipe online sem cliente (Game.loginBotCharacter). A mensagem privada
+	// vai para gerivia_tutor_messages e a equipe responde pelo MCP do site (tutors.lua envia).
+	// Só para o grupo Tutor: mensagem a outros personagens não é gravada.
+	const auto &toGroup = toPlayer->getGroup();
+	if (toGroup && toGroup->id == GROUP_TYPE_TUTOR && toPlayer->isDisconnected() && toPlayer->isGeriviaRotation() && player != toPlayer) {
+		const Database &db = Database::getInstance();
+		g_databaseTasks().execute(fmt::format(
+			"INSERT INTO `gerivia_tutor_messages` (`tutor_id`, `player_id`, `player_name`, `channel`, `text`, `created_at`) VALUES ({}, {}, {}, 'pm', {}, {})",
+			toPlayer->getGUID(), player->getGUID(), db.escapeString(player->getName()), db.escapeString(text.substr(0, 255)), time(nullptr)
+		));
+	}
+
 	if (toPlayer->isInGhostMode() && !player->isAccessPlayer()) {
 		player->sendTextMessage(MESSAGE_FAILURE, "A player with this name is not online.");
 	} else {
