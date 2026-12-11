@@ -85944,5 +85944,31 @@ Granted by TibiaGoals.com"/>
 		<attribute key="showAttributes" value="1" />
 		<attribute key="magiclevelpoints" value="2" />
 	</item>
+	<item id="60032" article="a" name="Backpack VIP">
+		<attribute key="primarytype" value="containers" />
+		<attribute key="containersize" value="36" />
+		<attribute key="weight" value="1800" />
+		<attribute key="imbuementslot" value="1">
+			<attribute key="increase capacity" value="3" />
+		</attribute>
+		<attribute key="script" value="moveevent">
+			<attribute key="slot" value="backpack" />
+		</attribute>
+		<attribute key="description" value="Permanent Gerivia equipment. Can be traded and sold." />
+		<attribute key="showAttributes" value="1" />
+	</item>
+	<item id="60033" article="a" name="Backpack Gerivia">
+		<attribute key="primarytype" value="containers" />
+		<attribute key="containersize" value="48" />
+		<attribute key="weight" value="1800" />
+		<attribute key="imbuementslot" value="1">
+			<attribute key="increase capacity" value="3" />
+		</attribute>
+		<attribute key="script" value="moveevent">
+			<attribute key="slot" value="backpack" />
+		</attribute>
+		<attribute key="description" value="Permanent Gerivia equipment. Can be traded and sold." />
+		<attribute key="showAttributes" value="1" />
+	</item>
 	<!-- GERIVIA EQUIPMENT GENERATED END -->
 </items>

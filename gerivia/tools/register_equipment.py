@@ -14,7 +14,8 @@ from gerivia_proto import fields, first, variant, patch_appearances
 START = '\t<!-- GERIVIA EQUIPMENT GENERATED START -->'
 END = '\t<!-- GERIVIA EQUIPMENT GENERATED END -->'
 XML_KEYS = {'healthGain':'healthgain','manaGain':'managain','magicLevelPoints':'magiclevelpoints',
-            'hitChance':'hitchance','skillFist':'skillfist','attack':'attack','defense':'defense','armor':'armor'}
+            'hitChance':'hitchance','skillFist':'skillfist','attack':'attack','defense':'defense','armor':'armor',
+            'containerSize':'containersize'}
 
 def attribute(node, key, value):
     existing = next((x for x in node if x.get('key') == key), None)
@@ -31,13 +32,18 @@ def item_definition(base, product):
     attribute(item,'description','Permanent Gerivia equipment. Can be traded and sold.')
     attribute(item,'showAttributes',1)
     script = attribute(item,'script','moveevent;weapon' if product['category']=='weapons' else 'moveevent')
-    attribute(script,'level',product['minLevelProposal'])
-    attribute(script,'unproperly','false')
+    if product['category']=='containers':
+        # Mochila: sem nível para equipar (personagem que cai abaixo do 8 continua usando).
+        for x in list(script):
+            if x.get('key') in ('level','unproperly'): script.remove(x)
+    else:
+        attribute(script,'level',product['minLevelProposal'])
+        attribute(script,'unproperly','false')
     if product['vocationRegistration']: attribute(script,'vocation',product['vocationRegistration'])
     else:
         for x in list(script):
             if x.get('key')=='vocation': script.remove(x)
-    slot = {'boots':'feet','shield':'shield','helmet':'head','hat':'head','legs':'legs','kilt':'legs'}.get(product['family'])
+    slot = {'backpack':'backpack','boots':'feet','shield':'shield','helmet':'head','hat':'head','legs':'legs','kilt':'legs'}.get(product['family'])
     if not slot: slot = 'hand' if product['category']=='weapons' else 'armor'
     attribute(script,'slot',slot)
     for key,value in product['statsProposal'].items():

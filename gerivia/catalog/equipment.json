@@ -16,6 +16,10 @@
     {
       "id": "weapons",
       "name": "Armas"
+    },
+    {
+      "id": "containers",
+      "name": "Mochilas"
     }
   ],
   "products": [
@@ -956,6 +960,64 @@
         4
       ],
       "vocationRegistration": "Sorcerer;true, Druid;true, Master Sorcerer, Elder Druid"
+    },
+    {
+      "id": "backpack_vip",
+      "family": "backpack",
+      "tier": "vip",
+      "name": "Backpack VIP",
+      "category": "containers",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "active",
+      "priceCents": 990,
+      "registeredItemId": 60032,
+      "appearanceReferenceItemId": 2854,
+      "appearanceItemId": 9604,
+      "minLevelProposal": 8,
+      "statsProposal": {
+        "containerSize": 36
+      },
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        1,
+        2,
+        3,
+        4,
+        9
+      ],
+      "clientProfessions": [],
+      "vocationRegistration": ""
+    },
+    {
+      "id": "backpack_gerivia",
+      "family": "backpack",
+      "tier": "gerivia",
+      "name": "Backpack Gerivia",
+      "category": "containers",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "active",
+      "priceCents": 1790,
+      "registeredItemId": 60033,
+      "appearanceReferenceItemId": 2854,
+      "appearanceItemId": 3253,
+      "minLevelProposal": 8,
+      "statsProposal": {
+        "containerSize": 48
+      },
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        1,
+        2,
+        3,
+        4,
+        9
+      ],
+      "clientProfessions": [],
+      "vocationRegistration": ""
     }
   ],
   "notes": [

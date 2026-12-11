@@ -32,7 +32,8 @@ class NativeEquipmentTest(unittest.TestCase):
                 for stat in ('armor','attack','defense'):
                     if stat in p['statsProposal']: self.assertEqual(int(keys[stat]),p['statsProposal'][stat])
                 script=next(x for x in item if x.get('key')=='script')
-                self.assertEqual(next(x.get('value') for x in script if x.get('key')=='level'),str(p['minLevelProposal']))
+                level=next((x.get('value') for x in script if x.get('key')=='level'),None)
+                self.assertEqual(level,None if p['category']=='containers' else str(p['minLevelProposal']))
 
     def test_regeneration_is_native_and_stronger_than_soft_boots(self):
         normal={x.get('key').lower():x.get('value') for x in self.items[3549]}
@@ -43,11 +44,27 @@ class NativeEquipmentTest(unittest.TestCase):
             self.assertEqual(attrs['healthticks'],normal['healthticks'])
             self.assertEqual(attrs['manaticks'],normal['manaticks'])
 
+    def test_backpacks_are_bigger_containers_for_the_backpack_slot(self):
+        normal={x.get('key').lower():x.get('value') for x in self.items[2854]}
+        for item_id,size in ((60032,36),(60033,48)):
+            item=self.items[item_id]
+            attrs={x.get('key').lower():x.get('value') for x in item}
+            self.assertEqual(int(attrs['containersize']),size)
+            self.assertGreater(size,int(normal['containersize']))
+            self.assertEqual(attrs['weight'],normal['weight'])
+            script=next(x for x in item if x.get('key')=='script')
+            self.assertEqual(script.get('value'),'moveevent')
+            self.assertEqual({x.get('key'):x.get('value') for x in script},{'slot':'backpack'})
+            flags=first(self.objects[item_id],3)
+            # Mesma flag de container (5) da backpack comum; sem nível no Market.
+            self.assertEqual(first(flags,5),first(first(self.objects[2854],3),5))
+            self.assertIsNone(first(first(flags,36),6))
+
     def test_original_appearances_and_unknown_fields_untouched(self):
         original={first(v,1):r for n,w,v,r in fields(self.original) if n==1 and w==2}
         current={first(v,1):r for n,w,v,r in fields(self.current) if n==1 and w==2}
         self.assertEqual({key:current[key] for key in original},original)
-        self.assertEqual(len(current)-len(original),32)
+        self.assertEqual(len(current)-len(original),34)
 
     def test_same_real_sprites_but_independent_trade_identity(self):
         for p in self.catalog['products']:
@@ -61,7 +78,7 @@ class NativeEquipmentTest(unittest.TestCase):
             market=first(first(new,3),36)
             self.assertEqual(first(market,2),p['registeredItemId'])
             self.assertEqual(first(market,3),p['registeredItemId'])
-            self.assertEqual(first(market,6),p['minLevelProposal'])
+            self.assertEqual(first(market,6),None if p['category']=='containers' else p['minLevelProposal'])
 
     def test_reproducible_generation(self):
         xml,appearance,artifact=generate(self.catalog,self.xml,self.current)
