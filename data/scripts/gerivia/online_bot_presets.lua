@@ -728,24 +728,29 @@ end
 -- Cada uma volta com { kind, text, fix, label } e o painel mostra um botão que chama presetFix.
 
 
+-- Segundo retorno: papel de cada poção usada ({ [nome] = { health = true, mana = true } }).
 local function usedSupplies(s, player)
-	local out, seen = {}, {}
-	local function add(name)
+	local out, seen, roles = {}, {}, {}
+	local function add(name, role)
 		if name and name ~= "" and not seen[name] then
 			seen[name] = true
 			out[#out + 1] = name
+		end
+		if role and name and name ~= "" then
+			roles[name] = roles[name] or {}
+			roles[name][role] = true
 		end
 	end
 	local rules = Bot.parseHealRules(s.healRules)
 	if #rules > 0 then
 		for _, r in ipairs(rules) do
 			if r.enabled and (r.kind == "health" or r.kind == "mana" or r.kind == "rune") then
-				add(r.name)
+				add(r.name, r.kind ~= "rune" and r.kind or nil)
 			end
 		end
 	else
-		add(s.healPotion)
-		add(s.manaPotion)
+		add(s.healPotion, "health")
+		add(s.manaPotion, "mana")
 	end
 	if (tonumber(s.attackEnabled) or 1) ~= 0 then
 		add(s.attackRune)
@@ -763,7 +768,32 @@ local function usedSupplies(s, player)
 			end
 		end
 	end
-	return out
+	return out, roles
+end
+
+-- Troca de poção na reposição (10/12, bug do "Sorcerer Gerivia": ficavam 2 de vida e 2 de mana),
+-- como a munição em presetAmmoRefill: ao pôr `name` no papel `role` ("health" ou "mana"), sai a
+-- outra poção do mesmo papel (tabelas healthPotions/manaPotions do bot) e `name` herda a
+-- quantidade dela. `protect` = poções que continuam em uso (spirit cura vida e mana: a que ainda
+-- faz o outro papel fica). Devolve true se mudou algo.
+local function swapPotion(targets, name, role, protect)
+	local list = (role == "health" and botCfg().healthPotions or botCfg().manaPotions) or {}
+	if not name or name == "" or not list[name] then
+		return false
+	end
+	local keep, changed = targets[name] or 0, false
+	for other, qty in pairs(targets) do
+		if other ~= name and list[other] and not protect[other] then
+			keep = math.max(keep, qty)
+			targets[other] = nil
+			changed = true
+		end
+	end
+	if keep > 0 and keep ~= (targets[name] or 0) then
+		targets[name] = keep
+		changed = true
+	end
+	return changed
 end
 
 local function manaPlan(player, s)
@@ -979,8 +1009,8 @@ end
 
 -- Reposição da sugestão (08/12, Thiago: "já deixe os dois botões na tela"): põe na reposição
 -- automática as poções, a runa e a munição que a sugestão usa (os cartões "Reposição"), sem
--- precisar aplicar a cura ou o ataque antes. O que já repõe fica como está; munição troca a
--- antiga da mesma arma (presetAmmoRefill). Sem a reposição liberada (VIP) volta erro.
+-- precisar aplicar a cura ou o ataque antes. Poção troca a antiga do mesmo papel (swapPotion);
+-- munição troca a antiga da mesma arma (presetAmmoRefill); a runa só entra. Sem a reposição liberada (VIP) volta erro.
 function Bot.applyPresetRefill(player, huntId)
 	local Hud = Gerivia.BotHud
 	if not (Hud and Hud.tradeAllowed and Hud.tradeAllowed(player)) then
@@ -993,6 +1023,20 @@ function Bot.applyPresetRefill(player, huntId)
 	local heal, attack = preset.heal or {}, preset.attack or {}
 	local prices = ((botCfg().vip or {}).supplyPrices) or {}
 	local targets = Bot.refillTargets(Bot.getSettings(player))
+	-- poção antiga do mesmo papel sai e a da sugestão herda a quantidade (swapPotion);
+	-- a runa não troca: a antiga pode ser de outra função (área x alvo único)
+	local protect, swapped = {}, false
+	for _, name in ipairs({ heal.healPotion or "", heal.manaPotion or "" }) do
+		if name ~= "" and prices[name] then
+			protect[name] = true
+		end
+	end
+	if protect[heal.healPotion or ""] then
+		swapped = swapPotion(targets, heal.healPotion, "health", protect) or swapped
+	end
+	if protect[heal.manaPotion or ""] then
+		swapped = swapPotion(targets, heal.manaPotion, "mana", protect) or swapped
+	end
 	local fresh, seen = {}, {}
 	for _, name in ipairs({ heal.healPotion or "", heal.manaPotion or "", attack.attackRune or "" }) do
 		if name ~= "" and prices[name] and not seen[name] and (targets[name] or 0) <= 0 then
@@ -1002,7 +1046,7 @@ function Bot.applyPresetRefill(player, huntId)
 	end
 	local food, foodQty = Bot.presetFood(preset)
 	local addFood = food and (targets[food] or 0) <= 0
-	if #fresh > 0 or addFood then
+	if #fresh > 0 or addFood or swapped then
 		-- mesma divisão do orçamento do botão de corrigir (refillQty com todos juntos)
 		if #fresh > 0 then
 			for name, q in pairs(refillQty(player, fresh)) do
@@ -1039,7 +1083,20 @@ function Bot.presetFix(player, fix)
 		local prices = ((botCfg().vip or {}).supplyPrices) or {}
 		local fresh, ammo = {}, {}
 		local want = Bot.ammoWeapon(player)
-		for _, name in ipairs(usedSupplies(s, player)) do
+		local used, roles = usedSupplies(s, player)
+		-- poção usada que falta: sai a do mesmo papel que o bot não usa mais e ela herda a quantidade
+		local protect = {}
+		for _, name in ipairs(used) do
+			protect[name] = true
+		end
+		for _, name in ipairs(used) do
+			if (targets[name] or 0) <= 0 and prices[name] then
+				for role in pairs(roles[name] or {}) do
+					swapPotion(targets, name, role, protect)
+				end
+			end
+		end
+		for _, name in ipairs(used) do
 			if (targets[name] or 0) <= 0 and prices[name] then
 				local list = Bot.ammoFits(name, want) and ammo or fresh
 				list[#list + 1] = name

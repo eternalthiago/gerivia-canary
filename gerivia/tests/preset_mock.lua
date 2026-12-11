@@ -610,6 +610,87 @@ end
 local ok4, e4 = Bot.applyPresetRefill(newChar(1, 120, 70, false), "dragoes")
 check(Hud.tradeAllowed(newChar(1, 120, 70, false)) or (not ok4 and tostring(e4):find("VIP", 1, true)), "reposição sugerida: sem VIP volta erro")
 
+-- 6h. troca de poção na reposição sugerida (10/12, bug do "Sorcerer Gerivia": ficavam 2 poções
+-- de vida e 2 de mana). A antiga do mesmo papel sai e a nova herda a quantidade.
+do
+	local function refillOf(c, list)
+		local l = {}
+		for name, qty in pairs(list) do l[#l + 1] = { item = name, amount = qty } end
+		check(Hud.apply(c, "refillList", l), "troca de poção: reposição de teste salva")
+	end
+	local so = newChar(1, 140, 80, true)
+	if Hud.tradeAllowed(so) then
+		local sp = Bot.preset(so, "dragoes")
+		check(sp.heal.healPotion == "health potion" and sp.heal.manaPotion == "ultimate mana potion", "troca de poção: sorcerer 140 usa health/ultimate mana: " .. tostring(sp.heal.healPotion) .. "/" .. tostring(sp.heal.manaPotion))
+		refillOf(so, { ["strong health potion"] = 60, ["great mana potion"] = 80, ["sudden death rune"] = 30 })
+		check(Bot.applyPresetRefill(so, "dragoes"), "troca de poção: aplica")
+		local t = Bot.refillTargets(Bot.getSettings(so))
+		check(t["strong health potion"] == nil and t["health potion"] == 60, "troca de poção: vida troca e herda 60: " .. tostring(t["health potion"]))
+		check(t["great mana potion"] == nil and t["ultimate mana potion"] == 80, "troca de poção: mana troca e herda 80: " .. tostring(t["ultimate mana potion"]))
+		check(t["sudden death rune"] == 30, "troca de poção: runa fica como estava")
+		for _, c in ipairs(Bot.presetRefillCards(so, sp)) do
+			if c.name == "health potion" or c.name == "ultimate mana potion" then
+				check(c.s == "repõe" and c.v == (c.name == "health potion" and "60" or "80"), "troca de poção: cartão " .. c.name .. " = " .. tostring(c.v))
+			end
+		end
+		local before = Bot.getSettings(so).refillList
+		check(Bot.applyPresetRefill(so, "dragoes") and Bot.getSettings(so).refillList == before, "troca de poção: de novo não muda nada")
+
+		-- paladino 100: great spirit (vida) + great mana
+		local pa = newChar(3, 100, 20, true)
+		local pp = Bot.preset(pa, "dragoes")
+		check(pp.heal.healPotion == "great spirit potion" and pp.heal.manaPotion == "great mana potion", "troca de poção: paladino 100 usa great spirit/great mana: " .. tostring(pp.heal.healPotion) .. "/" .. tostring(pp.heal.manaPotion))
+		refillOf(pa, { ["strong health potion"] = 50, ["strong mana potion"] = 40 })
+		Bot.applyPresetRefill(pa, "dragoes")
+		t = Bot.refillTargets(Bot.getSettings(pa))
+		check(t["great spirit potion"] == 50 and t["great mana potion"] == 40 and t["strong health potion"] == nil and t["strong mana potion"] == nil, "troca de poção: paladino troca as duas")
+
+		-- spirit nos dois papéis (paladino 140: ultimate spirit de vida e de mana)
+		local p2 = newChar(3, 140, 25, true)
+		local pp2 = Bot.preset(p2, "dragoes")
+		if pp2.heal.healPotion == "ultimate spirit potion" and pp2.heal.manaPotion == "ultimate spirit potion" then
+			refillOf(p2, { ["great spirit potion"] = 70, ["great mana potion"] = 90 })
+			Bot.applyPresetRefill(p2, "dragoes")
+			t = Bot.refillTargets(Bot.getSettings(p2))
+			check(t["ultimate spirit potion"] == 90 and t["great spirit potion"] == nil and t["great mana potion"] == nil, "troca de poção: ultimate spirit substitui as duas com 90: " .. Bot.getSettings(p2).refillList)
+		else
+			check(false, "troca de poção: paladino 140 deveria usar ultimate spirit nos dois papéis: " .. tostring(pp2.heal.healPotion) .. "/" .. tostring(pp2.heal.manaPotion))
+		end
+
+		-- spirit ainda usada no outro papel não sai (sugestão: strong health de vida, great spirit de mana)
+		local savedPreset = Bot.preset
+		Bot.preset = function(c, h)
+			local pr = savedPreset(c, h)
+			pr.heal.healPotion, pr.heal.manaPotion = "strong health potion", "great spirit potion"
+			return pr
+		end
+		local p3 = newChar(3, 100, 20, true)
+		refillOf(p3, { ["health potion"] = 30, ["great spirit potion"] = 70, ["mana potion"] = 20 })
+		Bot.applyPresetRefill(p3, "dragoes")
+		Bot.preset = savedPreset
+		t = Bot.refillTargets(Bot.getSettings(p3))
+		check(t["strong health potion"] == 30 and t["great spirit potion"] == 70 and t["health potion"] == nil and t["mana potion"] == nil, "troca de poção: spirit usada na mana fica; strong health herda 30")
+
+		-- botão de corrigir (presetFix) sobre a cura atual: troca a que não é mais usada
+		local p4 = newChar(3, 100, 20, true)
+		Hud.apply(p4, "healRules", { { kind = "health", name = "strong health potion", pct = 50, enabled = true },
+			{ kind = "mana", name = "great spirit potion", pct = 30, enabled = true } })
+		refillOf(p4, { ["health potion"] = 40, ["mana potion"] = 25 })
+		check(Bot.presetFix(p4, "refill"), "troca de poção: corrigir aplica")
+		t = Bot.refillTargets(Bot.getSettings(p4))
+		check(t["strong health potion"] == 40 and t["great spirit potion"] == 25 and t["health potion"] == nil and t["mana potion"] == nil, "troca de poção: corrigir troca vida (40) e mana (25), spirit não sai pela troca da vida")
+		-- poção usada nas regras nunca sai, mesmo sendo do mesmo papel
+		local p5 = newChar(1, 140, 80, true)
+		Hud.apply(p5, "healRules", { { kind = "health", name = "health potion", pct = 50, enabled = true },
+			{ kind = "mana", name = "great mana potion", pct = 40, enabled = true },
+			{ kind = "mana", name = "ultimate mana potion", pct = 20, enabled = true } })
+		refillOf(p5, { ["great mana potion"] = 50 })
+		Bot.presetFix(p5, "refill")
+		t = Bot.refillTargets(Bot.getSettings(p5))
+		check(t["great mana potion"] == 50 and (t["ultimate mana potion"] or 0) > 0 and (t["health potion"] or 0) > 0, "troca de poção: duas poções de mana em uso ficam as duas")
+	end
+end
+
 -- 6d. posição (06/12): dragões soltam onda -> mago na diagonal, knight sai da linha
 local pd = Bot.preset(newChar(1, 120, 70, true), "dragoes")
 check(pd.attack.lineMode == "always", "posição: mago nos dragões fica na diagonal: " .. tostring(pd.attack.lineMode))
