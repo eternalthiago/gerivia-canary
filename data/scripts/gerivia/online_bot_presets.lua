@@ -618,8 +618,12 @@ function Bot.preset(player, huntId)
 		end
 	end
 	local fightMode = hard and "balanced" or "offensive"
-	attackLines[#attackLines + 1] = "Modo " .. (hard and "balanceado" or "ofensivo") .. ", movimento automático pela vocação"
-	cards[#cards + 1] = { g = "attack", k = "info", name = hard and "Modo balanceado" or "Modo ofensivo", s = "movimento automático pela vocação" }
+	local modeName = hard and "balanceado" or "ofensivo"
+	if (p.defensiveVocations or {})[voc] then
+		fightMode, modeName = "defensive", "defesa" -- mago: magia e wand não perdem dano no modo defesa
+	end
+	attackLines[#attackLines + 1] = "Modo " .. modeName .. ", movimento automático pela vocação"
+	cards[#cards + 1] = { g = "attack", k = "info", name = "Modo " .. modeName, s = "movimento automático pela vocação" }
 	-- Posição (06/12): monstro da hunt que solta beam/onda -> sai da linha; quem luta de longe
 	-- (mago/paladino) fica também na diagonal do alvo. Sem esses monstros, desligado.
 	local lineNames = {}

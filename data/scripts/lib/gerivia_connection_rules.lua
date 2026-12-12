@@ -16,8 +16,8 @@ Gerivia = Gerivia or {}
 local R = {}
 Gerivia.ConnectionRules = R
 
--- c: config; info: { lostMs, hasClient, inFight, botActive, defenseActive, lostAt, calmSince, idleFailed }; t: agora (s)
--- Devolve { lost, lostAt, keep, stopBot, startDefense, stopDefense, calmSince, back, goIdle }
+-- c: config; info: { lostMs, hasClient, inFight, botActive, defenseActive, lostAt, calmSince, idleFailed, hadBot }; t: agora (s)
+-- Devolve { lost, lostAt, keep, stopBot, startDefense, stopDefense, calmSince, back, goIdle, giveUp }
 function R.decide(c, info, t)
 	local out = {}
 	local lost = not info.hasClient or (info.lostMs or 0) >= c.lostAfterMs
@@ -53,6 +53,18 @@ function R.decide(c, info, t)
 		out.goIdle = true
 	end
 	out.keep = bot or defense or autoIdle or lostFor < c.graceSeconds
+	-- 11/12 (Thiago): sem bot, ninguém fica segurado para sempre. Antes, quem caía em combate ficava
+	-- no modo defesa enquanto a luta durasse (horas, contando como online). Passou de `noBotMinutes`
+	-- (contados depois do bot, se ele estava ligado): desliga a defesa e solta para o Canary tirar.
+	local hadBot = info.hadBot or (info.botActive and not info.defenseActive)
+	local limit = ((hadBot and c.botMinutes or 0) + (c.noBotMinutes or 15)) * 60
+	if not bot and lostFor >= limit then
+		out.startDefense = nil
+		out.goIdle = nil
+		out.stopDefense = info.defenseActive or nil
+		out.keep = false
+		out.giveUp = true
+	end
 	return out
 end
 

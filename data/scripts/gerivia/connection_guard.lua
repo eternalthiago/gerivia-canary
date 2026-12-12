@@ -184,6 +184,7 @@ function Guard.check(player)
 		lostAt = g and g.lostAt,
 		calmSince = g and g.calmSince,
 		idleFailed = g and g.idleFailed,
+		hadBot = g and g.bot,
 	}, os.time())
 
 	if not d.lost then
@@ -214,7 +215,7 @@ function Guard.check(player)
 				logger.info("[Gerivia] modo defesa ligado: {}", player:getName())
 			end
 		elseif d.stopDefense and Bot then
-			Bot.stop(player, "fora de combate")
+			Bot.stop(player, d.giveUp and ("sem conexão há " .. R.duration(os.time() - g.lostAt)) or "fora de combate")
 		end
 		if d.goIdle and not g.idleStarted then
 			local ok, why = Guard.autoIdle(player)

@@ -211,6 +211,9 @@ Gerivia.BotPresets = {
 	-- Hunt com beam/onda: estas vocações ficam na diagonal do alvo (lineMode "always");
 	-- as outras só saem da linha ("beam"). 1 sorcerer, 2 druid, 3 paladin.
 	diagonalVocations = { [1] = true, [2] = true, [3] = true },
+	-- 11/12 (Thiago): magos no modo defesa. Magia, wand e rod dão o mesmo dano em qualquer modo;
+	-- a defesa só bloqueia melhor os golpes de perto. Para os outros, defesa tira dano da arma.
+	defensiveVocations = { [1] = true, [2] = true },
 	manaMarginPct = 5,
 	-- Hunt "puxada" para o nível (personagem até X níveis acima do mínimo): cura mais cedo.
 	hardMargin = 15,

@@ -33,6 +33,7 @@ Gerivia.BotConfig = {
 		idleAfterSeconds = 120, -- ... depois de esperar o cliente por 2 min
 		graceSeconds = 300, -- se a hunt idle não puder começar: espera o cliente por até 5 min e sai do jogo
 		botMinutes = 30, -- com bot: o bot continua caçando por até 30 min sem o cliente
+		noBotMinutes = 15, -- sem bot (ou depois do bot): no máximo 15 min segurado, mesmo em combate; depois sai
 		defense = true, -- em combate sem bot: modo defesa (cura e revida no lugar, sem andar)
 		defenseHealAt = 60, -- modo defesa sem cura configurada no bot: melhor poção de vida abaixo disso (%)
 		defenseManaAt = 30, -- ... e melhor poção de mana abaixo disso (%)
@@ -252,7 +253,7 @@ Gerivia.BotConfig = {
 		lowCapMinGpPerOz = 20, -- com a cap baixa, só pega item que vale ao menos isto por oz
 		checkMs = 3000,
 		capSellEveryMs = 15000, -- VIP com a cap baixa: vende na hora, no máximo a cada 15 s
-		foodCarryMaxSeconds = 3600, -- com 1 h de comida na mochila, para de pegar comida dos corpos (0 = sempre pega)
+		foodCarryMaxSeconds = 1200, -- com 20 min de comida na mochila (~7 meat), para de pegar comida dos corpos (0 = sempre pega); 11/12: era 1 h, enchia a mochila
 	},
 	-- cavebot (online_bot_cavebot.lua): hunts salvas com trajeto, troca de andar e ida à cidade
 	cavebot = {

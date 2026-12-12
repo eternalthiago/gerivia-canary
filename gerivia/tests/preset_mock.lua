@@ -249,6 +249,7 @@ end
 local druid = newChar(2, 120, 70, true)
 local pr = Bot.preset(druid, "dragoes")
 check(pr and pr.hunt == "dragoes", "preset da hunt pedida")
+check(pr.attack.fightMode == "defensive", "druid: modo defesa (magia não perde dano)")
 local function ruleOf(rules, name) for _, r in ipairs(rules) do if r.name == name then return r end end end
 local rv, rg = ruleOf(pr.heal.healRules, "exura vita"), ruleOf(pr.heal.healRules, "exura gran")
 check(rv and rg and rg.pct > rv.pct, "druid 120 cura em camadas: exura gran mais alto, exura vita mais baixo")
@@ -365,6 +366,7 @@ check(pk.heal.healRules[1].kind == "health" and pk.heal.healRules[2].kind == "sp
 local low = newChar(4, 40, 5, true)
 local hard = Bot.preset(low, "ciclopes")
 check(hard.hard and hard.attack.fightMode == "balanced", "hunt puxada = balanceado")
+check(pk.attack.fightMode == "offensive", "knight: modo ofensivo")
 check(hard.heal.healSpellAt > pk.heal.healSpellAt or hard.heal.healSpellAt == 80, "hunt puxada cura mais cedo (teto 80): " .. hard.heal.healSpellAt .. " x " .. pk.heal.healSpellAt)
 
 -- 4. sem magia: só poção e ataque com arma
