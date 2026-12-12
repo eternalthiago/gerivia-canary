@@ -722,6 +722,8 @@ function Bot.applyPreset(player, huntId, part)
 			Hud.apply(player, "spellOpt", { k = rune, min = n })
 		end
 		Bot.set(player, "attackEnabled", 1)
+		-- runa de ataque da hunt anterior sai da reposição (11/12: GFB dos scarabs nos dragões)
+		Bot.presetDropOldRunes(player)
 		if (preset.attack.ammo or "") ~= "" then
 			Bot.presetAmmoRefill(player, preset.attack.ammo)
 		end
@@ -802,6 +804,48 @@ local function swapPotion(targets, name, role, protect)
 		changed = true
 	end
 	return changed
+end
+
+-- Depois de aplicar o ataque sugerido: runa na reposição que a configuração atual não usa mais
+-- (nem no ataque, nem numa regra de cura) sai. Antes ficava a da hunt anterior e o bot seguia
+-- comprando (11/12, Thiago: "great fireball dos scarabs repondo nos dragons"). Poção não entra
+-- aqui: ela troca de papel em presetSwapRefill.
+function Bot.presetDropOldRunes(player)
+	local Hud = Gerivia.BotHud
+	if not (Hud and Hud.tradeAllowed and Hud.tradeAllowed(player)) then
+		return false
+	end
+	local runes = {}
+	for _, e in ipairs(((botCfg().vip or {}).supplyCatalog) or {}) do
+		if e.category == "rune" then
+			runes[e.item] = true
+		end
+	end
+	local s = Bot.getSettings(player)
+	local targets = Bot.refillTargets(s)
+	local used = {}
+	for _, name in ipairs((usedSupplies(s, player))) do
+		used[name] = true
+	end
+	local changed = false
+	for name in pairs(targets) do
+		if runes[name] and not used[name] then
+			targets[name] = nil
+			changed = true
+		end
+	end
+	if not changed then
+		return false
+	end
+	local prices = ((botCfg().vip or {}).supplyPrices) or {}
+	local list = {}
+	for name, qty in pairs(targets) do
+		if qty > 0 and prices[name] then
+			list[#list + 1] = { item = name, amount = qty }
+		end
+	end
+	table.sort(list, function(a, b) return a.item < b.item end)
+	return Hud.apply(player, "refillList", list)
 end
 
 -- Depois de aplicar a cura sugerida: na reposição (VIP), cada poção que a cura usa toma o lugar

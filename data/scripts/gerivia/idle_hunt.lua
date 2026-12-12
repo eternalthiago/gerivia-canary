@@ -43,8 +43,17 @@ local function activeHunt(guid)
 end
 
 -- Outras contas (fora a do personagem) com hunt idle ativa neste IP.
+-- IP de rede interna (o Canary guarda o 1º byte no byte baixo). 11/12: todo jogador do navegador chega
+-- pela ponte WebSocket (172.19.x.x no Docker), então o limite por IP valia para o servidor inteiro:
+-- só 2 contas em hunt idle ao mesmo tempo. IP interno não conta; o limite por conta continua.
+function Gerivia.isInternalIp(ip)
+	ip = tonumber(ip) or 0
+	local a, b = ip % 256, math.floor(ip / 256) % 256
+	return a == 10 or a == 127 or (a == 172 and b >= 16 and b <= 31) or (a == 192 and b == 168)
+end
+
 local function countActiveByIp(ip, exceptAccountId)
-	if ip == 0 then
+	if ip == 0 or Gerivia.isInternalIp(ip) then
 		return 0
 	end
 	local count = 0

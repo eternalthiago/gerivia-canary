@@ -716,6 +716,17 @@ do
 		check(Bot.applyPreset(p6, "dragoes", "heal"), "troca de poção: aplica a cura sugerida")
 		t = Bot.refillTargets(Bot.getSettings(p6))
 		check(t["strong health potion"] == nil and t["great mana potion"] == nil and (t["health potion"] or 0) >= 60 and (t["ultimate mana potion"] or 0) >= 80, "troca de poção: a cura sugerida tira as antigas da reposição: " .. Bot.getSettings(p6).refillList)
+		-- 11/12: runa da hunt anterior sai ao aplicar o ataque sugerido; poção fica
+		local p8 = newChar(1, 140, 80, true)
+		refillOf(p8, { ["heavy magic missile rune"] = 8, ["health potion"] = 40 })
+		check(Bot.applyPreset(p8, "dragoes", "attack"), "runa velha: aplica o ataque sugerido")
+		t = Bot.refillTargets(Bot.getSettings(p8))
+		check(t["heavy magic missile rune"] == nil and t["health potion"] == 40, "runa velha: sai da reposição, poção fica: " .. Bot.getSettings(p8).refillList)
+		local p9 = newChar(1, 140, 80, true)
+		Hud.apply(p9, "healRules", { { kind = "rune", name = "ultimate healing rune", pct = 40, enabled = true } })
+		refillOf(p9, { ["ultimate healing rune"] = 20 })
+		Bot.applyPreset(p9, "dragoes", "attack")
+		check(Bot.refillTargets(Bot.getSettings(p9))["ultimate healing rune"] == 20, "runa velha: runa da cura em uso fica")
 		-- cura primeiro, reposição depois
 		local p7 = newChar(1, 140, 80, true)
 		refillOf(p7, { ["strong health potion"] = 45, ["great mana potion"] = 55 })
