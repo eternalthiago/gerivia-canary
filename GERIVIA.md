@@ -69,6 +69,7 @@ luajit gerivia/tests/rotation_test.lua data/scripts         # revezamento: stami
 luajit gerivia/tests/admin_remote_mock.lua                  # pedidos da equipe pelo MCP e desempenho
 luajit gerivia/tests/vip_notice_mock.lua data/scripts      # aviso de VIP acabando (opcode 205) e renovação na tela
 luajit gerivia/tests/vote_notice_mock.lua data/scripts     # aviso "vote hoje" (opcode 206)
+luajit gerivia/tests/restart_notice_mock.lua                # aviso "servidor sendo atualizado" (opcode 201 restart)
 luajit gerivia/tests/training_mock.lua data/scripts        # treino offline pelo painel: recomendação, validação, saída para o app
 luajit gerivia/tests/level_race_mock.lua data/scripts       # corridas de nível 100 e 200: vagas, um por conta, bota e set por vocação
 ```

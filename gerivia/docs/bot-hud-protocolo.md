@@ -54,6 +54,15 @@ Com `go` (09/12), quando a sessão termina o cliente sai do jogo e abre esse end
 (o app do site, onde o jogador acompanha a hunt ou o treino). Só endereços `https://gerivia.com/`.
 `Gerivia.Config.app.url` / `redirectOnLeave` no servidor.
 
+## Servidor vai reiniciar (`restart`)
+
+`{"t":"restart","why":"update"}`: o servidor vai ser atualizado (publicação pelo `gerivia-deploy`). O deploy cria
+`/tmp/gerivia-reiniciando` no container, o `reconnect_notice.lua` manda isto em até 1 s e o deploy espera 3 s
+antes de salvar e parar. O cliente mostra "Servidor sendo atualizado, reconectando..." e, quando cair, tenta
+entrar de novo no mesmo personagem a cada 3-5 s por até ~3 min, sozinho. Sem `why` (vem do `onShutdown`, que quase
+sempre se perde): mesma reconexão, sem o texto de atualização. Um `noreconnect` depois do `restart` vale mais
+(o cliente não reconecta).
+
 ## Cliente → servidor
 
 | Ação | Campos | O que faz |

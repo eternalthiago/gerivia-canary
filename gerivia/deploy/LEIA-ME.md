@@ -12,7 +12,8 @@
      por cima, **para** e lista os arquivos, para ninguém apagar mudança sem querer);
    - compila a imagem nova com o jogo/site ainda no ar;
    - faz o backup do banco (`/data/gerivia/scripts/backup-db.sh`);
-   - Canary: salva o jogo (SIGUSR1), para, sobe o container novo com a mesma configuração (portas, volumes,
+   - Canary: avisa os jogadores do cliente web que vai atualizar (`restart_notice_file`, 3 s antes; o cliente
+     reconecta sozinho quando o jogo volta), salva o jogo (SIGUSR1), para, sobe o container novo com a mesma configuração (portas, volumes,
      rede, env) e espera "Gerivia server online!". Site: espera "Gerivia no ar" e o HTTP 200;
    - **se não subir, volta o container anterior sozinho** (pedido fica "Não subiu (voltou sozinho)");
    - guarda o container antigo (`<nome>-old-<data>`), a tag `<imagem>:pre-<data>` e o código antigo
