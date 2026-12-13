@@ -642,6 +642,25 @@ function Bot.preset(player, huntId)
 		cards[#cards + 1] = { g = "attack", k = "info", name = lineMode == "always" and "Na diagonal do alvo" or "Fora da linha de beams",
 			s = "por causa de " .. who }
 	end
+	-- Perseguir quem foge (13/12, pedido do Thiago): só liga se a hunt tem monstro que foge
+	-- com a vida baixa (runHealth > 0, ex.: dragon). Sem eles (cyclops), desligado.
+	local runNames = {}
+	for _, name in ipairs(hunt.monsters or {}) do
+		local mt = MonsterType and MonsterType(name)
+		local ok, run = pcall(function()
+			return mt and mt.runHealth and mt:runHealth() or 0
+		end)
+		if ok and (tonumber(run) or 0) > 0 then
+			runNames[#runNames + 1] = name
+		end
+	end
+	local chaseLowHp = 0
+	if #runNames > 0 then
+		chaseLowHp = (botCfg().combat or {}).presetChaseLowHp or 30
+		local who = table.concat(runNames, ", ", 1, math.min(3, #runNames)) .. (#runNames > 3 and "..." or "")
+		attackLines[#attackLines + 1] = string.format("Persegue quem foge com vida abaixo de %d%% (%s)", chaseLowHp, who)
+		cards[#cards + 1] = { g = "attack", k = "info", name = "Persegue quem foge", s = "com vida abaixo de " .. chaseLowHp .. "%: " .. who }
+	end
 	if manaPotion then
 		local atkCost = spellMana(areaSpell)
 		for _, w in ipairs(attackSpells) do
@@ -658,6 +677,7 @@ function Bot.preset(player, huntId)
 		attackRune = attackRune,
 		fightMode = fightMode,
 		chaseMode = "auto",
+		chaseLowHp = chaseLowHp,
 		lineMode = lineMode,
 		ammo = ammo,
 	}
@@ -706,7 +726,7 @@ function Bot.applyPreset(player, huntId, part)
 		Bot.presetSwapRefill(player)
 	end
 	if part ~= "heal" then
-		local ok, e = apply(preset.attack, { "attackSpells", "areaSpell", "areaMinMonsters", "attackRune", "fightMode", "chaseMode", "lineMode" })
+		local ok, e = apply(preset.attack, { "attackSpells", "areaSpell", "areaMinMonsters", "attackRune", "fightMode", "chaseMode", "chaseLowHp", "lineMode" })
 		if not ok then
 			return false, e
 		end

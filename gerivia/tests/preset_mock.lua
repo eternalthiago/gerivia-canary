@@ -130,6 +130,7 @@ function MonsterType(name)
 		attacks[#attacks + 1] = { chance = num("chance") or 100, isMelee = melee and 1 or 0, minCombatValue = lo, maxCombatValue = hi, speed = num("interval") or 2000 }
 	end
 	local mt = {
+		runHealth = function() return tonumber(src:match("runHealth%s*=%s*(%d+)")) or 0 end,
 		getAttackList = function() return attacks end,
 		getElementList = function() return elements end,
 		combatImmunities = function() return immune end,
@@ -750,6 +751,15 @@ check(hasLine, "posição: a sugestão explica a diagonal")
 local mag = newChar(1, 120, 70, true)
 Bot.set(mag, "lineMode", "off")
 check(Bot.applyPreset(mag, "dragoes", "attack") and Bot.getSettings(mag).lineMode == "always", "posição: aplicar a sugestão liga a diagonal")
+
+-- 6e. perseguir quem foge (13/12): dragão foge com a vida baixa, cyclops não
+check(pd.attack.chaseLowHp == 30, "perseguir: nos dragões liga com 30%: " .. tostring(pd.attack.chaseLowHp))
+local pc = Bot.preset(newChar(3, 40, 10, true), "ciclopes")
+check(pc and pc.attack.chaseLowHp == 0, "perseguir: nos ciclopes fica desligado: " .. tostring(pc and pc.attack.chaseLowHp))
+local pal = newChar(3, 40, 10, true)
+Bot.set(pal, "chaseLowHp", 30)
+check(Bot.applyPreset(pal, "ciclopes", "attack") and Bot.getSettings(pal).chaseLowHp == 0, "perseguir: aplicar a sugestão dos ciclopes desliga")
+check(Bot.applyPreset(pal, "dragoes", "attack") and Bot.getSettings(pal).chaseLowHp == 30, "perseguir: aplicar a sugestão dos dragões liga")
 
 -- 6f. munição do paladino (07/12): pela arma na mão, nível e hunt; vai para a reposição
 WEAPON_NONE, WEAPON_SWORD, WEAPON_SHIELD, WEAPON_DISTANCE, WEAPON_AMMO, WEAPON_MISSILE = 0, 1, 4, 5, 7, 8

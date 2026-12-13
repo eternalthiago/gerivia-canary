@@ -268,6 +268,9 @@ local function newPlayer(o)
 	function p:getExperience()
 		return self.xp
 	end
+	function p:getStamina()
+		return self.stamina or 2520
+	end
 	function p:kv()
 		return self.kvs
 	end
@@ -2474,9 +2477,16 @@ local function lowHpTests()
 	B.set(f, "targetMode", "nearest")
 	f.target = nil
 	local runner = mon("Dragon", 104, 100, 25) -- 25% (abaixo de chaseLowHp 30): fugindo
+	function runner:getType() return { runHealth = function() return 10 end } end -- dragon foge com a vida baixa
 	local near = mon("Dragon", 101, 100, 90)
 	f.target = runner
 	check(B.isFleeing(runner, B.getSettings(f)), "fuga: dragon com 25% está fugindo")
+	local cyclops = mon("Cyclops", 103, 100, 20) -- 20%, mas cyclops não foge (runHealth 0)
+	function cyclops:getType() return { runHealth = function() return 0 end } end
+	check(not B.isFleeing(cyclops, B.getSettings(f)), "fuga: monstro que não foge nunca conta como fugindo")
+	local semTipo = mon("Rat", 103, 101, 20)
+	check(not B.isFleeing(semTipo, B.getSettings(f)), "fuga: sem ponto de fuga conhecido não persegue")
+	cyclops.hp, semTipo.hp = 0, 0
 	check(pick() == runner, "fuga: não troca o alvo fugindo pelo monstro mais perto")
 	runner.pos = Position(109, 100, 7) -- 9 quadrados: fora do alcance normal (7)
 	check(pick() == runner, "fuga: segue o alvo fugindo até 3 quadrados além do alcance")

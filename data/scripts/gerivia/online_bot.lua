@@ -974,22 +974,23 @@ local function pickTarget(player, targets, others, mode)
 end
 
 -- Alvo fugindo para finalizar: com "Perseguir com vida abaixo de" ligado (chaseLowHp > 0),
--- vale quando a vida está abaixo desse % ou do ponto em que o monstro foge (runHealth;
--- dragon: 300 de 1000).
+-- vale só para monstro que foge com a vida baixa (runHealth > 0; dragon: 300 de 1000),
+-- quando a vida está abaixo desse % ou do ponto de fuga. Monstro que não foge (cyclops)
+-- nunca conta: o paladino não sai da distância para encostar nele.
 function Bot.isFleeing(target, s)
 	local lowHp = tonumber(s and s.chaseLowHp) or 0
 	if lowHp <= 0 or not target or not target.isMonster or not target:isMonster() then
 		return false
-	end
-	if Bot.healthPercent(target) <= lowHp then
-		return true
 	end
 	local ok, run = pcall(function()
 		local mt = target.getType and target:getType()
 		return mt and mt.runHealth and mt:runHealth() or 0
 	end)
 	run = ok and tonumber(run) or 0
-	return run > 0 and target:getHealth() <= run
+	if run <= 0 then
+		return false
+	end
+	return target:getHealth() <= run or Bot.healthPercent(target) <= lowHp
 end
 
 -- Revalida perseguições; manter um alvo vivo não garante que continue acessível.
