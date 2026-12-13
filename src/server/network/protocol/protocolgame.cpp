@@ -85,6 +85,31 @@ namespace {
 	constexpr uint8_t CLIENT_PACKET_SOUL_SEALS_FIGHT_MONSTER = 0xBA;
 	constexpr uint8_t CLIENT_PACKET_OFFER_DESCRIPTION = 0xE8;
 
+	// Gerivia: mesmo personagem em dois aparelhos (PC e celular). O cliente web acrescenta linhas
+	// "#aparelho=<id>" e "#entrar" ao fim da chave de sessao; aqui elas saem antes de tudo (ingresso,
+	// senha e dicas de protocolo continuam vendo a chave original). Os textos abaixo sao fixos: o
+	// cliente reconhece cada um e mostra o aviso traduzido (gerivia/docs/outro-dispositivo.md).
+	constexpr std::string_view GERIVIA_OPEN_ELSEWHERE_MESSAGE = "Este personagem esta aberto em outro dispositivo.";
+	constexpr std::string_view GERIVIA_OPENED_ELSEWHERE_MESSAGE = "Voce entrou com este personagem em outro dispositivo.";
+	constexpr size_t GERIVIA_DEVICE_ID_MAX = 64;
+
+	void stripGeriviaSessionLines(std::string &sessionKey, std::string &device, bool &takeover) {
+		size_t pos;
+		while ((pos = sessionKey.rfind("\n#")) != std::string::npos) {
+			const std::string line = sessionKey.substr(pos + 2);
+			if (line == "#entrar") {
+				takeover = true;
+			} else if (line.starts_with("#aparelho=")) {
+				std::string id = line.substr(10);
+				const bool valid = !id.empty() && id.size() <= GERIVIA_DEVICE_ID_MAX && std::ranges::all_of(id, [](unsigned char c) { return std::isalnum(c) != 0 || c == '-'; });
+				device = valid ? id : std::string();
+			} else {
+				break; // nao e linha do Gerivia: deixa como veio
+			}
+			sessionKey.erase(pos);
+		}
+	}
+
 	[[nodiscard]] const ProtocolProfile* getPortPinnedProfile(uint16_t localPort) {
 		if (localPort != protocol_port_utils::getModernGamePort() && localPort == protocol_port_utils::getLegacy1100GamePort()) {
 			return ProtocolProfileRegistry::getProfile(ProtocolProfileId::Tibia1100);
@@ -1092,6 +1117,20 @@ void ProtocolGame::login(const std::string &name, uint32_t accountId, OperatingS
 			return;
 		}
 
+		// Gerivia: outro aparelho esta jogando com o personagem. O cliente web (que manda o id do
+		// aparelho) pergunta antes ("Entrar aqui fecha la") e so entra de novo com "#entrar"; o mesmo
+		// aparelho (outra aba ou a conexao velha de uma queda) entra direto. Cliente sem id (oficial ou
+		// web antigo) entra como antes. Quem sai recebe o aviso e o cliente web nao reconecta.
+		// Personagem so com o bot (sem cliente) nao passa por aqui: client e nulo.
+		if (foundPlayer->client && !foundPlayer->client->isSessionEnding()) {
+			const bool sameDevice = !geriviaDevice.empty() && foundPlayer->client->geriviaDevice == geriviaDevice;
+			if (!geriviaDevice.empty() && !geriviaTakeover && !sameDevice) {
+				disconnectClient(std::string(GERIVIA_OPEN_ELSEWHERE_MESSAGE));
+				return;
+			}
+			foundPlayer->client->disconnectClient(std::string(GERIVIA_OPENED_ELSEWHERE_MESSAGE));
+		}
+
 		if (foundPlayer->client) {
 			foundPlayer->disconnect();
 			foundPlayer->isConnecting = true;
@@ -1305,6 +1344,7 @@ void ProtocolGame::onRecvFirstMessage(NetworkMessage &msg) {
 		sessionKey = accountDescriptor + "\n" + password;
 	} else {
 		sessionKey = msg.getString();
+		stripGeriviaSessionLines(sessionKey, geriviaDevice, geriviaTakeover);
 		accountDescriptor = sessionKey;
 	}
 
@@ -1379,9 +1419,8 @@ void ProtocolGame::onRecvFirstMessage(NetworkMessage &msg) {
 			return;
 		}
 
-		if (!foundPlayer->client->isSessionEnding()) {
-			foundPlayer->client->disconnectClient("You are already connected through another client. Please use only one client at a time!");
-		}
+		// Gerivia: o cliente antigo so e tirado em ProtocolGame::login, depois de conferir a senha.
+		// Antes, quem soubesse o nome do personagem derrubava o jogador com uma senha qualquer.
 	}
 
 	if (gameLoginLayout->hasChallengeResponse) {

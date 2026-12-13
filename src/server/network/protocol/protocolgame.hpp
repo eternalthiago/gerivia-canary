@@ -642,6 +642,9 @@ private:
 	bool isOTCR = false;
 
 	uint16_t otclientV8 = 0;
+	// Gerivia: aparelho que abriu esta conexao e se o jogador confirmou fechar o outro (outro dispositivo)
+	std::string geriviaDevice;
+	bool geriviaTakeover = false;
 	bool m_isLivestreamBroadcaster = false;
 	bool m_isLivestreamViewer = false;
 	int64_t m_livestreamMessageCooldownTime = 0;
