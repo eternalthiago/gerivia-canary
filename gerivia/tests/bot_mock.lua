@@ -3055,6 +3055,28 @@ end
     end
     check(wrote and wrote:find('"paused":false') and cleaned, 'gravação periódica do bot ao vivo e limpeza dos parados')
     B.stop(a, 'teste')
+    -- 13/12: treino pedido pelo cartão do app com o personagem fora do jogo
+    local oldGOP, oldT, oldIR = Game.getOfflinePlayer, Gerivia.Training, Gerivia.IdleRemote
+    local saved, regen, startArgs = false, false, nil
+    local off = { getAccountId = function() return 7 end, saveNow = function() saved = true end }
+    Game.getOfflinePlayer = function(g) return g == 302 and off or nil end
+    Gerivia.IdleRemote = { regenOffline = function() regen = true end }
+    Gerivia.Training = { startOffline = function(p, skill, t) startArgs = { p, skill, t }; return skill == "sword", skill == "sword" and "foi treinar" or "não" end }
+    local tr = req(20, "train", 302); tr.skill = "sword"
+    out = run({ tr })
+    local st20, q20 = replyOf(out, 20)
+    local lastlog
+    for _, x in ipairs(out) do if x:find("SET `lastlogout`") and x:find("`id` = 302") then lastlog = true end end
+    check(st20 == 'done' and startArgs and startArgs[1] == off and saved and regen and lastlog, 'app: treino de personagem fora do jogo marca, grava e conta daqui')
+    saved = false
+    tr = req(21, "train", 302); tr.skill = "axe"
+    out = run({ tr })
+    check(replyOf(out, 21) == 'failed' and not saved, 'app: treino recusado não grava')
+    tr = req(22, "train", 302, 8); tr.skill = "sword"
+    out = run({ tr })
+    local st22, q22 = replyOf(out, 22)
+    check(st22 == 'failed' and q22:find('não encontrado'), 'app: treino de personagem de outra conta recusado')
+    Game.getOfflinePlayer, Gerivia.Training, Gerivia.IdleRemote = oldGOP, oldT, oldIR
     db.query, db.storeQuery, Result = qBefore, sBefore, rBefore
 end)()
 -- Bot desligado continua curando (09/12): ciclo à parte, sem andar nem atacar
