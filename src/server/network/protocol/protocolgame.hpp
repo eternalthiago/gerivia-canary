@@ -138,6 +138,8 @@ private:
 	}
 	void connect(const std::string &playerName, OperatingSystem_t operatingSystem);
 	void disconnectClient(const std::string &message) const;
+	// Gerivia: manda o texto (0x14), para de aceitar pacotes e fecha a conexao 1 s depois
+	void geriviaCloseWithMessage(const std::string &message);
 	void writeToOutputBuffer(NetworkMessage &msg);
 	[[nodiscard]] bool shouldSuppressPreLoginPacket() const;
 	[[nodiscard]] bool isSessionEnding() const;

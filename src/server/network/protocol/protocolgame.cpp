@@ -85,29 +85,32 @@ namespace {
 	constexpr uint8_t CLIENT_PACKET_SOUL_SEALS_FIGHT_MONSTER = 0xBA;
 	constexpr uint8_t CLIENT_PACKET_OFFER_DESCRIPTION = 0xE8;
 
-	// Gerivia: mesmo personagem em dois aparelhos (PC e celular). O cliente web acrescenta linhas
-	// "#aparelho=<id>" e "#entrar" ao fim da chave de sessao; aqui elas saem antes de tudo (ingresso,
-	// senha e dicas de protocolo continuam vendo a chave original). Os textos abaixo sao fixos: o
-	// cliente reconhece cada um e mostra o aviso traduzido (gerivia/docs/outro-dispositivo.md).
+	// Gerivia: mesmo personagem em dois aparelhos (PC e celular). O cliente web acrescenta a linha
+	// "#<id do aparelho>" (8 a 16 letras minusculas ou numeros) ao fim da chave de sessao, com "!" no
+	// fim quando o jogador confirmou fechar o outro aparelho. Curta de proposito: a chave vai no bloco
+	// RSA de 128 bytes junto com o ingresso do site. A linha sai aqui antes de tudo (ingresso, senha e
+	// dicas de protocolo veem a chave original). Os textos abaixo sao fixos: o cliente reconhece cada
+	// um e mostra o aviso traduzido (gerivia/docs/outro-dispositivo.md).
 	constexpr std::string_view GERIVIA_OPEN_ELSEWHERE_MESSAGE = "Este personagem esta aberto em outro dispositivo.";
 	constexpr std::string_view GERIVIA_OPENED_ELSEWHERE_MESSAGE = "Voce entrou com este personagem em outro dispositivo.";
-	constexpr size_t GERIVIA_DEVICE_ID_MAX = 64;
 
-	void stripGeriviaSessionLines(std::string &sessionKey, std::string &device, bool &takeover) {
-		size_t pos;
-		while ((pos = sessionKey.rfind("\n#")) != std::string::npos) {
-			const std::string line = sessionKey.substr(pos + 2);
-			if (line == "#entrar") {
-				takeover = true;
-			} else if (line.starts_with("#aparelho=")) {
-				std::string id = line.substr(10);
-				const bool valid = !id.empty() && id.size() <= GERIVIA_DEVICE_ID_MAX && std::ranges::all_of(id, [](unsigned char c) { return std::isalnum(c) != 0 || c == '-'; });
-				device = valid ? id : std::string();
-			} else {
-				break; // nao e linha do Gerivia: deixa como veio
-			}
-			sessionKey.erase(pos);
+	void stripGeriviaDeviceLine(std::string &sessionKey, std::string &device, bool &takeover) {
+		const size_t pos = sessionKey.rfind("\n#");
+		if (pos == std::string::npos) {
+			return;
 		}
+		std::string id = sessionKey.substr(pos + 2);
+		const bool wantsTakeover = !id.empty() && id.back() == '!';
+		if (wantsTakeover) {
+			id.pop_back();
+		}
+		const bool valid = id.size() >= 8 && id.size() <= 16 && std::ranges::all_of(id, [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z'); });
+		if (!valid) {
+			return; // nao e a linha do Gerivia: deixa a chave como veio
+		}
+		device = id;
+		takeover = wantsTakeover;
+		sessionKey.erase(pos);
 	}
 
 	[[nodiscard]] const ProtocolProfile* getPortPinnedProfile(uint16_t localPort) {
@@ -958,6 +961,19 @@ void ProtocolGame::release() {
 }
 
 void ProtocolGame::login(const std::string &name, uint32_t accountId, OperatingSystem_t operatingSystem) {
+	// Gerivia: outro aparelho esta jogando com o personagem. O cliente web (que manda o id do
+	// aparelho) pergunta antes ("Entrar aqui fecha la") e so entra de novo com "!"; o mesmo aparelho
+	// (outra aba ou a conexao velha de uma queda) entra direto. Cliente sem id (oficial ou web antigo)
+	// entra como antes. Recusa antes do preambulo do OTClient: depois dele o cliente ignora o 0x14.
+	// Personagem so com o bot (sem cliente) entra direto: client e nulo.
+	if (!geriviaDevice.empty() && !geriviaTakeover) {
+		const auto &online = g_game().getPlayerByName(name);
+		if (online && online->client && !online->client->isSessionEnding() && online->client->geriviaDevice != geriviaDevice) {
+			geriviaCloseWithMessage(std::string(GERIVIA_OPEN_ELSEWHERE_MESSAGE));
+			return;
+		}
+	}
+
 	sendClientLoginPreamble(operatingSystem);
 
 	g_logger().debug("Player logging in in version '{}' and oldProtocol '{}'", getVersion(), oldProtocol);
@@ -1117,22 +1133,19 @@ void ProtocolGame::login(const std::string &name, uint32_t accountId, OperatingS
 			return;
 		}
 
-		// Gerivia: outro aparelho esta jogando com o personagem. O cliente web (que manda o id do
-		// aparelho) pergunta antes ("Entrar aqui fecha la") e so entra de novo com "#entrar"; o mesmo
-		// aparelho (outra aba ou a conexao velha de uma queda) entra direto. Cliente sem id (oficial ou
-		// web antigo) entra como antes. Quem sai recebe o aviso e o cliente web nao reconecta.
-		// Personagem so com o bot (sem cliente) nao passa por aqui: client e nulo.
+		// Gerivia: quem estava jogando em outro aparelho recebe o aviso e o cliente web nao reconecta
+		// (a pergunta a quem entra fica no inicio de ProtocolGame::login). A conexao antiga para de
+		// aceitar pacotes na hora e fecha 1 s depois, para o aviso chegar.
+		bool notified = false;
 		if (foundPlayer->client && !foundPlayer->client->isSessionEnding()) {
-			const bool sameDevice = !geriviaDevice.empty() && foundPlayer->client->geriviaDevice == geriviaDevice;
-			if (!geriviaDevice.empty() && !geriviaTakeover && !sameDevice) {
-				disconnectClient(std::string(GERIVIA_OPEN_ELSEWHERE_MESSAGE));
-				return;
-			}
-			foundPlayer->client->disconnectClient(std::string(GERIVIA_OPENED_ELSEWHERE_MESSAGE));
+			foundPlayer->client->geriviaCloseWithMessage(std::string(GERIVIA_OPENED_ELSEWHERE_MESSAGE));
+			notified = true;
 		}
 
 		if (foundPlayer->client) {
-			foundPlayer->disconnect();
+			if (!notified) {
+				foundPlayer->disconnect();
+			}
 			foundPlayer->isConnecting = true;
 
 			eventConnect = scheduleProtocolTask(
@@ -1344,7 +1357,7 @@ void ProtocolGame::onRecvFirstMessage(NetworkMessage &msg) {
 		sessionKey = accountDescriptor + "\n" + password;
 	} else {
 		sessionKey = msg.getString();
-		stripGeriviaSessionLines(sessionKey, geriviaDevice, geriviaTakeover);
+		stripGeriviaDeviceLine(sessionKey, geriviaDevice, geriviaTakeover);
 		accountDescriptor = sessionKey;
 	}
 
@@ -1545,6 +1558,18 @@ void ProtocolGame::sendLoginChallenge() {
 	output->add<uint32_t>(adlerChecksum(output->getOutputBuffer() + sizeof(uint32_t), 8));
 
 	send(output);
+}
+
+void ProtocolGame::geriviaCloseWithMessage(const std::string &message) {
+	acceptPackets = false;
+	auto output = OutputMessagePool::getOutputMessage();
+	output->addByte(0x14);
+	output->addString(message);
+	send(output);
+	// o cliente web descarta o que chega junto com o fechamento: fecha 1 s depois, como na senha errada
+	[[maybe_unused]] auto eventId = scheduleProtocolTask(
+		1000, [self = getThis()] { self->disconnect(); }, "ProtocolGame::geriviaCloseWithMessage"
+	);
 }
 
 void ProtocolGame::disconnectClient(const std::string &message) const {
