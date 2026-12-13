@@ -2508,6 +2508,69 @@ local function lowHpTests()
 	runner.hp, near.hp, runType.hp = 0, 0, 0
 	f.target = nil
 
+	-- fogo no caminho (13/12): o seguir nativo não pisa em campo; o bot atravessa atrás de quem foge
+	do
+		local oldTile = Tile
+		local walls, fire = {}, {}
+		for y = 90, 110 do walls["105," .. y] = true end
+		walls["105,100"], fire["105,100"] = nil, true -- única passagem: em chamas
+		Tile = function(pos)
+			local k = pos.x .. "," .. pos.y
+			return {
+				hasFlag = function() return false end,
+				queryAdd = function() return walls[k] and 3 or RETURNVALUE_NOERROR end,
+				getFieldItem = function() return fire[k] and {} or nil end,
+			}
+		end
+		local stub = { getPosition = function() return Position(100, 100, 7) end }
+		local path = B.fieldPath(stub, Position(100, 100, 7), Position(108, 100, 7), 10)
+		local x, y, onFire = 100, 100, false
+		for _, d in ipairs(path or {}) do
+			local o = ({ [0] = { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 }, { -1, 1 }, { 1, 1 }, { -1, -1 }, { 1, -1 } })[d]
+			x, y = x + o[1], y + o[2]
+			onFire = onFire or fire[x .. "," .. y] == true
+			check(not walls[x .. "," .. y], "fogo: o caminho nunca entra na parede")
+		end
+		check(path and onFire and math.max(math.abs(108 - x), math.abs(100 - y)) <= 1, "fogo: acha o caminho pelo fogo até colar no alvo")
+		walls["105,101"] = nil -- abre uma passagem limpa ao lado
+		path = B.fieldPath(stub, Position(100, 100, 7), Position(108, 100, 7), 10)
+		x, y, onFire = 100, 100, false
+		for _, d in ipairs(path or {}) do
+			local o = ({ [0] = { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 }, { -1, 1 }, { 1, 1 }, { -1, -1 }, { 1, -1 } })[d]
+			x, y = x + o[1], y + o[2]
+			onFire = onFire or fire[x .. "," .. y] == true
+		end
+		check(path and not onFire, "fogo: com passagem limpa perto, desvia do fogo")
+		walls["105,101"], walls["105,100"], fire["105,100"] = true, true, nil
+		check(B.fieldPath(stub, Position(100, 100, 7), Position(108, 100, 7), 10) == nil, "fogo: sem passagem nenhuma, não inventa caminho")
+		check(B.fieldPath(stub, Position(100, 100, 7), Position(100, 100, 8), 10) == nil, "fogo: outro andar, nada")
+
+		-- o passo de verdade: seguir nativo sem caminho, alvo fugindo, vida boa
+		walls["105,100"], fire["105,100"] = nil, true
+		local walked, follow, chase
+		local pl = {
+			hp = 900, maxhp = 1000,
+			getPosition = function() return Position(100, 100, 7) end,
+			getHealth = function(self) return self.hp end,
+			getMaxHealth = function(self) return self.maxhp end,
+			getPathTo = function() return nil end,
+			autoWalk = function(_, dirs) walked = dirs end,
+			setFollowCreature = function(_, c) follow = c or false end,
+			setChaseMode = function(_, v) chase = v end,
+		}
+		local tgt = { getPosition = function() return Position(108, 100, 7) end, getId = function() return 777 end }
+		local st = {}
+		check(B.fieldChaseStep(pl, st, { safeHp = 50 }, tgt) and walked and #walked == 3 and follow == false and chase == false
+			and st.fieldWalk == 777, "fogo: anda 3 passos pelo fogo e desliga o seguir nativo")
+		walked, st = nil, {}
+		pl.hp = 400
+		check(not B.fieldChaseStep(pl, st, { safeHp = 50 }, tgt) and not walked, "fogo: com a vida baixa não pisa no fogo")
+		pl.hp, st = 900, {}
+		pl.getPathTo = function() return { 1 } end
+		check(not B.fieldChaseStep(pl, st, { safeHp = 50 }, tgt) and not walked, "fogo: com caminho normal deixa o seguir nativo")
+		Tile = oldTile
+	end
+
 	-- magia por vida do alvo
 	local caster = fighter(132, 1)
 	caster.pos = Position(100, 100, 7)

@@ -98,6 +98,14 @@ Gerivia.BotConfig = {
 		-- alvo fugindo (vida abaixo do ponto em que o monstro foge, ou de chaseLowHp): o bot fica
 		-- nele até matar e aceita ele até X quadrados além do alcance normal
 		fleeExtraRange = 3,
+		-- alvo fugindo atrás de campo (fogo, energia, veneno): o seguir nativo não pisa em campo;
+		-- com a vida acima do modo seguro e de fieldWalkMinHp, anda fieldSteps passos por um caminho
+		-- de até fieldMaxDist quadrados que aceita campo (campo custa fieldStepCost, chão 1)
+		fieldWalkMinHp = 50,
+		fieldMaxDist = 10,
+		fieldSteps = 3,
+		fieldStepCost = 4,
+		fieldCheckMs = 600,
 		-- Posição no combate (lineMode): intervalo mínimo entre passos para sair da linha.
 		lineStepMs = 1200,
 	},

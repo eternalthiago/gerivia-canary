@@ -1020,7 +1020,8 @@ function Bot.selectCombatTarget(player, state, settings, others)
 			-- o caminho falha por um instante (outro monstro no meio): largar e pegar de novo no
 			-- tick seguinte fazia o quadrado do alvo piscar. Só larga após 3 revisões seguidas sem
 			-- caminho, e nunca o monstro colado.
-			if pos:getDistance(current:getPosition()) <= 1 or player:getPathTo(current:getPosition(), 0, 1, true, true, 12) then
+			if pos:getDistance(current:getPosition()) <= 1 or player:getPathTo(current:getPosition(), 0, 1, true, true, 12)
+				or (fleeing and Bot.fieldPath(player, pos, current:getPosition(), (cfg().combat or {}).fieldMaxDist or 10)) then
 				state.targetNoPath = 0
 			else
 				state.targetNoPath = (state.targetNoPath or 0) + 1
@@ -1602,6 +1603,124 @@ function Bot.targetKeepsDistance(target)
 	return ok and (tonumber(dist) or 1) > 1
 end
 
+-- Caminho curto que aceita pisar em campo (fogo, energia, veneno) (13/12, pedido do Thiago).
+-- O seguir nativo do Canary e o getPathTo tratam campo como bloqueio (como um clique no mapa):
+-- com o chão em chamas entre o bot e o dragon fugindo, não havia caminho e o alvo escapava.
+-- Busca no mesmo andar, até maxDist quadrados, até ficar colado no alvo. Campo custa mais que
+-- chão limpo (prefere desviar quando dá); buraco, escada e teleporte nunca entram.
+-- Devolve as direções na ordem natural (1º passo primeiro) ou nil.
+function Bot.fieldPath(player, from, to, maxDist)
+	if not Tile or from.z ~= to.z then
+		return nil
+	end
+	maxDist = maxDist or 10
+	if math.max(math.abs(to.x - from.x), math.abs(to.y - from.y)) > maxDist then
+		return nil
+	end
+	local fieldCost = (combatCfg().fieldStepCost or 4)
+	local okRet = RETURNVALUE_NOERROR or 0
+	local function key(x, y) return x * 65536 + y end
+	local cache = {}
+	-- nil = não dá para pisar; 1 = chão; fieldCost = campo
+	local function stepCost(x, y)
+		local k = key(x, y)
+		local c = cache[k]
+		if c == nil then
+			c = false
+			local pos = Position(x, y, from.z)
+			local tile = Tile(pos)
+			if tile and tile.queryAdd and not Bot.isUnsafeTile(pos) and tile:queryAdd(player, 0) == okRet then
+				c = (tile.getFieldItem and tile:getFieldItem()) and fieldCost or 1
+			end
+			cache[k] = c
+		end
+		return c or nil
+	end
+	local start = key(from.x, from.y)
+	local dist, prev, prevDir = { [start] = 0 }, {}, {}
+	local buckets, done = { [0] = { { from.x, from.y } } }, {}
+	local limit = maxDist * 2 * fieldCost
+	for cost = 0, limit do
+		local list = buckets[cost]
+		local i = 1
+		while list and list[i] do
+			local x, y = list[i][1], list[i][2]
+			i = i + 1
+			local k = key(x, y)
+			if not done[k] and dist[k] == cost then
+				done[k] = true
+				if math.max(math.abs(to.x - x), math.abs(to.y - y)) <= 1 and k ~= start then
+					local dirs, cur = {}, k
+					while cur ~= start do
+						table.insert(dirs, 1, prevDir[cur])
+						cur = prev[cur]
+					end
+					return dirs
+				end
+				for dir = 0, 7 do
+					local o = DIR_OFFSET[dir]
+					local nx, ny = x + o[1], y + o[2]
+					if math.abs(nx - from.x) <= maxDist and math.abs(ny - from.y) <= maxDist
+						and not (nx == to.x and ny == to.y) then
+						local step = stepCost(nx, ny)
+						local nk = key(nx, ny)
+						-- diagonal custa um pouco mais: prefere andar reto quando empata
+						local nc = step and (cost + step + ((dir >= 4) and 1 or 0))
+						if nc and nc <= limit and (dist[nk] == nil or nc < dist[nk]) then
+							dist[nk], prev[nk], prevDir[nk] = nc, k, dir
+							buckets[nc] = buckets[nc] or {}
+							local b = buckets[nc]
+							b[#b + 1] = { nx, ny }
+						end
+					end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+-- Alvo fugindo atrás de fogo: o seguir nativo não acha caminho. Com a vida acima do modo seguro
+-- (e de combat.fieldWalkMinHp), anda alguns passos pelo caminho que aceita campo. true = andou.
+function Bot.fieldChaseStep(player, state, s, target)
+	if not player.autoWalk then
+		return false
+	end
+	local now = nowMs()
+	if now < (state.nextFieldCheck or 0) then
+		return false
+	end
+	state.nextFieldCheck = now + (combatCfg().fieldCheckMs or 600)
+	local p, tp = player:getPosition(), target:getPosition()
+	if p:getDistance(tp) <= 1 then
+		return false
+	end
+	local minHp = math.max(tonumber(s.safeHp) or 0, combatCfg().fieldWalkMinHp or 50)
+	if Bot.healthPercent(player) <= minHp then
+		return false
+	end
+	if player:getPathTo(tp, 0, 1, true, true, 12) then
+		return false -- o seguir nativo dá conta
+	end
+	local path = Bot.fieldPath(player, p, tp, combatCfg().fieldMaxDist or 10)
+	if not path or not path[1] then
+		return false
+	end
+	local steps = {}
+	for i = 1, math.min(#path, combatCfg().fieldSteps or 3) do
+		steps[i] = path[i]
+	end
+	player:setFollowCreature(nil)
+	state.followId = nil
+	if player.setChaseMode then
+		player:setChaseMode(false)
+	end
+	stepDirections(player, steps)
+	state.fieldWalk = target:getId()
+	state.phase = "chasing-field"
+	return true
+end
+
 -- Movimento com alvo: persegue, fica parado ou mantém distância (recua se chegar perto,
 -- aproxima se ficar longe ou sem visão). Devolve o modo usado.
 function Bot.combatMove(player, state, s, target)
@@ -1619,6 +1738,12 @@ function Bot.combatMove(player, state, s, target)
 	if mode ~= "distance" then
 		state.kiteTarget, state.kiteAlert = nil, nil
 	end
+	-- andando pelo fogo atrás do alvo: o seguir nativo fica desligado até terminar os passos
+	local fieldWalking = mode == "chase" and state.fieldWalk == target:getId()
+		and player.getAutoWalkSize and player:getAutoWalkSize() > 0
+	if not fieldWalking then
+		state.fieldWalk = nil
+	end
 	local threats = mode ~= "stand" and Bot.lineThreats(player, s, target) or {}
 	-- perseguir com posição: colado no alvo e fora da linha, segura o lugar (não volta a seguir)
 	local hold = mode == "chase" and #threats > 0 and player:getPosition():getDistance(target:getPosition()) == 1
@@ -1626,8 +1751,9 @@ function Bot.combatMove(player, state, s, target)
 	if not hold then
 		state.lineHold = nil
 	end
-	if player.setChaseMode and player.hasChaseMode and player:hasChaseMode() ~= (mode == "chase" and not hold) then
-		player:setChaseMode(mode == "chase" and not hold)
+	local chaseOn = mode == "chase" and not hold and not fieldWalking
+	if player.setChaseMode and player.hasChaseMode and player:hasChaseMode() ~= chaseOn then
+		player:setChaseMode(chaseOn)
 	end
 	if #threats > 0 and nowMs() >= (state.nextLineStep or 0) and not (player.getAutoWalkSize and player:getAutoWalkSize() > 0) then
 		local dir = Bot.lineStep(player, target, threats, mode, Bot.keepDistanceNow(player, s))
@@ -1649,6 +1775,12 @@ function Bot.combatMove(player, state, s, target)
 	if mode == "chase" then
 		if state.lineHold == target:getId() then
 			return mode -- já está do lado certo do alvo
+		end
+		if fieldWalking then
+			return mode
+		end
+		if Bot.isFleeing(target, s) and Bot.fieldChaseStep(player, state, s, target) then
+			return mode
 		end
 		if state.followId ~= target:getId() then
 			player:setFollowCreature(target)
