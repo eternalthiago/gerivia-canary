@@ -114,7 +114,8 @@ local function skillLevel(player, s)
 end
 
 -- Pode sair para treinar agora? Devolve true ou false e o motivo.
-function T.check(player)
+-- opts.fromApp: saída pelo app com o bot ligado (gerivia_app_leave.lua): monstro atacando não impede.
+function T.check(player, opts)
 	local c = T.cfg()
 	if c.enabled == false then
 		return false, "Treino offline pelo painel está desligado."
@@ -122,7 +123,7 @@ function T.check(player)
 	if c.vipOnly ~= false and not player:isVip() then
 		return false, "Treino offline pelo painel é só para VIP. Sem VIP, use as estátuas de treino."
 	end
-	if player:isPzLocked() or player:getCondition(CONDITION_INFIGHT, CONDITIONID_DEFAULT) then
+	if player:isPzLocked() or (not (opts and opts.fromApp) and player:getCondition(CONDITION_INFIGHT, CONDITIONID_DEFAULT)) then
 		return false, "Saia do combate antes de ir treinar."
 	end
 	if Gerivia.Idle and Gerivia.Idle.activeHunt and Gerivia.Idle.activeHunt(player:getGuid()) then

@@ -81,9 +81,31 @@ local function reply(id, status, message)
 end
 
 -- Atende um pedido. Devolve status e mensagem.
+-- Status nil = o pedido continua pendente e volta no próximo ciclo.
 local function handle(req)
-	if Player(req.playerId) then
+	local online = Player(req.playerId)
+	if online then
+		-- 12/12: com o bot ligado, o app troca direto para a hunt idle (gerivia_app_leave.lua):
+		-- confere as regras da hunt, desliga o bot, tira do jogo e parte no próximo ciclo
+		local Leave = Gerivia.AppLeave
+		if req.action == "start" and Leave and online:getAccountId() == req.accountId and Leave.canLeave(online) then
+			if rotationBusy(req.accountId) then
+				return "failed", "O revezamento do bot está ligado nesta conta. Pare o revezamento antes de mandar alguém para a hunt idle."
+			end
+			local area, why = Gerivia.Idle.check(online, req.areaId, req.hours, { remote = true, ip = online:getIp() })
+			if not area then
+				return "failed", why
+			end
+			local ok, err = Leave.leave(online, "idle", "foi para a hunt idle pelo app")
+			if not ok then
+				return "failed", err
+			end
+			return nil
+		end
 		return "failed", "O personagem está no jogo agora. Saia do jogo ou use o menu Hunts idle lá dentro."
+	end
+	if Gerivia.AppLeave and Gerivia.AppLeave.justLeft(req.playerId) then
+		return nil
 	end
 	local player = Game.getOfflinePlayer(req.playerId)
 	if not player or player:getAccountId() ~= req.accountId then
@@ -154,7 +176,7 @@ function tick.onThink(interval)
 			if not ok then
 				logger.error("[GeriviaIdleRemote] pedido {}: {}", req.id, tostring(status))
 				reply(req.id, "failed", "Não deu certo agora. Tente de novo em instantes.")
-			else
+			elseif status then
 				reply(req.id, status, msg)
 				logger.info("[GeriviaIdleRemote] pedido {} ({} de {}): {}", req.id, req.action, req.playerId, status)
 			end

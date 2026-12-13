@@ -71,6 +71,9 @@ CREATE TABLE IF NOT EXISTS `gerivia_bot_sessions` (
 	-- hunt privada e dificuldade da sessão (MCP hunts_problemas)
 	db.query("ALTER TABLE `gerivia_bot_sessions` ADD COLUMN IF NOT EXISTS `private_hunt` varchar(64) NULL")
 	db.query("ALTER TABLE `gerivia_bot_sessions` ADD COLUMN IF NOT EXISTS `difficulty` varchar(16) NULL")
+	-- 12/12: treino offline pelo app direto do bot (app_remote.lua)
+	db.query("ALTER TABLE `gerivia_bot_requests` MODIFY `action` enum('start','pause','resume','stop','train') NOT NULL")
+	db.query("ALTER TABLE `gerivia_bot_requests` ADD COLUMN IF NOT EXISTS `skill` varchar(16) NULL")
 	-- Revezamento de personagens no bot (bot_rotation.lua)
 	ok = db.query([[
 CREATE TABLE IF NOT EXISTS `gerivia_bot_rotation` (
@@ -201,7 +204,8 @@ CREATE TABLE IF NOT EXISTS `gerivia_bot_requests` (
     `id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT,
     `account_id` int(11) UNSIGNED NOT NULL,
     `player_id` int(11) NOT NULL,
-    `action` enum('start','pause','resume','stop') NOT NULL,
+    `action` enum('start','pause','resume','stop','train') NOT NULL,
+    `skill` varchar(16) NULL,
     `status` enum('pending','done','failed') NOT NULL DEFAULT 'pending',
     `message` varchar(500) NOT NULL DEFAULT '',
     `created_at` int(11) UNSIGNED NOT NULL,

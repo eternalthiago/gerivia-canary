@@ -29,6 +29,9 @@ local function liveRow(player, state, t)
 	st.paused = state.paused == true
 	st.name = player:getName()
 	st.level = player:getLevel()
+	-- 12/12: experiência e stamina de agora: o app mostra a barra do nível, o tempo para upar e a stamina
+	st.exp = player:getExperience()
+	st.stamina = player:getStamina()
 	return string.format("(%d, %d, %d, %d, %s)", player:getGuid(), player:getAccountId(), t, state.paused and 1 or 0, db.escapeString(Gerivia.toJson(st)))
 end
 
@@ -74,7 +77,33 @@ local DONE = {
 	pause = "Bot pausado pelo app. O personagem fica parado até você continuar.",
 	resume = "Bot continuando pelo app.",
 	stop = "Bot desligado pelo app.",
+	train = "Bot desligado. Saindo para o treino offline.",
 }
+
+-- Do bot para o treino offline (gerivia_app_leave.lua). Devolve status e mensagem.
+local function train(player, skillKey)
+	local T = Gerivia.Training
+	local s = T and T.skillByKey(skillKey or "")
+	local id = s and _G[s.const]
+	if id == nil then
+		return "failed", "Escolha a skill do treino."
+	end
+	local ok, why = Gerivia.AppLeave.canLeave(player)
+	if ok then
+		ok, why = T.check(player, { fromApp = true })
+	end
+	if not ok then
+		return "failed", why
+	end
+	player:setOfflineTrainingSkill(id)
+	ok, why = Gerivia.AppLeave.leave(player, "training", "foi treinar pelo app")
+	if not ok then
+		player:setOfflineTrainingSkill(SKILL_NONE)
+		return "failed", why
+	end
+	local hours = math.max(1, math.floor(math.min(43200, player:getOfflineTrainingTime() / 1000) / 3600))
+	return "done", string.format("Bot desligado. %s saiu para treinar %s (até %d h). Entre de novo depois de pelo menos 10 min para receber o treino.", player:getName(), s.label, hours)
+end
 
 -- Atende um pedido. Devolve status ("done"/"failed") e mensagem.
 function Remote.handle(req)
@@ -98,6 +127,9 @@ function Remote.handle(req)
 	end
 	if state and state.defense then
 		state = nil -- modo defesa (conexão caída) não é o bot do jogador
+	end
+	if req.action == "train" then
+		return train(player, req.skill)
 	end
 
 	if req.action == "start" then
@@ -137,7 +169,7 @@ end
 function Remote.poll()
 	local t = os.time()
 	local reqs = {}
-	local r = db.storeQuery(string.format("SELECT `id`, `account_id`, `player_id`, `action`, `created_at` FROM `gerivia_bot_requests` WHERE `status` = 'pending' ORDER BY `id` LIMIT %d", cfg().maxPerTick or 30))
+	local r = db.storeQuery(string.format("SELECT `id`, `account_id`, `player_id`, `action`, `skill`, `created_at` FROM `gerivia_bot_requests` WHERE `status` = 'pending' ORDER BY `id` LIMIT %d", cfg().maxPerTick or 30))
 	if r then
 		repeat
 			reqs[#reqs + 1] = {
@@ -145,6 +177,7 @@ function Remote.poll()
 				accountId = Result.getNumber(r, "account_id"),
 				playerId = Result.getNumber(r, "player_id"),
 				action = Result.getString(r, "action"),
+				skill = Result.getString(r, "skill"),
 				createdAt = Result.getNumber(r, "created_at"),
 			}
 		until not Result.next(r)
