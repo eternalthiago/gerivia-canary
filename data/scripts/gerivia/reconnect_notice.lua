@@ -13,6 +13,8 @@
 
 local RESTART_FILE = "/tmp/gerivia-reiniciando"
 local CHECK_MS = 1000
+local RESEND_AFTER_S = 60 -- se o arquivo não puder ser apagado, não repete o aviso a cada segundo
+local lastSentAt = 0
 
 local function sendAll(msg)
 	if not (Gerivia and Gerivia.BotHud and Gerivia.BotHud.send) then
@@ -46,7 +48,8 @@ local ahead = GlobalEvent("GeriviaRestartAhead")
 
 function ahead.onThink(interval)
 	local why = takeRequest()
-	if why then
+	if why and os.time() - lastSentAt >= RESEND_AFTER_S then
+		lastSentAt = os.time()
 		local n = sendAll({ t = "restart", why = why })
 		if logger then
 			logger.info("[Gerivia] aviso de reinicio ({}) enviado para {} jogador(es)", why, n)

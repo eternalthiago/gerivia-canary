@@ -23,17 +23,27 @@ assert(#sent == 2 and sent[1] == "a:restart:update" and sent[2] == "b:restart:up
 assert(io.open(file, "r") == nil, "apaga o arquivo")
 ahead.onThink(1000)
 assert(#sent == 2, "avisa uma vez")
+local realTime = os.time
+local now = realTime()
+os.time = function() return now end
+f = assert(io.open(file, "w")) f:close()
+ahead.onThink(1000)
+assert(#sent == 2, "arquivo de novo logo depois (não apagou): não repete")
+now = now + 61
 f = assert(io.open(file, "w")) f:write("$(rm -rf)\n") f:close()
 ahead.onThink(1000)
 assert(sent[3] == "a:restart:update", "motivo estranho vira update: " .. tostring(sent[3]))
+now = now + 61
 f = assert(io.open(file, "w")) f:close()
 ahead.onThink(1000)
 assert(sent[5] == "a:restart:update", "arquivo vazio: update")
 Gerivia.BotHud.send = function() error("cliente sem OTClient") end
+now = now + 61
 f = assert(io.open(file, "w")) f:close()
 ahead.onThink(1000)
 assert(io.open(file, "r") == nil, "erro no envio não trava")
 Gerivia.BotHud.send = function(p, m) sent[#sent + 1] = p.name .. ":" .. m.t .. ":" .. tostring(m.why) end
+os.time = realTime
 shut.onShutdown()
 assert(sent[#sent] == "b:restart:nil", "onShutdown continua avisando")
 print("ok: " .. #sent .. " avisos")
