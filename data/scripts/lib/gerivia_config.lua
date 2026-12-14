@@ -47,12 +47,14 @@ Gerivia.Config = {
 		frontMinDx = 4, -- monstros nascem a partir de 4 quadrados à direita da entrada (longe dos magos)
 		tankFront = 3, -- ponto onde o tanque segura: 3 quadrados à frente da entrada
 		paladinBack = 2, -- paladino 2 atrás do ponto do tanque (pega o monstro que passar)
-		mageBack = 3, -- druida e feiticeiro 3 atrás (exori vis/tera alcança 3), um de cada lado
+		mageBack = 2, -- druida e feiticeiro 2 atrás e 2 ao lado do tanque (diagonal), um de cada lado
 		lureCount = 3, -- o tanque busca monstros e volta quando tem esses atrás dele
 		lureMaxDistance = 12, -- ... ou quando se afastou isso do ponto
 		lureReturnHp = 60, -- ... ou quando a vida cai abaixo disso
 		lureIdleMs = 2000, -- parado sem monstro por esse tempo: vai buscar
 		lureSeek = 8, -- busca monstro até essa distância do ponto da party; sem nenhum, a party anda
+		focusAt = 40, -- monstro abaixo disso de vida: todos atacam ele
+		fleeChaseMax = 8, -- vai atrás do monstro que foge até essa distância do ponto da party
 		advanceStep = 6, -- a party anda até 6 quadrados por vez pela rota
 		-- druid/sorcerer atacado com a vida caindo: utamo vita
 		shieldSpell = "utamo vita",

@@ -1037,10 +1037,10 @@ function Bot.selectCombatTarget(player, state, settings, others)
 	end
 	local current = player:getTarget()
 	local pos, wanted = player:getPosition(), splitCached(settings.targets)
-	-- hunt em party: o monstro que está no mago vem primeiro (menos o alvo fugindo, que termina antes)
+	-- hunt em party: monstro com pouca vida (todos focam) e depois o que está no mago (menos o alvo fugindo, que termina antes)
 	if state.party and Gerivia.PartyHunt and Gerivia.PartyHunt.peelTarget
 		and not (current and current:isMonster() and current:getHealth() > 0 and Bot.isFleeing(current, settings)) then
-		local peel = Gerivia.PartyHunt.peelTarget(player, state)
+		local peel = (Gerivia.PartyHunt.focusTarget and Gerivia.PartyHunt.focusTarget(player, state)) or Gerivia.PartyHunt.peelTarget(player, state)
 		if peel and (pos:getDistance(peel:getPosition()) <= 1 or player:getPathTo(peel:getPosition(), 0, 1, true, true, 12)) then
 			return peel
 		end

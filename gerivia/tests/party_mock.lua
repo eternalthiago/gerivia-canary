@@ -525,7 +525,7 @@ do
 	local sp = P.formationSlot(pa, { party = { role = "damage", leaderGuid = 9101 } }, grp)
 	local ss = P.formationSlot(sr, { party = { role = "damage", leaderGuid = 9101 } }, grp)
 	check(sp.x == 698 and sp.y == 700, "paladino 2 atrás do tanque")
-	check(ss.x == 697 and math.abs(ss.y - 700) == 1, "mago 3 atrás do tanque, ao lado da linha")
+	check(ss.x == 698 and ss.y == 702, "mago na diagonal do tanque (2 atrás, 2 para baixo)")
 	grp.anchor = Position(700, 700, 7)
 	grp.route = { Position(710, 700, 7), Position(710, 690, 7) }
 	P.advance(grp)
@@ -535,8 +535,41 @@ do
 	P.advance(grp)
 	check(grp.face[1] == 0 and grp.face[2] == -1, "vira para o próximo ponto")
 	local up = P.formationSlot(sr, { party = { role = "damage", leaderGuid = 9101 } }, grp)
-	check(up.y == grp.anchor.y + 3, "mago fica atrás de quem olha para o norte")
-	check(P.formationOffset(tk, "tank", 1) == 3 and P.formationOffset(sr, "damage", 3) == 0, "na entrada: tanque à frente, mago atrás")
+	check(up.y == grp.anchor.y + 2 and up.x == grp.anchor.x + 2, "olhando para o norte: mago atrás, na diagonal")
+	check(P.formationOffset(tk, "tank", 1) == 3 and P.formationOffset(sr, "damage", 3) == 1, "na entrada: tanque à frente, mago atrás")
+end
+
+-- monstro fugindo: todos vão atrás
+do
+	local tk = newPlayer(9201, "Tanque R", 4, { level = 100 })
+	local sr = newPlayer(9202, "Mago R", 1, { level = 100 })
+	tk.pos = Position(800, 800, 7); sr.pos = Position(797, 800, 7)
+	local grp = { leaderGuid = 9201, formation = true, anchor = Position(800, 800, 7), members = { [9201] = { role = "tank" }, [9202] = { role = "damage" } } }
+	P.groups[9201] = grp
+	local hp = 200
+	local drag = { isMonster = function() return true end, getHealth = function() return hp end,
+		getType = function() return { runHealth = function() return 300 end } end, getPosition = function() return Position(804, 800, 7) end }
+	sr.target = drag
+	local st = { party = { role = "damage", leaderGuid = 9201 } }
+	check(P.overlay(sr, st, { chaseMode = "distance" }).chaseMode == "stand" and not st.partyChasing, "dragão fugindo: o mago fica no lugar")
+	local pa = newPlayer(9203, "Paladino R", 3, { level = 100 })
+	pa.pos = Position(798, 800, 7); pa.target = drag
+	grp.members[9203] = { role = "damage" }
+	local stp = { party = { role = "damage", leaderGuid = 9201 } }
+	check(P.overlay(pa, stp, { chaseMode = "distance" }).chaseMode == "chase" and stp.partyChasing, "dragão fugindo: o paladino vai atrás")
+	hp = 900
+	check(P.overlay(sr, st, { chaseMode = "distance" }).chaseMode == "stand" and not st.partyChasing, "sem fugir: fica no lugar da formação")
+	-- monstro com pouca vida: todos focam nele
+	local weak = { isMonster = function() return true end, getMaster = function() return nil end, getHealth = function() return 30 end,
+		getMaxHealth = function() return 100 end, getPosition = function() return Position(803, 800, 7) end }
+	local strong = { isMonster = function() return true end, getMaster = function() return nil end, getHealth = function() return 90 end,
+		getMaxHealth = function() return 100 end, getPosition = function() return Position(802, 800, 7) end }
+	spectators = { strong, weak }
+	check(P.focusTarget(sr, st) == weak, "monstro com pouca vida: todos focam nele")
+	spectators = { strong }
+	check(P.focusTarget(sr, st) == nil, "nenhum com pouca vida: cada um no seu alvo")
+	spectators = {}
+	P.groups[9201] = nil
 end
 
 print(checks .. " verificações da hunt em party passaram")

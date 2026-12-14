@@ -15,6 +15,12 @@ Gerivia = Gerivia or {}
 Gerivia.PartyHunt = Gerivia.PartyHunt or { groups = {}, invites = {}, byMember = {} }
 local P = Gerivia.PartyHunt
 
+local function baseVoc(c)
+	local v = c and c:getVocation()
+	return v and v.getBaseId and v:getBaseId() or 0
+end
+
+
 local function cfg()
 	return Gerivia.Config.party
 end
@@ -262,6 +268,10 @@ function P.launch(leaderGuid, session)
 			end
 		end
 		group.members[m:getGuid()] = { name = m:getName(), role = role, startBank = m:getBankBalance(), lastActive = os.time() }
+		if (role == "damage" or role == "healer") and baseVoc(m) ~= 3 then
+			group.mageCount = (group.mageCount or 0) + 1
+			group.members[m:getGuid()].diag = group.mageCount -- 1 = mais perto, 2 = um atrás na diagonal
+		end
 		group.order[#group.order + 1] = m:getGuid()
 		P.byMember[m:getGuid()] = leaderGuid
 	end
@@ -429,11 +439,16 @@ function P.overlay(player, state, s)
 			o.walkEnabled = 0
 		end
 	end
+	-- monstro fugindo (com pouca vida): todos vão atrás para não deixar correr (14/12, Thiago)
+	-- quem vai atrás: o paladino (o tanque segura e os magos ficam); sem paladino, o tanque
+	state.partyChasing = group and not group.barrier and P.isChaser(player, group) and P.fleeingTarget(player, group) and true or nil
 	-- a party anda junta: o líder espera quem ficou longe e quem está longe volta para perto dele
-	if group and group.formation and not isLeader and p.role ~= "melee" then
+	if group and group.formation and not isLeader and p.role ~= "melee" and not state.partyChasing then
 		o.chaseMode = "stand" -- atacam do lugar da formação (o tanque segura na frente)
 	end
-	if group and not group.barrier then
+	if state.partyChasing then
+		o.chaseMode = "chase"
+	elseif group and not group.barrier then
 		if isLeader and (state.partyPulling or group.formation or P.someoneFar(group, player)) then
 			o.walkEnabled = 0 -- puxando (anda pelo P.tick) ou esperando quem ficou longe
 		elseif not isLeader and P.farFromLeader(player, p) then
@@ -562,7 +577,9 @@ function P.tick(player, state, s)
 	end
 	-- formação: cada um volta para o seu lugar atrás do tanque
 	if group.formation then
-		P.toSlot(player, state, group)
+		if not state.partyChasing then
+			P.toSlot(player, state, group)
+		end
 		return
 	end
 	-- longe do líder (mesmo lutando): anda até ele; a magia e o ataque continuam no caminho
@@ -775,6 +792,43 @@ function P.leaveField(player, state, group)
 end
 
 -- Membro sem alvo que perdeu o líder de vista (sala de party é maior que a tela): anda até ele.
+function P.isChaser(player, group)
+	local hasPaladin = false
+	for guid in pairs(group.members) do
+		local m = Player(guid)
+		if m and baseVoc(m) == 3 then
+			hasPaladin = true
+		end
+	end
+	if hasPaladin then
+		return baseVoc(player) == 3
+	end
+	local me = group.members[player:getGuid()]
+	return me and me.role == "tank" or false
+end
+
+-- Alvo fugindo (vida abaixo do runHealth do monstro) perto do ponto da party.
+function P.fleeingTarget(player, group)
+	local t = player:getTarget()
+	if not t or not t.isMonster or not t:isMonster() or t:getHealth() <= 0 then
+		return nil
+	end
+	local ok, run = pcall(function()
+		local mt = t.getType and t:getType()
+		return mt and mt.runHealth and mt:runHealth() or 0
+	end)
+	run = ok and tonumber(run) or 0
+	if run <= 0 or t:getHealth() > run then
+		return nil
+	end
+	local base = group.anchor or player:getPosition()
+	local tp = t:getPosition()
+	if tp.z ~= base.z or base:getDistance(tp) > (cfg().fleeChaseMax or 8) then
+		return nil -- fugiu longe demais: deixa e volta para a party
+	end
+	return t
+end
+
 -- Caça de party "manual" (sala com formação): o tanque busca monstros (vai até eles, eles viram
 -- para ele por ser o mais perto), traz até o ponto da party, segura ali com exeta res e os outros
 -- batem do lugar deles. Ciclo: hold (segurando) -> out (buscando) -> back (trazendo) -> hold.
@@ -783,6 +837,9 @@ function P.lure(player, state, group, onMe, hitOther, loose, looseDist)
 	local pos, a = player:getPosition(), group.anchor
 	local hp = player:getHealth() * 100 / math.max(1, player:getMaxHealth())
 	state.lure = state.lure or "hold"
+	if state.partyChasing then
+		return -- indo atrás do monstro que foge; depois volta ao ponto
+	end
 	if state.lure == "out" then
 		local m = state.lureTarget and Creature(state.lureTarget)
 		if not m or #onMe >= (cfg().lureCount or 3) or hp < (cfg().lureReturnHp or 60) or hitOther
@@ -926,9 +983,15 @@ function P.formationSlot(player, state, group)
 	end
 	local kp = group.anchor or tank:getPosition()
 	local back = P.lineBack(player, p.role)
-	local side = (player:getGuid() % 2 == 0) and -1 or 1
 	local f = group.face or { 1, 0 }
-	local wide = back >= 3 and side or 0
+	-- magos na diagonal do tanque, fora da linha da onda/sopro de dragon e dragon lord; os dois na
+	-- mesma diagonal, atrás e para o lado (14/12, Thiago)
+	local me = group.members[player:getGuid()]
+	local wide = 0
+	if (p.role == "damage" or p.role == "healer") and baseVoc(player) ~= 3 then
+		back = back + ((me and me.diag or 1) - 1)
+		wide = back
+	end
 	return Position(kp.x - f[1] * back - f[2] * wide, kp.y - f[2] * back + f[1] * wide, kp.z)
 end
 
@@ -1020,6 +1083,26 @@ function P.dodgeToTank(player, state, group, onMe)
 		player:move(path[1])
 	end
 	return true
+end
+
+-- Monstro com pouca vida na tela: todos focam nele para terminar (14/12, Thiago).
+function P.focusTarget(player, state)
+	local p = state.party
+	local group = p and P.groups[p.leaderGuid]
+	if not group then
+		return nil
+	end
+	local pos = player:getPosition()
+	local best, bestHp
+	for _, spec in ipairs(Game.getSpectators(pos, false, false, 7, 7, 5, 5)) do
+		if spec:isMonster() and not (spec.getMaster and spec:getMaster()) and spec:getHealth() > 0 and spec:getPosition().z == pos.z then
+			local hp = spec:getHealth() * 100 / math.max(1, spec:getMaxHealth())
+			if hp <= (cfg().focusAt or 40) and (not bestHp or hp < bestHp) then
+				best, bestHp = spec, hp
+			end
+		end
+	end
+	return best
 end
 
 -- Alvo na party: primeiro o monstro que está num membro que não é o tanque (o de menor vida);
