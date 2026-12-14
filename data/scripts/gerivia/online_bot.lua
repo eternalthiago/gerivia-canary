@@ -2827,13 +2827,28 @@ function Bot.dbStart(player, state)
 	end
 end
 
+-- stop_reason é varchar(64): motivo maior fazia o UPDATE falhar ("Data too long") e a sessão ficava
+-- aberta (ex.: "vida caiu rápido ao entrar em Ninho dos Dragões: voltou ao templo"). Corta em 64 letras.
+function Bot.shortReason(text)
+	text = tostring(text or "")
+	local out, n = {}, 0
+	for ch in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+		n = n + 1
+		if n > 64 then
+			break
+		end
+		out[n] = ch
+	end
+	return table.concat(out)
+end
+
 function Bot.dbUpdate(player, state, stopReason)
 	if not state.dbId or state.dbId == 0 then
 		return
 	end
 	local final = ""
 	if stopReason then
-		final = string.format(", `status` = 'stopped', `ended_at` = %d, `stop_reason` = %s", now(), db.escapeString(stopReason))
+		final = string.format(", `status` = 'stopped', `ended_at` = %d, `stop_reason` = %s", now(), db.escapeString(Bot.shortReason(stopReason)))
 	end
 	-- as configurações só são regravadas quando mudam (antes iam inteiras a cada minuto)
 	local settings = ""
