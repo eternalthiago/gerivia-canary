@@ -474,6 +474,10 @@ function P.overlay(player, state, s)
 		end
 		o.keepDistance = cfg().mageKeepDistance or 3
 	end
+	-- haste: na party todos andam com utani hur (14/12, Thiago: o paladino andava devagar)
+	if (s.hasteSpell or "") == "" then
+		o.hasteSpell = cfg().partyHaste or "utani hur"
+	end
 	-- mana: na party todos bebem poção para ficar acima de partyManaAt (14/12, Thiago)
 	if (cfg().partyManaAt or 0) > 0 then
 		o.manaAt = math.max(tonumber(s.manaAt) or 0, cfg().partyManaAt)

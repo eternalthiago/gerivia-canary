@@ -54,7 +54,9 @@ Gerivia.Config = {
 		lureIdleMs = 2000, -- parado sem monstro por esse tempo: vai buscar
 		lureSeek = 8, -- busca monstro até essa distância do ponto da party; sem nenhum, a party anda
 		focusAt = 40, -- monstro abaixo disso de vida: todos atacam ele
-		partyAreaRunes = { "great fireball rune", "avalanche rune", "thunderstorm rune", "stone shower rune" },
+		-- ordem: avalanche primeiro (dragões são imunes a fogo); great fireball por último
+		partyAreaRunes = { "avalanche rune", "thunderstorm rune", "stone shower rune", "great fireball rune" },
+		partyHaste = "utani hur",
 		mageKeepDistance = 3, -- magos a 3 dos monstros (alcance do exori vis/tera)
 		partyManaAt = 70, -- todos bebem poção de mana abaixo de 70%
 		slotLeash = 2, -- cada um anda livre até 2 quadrados do seu lugar na formação
