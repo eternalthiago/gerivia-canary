@@ -443,13 +443,12 @@ function P.overlay(player, state, s)
 	-- quem vai atrás: o paladino (o tanque segura e os magos ficam); sem paladino, o tanque
 	state.partyChasing = group and not group.barrier and P.isChaser(player, group) and P.fleeingTarget(player, group) and true or nil
 	-- a party anda junta: o líder espera quem ficou longe e quem está longe volta para perto dele
-	if group and group.formation and not isLeader and p.role ~= "melee" and not state.partyChasing then
-		o.chaseMode = "stand" -- atacam do lugar da formação (o tanque segura na frente)
-	end
+	-- formação: cada um luta do seu jeito (paladino e magos mantêm distância e andam), mas sem sair
+	-- de perto do seu lugar (P.toSlot puxa de volta quem passou de slotLeash) (14/12, Thiago)
 	if state.partyChasing then
 		o.chaseMode = "chase"
 	elseif group and not group.barrier then
-		if isLeader and (state.partyPulling or group.formation or P.someoneFar(group, player)) then
+		if isLeader and (state.partyPulling or P.someoneFar(group, player)) then
 			o.walkEnabled = 0 -- puxando (anda pelo P.tick) ou esperando quem ficou longe
 		elseif not isLeader and P.farFromLeader(player, p) then
 			o.chaseMode = "stand"
@@ -869,7 +868,7 @@ function P.lure(player, state, group, onMe, hitOther, loose, looseDist)
 		end
 		return
 	end
-	if #onMe > 0 or hitOther then
+	if #onMe >= (cfg().lureMin or 2) or hitOther then
 		state.lureIdleSince = nil
 		if pos:getDistance(a) > 2 then
 			state.partyPulling = true
@@ -877,7 +876,7 @@ function P.lure(player, state, group, onMe, hitOther, loose, looseDist)
 		end
 		return
 	end
-	if pos:getDistance(a) > 1 then
+	if #onMe == 0 and pos:getDistance(a) > 1 then
 		state.partyPulling = true
 		Bot.walkTowards(player, state, a)
 		return
@@ -890,10 +889,11 @@ function P.lure(player, state, group, onMe, hitOther, loose, looseDist)
 	-- para o próximo ponto da rota (o ponto da party muda e todos vão para o lugar deles)
 	local best, bestD
 	for _, spec in ipairs(Game.getSpectators(a, false, false, 14, 14, 12, 12)) do
-		if spec:isMonster() and not (spec.getMaster and spec:getMaster()) and spec:getHealth() > 0 then
+		local onTank = spec.getTarget and spec:getTarget() and spec:getTarget():getId() == player:getId()
+		if spec:isMonster() and not onTank and not (spec.getMaster and spec:getMaster()) and spec:getHealth() > 0 then
 			local sp = spec:getPosition()
 			local d = sp.z == a.z and a:getDistance(sp) or 99
-			if d <= (cfg().lureSeek or 8) and (not bestD or d < bestD) then
+			if d >= 3 and d <= (cfg().lureSeek or 8) and (not bestD or d < bestD) then
 				best, bestD = spec, d
 			end
 		end
@@ -905,7 +905,9 @@ function P.lure(player, state, group, onMe, hitOther, loose, looseDist)
 		Bot.walkTowards(player, state, best:getPosition())
 		return
 	end
-	P.advance(group)
+	if #onMe == 0 then
+		P.advance(group)
+	end
 	state.lureIdleSince = nil
 end
 
@@ -1005,7 +1007,7 @@ function P.toSlot(player, state, group)
 		return false
 	end
 	local pos = player:getPosition()
-	if slot.z ~= pos.z or pos:getDistance(slot) <= 1 then
+	if slot.z ~= pos.z or pos:getDistance(slot) <= (cfg().slotLeash or 2) then
 		return false
 	end
 	local Bot = bot()

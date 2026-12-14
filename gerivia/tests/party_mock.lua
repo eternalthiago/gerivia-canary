@@ -551,14 +551,14 @@ do
 		getType = function() return { runHealth = function() return 300 end } end, getPosition = function() return Position(804, 800, 7) end }
 	sr.target = drag
 	local st = { party = { role = "damage", leaderGuid = 9201 } }
-	check(P.overlay(sr, st, { chaseMode = "distance" }).chaseMode == "stand" and not st.partyChasing, "dragão fugindo: o mago fica no lugar")
+	check(P.overlay(sr, st, { chaseMode = "distance" }).chaseMode == "distance" and not st.partyChasing, "dragão fugindo: o mago não persegue, luta do jeito dele")
 	local pa = newPlayer(9203, "Paladino R", 3, { level = 100 })
 	pa.pos = Position(798, 800, 7); pa.target = drag
 	grp.members[9203] = { role = "damage" }
 	local stp = { party = { role = "damage", leaderGuid = 9201 } }
 	check(P.overlay(pa, stp, { chaseMode = "distance" }).chaseMode == "chase" and stp.partyChasing, "dragão fugindo: o paladino vai atrás")
 	hp = 900
-	check(P.overlay(sr, st, { chaseMode = "distance" }).chaseMode == "stand" and not st.partyChasing, "sem fugir: fica no lugar da formação")
+	check(P.overlay(sr, st, { chaseMode = "distance" }).chaseMode == "distance" and not st.partyChasing, "formação: o mago anda mantendo distância (não fica travado)")
 	-- monstro com pouca vida: todos focam nele
 	local weak = { isMonster = function() return true end, getMaster = function() return nil end, getHealth = function() return 30 end,
 		getMaxHealth = function() return 100 end, getPosition = function() return Position(803, 800, 7) end }

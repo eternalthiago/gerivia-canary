@@ -54,6 +54,8 @@ Gerivia.Config = {
 		lureIdleMs = 2000, -- parado sem monstro por esse tempo: vai buscar
 		lureSeek = 8, -- busca monstro até essa distância do ponto da party; sem nenhum, a party anda
 		focusAt = 40, -- monstro abaixo disso de vida: todos atacam ele
+		slotLeash = 2, -- cada um anda livre até 2 quadrados do seu lugar na formação
+		lureMin = 2, -- com menos que isso de monstros no tanque, ele vai buscar mais
 		fleeChaseMax = 8, -- vai atrás do monstro que foge até essa distância do ponto da party
 		advanceStep = 6, -- a party anda até 6 quadrados por vez pela rota
 		-- druid/sorcerer atacado com a vida caindo: utamo vita
