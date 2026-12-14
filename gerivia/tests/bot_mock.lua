@@ -3168,7 +3168,9 @@ do
 	check(B.aimAttackSpell(me, "exori vis teste", mon, {}) == false, "exori vis: sem alvo selecionado não lança")
 	me.getTarget = function() return mon end
 	check(B.aimAttackSpell(me, "exori vis teste", mon, {}) == true, "exori vis: alvo selecionado a 2 quadrados lança")
+	check(B.keepDistanceNow(me, { keepDistance = 5, attackSpells = "exori vis teste" }) == 3, "mago com exori vis: não se afasta além de 3")
 	B.spell = savedSpell
+	check(B.keepDistanceNow(me, { keepDistance = 5, attackSpells = "" }) == 5, "sem magia de alvo: distância escolhida")
 end
 
 -- hunt em party: o monstro que o tanque segura não é "de outro jogador"

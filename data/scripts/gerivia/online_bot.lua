@@ -1233,7 +1233,29 @@ function Bot.keepDistanceNow(player, s)
 	if d <= 0 then
 		d = (c.defaultDistance or {})[vocationBase(player)] or 3
 	end
+	-- não se afasta além do alcance das magias de alvo (exori vis: 3); senão fica turnos sem
+	-- atacar (14/12, Thiago)
+	local reach = Bot.targetSpellReach(s)
+	if reach and d > reach then
+		d = reach
+	end
 	return math.max(c.minDistance or 2, math.min(c.maxDistance or 5, math.floor(d)))
+end
+
+-- Maior alcance das magias de ataque de alvo configuradas (nil = nenhuma).
+function Bot.targetSpellReach(s)
+	local reach
+	for _, words in ipairs(splitCached(s.attackSpells or "")) do
+		local spell = Bot.spell and Bot.spell(words)
+		local ok, need, range = pcall(function()
+			return spell and spell.needTarget and spell:needTarget(), spell and spell.range and spell:range()
+		end)
+		range = ok and need and tonumber(range) or nil
+		if range and range > 0 and (not reach or range > reach) then
+			reach = range
+		end
+	end
+	return reach
 end
 
 -- Põe o modo de ataque (ofensivo/balanceado/defensivo) escolhido; "" deixa o do jogador.

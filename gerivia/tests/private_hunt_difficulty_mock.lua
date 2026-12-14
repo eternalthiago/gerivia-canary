@@ -5,7 +5,7 @@ local tiles, monsters, nextId = {}, {}, 1000
 local function key(p) return p.x .. ',' .. p.y .. ',' .. p.z end
 function Position(x, y, z) return { x = x, y = y, z = z, sendMagicEffect = function() end } end
 function Tile(p) return tiles[key(p)] end
-function ItemType(id) return { getId = function() return id end } end
+function ItemType(id) return { getId = function() return id end, isGroundTile = function() return true end, isBlocking = function() return false end } end
 Game = {}
 function Game.createTile(p) tiles[key(p)] = {}; return tiles[key(p)] end
 function Game.createItem(id, count, p) return tiles[key(p)] end
