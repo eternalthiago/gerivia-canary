@@ -275,6 +275,7 @@ function Menu.partyHunt(player)
 	local lines = {
 		"Escolha a hunt. A party entra junto numa sala só de vocês, com mais monstros conforme o tamanho do grupo.",
 		"O bot de cada um faz o papel da vocação: knight segura os monstros, druid cura a party, os outros atacam o alvo do líder.",
+		"Party ideal para hunt de nível alto: knight, druid e sorcerer, mais um paladin ou monk.",
 		"A XP é compartilhada. No fim, o loot e os gastos são divididos igual entre quem terminou junto.",
 		string.format("O líder precisa ser VIP e a party precisa de um druida. Todos precisam estar no templo ou no depot. Até %d jogadores.", c.maxMembers),
 	}
