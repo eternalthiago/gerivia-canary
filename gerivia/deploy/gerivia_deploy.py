@@ -29,6 +29,7 @@ import http.client
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -85,6 +86,11 @@ def load_config(path=None):
         c.setdefault("stop_timeout", 30)
         c.setdefault("ready_timeout", 300)
         c.setdefault("build_timeout", 5400)
+        if name == "server":
+            # avisa os clientes web antes de parar (data/scripts/gerivia/reconnect_notice.lua): eles mostram
+            # "Servidor sendo atualizado, reconectando..." e entram de novo sozinhos quando o jogo volta
+            c.setdefault("restart_notice_file", "/tmp/gerivia-reiniciando")
+            c.setdefault("restart_notice_wait", 3)
     return cfg
 
 
@@ -108,6 +114,22 @@ def read_env_file(path):
 
 
 # ---------------------------------------------------------------- comandos
+
+def restart_notice(comp, name, log):
+    """Pede ao jogo (container `name`) para avisar os clientes que vai reiniciar e espera eles receberem.
+    Falhar aqui nunca impede a publicação: sem o aviso o cliente só mostra "Conexão perdida" como antes."""
+    path = comp.get("restart_notice_file")
+    if not path:
+        return False
+    try:
+        run(["docker", "exec", name, "sh", "-c", "echo update > " + shlex.quote(path)], timeout=20)
+    except Exception as e:
+        log(f"aviso de reinício aos jogadores não foi: {e}")
+        return False
+    log("avisando os jogadores que o servidor vai ser atualizado ...")
+    time.sleep(comp.get("restart_notice_wait", 3))
+    return True
+
 
 def run(cmd, cwd=None, env=None, input=None, timeout=600, check=True):
     p = subprocess.run(cmd, cwd=cwd, env=env, input=input, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -834,6 +856,7 @@ class Deployer:
         old_img_cfg = (inspect("image", before["Image"]) or {}).get("Config")
         body = container_create_body(before, old_img_cfg, image, comp.get("env_file"))
         t_down = time.time()
+        restart_notice(comp, name, log)
         if comp.get("save_signal"):
             log(f"salvando o jogo ({comp['save_signal']}) ...")
             run(["docker", "kill", "--signal=" + comp["save_signal"], name], check=False)
@@ -909,6 +932,7 @@ class Deployer:
                         f"{info['from_commit'][:9]}. Reiniciando; fica fora do ar alguns segundos.")
             ts = stamp()
             t0 = time.time()
+            restart_notice(comp, comp["container"], log)
             if comp.get("save_signal"):
                 run(["docker", "kill", "--signal=" + comp["save_signal"], comp["container"]], check=False)
                 time.sleep(comp.get("save_wait", 4))

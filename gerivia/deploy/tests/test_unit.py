@@ -20,6 +20,47 @@ class Quote(unittest.TestCase):
         self.assertEqual(bytes.fromhex(lit.split("X'")[1].split("'")[0]).decode(), s)
 
 
+class RestartNotice(unittest.TestCase):
+    def setUp(self):
+        self.calls, self.sleeps, self.logs = [], [], []
+        self._run, self._sleep = gd.run, gd.time.sleep
+        gd.run = lambda cmd, **kw: self.calls.append(cmd) or ""
+        gd.time.sleep = lambda s: self.sleeps.append(s)
+
+    def tearDown(self):
+        gd.run, gd.time.sleep = self._run, self._sleep
+
+    def test_avisa_e_espera(self):
+        comp = {"restart_notice_file": "/tmp/gerivia-reiniciando", "restart_notice_wait": 3}
+        self.assertTrue(gd.restart_notice(comp, "gerivia-canary", self.logs.append))
+        self.assertEqual(self.calls, [["docker", "exec", "gerivia-canary", "sh", "-c",
+                                       "echo update > /tmp/gerivia-reiniciando"]])
+        self.assertEqual(self.sleeps, [3])
+
+    def test_sem_config_nao_faz_nada(self):
+        self.assertFalse(gd.restart_notice({}, "gerivia-site", self.logs.append))
+        self.assertEqual(self.calls, [])
+
+    def test_falha_nao_impede_publicar(self):
+        def boom(cmd, **kw):
+            raise gd.DeployError("container parado")
+        gd.run = boom
+        self.assertFalse(gd.restart_notice({"restart_notice_file": "/tmp/x"}, "c", self.logs.append))
+        self.assertEqual(self.sleeps, [])
+        self.assertIn("não foi", self.logs[-1])
+
+    def test_padrao_so_no_servidor(self):
+        import json
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({"components": {"server": {}, "site": {}}}, f)
+        try:
+            cfg = gd.load_config(f.name)
+        finally:
+            os.unlink(f.name)
+        self.assertEqual(cfg["components"]["server"]["restart_notice_file"], "/tmp/gerivia-reiniciando")
+        self.assertNotIn("restart_notice_file", cfg["components"]["site"])
+
+
 class Pr(unittest.TestCase):
     def test_numbers(self):
         def pr(t):
