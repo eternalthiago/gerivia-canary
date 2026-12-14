@@ -161,6 +161,13 @@ local function newPlayer(o)
 	function p:getMagicLevel()
 		return self.ml
 	end
+	p.lastLogout = o.lastLogout or 0
+	function p:getLastLogout()
+		return self.lastLogout
+	end
+	function p:addOfflineTrainingTime(ms)
+		self.bank = math.min(43200000, self.bank + ms)
+	end
 	function p:getOfflineTrainingTime()
 		return self.bank
 	end
@@ -265,6 +272,30 @@ local before = #pk.op
 P.handle(pk, Gerivia.toJson({ a = "do", s = "training", op = "start", skill = "distance" }))
 check(pk.op[before + 1].t == "result" and pk.op[before + 1].ok == true and #pk.op == before + 1, "painel: inicia sem mandar tela nova")
 check(pk.trainSkill == SKILL_DISTANCE, "painel: distância marcada")
+
+-- 13/12: treino pelo app com o personagem já fora do jogo
+local off = newPlayer({ id = 20, bank = 0, lastLogout = now - 7200 })
+ok, why = T.startOffline(off, "sword", now)
+check(ok and off.trainSkill == SKILL_SWORD and off.bank == 7200000, "fora do jogo: soma as 2 h fora ao tempo guardado e marca a skill")
+check(type(why) == "string" and why:find("até 2 h"), "fora do jogo: mensagem com as horas")
+ok, why = T.startOffline(off, "axe", now)
+check(not ok and why:find("já está treinando") and off.trainSkill == SKILL_SWORD, "fora do jogo: já treinando não troca")
+local offFree = newPlayer({ id = 21, vip = false, lastLogout = now - 7200 })
+ok = T.startOffline(offFree, "sword", now)
+check(not ok and offFree.trainSkill == SKILL_NONE, "fora do jogo: sem VIP recusado")
+local offShort = newPlayer({ id = 22, bank = 0, lastLogout = now - 300 })
+ok, why = T.startOffline(offShort, "sword", now)
+check(not ok and why:find("Sem tempo") and offShort.trainSkill == SKILL_NONE, "fora do jogo: menos de 10 min guardados recusado")
+local offFull = newPlayer({ id = 23, bank = 43000000, lastLogout = now - 86400 * 3 })
+ok = T.startOffline(offFull, "magic", now)
+check(ok and offFull.bank == 43200000 and offFull.trainSkill == SKILL_MAGLEVEL, "fora do jogo: tempo guardado não passa de 12 h")
+ok = T.startOffline(newPlayer({ id = 24 }), "bogus", now)
+check(not ok, "fora do jogo: skill desconhecida")
+Gerivia.Idle = { activeHunt = function(g) return g == 25 and {} or nil end }
+local offIdle = newPlayer({ id = 25, lastLogout = now - 7200 })
+ok, why = T.startOffline(offIdle, "sword", now)
+check(not ok and why:find("hunt idle") and offIdle.trainSkill == SKILL_NONE, "fora do jogo: em hunt idle recusado")
+Gerivia.Idle = { activeHunt = function() return nil end }
 
 local home = P.Screens.home(newPlayer({ id = 7, vip = false }), { quiet = true })
 local found

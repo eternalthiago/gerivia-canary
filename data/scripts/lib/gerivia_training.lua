@@ -136,6 +136,42 @@ function T.check(player, opts)
 	return true
 end
 
+-- 13/12: treino pedido pelo app com o personagem já fora do jogo (app_remote.lua, Game.getOfflinePlayer).
+-- O login do Canary somaria ao tempo guardado o tempo fora até agora (estava sem skill marcada); faz isso
+-- aqui, marca a skill e devolve true. Quem chama grava e põe lastlogout = agora: o treino conta daqui.
+function T.startOffline(player, key, nowTs)
+	local s = type(key) == "string" and T.skillByKey(key) or nil
+	local id = s and _G[s.const]
+	if not s or id == nil then
+		return false, "Escolha a skill do treino."
+	end
+	local c = T.cfg()
+	if c.enabled == false then
+		return false, "Treino offline pelo painel está desligado."
+	end
+	if c.vipOnly ~= false and not player:isVip() then
+		return false, "Treino offline pelo app é só para VIP. Sem VIP, use as estátuas de treino no jogo."
+	end
+	if Gerivia.Idle and Gerivia.Idle.activeHunt and Gerivia.Idle.activeHunt(player:getGuid()) then
+		return false, "Este personagem está em hunt idle."
+	end
+	if (player:getOfflineTrainingSkill() or -1) ~= (SKILL_NONE or -1) then
+		return false, "Este personagem já está treinando."
+	end
+	local lastLogout = player:getLastLogout() or 0
+	local away = lastLogout ~= 0 and math.max(0, math.min(nowTs - lastLogout, 86400 * 21)) or 0
+	if away > 0 then
+		player:addOfflineTrainingTime(away * 1000) -- o Canary limita a 12 h
+	end
+	local bank = math.floor(math.min(43200, (player:getOfflineTrainingTime() or 0) / 1000))
+	if bank < 600 then
+		return false, "Sem tempo de treino guardado agora. Ele volta a encher enquanto você fica fora do jogo sem treinar."
+	end
+	player:setOfflineTrainingSkill(id)
+	logger.info("[Gerivia] treino offline pelo app (fora do jogo): {} treina {}", player:getName(), s.key)
+	return true, string.format("%s foi treinar %s (até %d h). Entre no jogo depois de pelo menos 10 min para receber o treino; entrar antes cancela.", player:getName(), s.label, math.max(1, math.floor(bank / 3600)))
+end
+
 -- Estado para a tela do painel.
 function T.view(player)
 	local c = T.cfg()
