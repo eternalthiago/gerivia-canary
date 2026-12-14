@@ -166,6 +166,10 @@ check(not P.call(knight, "dragoes"), "sem party não chama")
 local party = newParty(knight)
 party.members = { druid, sorc }
 knight.party, druid.party, sorc.party = party, party, party
+party.members = { sorc }
+local okD, errD = P.call(knight, "dragoes")
+check(not okD and errD:find("druida"), "party sem druida não chama")
+party.members = { druid, sorc }
 local ok, err = P.call(druid, "dragoes")
 check(not ok and err:find("líder"), "só o líder chama")
 knight.vip = false
@@ -263,15 +267,15 @@ local s = { healFriendAt = 0, healFriendSpell = "", healFriendRune = "", warEnab
 local stDruid = Bot.active[druid:getId()]
 local o = P.overlay(druid, stDruid, s)
 check(o.warEnabled == 1 and o.enemyMode == "off" and o.followLeader == 1 and o.combo == 0 and o.targetMode == "lowest", "membro segue o líder, sem PvP, alvo de menor vida")
-check(o.leader == "Kina" and o.healFriendAt == 75 and o.healFriendSpell == "exura sio", "druid cura a party com exura sio")
+check(o.leader == "Kina" and o.healFriendAt == 80 and o.healFriendSpell == "exura sio", "druid cura a party com exura sio")
 check(o.healSpellAt == s.healSpellAt and o.manaAt == 70, "cura própria igual à da hunt individual; mana acima de 70% na party")
-check(o.healFriendAtFor(knight) == 75 and o.healFriendAtFor(druid) == 60, "druid foca o tanque; os outros abaixo de 60%")
+check(o.healFriendAtFor(knight) == 80 and o.healFriendAtFor(druid) == 70, "druid foca o tanque (80%); os outros abaixo de 70%")
 do
 	local g = P.groups[stDruid.party.leaderGuid]
 	local m = g.members[druid:getGuid()]
 	local old = m.role
 	m.role = "melee"
-	check(o.healFriendAtFor(druid) == 75, "quem luta colado também recebe a cura forte")
+	check(o.healFriendAtFor(druid) == 80, "quem luta colado também recebe a cura forte")
 	m.role = old
 end
 check(o.attackEnabled == 1 and s.warEnabled == 0, "não muda a configuração salva do jogador")

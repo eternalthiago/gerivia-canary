@@ -86,7 +86,8 @@ Gerivia.Config = {
 		-- hunts em que os magos mantêm o utamo vita sempre ligado (dano alto demais para curar só com vida)
 		shieldHunts = { party_cripta = true, party_vale = true, party_inferno = true }, -- utamo vita sempre ligado nessas hunts (magos com pouca vida morrem na entrada)
 		-- curandeiro
-		healerHealAt = 75,
+		healerHealAt = 80, -- 14/12 (Thiago): exura sio sempre acima de 70%; quem fica na frente a partir de 80%
+		requireDruid = true, -- toda party precisa de druida (é ele que cura)
 		fundMin = 10000, -- caixa da party: banco abaixo disso recebe do ganho de outro membro...
 		fundTopUp = 30000, -- ...até ficar com isso (o resultado de cada um não muda)
 		lootRange = 7,
@@ -97,7 +98,7 @@ Gerivia.Config = {
 		-- UE: druida/feiticeiro chega perto do tanque e solta a magia de área forte do assistente
 		ueMin = 4, ueRadius = 4, uePartyHp = 70, ueManaPct = 30, ueHealerManaPct = 50, ueEveryMs = 4000,
 		ueApproachMs = 4000, ueSpotBack = 2, -- quem recolhe (monge/paladino) pega o corpo até 7 quadrados dele
-		healerOthersAt = 60, -- druida: os que não ficam na frente (magos) recebem cura abaixo disso
+		healerOthersAt = 70, -- os outros (magos) a partir de 70%
 		healerSpell = "exura sio",
 		-- party sem druida: o monge cura o tanque com a magia dele a partir de noHealerTankAt; os outros com runa a partir de noHealerHelpAt
 		monkFriendSpell = "exura tio sio", noHealerTankAt = 70, noHealerHelpAt = 50,

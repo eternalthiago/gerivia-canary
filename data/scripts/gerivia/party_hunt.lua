@@ -134,6 +134,16 @@ function P.canCall(leader, huntId)
 	if #members > cfg().maxMembers then
 		return false, string.format("A hunt em party aceita até %d jogadores.", cfg().maxMembers)
 	end
+	-- toda party precisa de druida: a cura rápida da party é dele (14/12, Thiago)
+	if cfg().requireDruid ~= false then
+		local druid = false
+		for _, m in ipairs(members) do
+			druid = druid or baseVoc(m) == 2
+		end
+		if not druid then
+			return false, "A hunt em party precisa de um druida na party: é ele que cura o grupo."
+		end
+	end
 	local below = P.levelAllowance(leader)
 	for _, m in ipairs(members) do
 		if m:getLevel() < h.minLevel - below then
@@ -216,6 +226,18 @@ function P.launch(leaderGuid, session)
 	if #going < cfg().minMembers or going[1]:getGuid() ~= leaderGuid then
 		msg(leader, "A hunt em party não começou: faltou gente (ou o líder não estava em zona protegida).")
 		return
+	end
+	if cfg().requireDruid ~= false then
+		local druid = false
+		for _, m in ipairs(going) do
+			druid = druid or baseVoc(m) == 2
+		end
+		if not druid then
+			for _, m in ipairs(going) do
+				msg(m, "A hunt em party não começou: o druida não entrou, e sem ele ninguém cura a party.")
+			end
+			return
+		end
 	end
 	for _, m in ipairs(going) do
 		if Bot and Bot.active[m:getId()] then
@@ -806,7 +828,7 @@ function P.memberLeft(player, reason)
 	if not group then
 		return
 	end
-	settleOne(group, player:getGuid())
+	local gone = settleOne(group, player:getGuid())
 	local leader = Player(leaderGuid)
 	if leader then
 		msg(leader, string.format("%s saiu da hunt em party (%s).", player:getName(), reason or "saiu"))
@@ -821,6 +843,14 @@ function P.memberLeft(player, reason)
 			bot().stop(leader, string.format("%s morreu", player:getName()))
 		elseif count < 2 then
 			bot().stop(leader, "a party ficou sem membros")
+		elseif gone and gone.role == "healer" and cfg().requireDruid ~= false then
+			local healer = false
+			for _, m in pairs(group.members) do
+				healer = healer or m.role == "healer"
+			end
+			if not healer then
+				bot().stop(leader, "a party ficou sem druida")
+			end
 		end
 	end
 end
