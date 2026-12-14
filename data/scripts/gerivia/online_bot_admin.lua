@@ -10,6 +10,10 @@
 --   - o pedido volta com status, mensagem, antes e depois (o site mostra e guarda no log da equipe).
 -- O retrato da configuração (gerivia_bot_settings_snapshot) é regravado depois de cada pedido e, com
 -- o personagem no jogo, até admin.snapshotSeconds depois de qualquer mudança (painel, !bot, menu).
+-- Observar no jogo (action 'observe', changes = {"gm": guid}): liga o modo fantasma no GM (se ainda
+-- não estiver) e o leva para o lado do jogador. Só com os dois no jogo.
+-- Visão ao vivo (gerivia_bot_admin_watch): o site marca quem um admin está olhando (until_at, renovado
+-- pela página) e a cada admin.watchSeconds este script grava o mapinha em volta só desses personagens.
 -- Usa Gerivia.Bot, Gerivia.BotHud e Gerivia.PrivateHunt só na hora de rodar (ordem alfabética).
 
 local function cfg()
@@ -288,8 +292,56 @@ local function playerRow(pid)
 	return row
 end
 
+local GM_GROUP = 4 -- GROUP_TYPE_GAMEMASTER
+
+local function gmRow(guid)
+	local r = db.storeQuery(string.format("SELECT `name`, `group_id` FROM `players` WHERE `id` = %d", guid))
+	if not r then
+		return nil
+	end
+	local row = { name = Result.getString(r, "name"), group = Result.getNumber(r, "group_id") }
+	Result.free(r)
+	return row
+end
+
+-- Observar no jogo: GM invisível ao lado do jogador. Devolve status, mensagem.
+function Edit.observe(req)
+	local data = Gerivia.fromJson(req.changes or "") or {}
+	local gmId = math.floor(tonumber(data.gm) or 0)
+	local gmInfo = gmId > 0 and gmRow(gmId)
+	if not gmInfo or gmInfo.group < GM_GROUP then
+		return "failed", "Esse personagem não é de GM."
+	end
+	local gm = Player(gmId)
+	if not gm then
+		return "failed", "Entre com o " .. gmInfo.name .. " primeiro."
+	end
+	local row = playerRow(req.playerId)
+	local target = row and Player(req.playerId)
+	if not target then
+		return "failed", (row and row.name or "O personagem") .. " não está no jogo."
+	end
+	if gm:getGuid() == target:getGuid() then
+		return "failed", "Esse é o próprio GM."
+	end
+	if not gm:isInGhostMode() then
+		gm:setGhostMode(true)
+	end
+	local pos = target:getPosition()
+	local dest = gm:getClosestFreePosition(pos, 2)
+	if not dest or dest.x == 0 then
+		dest = pos
+	end
+	gm:teleportTo(dest)
+	gm:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Equipe] Observando " .. row.name .. " (invisível).")
+	return "done", string.format("%s está ao lado de %s, invisível.", gmInfo.name, row.name)
+end
+
 -- Atende um pedido. Devolve status, mensagem, antes (JSON) e depois (JSON).
 function Edit.handle(req)
+	if req.action == "observe" then
+		return Edit.observe(req)
+	end
 	if not Gerivia.Bot or not Gerivia.BotHud then
 		return "failed", "O bot está desligado neste servidor."
 	end
@@ -413,6 +465,118 @@ function Edit.flushDirty()
 	return n
 end
 
+-- Última magia que o bot lançou (para a visão ao vivo): gancho em Bot.cast, por onde passam todas.
+Edit.lastSpell = Edit.lastSpell or {}
+function Edit.hookCast()
+	local Bot = Gerivia.Bot
+	if not Bot or not Bot.cast or Bot.cast == Edit.wrappedCast then
+		return
+	end
+	local original = Bot.cast
+	Edit.wrappedCast = function(player, words, ...)
+		local ok = original(player, words, ...)
+		if ok then
+			pcall(function()
+				Edit.lastSpell[player:getId()] = { words = words, at = os.time() }
+			end)
+		end
+		return ok
+	end
+	Bot.cast = Edit.wrappedCast
+end
+
+-- Visão ao vivo: 15x11 quadrados em volta do personagem.
+local VIEW_X, VIEW_Y = 7, 5
+local function fieldKind(item)
+	local name = string.lower(item:getName() or "")
+	for _, k in ipairs({ "fire", "poison", "energy" }) do
+		if name:find(k, 1, true) then
+			return k
+		end
+	end
+	return "other"
+end
+
+function Edit.view(player)
+	local c = player:getPosition()
+	local tiles, fields = {}, {}
+	for dy = -VIEW_Y, VIEW_Y do
+		local line = {}
+		for dx = -VIEW_X, VIEW_X do
+			local tile = Tile(c.x + dx, c.y + dy, c.z)
+			local ch = " "
+			if tile and tile:getGround() then
+				ch = tile:hasProperty(CONST_PROP_BLOCKSOLID) and "#" or "."
+				local f = tile:getFieldItem()
+				if f then
+					fields[#fields + 1] = { x = dx, y = dy, kind = fieldKind(f) }
+				end
+			end
+			line[#line + 1] = ch
+		end
+		tiles[#tiles + 1] = table.concat(line)
+	end
+	local Bot = Gerivia.Bot
+	local creatures = {}
+	for _, cr in ipairs(Game.getSpectators(c, false, false, VIEW_X, VIEW_X, VIEW_Y, VIEW_Y) or {}) do
+		local isPlayer = cr:isPlayer()
+		if cr ~= player and not (isPlayer and cr:isInGhostMode()) then
+			local p = cr:getPosition()
+			if p.z == c.z then
+				creatures[#creatures + 1] = {
+					id = cr:getId(), name = cr:getName(), x = p.x - c.x, y = p.y - c.y,
+					kind = cr:isMonster() and "monster" or (isPlayer and "player" or "npc"),
+					hp = math.floor(cr:getHealth() * 100 / math.max(1, cr:getMaxHealth()) + 0.5),
+				}
+			end
+		end
+	end
+	local id = player:getId()
+	local state = Bot and Bot.active and Bot.active[id]
+	if state and state.defense then
+		state = nil
+	end
+	local target = player:getTarget()
+	local spell = Edit.lastSpell[id]
+	return {
+		at = os.time(), w = VIEW_X * 2 + 1, h = VIEW_Y * 2 + 1, pos = { x = c.x, y = c.y, z = c.z },
+		tiles = tiles, fields = fields, creatures = creatures, target = target and target:getId() or nil,
+		hp = math.floor(player:getHealth() * 100 / math.max(1, player:getMaxHealth()) + 0.5),
+		mana = math.floor(player:getMana() * 100 / math.max(1, player:getMaxMana()) + 0.5),
+		bot = state ~= nil, mode = state and state.mode or nil, paused = state and state.paused == true or nil,
+		lastSpell = spell and spell.words or nil, lastSpellAt = spell and spell.at or nil,
+		lastStop = Bot and Bot.lastStop and Bot.lastStop[id] or nil,
+	}
+end
+
+-- Grava o mapinha de quem um admin está olhando (até admin.maxWatch por vez).
+function Edit.watch()
+	local t = os.time()
+	local ids = {}
+	local r = db.storeQuery(string.format("SELECT `player_id` FROM `gerivia_bot_admin_watch` WHERE `until_at` >= %d LIMIT %d", t, cfg().maxWatch or 10))
+	if r then
+		repeat
+			ids[#ids + 1] = Result.getNumber(r, "player_id")
+		until not Result.next(r)
+		Result.free(r)
+	end
+	for _, pid in ipairs(ids) do
+		local player = Player(pid)
+		local ok, js = true, '{"offline":true}'
+		if player then
+			ok, js = pcall(function()
+				return Gerivia.toJson(Edit.view(player))
+			end)
+		end
+		if ok then
+			db.query(string.format("UPDATE `gerivia_bot_admin_watch` SET `updated_at` = %d, `data` = %s WHERE `player_id` = %d", t, db.escapeString(js), pid))
+		else
+			logger.error("[GeriviaBotAdmin] visão de {}: {}", pid, tostring(js))
+		end
+	end
+	return #ids
+end
+
 local poll = GlobalEvent("GeriviaBotAdminRequests")
 function poll.onThink(interval)
 	if cfg().enabled then
@@ -428,17 +592,36 @@ local snap = GlobalEvent("GeriviaBotAdminSnapshot")
 function snap.onThink(interval)
 	if cfg().enabled then
 		Edit.hook()
+		Edit.hookCast()
 		Edit.flushDirty()
+		-- última magia de quem saiu do jogo
+		for cid in pairs(Edit.lastSpell) do
+			if not Player(cid) then
+				Edit.lastSpell[cid] = nil
+			end
+		end
 	end
 	return true
 end
 snap:interval(math.max(5, cfg().snapshotSeconds or 30) * 1000)
 snap:register()
 
+local watch = GlobalEvent("GeriviaBotAdminWatch")
+function watch.onThink(interval)
+	if cfg().enabled then
+		Edit.hookCast()
+		Edit.watch()
+	end
+	return true
+end
+watch:interval(math.max(1, cfg().watchSeconds or 2) * 1000)
+watch:register()
+
 local startup = GlobalEvent("GeriviaBotAdminStartup")
 function startup.onStartup()
 	addEvent(function()
 		Edit.hook()
+		Edit.hookCast()
 		db.query(string.format("UPDATE `gerivia_bot_admin_requests` SET `status` = 'failed', `message` = 'O servidor reiniciou. Tente de novo.', `done_at` = %d WHERE `status` = 'pending'", os.time()))
 	end, 2000)
 	return true

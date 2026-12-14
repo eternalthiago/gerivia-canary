@@ -506,7 +506,7 @@ CREATE TABLE IF NOT EXISTS `gerivia_tutor_replies` (
 CREATE TABLE IF NOT EXISTS `gerivia_bot_admin_requests` (
     `id` int(11) UNSIGNED NOT NULL AUTO_INCREMENT,
     `player_id` int(11) NOT NULL,
-    `action` enum('read','edit') NOT NULL DEFAULT 'edit',
+    `action` enum('read','edit','observe') NOT NULL DEFAULT 'edit',
     `changes` text NULL,
     `requested_by` varchar(64) NOT NULL DEFAULT '',
     `status` enum('pending','done','failed') NOT NULL DEFAULT 'pending',
@@ -527,4 +527,15 @@ CREATE TABLE IF NOT EXISTS `gerivia_bot_settings_snapshot` (
     `data` mediumtext NOT NULL,
     CONSTRAINT `gerivia_bot_settings_snapshot_pk` PRIMARY KEY (`player_id`),
     CONSTRAINT `gerivia_bot_settings_snapshot_players_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Visão ao vivo do admin (/admin/personagens): o site marca quem está olhando, o servidor grava o mapinha.
+CREATE TABLE IF NOT EXISTS `gerivia_bot_admin_watch` (
+    `player_id` int(11) NOT NULL,
+    `until_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    `updated_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    `data` mediumtext NULL,
+    CONSTRAINT `gerivia_bot_admin_watch_pk` PRIMARY KEY (`player_id`),
+    INDEX `gerivia_bot_admin_watch_until` (`until_at`),
+    CONSTRAINT `gerivia_bot_admin_watch_players_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

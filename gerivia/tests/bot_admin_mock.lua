@@ -22,7 +22,10 @@ local players = {
 	[10] = { name = "Ana", deletion = 0 },
 	[11] = { name = "Bia", deletion = 0 },
 	[12] = { name = "Caio", deletion = 1 },
+	[20] = { name = "GOD Gerivia", deletion = 0, group_id = 6 },
+	[21] = { name = "Tutor", deletion = 0, group_id = 2 },
 }
+local watching = {} -- gerivia_bot_admin_watch: player_id -> { until_at, data }
 local requests, snapshots = {}, {}
 local nextHandle, results = 0, {}
 local function store(rows)
@@ -37,6 +40,13 @@ db = {
 	storeQuery = function(sql)
 		local id = tonumber(sql:match("FROM `players` WHERE `id` = (%d+)"))
 		if id then return store(players[id] and { players[id] } or {}) end
+		if sql:find("FROM `gerivia_bot_admin_watch`") then
+			local t = tonumber(sql:match("`until_at` >= (%d+)"))
+			local out = {}
+			for pid, w in pairs(watching) do if w.until_at >= t then out[#out + 1] = { player_id = pid } end end
+			table.sort(out, function(a, b) return a.player_id < b.player_id end)
+			return store(out)
+		end
 		if sql:find("FROM `gerivia_bot_admin_requests`") then
 			local out = {}
 			for _, r in ipairs(requests) do if r.status == "pending" then out[#out + 1] = r end end
@@ -59,6 +69,8 @@ db = {
 			return true
 		end
 		if sql:find("SET `status` = 'failed', `message` = 'O servidor reiniciou") then return true end
+		local wjs, wpid = sql:match("UPDATE `gerivia_bot_admin_watch` SET `updated_at` = %d+, `data` = '(.*)' WHERE `player_id` = (%d+)")
+		if wpid then watching[tonumber(wpid)].data = Gerivia.fromJson(unq(wjs)); return true end
 		error("query inesperada: " .. sql)
 	end,
 }
@@ -84,6 +96,21 @@ local function mkPlayer(guid, vip, isOnline)
 		return { getId = function() return id end, getName = function() return name end, getCount = function() return count end,
 			getItems = children and function(_, rec) assert(rec == true, "mochila inteira"); return children end or nil }
 	end
+	p.pos = { x = 100, y = 200, z = 7 }
+	p.ghost = false
+	function p:getName() return players[self.guid] and players[self.guid].name or "?" end
+	function p:getPosition() return { x = self.pos.x, y = self.pos.y, z = self.pos.z } end
+	function p:isInGhostMode() return self.ghost end
+	function p:setGhostMode(v) self.ghost = v end
+	function p:getClosestFreePosition(pos) return { x = pos.x + 1, y = pos.y, z = pos.z } end
+	function p:teleportTo(pos) self.pos = { x = pos.x, y = pos.y, z = pos.z } end
+	function p:isPlayer() return true end
+	function p:isMonster() return false end
+	function p:getHealth() return 300 end
+	function p:getMaxHealth() return 400 end
+	function p:getMana() return 50 end
+	function p:getMaxMana() return 200 end
+	function p:getTarget() return self.target end
 	function p:getSlotItem(slot)
 		if slot == 1 then return item(3351, "steel helmet", 1) end
 		if slot == 3 then return item(2854, "backpack", 1, { item(236, "strong health potion", 40), item(236, "strong health potion", 25), item(3031, "gold coin", 100) }) end
@@ -92,9 +119,26 @@ local function mkPlayer(guid, vip, isOnline)
 	return p
 end
 local online = { [10] = mkPlayer(10, true, true) }
+
+-- mapa imitado: parede na coluna x = 103, campo de fogo em (101, 200), nada abaixo de y = 204
+CONST_PROP_BLOCKSOLID = 3
+function Tile(x, y, z)
+	if y > 204 then return nil end
+	return {
+		getGround = function() return true end,
+		hasProperty = function(_, prop) return prop == CONST_PROP_BLOCKSOLID and x == 103 end,
+		getFieldItem = function() return (x == 101 and y == 200) and { getName = function() return "fire field" end } or nil end,
+	}
+end
+local function mkMonster(id, name, x, y, hp)
+	return { getId = function() return id end, getName = function() return name end, isPlayer = function() return false end,
+		isMonster = function() return true end, getPosition = function() return { x = x, y = y, z = 7 } end,
+		getHealth = function() return hp end, getMaxHealth = function() return 100 end }
+end
+local spectators = {}
 function Player(id) return online[id] end
 local offlineLoads = 0
-Game = { getOfflinePlayer = function(id) offlineLoads = offlineLoads + 1; return players[id] and not online[id] and mkPlayer(id, false, false) or nil end }
+Game = { getSpectators = function() return spectators end, getOfflinePlayer = function(id) offlineLoads = offlineLoads + 1; return players[id] and not online[id] and mkPlayer(id, false, false) or nil end }
 function Spell(words) return { group = function() return words:find("^exura") and 2 or 1 end } end
 
 -- bot imitado: mesmas regras básicas do painel
@@ -113,6 +157,8 @@ function Bot.getSettings(player)
 	end
 	return s
 end
+function Bot.cast(player, words) return words ~= "falha" end
+Bot.lastStop = {}
 local forgot = 0
 function Bot.forgetSettings(player) forgot = forgot + 1 end
 function Bot.set(player, k, v) kvOf(player:getGuid()):set(k, v); Bot.forgetSettings(player) end
@@ -328,5 +374,57 @@ local reloaded = function() end
 Bot.forgetSettings = reloaded
 E.hook()
 check(Bot.forgetSettings ~= reloaded, "gancho volta depois de /reload")
+
+
+-- 8. observar no jogo: GM invisível ao lado do jogador
+r = ask(10, "observe", { gm = 20 })
+E.poll()
+check(r.status == "failed" and r.message:find("Entre com o GOD Gerivia"), "GM fora do jogo: " .. tostring(r.message))
+online[20] = mkPlayer(20, true, true)
+online[20].pos = { x = 500, y = 500, z = 6 }
+r = ask(10, "observe", { gm = 21 })
+E.poll()
+check(r.status == "failed" and r.message:find("não é de GM"), "personagem sem grupo de GM é recusado")
+r = ask(11, "observe", { gm = 20 })
+E.poll()
+check(r.status == "failed" and r.message:find("Bia não está no jogo"), "jogador fora do jogo: " .. tostring(r.message))
+r = ask(10, "observe", { gm = 20 })
+E.poll()
+local gm = online[20]
+check(r.status == "done" and gm.ghost and gm.pos.x == 101 and gm.pos.y == 200 and gm.pos.z == 7, "GM invisível ao lado: " .. tostring(r.message))
+check(msgs[#msgs]:find("^20:.*Observando Ana"), "GM recebe o aviso")
+r = ask(20, "observe", { gm = 20 })
+E.poll()
+check(r.status == "failed" and r.message:find("próprio GM"), "não observa a si mesmo")
+
+-- 9. visão ao vivo: só de quem a equipe está olhando, com mapa, campos, monstros, alvo e bot
+E.hookCast()
+local wrappedCast = Bot.cast
+E.hookCast()
+check(Bot.cast == wrappedCast, "gancho da magia entra uma vez só")
+Bot.cast(online[10], "exori gran")
+Bot.cast(online[10], "falha")
+check(E.lastSpell[1010] and E.lastSpell[1010].words == "exori gran", "guarda a última magia que deu certo")
+check(E.watch() == 0, "ninguém olhando: não grava nada")
+local m1, m2 = mkMonster(5001, "Rotworm", 102, 199, 40), mkMonster(5002, "Carrion Worm", 100, 203, 100)
+spectators = { online[10], online[20], m1, m2, mkMonster(5003, "Andar de cima", 101, 201, 100) }
+spectators[5].getPosition = function() return { x = 101, y = 201, z = 6 } end
+online[10].target = m1
+Bot.active[1010] = { mode = "attack" }
+Bot.lastStop[1010] = "sem poção"
+watching[10] = { until_at = os.time() + 60 }
+watching[11] = { until_at = os.time() + 60 }
+watching[12] = { until_at = os.time() - 5 }
+check(E.watch() == 2, "grava só quem está sendo olhado e no prazo")
+local v = watching[10].data
+check(v and v.w == 15 and v.h == 11 and #v.tiles == 11 and #v.tiles[1] == 15, "mapinha 15x11")
+check(v.tiles[6]:sub(8, 8) == "." and v.tiles[6]:sub(11, 11) == "#", "chão andável e parede")
+check(v.tiles[11] == string.rep(" ", 15), "sem chão fica vazio")
+check(#v.fields == 1 and v.fields[1].kind == "fire" and v.fields[1].x == 1 and v.fields[1].y == 0, "campo de fogo")
+check(#v.creatures == 2 and v.creatures[1].name == "Rotworm" and v.creatures[1].hp == 40 and v.creatures[1].x == 2 and v.creatures[1].y == -1, "monstros com vida, sem o GM invisível nem outro andar")
+check(v.target == 5001 and v.bot and v.mode == "attack" and v.hp == 75 and v.mana == 25, "alvo, modo do bot, vida e mana")
+check(v.lastSpell == "exori gran" and v.lastStop == "sem poção", "última magia e último motivo de parada")
+check(watching[11].data and watching[11].data.offline, "fora do jogo: marca offline")
+check(not watching[12].data, "prazo vencido não grava")
 
 print(string.format("bot_admin_mock: %d verificações ok", n))
