@@ -12,10 +12,16 @@ function christmasBundle.onUse(player, item, fromPosition, target, toPosition, i
 		return true
 	end
 
+	-- Gerivia 14/12: sorteia de uma cópia (antes tirava da tabela de verdade e, depois de
+	-- alguns embrulhos, a lista ficava com menos de 7 itens e o servidor travava no while).
+	local pool = {}
+	for i, g in ipairs(targetItem) do
+		pool[i] = g
+	end
 	local rewards = {}
-	while #rewards < 7 do
-		local randIndex = math.random(#targetItem)
-		local gift = targetItem[randIndex]
+	while #rewards < 7 and #pool > 0 do
+		local randIndex = math.random(#pool)
+		local gift = pool[randIndex]
 
 		local count = 1
 		if type(gift) == "table" then
@@ -23,7 +29,7 @@ function christmasBundle.onUse(player, item, fromPosition, target, toPosition, i
 		end
 
 		rewards[#rewards + 1] = { gift, count }
-		table.remove(targetItem, randIndex)
+		table.remove(pool, randIndex)
 	end
 
 	for _, reward in ipairs(rewards) do

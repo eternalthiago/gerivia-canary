@@ -43,14 +43,7 @@ end
 
 -- Época ativa hoje (natal etc.), ou nil. now = os.time() (os testes passam outro).
 function Rooms.season(now)
-	local seasons = Gerivia.PrivateHuntConfig.seasons or {}
-	local t = os.date("*t", now or os.time())
-	local md = t.month * 100 + t.day
-	for _, s in ipairs(seasons) do
-		local on = s.from <= s.to and (md >= s.from and md <= s.to) or (s.from > s.to and (md >= s.from or md <= s.to))
-		if on then return s end
-	end
-	return nil
+	return Gerivia.privateHuntSeason(now)
 end
 
 local function makeRoom(plan, a)
