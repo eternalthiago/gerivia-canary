@@ -701,4 +701,20 @@ do
 	check(P.fundTopUp(grp, a, grp.members[9401]) == 1000, "caixa: nunca tira do dinheiro de antes da hunt")
 end
 
+-- beams: quem fica atrás sai da linha/coluna do serpent spawn
+do
+	local mage = newPlayer(9501, "Druida B", 2, { level = 100 })
+	mage.pos = Position(700, 700, 7)
+	local ss = { isMonster = function() return true end, getMaster = function() return nil end,
+		getName = function() return "Serpent Spawn" end, getPosition = function() return Position(705, 700, 7) end }
+	spectators = { ss }
+	local grp = { members = {} }
+	check(P.inBeam(Position(700, 700, 7), grp, { ss }), "mesma linha do serpent spawn = na reta do beam")
+	check(not P.inBeam(Position(700, 701, 7), grp, { ss }), "uma linha abaixo, fora do beam")
+	local safe = P.beamSafeSlot(mage, grp, Position(700, 700, 7))
+	check(safe.y ~= 700 and safe.x <= 700 and math.abs(safe.y - 700) == 1, "lugar seguro: 1 quadrado fora da linha, sem ir para a direita")
+	spectators = {}
+	check(P.beamSafeSlot(mage, grp, Position(700, 700, 7)).y == 700, "sem monstro de beam, fica no lugar")
+end
+
 print(checks .. " verificações da hunt em party passaram")

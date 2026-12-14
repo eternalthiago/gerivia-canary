@@ -89,7 +89,14 @@ Gerivia.Config = {
 		healerHealAt = 75,
 		fundMin = 10000, -- caixa da party: banco abaixo disso recebe do ganho de outro membro...
 		fundTopUp = 30000, -- ...até ficar com isso (o resultado de cada um não muda)
-		lootRange = 7, -- quem recolhe (monge/paladino) pega o corpo até 7 quadrados dele
+		lootRange = 7,
+		-- monstros de beam (0 = só a linha) e de onda (1 = cone): quem fica atrás sai da linha deles
+		beamMonsters = { ["serpent spawn"] = 0, ["grim reaper"] = 0, ["undead dragon"] = 1, ["dragon"] = 1, ["dragon lord"] = 1,
+			["frost dragon"] = 1, ["hydra"] = 1, ["ghastly dragon"] = 1 },
+		beamRange = 8, beamDodge = 2,
+		-- UE: druida/feiticeiro chega perto do tanque e solta a magia de área forte do assistente
+		ueMin = 4, ueRadius = 4, uePartyHp = 70, ueManaPct = 30, ueHealerManaPct = 50, ueEveryMs = 4000,
+		ueApproachMs = 4000, ueSpotBack = 2, -- quem recolhe (monge/paladino) pega o corpo até 7 quadrados dele
 		healerOthersAt = 60, -- druida: os que não ficam na frente (magos) recebem cura abaixo disso
 		healerSpell = "exura sio",
 		-- divisão: só entra quem atacou ou curou nos últimos N segundos antes do fim

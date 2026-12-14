@@ -250,6 +250,7 @@ function P.launch(leaderGuid, session)
 	if formation then
 		group.anchor = Position(entryPos.x + (cfg().tankFront or 3), entryPos.y, entryPos.z)
 		group.maxAnchorX = entryPos.x + (cfg().tankFront or 3) + (cfg().anchorSlack or 1)
+		group.homeAnchor = group.anchor -- posição original: o bloco volta para cá sempre que der
 		group.face = { 1, 0 }
 	end
 	if formation then
@@ -643,6 +644,9 @@ function P.tick(player, state, s)
 	if P.leaveField(player, state, group) then
 		return
 	end
+	if group.formation and P.ueBurst(player, state, group, hitMe) then
+		return
+	end
 	-- formação: cada um volta para o seu lugar atrás do tanque
 	if group.formation then
 		if not state.partyChasing then
@@ -1026,6 +1030,17 @@ function P.lure(player, state, group, onMe, hitOther, loose, looseDist)
 	if nowMs() - state.lureIdleSince < (cfg().lureIdleMs or 2000) then
 		return
 	end
+	-- 14/12 (Thiago): "sempre que der, o bloco todo recua para a posição original", longe dos
+	-- spawns (senão nasce monstro perto do druida). Sala calma e o ponto saiu de lá: volta primeiro
+	local home = group.formation and group.homeAnchor
+	if home and #onMe == 0 and (a.x ~= home.x or a.y ~= home.y) then
+		P.setAnchor(group, home)
+		state.homes = (state.homes or 0) + 1
+		state.lureIdleSince = nil
+		state.partyPulling = true
+		Bot.walkTowards(player, state, home)
+		return
+	end
 	-- sala calma: vai buscar o monstro mais perto do ponto; sem nenhum perto, a party anda junta
 	-- para o próximo ponto da rota (o ponto da party muda e todos vão para o lugar deles)
 	local best, bestD
@@ -1046,8 +1061,8 @@ function P.lure(player, state, group, onMe, hitOther, loose, looseDist)
 		Bot.walkTowards(player, state, best:getPosition())
 		return
 	end
-	if #onMe == 0 then
-		P.advance(group)
+	if #onMe == 0 and not home then
+		P.advance(group) -- em formação a party fica na posição original e o tanque puxa de lá
 	end
 	state.lureIdleSince = nil
 end
@@ -1172,6 +1187,147 @@ function P.crowded(player, group)
 	return false
 end
 
+-- UE (14/12, Thiago: "quando der, o druid e o mago chegarem próximos e darem UE"): com vários
+-- monstros colados no tanque, a party bem de vida e mana sobrando, o druida/feiticeiro chega pelo
+-- lado esquerdo do tanque, solta a magia de área forte do assistente (exevo gran mas ...) e volta
+-- para o lugar dele na formação.
+function P.ueBurst(player, state, group, hitMe)
+	local p = state.party
+	local base = baseVoc(player)
+	if not (p.role == "damage" or p.role == "healer") or not (base == 1 or base == 2) or hitMe or state.partyChasing then
+		state.ueSince = nil
+		return false
+	end
+	local c = cfg()
+	if nowMs() < (state.nextUE or 0) then
+		return false
+	end
+	local Bot = bot()
+	local words = Bot and Bot.getSettings(player).areaSpell or ""
+	if not words:find("^exevo gran mas") or not Bot.canUseSpell(player, words) or not Bot.spellReady(player, words) then
+		return false
+	end
+	local sp = Spell(words)
+	local cost = sp and sp.mana and tonumber(sp:mana()) or 0
+	local reserve = (p.role == "healer" and (c.ueHealerManaPct or 50) or (c.ueManaPct or 30)) * player:getMaxMana() / 100
+	if player:getMana() < cost + reserve then
+		return false
+	end
+	local tank
+	for guid, m in pairs(group.members) do
+		local pl = Player(guid)
+		if pl and pl:getHealth() * 100 / math.max(1, pl:getMaxHealth()) < (c.uePartyHp or 70) then
+			return false -- alguém precisando de cura: o druida fica curando
+		end
+		if m.role == "tank" then
+			tank = pl
+		end
+	end
+	if not tank then
+		return false
+	end
+	local kp, pos = tank:getPosition(), player:getPosition()
+	if kp.z ~= pos.z then
+		return false
+	end
+	local pile, inRange = 0, 0
+	local radius = c.ueRadius or 4
+	for _, spec in ipairs(Game.getSpectators(kp, false, false, 3, 3, 3, 3)) do
+		local t = spec:isMonster() and not (spec.getMaster and spec:getMaster()) and spec:getTarget()
+		if t and t:getId() == tank:getId() then
+			pile = pile + 1
+			if pos:getDistance(spec:getPosition()) <= radius then
+				inRange = inRange + 1
+			end
+		end
+	end
+	local need = c.ueMin or 4
+	if pile < need then
+		state.ueSince = nil
+		return false
+	end
+	if inRange >= need then
+		state.ueSince = nil
+		if Bot.cast(player, words) then
+			state.ues = (state.ues or 0) + 1
+			state.nextUE = nowMs() + (c.ueEveryMs or 4000)
+			return false -- soltou: volta para o lugar
+		end
+		state.nextUE = nowMs() + 1000
+		return false
+	end
+	state.ueSince = state.ueSince or nowMs()
+	if nowMs() - state.ueSince > (c.ueApproachMs or 4000) then
+		state.ueSince, state.nextUE = nil, nowMs() + 6000 -- não chegou: desiste por um tempo
+		return false
+	end
+	-- chega pelo lado da party (esquerda do tanque), fora da linha dos beams
+	local spot = P.beamSafeSlot(player, group, Position(kp.x - (c.ueSpotBack or 2), kp.y, kp.z))
+	return Bot.walkTowards(player, state, spot) and true or false
+end
+
+-- Beams e ondas (14/12, Thiago: "o druid ficou na reta das beams"): monstro de beam acerta tudo na
+-- mesma linha ou coluna dele; de onda (cone), também 1 quadrado para o lado. beamMonsters dá a
+-- folga por monstro (0 = só a linha, 1 = cone). Só conta quem está a até beamRange quadrados.
+function P.inBeam(pos, group, monsters)
+	local list = cfg().beamMonsters or {}
+	local range = cfg().beamRange or 8
+	for _, m in ipairs(monsters) do
+		local w = list[m:getName():lower()]
+		local mp = w and m:getPosition()
+		if mp and mp.z == pos.z then
+			local dx, dy = math.abs(mp.x - pos.x), math.abs(mp.y - pos.y)
+			if (dx <= w and dy <= range) or (dy <= w and dx <= range) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+local function beamMonstersNear(pos)
+	local out = {}
+	local list = cfg().beamMonsters or {}
+	for _, spec in ipairs(Game.getSpectators(pos, false, false, 9, 9, 9, 9)) do
+		if spec:isMonster() and list[spec:getName():lower()] and not (spec.getMaster and spec:getMaster()) then
+			out[#out + 1] = spec
+		end
+	end
+	return out
+end
+
+-- Lugar da formação fora das linhas de beam: o próprio, ou o quadrado livre mais perto dele (até 2),
+-- sem passar para a direita dele (o lado dos monstros).
+function P.beamSafeSlot(player, group, slot)
+	local monsters = beamMonstersNear(slot)
+	if #monsters == 0 or not P.inBeam(slot, group, monsters) then
+		return slot
+	end
+	local best, bestD
+	for r = 1, cfg().beamDodge or 2 do
+		for dx = -r, 0 do
+			for dy = -r, r do
+				if math.max(math.abs(dx), math.abs(dy)) == r then
+					local np = Position(slot.x + dx, slot.y + dy, slot.z)
+					local t = Tile(np)
+					local mine = player:getPosition()
+					local free = t and not t:getFieldItem() and ((np.x == mine.x and np.y == mine.y) or t:queryAdd(player) == RETURNVALUE_NOERROR)
+					if free and not P.inBeam(np, group, monsters) then
+						local d = math.abs(dx) + math.abs(dy)
+						if not bestD or d < bestD then
+							best, bestD = np, d
+						end
+					end
+				end
+			end
+		end
+		if best then
+			return best
+		end
+	end
+	return slot
+end
+
 function P.toSlot(player, state, group)
 	if (state.partyDodgeUntil or 0) > nowMs() then
 		return false
@@ -1184,6 +1340,13 @@ function P.toSlot(player, state, group)
 	local leash = state.backToSlot and 0 or (cfg().slotLeash or 2)
 	if P.crowded(player, group) then
 		leash = 0 -- colado em outro da party: volta para o seu lugar
+	end
+	local p = state.party
+	if p and (p.role == "damage" or p.role == "healer") then
+		local safe = P.beamSafeSlot(player, group, slot)
+		if safe ~= slot then
+			slot, leash = safe, 0 -- na linha de um beam: vai exatamente para o quadrado seguro
+		end
 	end
 	if slot.z ~= pos.z or pos:getDistance(slot) <= leash then
 		state.backToSlot = nil
