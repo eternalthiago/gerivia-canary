@@ -30,6 +30,9 @@ Gerivia.Config = {
 		extraPerMember = 0.6,
 		-- knight: exeta res quando um monstro à vista ataca outro membro
 		challengeSpell = "exeta res",
+		challengeVocations = { [8] = true }, -- exeta res é só do Elite Knight
+		maxSpread = 3, -- o líder para de andar a rota se alguém ficou a mais que isso
+		stackSpread = 1, -- os outros ficam colados no líder (o exeta res pega só em volta dele)
 		challengeMs = 2000,
 		-- druid/sorcerer atacado com a vida caindo: utamo vita
 		shieldSpell = "utamo vita",

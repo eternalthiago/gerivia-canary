@@ -254,6 +254,9 @@ function P.launch(leaderGuid, session)
 				extra = m:getItemCount(group.barrier.id) > 0 and string.format(" Os monstros daqui não atravessam field: jogue %s em volta da party (o bot faz isso).", group.barrier.name)
 					or string.format(" Leve %s: os monstros daqui não atravessam field e o bot fecha a party com elas.", group.barrier.name)
 			end
+			if role == "tank" and cfg().challengeVocations and not cfg().challengeVocations[m:getVocation():getId()] then
+				extra = extra .. " Sem a promoção o bot não usa exeta res e os monstros podem ir atrás da party."
+			end
 			msg(m, string.format("Hunt em party em %s. Seu papel: %s.%s", inv.huntName, P.ROLE_NAMES[role], extra))
 		end
 	end
@@ -385,6 +388,14 @@ function P.overlay(player, state, s)
 			o.walkEnabled = 0
 		end
 	end
+	-- a party anda junta: o líder espera quem ficou longe e quem está longe volta para perto dele
+	if group and not group.barrier then
+		if isLeader and P.someoneFar(group, player) then
+			o.walkEnabled = 0
+		elseif not isLeader and P.farFromLeader(player, p) then
+			o.chaseMode = "stand"
+		end
+	end
 	if p.role == "healer" then
 		o.healFriendAt = math.max(tonumber(s.healFriendAt) or 0, cfg().healerHealAt)
 		if (s.healFriendSpell or "") == "" and (s.healFriendRune or "") == "" then
@@ -455,6 +466,13 @@ function P.tick(player, state, s)
 	end
 	if group.barrier and (p.role == "damage" or p.role == "healer") then
 		P.throwBomb(player, state, group, group.barrier)
+	end
+	if P.leaveField(player, state, group) then
+		return
+	end
+	-- longe do líder (mesmo lutando): anda até ele; a magia e o ataque continuam no caminho
+	if not group.barrier and player:getGuid() ~= p.leaderGuid and P.farFromLeader(player, p) then
+		P.regroup(player, state)
 	end
 end
 
@@ -588,6 +606,78 @@ function P.onBotStop(player, state, reason)
 	return true
 end
 
+-- Distância máxima entre o líder e cada membro (no mesmo andar).
+local function spread()
+	return cfg().maxSpread or 3
+end
+
+-- Membro a mais que stackSpread do líder (1 = colado nele, como em hunt de time: o exeta res do
+-- tanque só puxa o que está em volta dele, então quem fica longe vira alvo).
+function P.farFromLeader(player, p)
+	local leader = Player(p.leaderGuid)
+	if not leader then
+		return false
+	end
+	local a, b = player:getPosition(), leader:getPosition()
+	return a.z == b.z and a:getDistance(b) > P.memberSpread(p)
+end
+
+-- Colado no líder só quando o líder é o tanque (é ele quem puxa com exeta res); sem tanque,
+-- colar no druida/mago líder só junta os monstros em cima dele.
+function P.memberSpread(p)
+	local group = P.groups[p.leaderGuid]
+	local lead = group and group.members[p.leaderGuid]
+	if lead and lead.role == "tank" then
+		return cfg().stackSpread or 1
+	end
+	return spread()
+end
+
+function P.someoneFar(group, leader)
+	local pos = leader:getPosition()
+	for guid in pairs(group.members) do
+		if guid ~= group.leaderGuid then
+			local m = Player(guid)
+			local mp = m and m:getPosition()
+			if mp and mp.z == pos.z and mp:getDistance(pos) > spread() then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- Parado em cima de field (fogo do Dragon Lord, veneno, energia): dá um passo para um quadrado
+-- livre sem field, sem se afastar do líder. Na party todo mundo fica parado (colado no tanque ou
+-- atrás da barreira) e sem isso ficava queimando até morrer.
+local STEPS = {
+	{ 0, -1, "DIRECTION_NORTH" }, { 1, 0, "DIRECTION_EAST" }, { 0, 1, "DIRECTION_SOUTH" }, { -1, 0, "DIRECTION_WEST" },
+	{ 1, -1, "DIRECTION_NORTHEAST" }, { 1, 1, "DIRECTION_SOUTHEAST" }, { -1, 1, "DIRECTION_SOUTHWEST" }, { -1, -1, "DIRECTION_NORTHWEST" },
+}
+
+function P.leaveField(player, state, group)
+	local pos = player:getPosition()
+	local tile = Tile(pos)
+	if not tile or not tile:getFieldItem() or nowMs() < (state.nextFieldStep or 0) then
+		return false
+	end
+	state.nextFieldStep = nowMs() + (cfg().fieldStepMs or 1000)
+	local leader = Player(group.leaderGuid)
+	local lp = leader and leader:getId() ~= player:getId() and leader:getPosition() or nil
+	local limit = math.max(P.memberSpread(state.party), 1)
+	for _, d in ipairs(STEPS) do
+		local np = Position(pos.x + d[1], pos.y + d[2], pos.z)
+		local t = Tile(np)
+		if t and not t:getFieldItem() and t:queryAdd(player) == RETURNVALUE_NOERROR
+			and (not lp or np:getDistance(lp) <= limit) then
+			player:move(_G[d[3]])
+			state.fieldSteps = (state.fieldSteps or 0) + 1
+			return true
+		end
+	end
+	return false
+end
+
 -- Membro sem alvo que perdeu o líder de vista (sala de party é maior que a tela): anda até ele.
 function P.regroup(player, state)
 	local p = state.party
@@ -599,7 +689,7 @@ function P.regroup(player, state)
 		return false
 	end
 	local from, to = player:getPosition(), leader:getPosition()
-	if from.z ~= to.z or from:getDistance(to) <= 3 or from:getDistance(to) > (cfg().regroupMaxDistance or 40) then
+	if from.z ~= to.z or from:getDistance(to) <= P.memberSpread(p) or from:getDistance(to) > (cfg().regroupMaxDistance or 40) then
 		return false
 	end
 	local Bot = bot()

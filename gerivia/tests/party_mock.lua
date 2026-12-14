@@ -44,7 +44,7 @@ local function newPlayer(guid, name, voc, opts)
 	function p:isVip() return self.vip end
 	function p:isPlayer() return true end
 	function p:isMonster() return false end
-	function p:getVocation() return { getBaseId = function() return p.voc end } end
+	function p:getVocation() return { getBaseId = function() return p.voc end, getId = function() return p.vocId or p.voc end } end
 	function p:getParty() return self.party end
 	function p:getTile() return { hasFlag = function() return p.pz end } end
 	function p:isPzLocked() return false end
@@ -85,7 +85,7 @@ function Bot.cast(p, words) p.casts[#p.casts + 1] = words; return true end
 local hunt = { id = "dragoes", name = "Ninho dos Dragões", minLevel = 42, rooms = { { spawns = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 } } } }
 function Gerivia.privateHuntsForMenu(party) if party then return {} end return { hunt } end
 Gerivia.PrivateHuntConfig = { hunts = { hunt } }
-local entryPos = { x = 500, y = 500, z = 7, sendMagicEffect = function() end }
+local entryPos = { x = 500, y = 500, z = 7, sendMagicEffect = function() end, getDistance = function(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) end }
 Gerivia.PrivateHunt = { rooms = {} }
 function Gerivia.PrivateHunt.enter(leader, huntId)
 	-- igual ao real: o retorno não traz a entrada; ela fica em rooms[key].room.entry
@@ -95,6 +95,20 @@ function Gerivia.PrivateHunt.enter(leader, huntId)
 	return room
 end
 
+-- chão: fields por "x,y" e quadrados bloqueados (Tile e queryAdd imitados)
+FIELDS, BLOCKED = {}, {}
+function Position(x, y, z)
+	local q = { x = x, y = y, z = z }
+	q.getDistance = function(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) end
+	return q
+end
+RETURNVALUE_NOERROR = 0
+DIRECTION_NORTH, DIRECTION_EAST, DIRECTION_SOUTH, DIRECTION_WEST = 0, 1, 2, 3
+DIRECTION_SOUTHWEST, DIRECTION_SOUTHEAST, DIRECTION_NORTHWEST, DIRECTION_NORTHEAST = 4, 5, 6, 7
+function Tile(pos)
+	return { getFieldItem = function() return FIELDS[pos.x .. "," .. pos.y] end,
+		queryAdd = function() return BLOCKED[pos.x .. "," .. pos.y] and 1 or 0 end }
+end
 local invites = {}
 Gerivia.Menu = { partyInvite = function(p, leaderName, leaderGuid, h, role) invites[#invites + 1] = { p = p, leaderGuid = leaderGuid, role = role } end }
 
@@ -123,7 +137,7 @@ function Bot.getSettings(p) return { mercs = settings[p:getGuid()] or 0 } end
 dofile(root .. "/gerivia/mercenaries.lua")
 local M = Gerivia.Mercs
 
-RETURNVALUE_NOERROR, RETURNVALUE_YOUMAYNOTATTACKTHISPLAYER = 0, 7
+RETURNVALUE_YOUMAYNOTATTACKTHISPLAYER = 7
 local callbacks = {}
 function EventCallback(name)
 	local cb = { name = name }
@@ -180,6 +194,7 @@ check(Gerivia.PrivateHunt.rooms.r1.count == 7, "sala com mais monstros: 4 x 1,6 
 local g = P.groups[1]
 check(g and g.members[2].role == "healer", "grupo guarda o papel")
 check(started[2].opts.party.leaderName == "Kina", "bot do membro sabe quem é o líder")
+check(lastMsg(knight):find("exeta res"), "tanque sem promoção é avisado que o bot não usa exeta res")
 -- área sem fogo amigo dentro da hunt em party
 local ff = callbacks.GeriviaPartyHuntNoFriendlyFire
 check(ff and ff.creatureOnTargetCombat(knight, druid) == RETURNVALUE_YOUMAYNOTATTACKTHISPLAYER, "área do tanque não pega o druid da mesma hunt")
@@ -195,10 +210,35 @@ Bot.walkTowards = function(pl, st, to) walked = { pl = pl, to = to }; return tru
 knight.pos = Pos(520, 500, 7); druid.pos = Pos(500, 500, 7)
 check(P.regroup(druid, Bot.active[druid:getId()]) and walked.pl == druid and walked.to.x == 520, "membro longe anda até o líder")
 walked = nil
-druid.pos = Pos(518, 500, 7)
+druid.pos = Pos(519, 500, 7)
 check(not P.regroup(druid, Bot.active[druid:getId()]) and not walked, "perto do líder: não anda")
 check(not P.regroup(knight, Bot.active[knight:getId()]), "o líder não se reagrupa")
 check(P.overlay(druid, Bot.active[druid:getId()], {}).partyRegroup == 1, "membro sem aviso de líder perdido (anda até ele)")
+-- a party anda junta (sem barreira)
+local savedBarrier = P.groups[1].barrier
+P.groups[1].barrier = nil
+knight.pos = Pos(520, 500, 7); druid.pos = Pos(510, 500, 7)
+check(P.overlay(knight, Bot.active[knight:getId()], { walkEnabled = 1 }).walkEnabled == 0, "líder espera o membro que ficou longe")
+check(P.overlay(druid, Bot.active[druid:getId()], {}).chaseMode == "stand", "membro longe não persegue monstro: volta para o líder")
+walked = nil
+P.tick(druid, Bot.active[druid:getId()], {})
+check(walked and walked.to.x == 520, "membro longe anda até o líder mesmo lutando")
+druid.pos = Pos(519, 500, 7)
+check(P.overlay(knight, Bot.active[knight:getId()], { walkEnabled = 1 }).walkEnabled == 1, "todos perto: o líder segue a rota")
+check(P.overlay(druid, Bot.active[druid:getId()], { chaseMode = "auto" }).chaseMode == "auto", "membro perto: combate normal")
+-- em cima de fogo: um passo para o lado, sem sair de perto do líder
+local moved
+druid.move = function(self, dir) moved = dir; return true end
+knight.pos = Pos(520, 500, 7); druid.pos = Pos(519, 500, 7)
+FIELDS["519,500"] = { id = 2118 }
+BLOCKED["519,499"] = true
+P.tick(druid, Bot.active[druid:getId()], {})
+check(moved == DIRECTION_EAST or moved == DIRECTION_SOUTH, "sai do fogo para um quadrado livre perto do líder (não para o bloqueado)")
+moved = nil
+P.tick(druid, Bot.active[druid:getId()], {})
+check(moved == nil, "espera antes de outro passo")
+FIELDS["519,500"], BLOCKED["519,499"] = nil, nil
+P.groups[1].barrier = savedBarrier
 knight.pos, druid.pos = entryPos, entryPos
 
 -- overlay
@@ -393,8 +433,7 @@ sp = P.bombSpot(c0, { x = 106, y = 103 }, 4)
 check(sp.x == 104 and sp.y == 102, "direção intermediária arredonda")
 
 -- party de 3 em hunt de orcs: barreira ligada, líder parado, mago joga a bomba
-local fields, thrown = {}, {}
-function Tile(pos) return { getFieldItem = function() return fields[pos.x .. "," .. pos.y] end } end
+local fields, thrown = FIELDS, {}
 knight.party, druid.party, sorc.party = party, party, party
 party.leader, party.members = knight, { druid, sorc }
 knight.level, druid.level, sorc.level = 60, 60, 60
