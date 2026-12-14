@@ -1,0 +1,494 @@
+-- Gerivia: hunt em party com o bot online (14/12, Thiago).
+-- O líder da party (VIP) escolhe uma hunt dedicada e chama a party. Quem aceita entra com ele numa
+-- sala só da party (mais monstros conforme o tamanho do grupo) e o bot de cada um assume o papel da
+-- vocação:
+--   knight  = tanque: anda a sala, segura os monstros e usa exeta res quando um vira para outro membro
+--   druid   = curandeiro: segue o líder e cura quem cair (exura sio), ataca quando todos estão bem
+--   sorcerer / paladin / monk = dano: seguem o líder e atacam o alvo dele
+-- A XP é compartilhada. No fim, o loot e os gastos são divididos igual entre quem terminou junto:
+-- o resultado de cada um é a variação do banco durante a hunt (venda de loot menos reposição).
+-- Quem sai antes fica com o próprio resultado.
+-- Reaproveita as funções de grupo do bot (online_bot_war.lua: líder, seguir, combo, curar amigo)
+-- por cima da configuração do jogador, sem PvP.
+
+Gerivia = Gerivia or {}
+Gerivia.PartyHunt = Gerivia.PartyHunt or { groups = {}, invites = {}, byMember = {} }
+local P = Gerivia.PartyHunt
+
+local function cfg()
+	return Gerivia.Config.party
+end
+
+local function bot()
+	return Gerivia.Bot
+end
+
+local function nowMs()
+	return systemTime and systemTime() or os.time() * 1000
+end
+
+-- 1 sorcerer, 2 druid, 3 paladin, 4 knight, 9 monk (ids base do Canary)
+P.ROLES = { [1] = "damage", [2] = "healer", [3] = "damage", [4] = "tank", [9] = "melee" }
+P.ROLE_NAMES = { tank = "puxa e segura os monstros", healer = "cura a party", damage = "ataca o alvo do líder", melee = "ataca colado no tanque" }
+
+function P.role(player)
+	local voc = player:getVocation()
+	local base = voc and voc.getBaseId and voc:getBaseId() or 0
+	if base == 0 and voc and voc.getId then
+		base = voc:getId()
+	end
+	return P.ROLES[base] or "damage"
+end
+
+function P.partyMembers(player)
+	local party = player:getParty()
+	if not party then
+		return nil
+	end
+	local list, seen = {}, {}
+	local function add(p)
+		if p and not seen[p:getGuid()] then
+			seen[p:getGuid()] = true
+			list[#list + 1] = p
+		end
+	end
+	add(party:getLeader())
+	for _, m in ipairs(party:getMembers() or {}) do
+		add(m)
+	end
+	return list
+end
+
+local function huntById(id)
+	for _, h in ipairs(Gerivia.privateHuntsForMenu and Gerivia.privateHuntsForMenu() or {}) do
+		if h.id == id then
+			return h
+		end
+	end
+	return nil
+end
+
+local function inPz(player)
+	local tile = player:getTile()
+	return tile ~= nil and tile:hasFlag(TILESTATE_PROTECTIONZONE) and not player:isPzLocked()
+end
+
+local function msg(player, text)
+	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Party] " .. text)
+end
+
+-- Hunts que a party pode chamar: as dedicadas cujo nível mínimo cabe no menor nível da party.
+function P.huntsFor(leader)
+	local members = P.partyMembers(leader) or { leader }
+	local minLevel = math.huge
+	for _, m in ipairs(members) do
+		minLevel = math.min(minLevel, m:getLevel())
+	end
+	local out = {}
+	for _, h in ipairs(Gerivia.privateHuntsForMenu and Gerivia.privateHuntsForMenu() or {}) do
+		if #h.rooms > 0 and h.minLevel - P.levelAllowance(leader) <= minLevel then
+			out[#out + 1] = h
+		end
+	end
+	return out, minLevel
+end
+
+-- Com mercenários (o líder VIP com a opção ligada) a party entra até alguns níveis abaixo.
+function P.levelAllowance(leader)
+	return Gerivia.Mercs and Gerivia.Mercs.levelAllowance(leader) or 0
+end
+
+-- Convite --------------------------------------------------------------------------------
+
+function P.canCall(leader, huntId)
+	if not cfg().enabled then
+		return false, "Hunt em party desligada no servidor."
+	end
+	local party = leader:getParty()
+	if not party or party:getLeader():getGuid() ~= leader:getGuid() then
+		return false, "Só o líder da party pode chamar a hunt em party."
+	end
+	if not leader:isVip() then
+		return false, "Hunt em party usa as hunts dedicadas: o líder precisa ser VIP."
+	end
+	if P.groups[leader:getGuid()] or P.invites[leader:getGuid()] then
+		return false, "Sua party já está numa hunt em party (ou esperando respostas)."
+	end
+	local h = huntById(huntId)
+	if not h then
+		return false, "Hunt desconhecida."
+	end
+	local members = P.partyMembers(leader)
+	if #members < cfg().minMembers then
+		return false, "Chame pelo menos mais um jogador para a party."
+	end
+	if #members > cfg().maxMembers then
+		return false, string.format("A hunt em party aceita até %d jogadores.", cfg().maxMembers)
+	end
+	local below = P.levelAllowance(leader)
+	for _, m in ipairs(members) do
+		if m:getLevel() < h.minLevel - below then
+			return false, string.format("%s precisa de nível %d para %s.", m:getName(), h.minLevel, h.name)
+		end
+	end
+	return true, nil, h, members
+end
+
+function P.call(leader, huntId)
+	local ok, err, h, members = P.canCall(leader, huntId)
+	if not ok then
+		return false, err
+	end
+	local inv = { huntId = h.id, huntName = h.name, answers = { [leader:getGuid()] = true }, members = {}, session = (P.counter or 0) + 1 }
+	P.counter = inv.session
+	for _, m in ipairs(members) do
+		inv.members[#inv.members + 1] = m:getGuid()
+	end
+	P.invites[leader:getGuid()] = inv
+	for _, m in ipairs(members) do
+		if m:getGuid() ~= leader:getGuid() and Gerivia.Menu and Gerivia.Menu.partyInvite then
+			Gerivia.Menu.partyInvite(m, leader:getName(), leader:getGuid(), h, P.role(m))
+		end
+	end
+	msg(leader, string.format("Convite enviado: %s. A hunt começa quando todos responderem (até %d s).", h.name, cfg().inviteSeconds))
+	addEvent(P.launch, cfg().inviteSeconds * 1000, leader:getGuid(), inv.session)
+	return true
+end
+
+function P.answer(player, leaderGuid, yes)
+	local inv = P.invites[leaderGuid]
+	if not inv then
+		return msg(player, "Esse convite já terminou.")
+	end
+	inv.answers[player:getGuid()] = yes and true or false
+	local leader = Player(leaderGuid)
+	if leader then
+		msg(leader, string.format("%s %s.", player:getName(), yes and "aceitou" or "recusou"))
+	end
+	for _, guid in ipairs(inv.members) do
+		if inv.answers[guid] == nil then
+			return
+		end
+	end
+	P.launch(leaderGuid, inv.session)
+end
+
+-- Começa a hunt com quem aceitou e está em zona protegida.
+function P.launch(leaderGuid, session)
+	local inv = P.invites[leaderGuid]
+	if not inv or inv.session ~= session then
+		return
+	end
+	P.invites[leaderGuid] = nil
+	local leader = Player(leaderGuid)
+	if not leader then
+		return
+	end
+	local Bot = bot()
+	local going = {}
+	for _, guid in ipairs(inv.members) do
+		local m = Player(guid)
+		if m and inv.answers[guid] then
+			if not inPz(m) then
+				msg(m, "Você precisa estar no templo ou no depot (zona protegida) para entrar na hunt em party.")
+				if guid ~= leaderGuid then msg(leader, m:getName() .. " ficou de fora: não estava em zona protegida.") end
+			elseif m:getParty() ~= leader:getParty() then
+				msg(leader, m:getName() .. " ficou de fora: saiu da party.")
+			else
+				going[#going + 1] = m
+			end
+		end
+	end
+	if #going < cfg().minMembers or going[1]:getGuid() ~= leaderGuid then
+		msg(leader, "A hunt em party não começou: faltou gente (ou o líder não estava em zona protegida).")
+		return
+	end
+	for _, m in ipairs(going) do
+		if Bot and Bot.active[m:getId()] then
+			Bot.stop(m, "hunt em party")
+		end
+	end
+	local PH = Gerivia.PrivateHunt
+	local room, err = PH.enter(leader, inv.huntId, false)
+	if not room then
+		msg(leader, "A hunt em party não começou: " .. tostring(err))
+		return
+	end
+	local entry = PH.rooms[room.key]
+	if entry then
+		local spawns = #entry.room.spawns
+		entry.count = math.min(spawns, math.ceil((entry.count or spawns) * (1 + cfg().extraPerMember * (#going - 1))))
+		entry.party = leaderGuid
+	end
+	local group = { leaderGuid = leaderGuid, huntId = inv.huntId, huntName = inv.huntName, room = room, members = {}, order = {}, startedAt = os.time() }
+	P.groups[leaderGuid] = group
+	local party = leader:getParty()
+	if party and party.setSharedExperience then
+		party:setSharedExperience(true)
+	end
+	for i, m in ipairs(going) do
+		if i > 1 then
+			m:teleportTo(room.entry)
+		end
+		local role = P.role(m)
+		group.members[m:getGuid()] = { name = m:getName(), role = role, startBank = m:getBankBalance(), lastActive = os.time() }
+		group.order[#group.order + 1] = m:getGuid()
+		P.byMember[m:getGuid()] = leaderGuid
+	end
+	room.entry:sendMagicEffect(CONST_ME_TELEPORT)
+	for _, m in ipairs(going) do
+		local ok, startErr = Bot.start(m, { party = { leaderGuid = leaderGuid, leaderName = leader:getName(), role = group.members[m:getGuid()].role, room = room } })
+		if not ok then
+			msg(m, "Seu bot não ligou: " .. tostring(startErr))
+			P.memberLeft(m, "bot não ligou")
+		else
+			msg(m, string.format("Hunt em party em %s. Seu papel: %s.", inv.huntName, P.ROLE_NAMES[group.members[m:getGuid()].role]))
+		end
+	end
+	-- mercenários do líder completam os papéis que faltam
+	local Mercs = Gerivia.Mercs
+	if Mercs and Mercs.wants(leader) and Bot.active[leader:getId()] then
+		local roles, guids = {}, {}
+		for guid, m in pairs(group.members) do
+			roles[m.role] = true
+			guids[#guids + 1] = guid
+		end
+		group.mercs = Mercs.summon(leader, roles, guids) ~= nil
+	end
+	return true
+end
+
+-- Durante a hunt --------------------------------------------------------------------------
+
+-- Configuração do bot por cima da do jogador: funções de grupo ligadas, sem PvP.
+function P.overlay(player, state, s)
+	local p = state.party
+	local isLeader = player:getGuid() == p.leaderGuid
+	local o = setmetatable({}, { __index = s })
+	o.warEnabled = 1
+	o.enemyMode = "off"
+	o.enemyAlert = 0
+	o.fleeAt = 0
+	o.antiPush = 0
+	o.paralyzeRune = ""
+	o.wallRune = ""
+	o.leader = isLeader and "" or p.leaderName
+	o.followLeader = isLeader and 0 or 1
+	o.combo = isLeader and 0 or 1
+	if p.role == "healer" then
+		o.healFriendAt = math.max(tonumber(s.healFriendAt) or 0, cfg().healerHealAt)
+		if (s.healFriendSpell or "") == "" and (s.healFriendRune or "") == "" then
+			o.healFriendSpell = cfg().healerSpell
+		end
+	end
+	return o
+end
+
+local function partyGuids(group)
+	local set = {}
+	for guid in pairs(group.members) do
+		set[guid] = true
+	end
+	return set
+end
+
+-- Uma vez por ciclo do bot de cada membro.
+function P.tick(player, state, s)
+	local p = state.party
+	local group = p and P.groups[p.leaderGuid]
+	if not group then
+		return
+	end
+	local me = group.members[player:getGuid()]
+	if not me then
+		return
+	end
+	if player:getTarget() or (state.friendHeals or 0) ~= (me.heals or 0) then
+		me.lastActive = os.time()
+		me.heals = state.friendHeals or 0
+	end
+	local Bot = bot()
+	local members = partyGuids(group)
+	local pos = player:getPosition()
+	local hitMe, hitOther = false, false
+	for _, spec in ipairs(Game.getSpectators(pos, false, false, 7, 7, 5, 5)) do
+		if spec:isMonster() and not (spec.getMaster and spec:getMaster()) then
+			local t = spec:getTarget()
+			if t and t:isPlayer() and members[t:getGuid()] then
+				if t:getGuid() == player:getGuid() then
+					hitMe = true
+				elseif group.members[t:getGuid()].role ~= "tank" then
+					hitOther = true
+				end
+			end
+		end
+	end
+	-- tanque: puxa de volta o monstro que virou para outro membro
+	if p.role == "tank" and hitOther and nowMs() >= (state.nextChallenge or 0) then
+		state.nextChallenge = nowMs() + cfg().challengeMs
+		if Bot.cast(player, cfg().challengeSpell) then
+			state.challenges = (state.challenges or 0) + 1
+		end
+	end
+	-- mago apanhando com a vida caindo: escudo de mana
+	if hitMe and (p.role == "healer" or p.role == "damage") and nowMs() >= (state.nextShield or 0) then
+		local hp = player:getHealth() * 100 / math.max(1, player:getMaxHealth())
+		local voc = player:getVocation()
+		local base = voc and voc.getBaseId and voc:getBaseId() or 0
+		if hp < cfg().shieldAtHp and (base == 1 or base == 2) and not (CONDITION_MANASHIELD and player:getCondition(CONDITION_MANASHIELD)) then
+			state.nextShield = nowMs() + cfg().shieldMs
+			Bot.cast(player, cfg().shieldSpell)
+		end
+	end
+	if hitMe and p.role ~= "tank" then
+		state.targetedTicks = (state.targetedTicks or 0) + 1
+	end
+end
+
+-- Saída e divisão ---------------------------------------------------------------------------
+
+local function settleOne(group, guid)
+	local m = group.members[guid]
+	group.members[guid] = nil
+	P.byMember[guid] = nil
+	return m
+end
+
+-- Divide o resultado (variação do banco) igual entre quem terminou junto e esteve ativo.
+-- Devolve a lista { name, net, share } para o resumo.
+function P.split(group, players, feePct)
+	local list, total = {}, 0
+	for _, pl in ipairs(players) do
+		local m = group.members[pl:getGuid()]
+		if m and os.time() - (m.lastActive or 0) <= cfg().activeSeconds then
+			local net = pl:getBankBalance() - m.startBank
+			list[#list + 1] = { player = pl, name = m.name, net = net }
+			total = total + net
+		end
+	end
+	if #list < 2 and not (feePct and #list == 1) then
+		return list, total, 0, 0
+	end
+	local fee = (feePct and total > 0) and math.floor(total * feePct / 100) or 0
+	local share = math.floor((total - fee) / #list)
+	for _, e in ipairs(list) do
+		e.share = share
+		local target = math.max(0, e.player:getBankBalance() + (share - e.net))
+		e.player:setBankBalance(target)
+	end
+	return list, total, share, fee
+end
+
+local function fmtGold(n)
+	local s = tostring(math.abs(n))
+	local out = s:reverse():gsub("(%d%d%d)", "%1."):reverse():gsub("^%.", "")
+	return (n < 0 and "-" or "") .. out
+end
+
+-- Fim da hunt (o bot do líder parou): para os outros, divide e manda o resumo para todos.
+function P.finish(leaderGuid, reason)
+	local group = P.groups[leaderGuid]
+	if not group then
+		return
+	end
+	P.groups[leaderGuid] = nil
+	local Bot = bot()
+	local players = {}
+	for _, guid in ipairs(group.order) do
+		local pl = Player(guid)
+		if pl and group.members[guid] then
+			players[#players + 1] = pl
+			if guid ~= leaderGuid and Bot.active[pl:getId()] then
+				Bot.active[pl:getId()].party = nil
+				Bot.active[pl:getId()].privateRoom = nil
+				Bot.stop(pl, "a hunt em party terminou")
+				local town = pl:getTown()
+				if town and reason ~= "morte" then
+					pl:teleportTo(town:getTemplePosition())
+				end
+			end
+		end
+	end
+	local feePct = nil
+	local leader = Player(leaderGuid)
+	if group.mercs and Gerivia.Mercs then
+		Gerivia.Mercs.dismiss(leader, false)
+		feePct = Gerivia.Config.mercs.goldCutPct
+	end
+	local list, total, share, fee = P.split(group, players, feePct)
+	local lines = { string.format("Hunt em party em %s terminou (%s).", group.huntName, reason or "fim") }
+	if #list >= 2 or (feePct and #list == 1) then
+		lines[#lines + 1] = string.format("Resultado do grupo: %s gp%s. Cada um ficou com %s gp.", fmtGold(total), fee > 0 and string.format(" (mercenários: %s gp)", fmtGold(fee)) or "", fmtGold(share))
+		for _, e in ipairs(list) do
+			lines[#lines + 1] = string.format("%s: %s gp na hunt, acerto %s%s gp.", e.name, fmtGold(e.net), (share - e.net) >= 0 and "+" or "", fmtGold(share - e.net))
+		end
+	else
+		lines[#lines + 1] = "Sem divisão: menos de dois jogadores ativos no fim."
+	end
+	local text = table.concat(lines, "\n")
+	for _, pl in ipairs(players) do
+		msg(pl, text)
+	end
+	for guid in pairs(group.members) do
+		P.byMember[guid] = nil
+	end
+end
+
+-- Um membro (não líder) saiu antes do fim: fica com o próprio resultado e volta ao templo.
+function P.memberLeft(player, reason)
+	local leaderGuid = P.byMember[player:getGuid()]
+	local group = leaderGuid and P.groups[leaderGuid]
+	if not group then
+		return
+	end
+	settleOne(group, player:getGuid())
+	local leader = Player(leaderGuid)
+	if leader then
+		msg(leader, string.format("%s saiu da hunt em party (%s).", player:getName(), reason or "saiu"))
+	end
+	local count = 0
+	for _ in pairs(group.members) do
+		count = count + 1
+	end
+	if count < 2 and leader and bot().active[leader:getId()] then
+		bot().stop(leader, "a party ficou sem membros")
+	end
+end
+
+-- Chamado pelo Bot.stop. Devolve true se a sala NÃO deve ser liberada (membro que não é o líder).
+function P.onBotStop(player, state, reason)
+	local p = state.party
+	if not p then
+		return false
+	end
+	if player:getGuid() == p.leaderGuid then
+		P.finish(p.leaderGuid, reason)
+		return false
+	end
+	P.memberLeft(player, reason)
+	if reason ~= "morte" then
+		local town = player:getTown()
+		if town then
+			player:teleportTo(town:getTemplePosition())
+		end
+	end
+	return true
+end
+
+-- Saiu da party no jogo = sai da hunt.
+local logout = CreatureEvent("GeriviaPartyHuntLogout")
+function logout.onLogout(player)
+	local leaderGuid = P.byMember[player:getGuid()]
+	if leaderGuid and bot() and bot().active[player:getId()] then
+		bot().stop(player, "logout")
+	end
+	return true
+end
+logout:register()
+
+local login = CreatureEvent("GeriviaPartyHuntLogin")
+function login.onLogin(player)
+	player:registerEvent("GeriviaPartyHuntLogout")
+	return true
+end
+login:register()

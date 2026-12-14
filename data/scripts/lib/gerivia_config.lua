@@ -4,6 +4,41 @@
 Gerivia = Gerivia or {}
 
 Gerivia.Config = {
+	-- Party de mercenários do bot, incluída no VIP (mercenaries.lua, 14/12). Força = { base, por nível }.
+	mercs = {
+		enabled = true,
+		levelBelow = 15, -- com mercenários a hunt dedicada aceita até 15 níveis abaixo do mínimo
+		xpCutPct = 30, -- parte da XP que fica com os mercenários
+		goldCutPct = 20, -- parte do ouro ganho na hunt (some do jogo)
+		tauntMs = 1000,
+		hitMs = 2000,
+		healMs = 2000,
+		healAt = 70, -- cura quem estiver abaixo de 70% da vida
+		tank = { hp = { 800, 30 }, dmgMin = { 10, 0.6 }, dmgMax = { 20, 1.2 } },
+		healer = { hp = { 400, 12 }, healMin = { 40, 2.5 }, healMax = { 60, 4 } },
+		damage = { hp = { 400, 12 }, dmgMin = { 20, 1.2 }, dmgMax = { 40, 2.4 } },
+	},
+	-- Hunt em party com o bot online (party_hunt.lua, 14/12)
+	party = {
+		enabled = true,
+		inviteSeconds = 30,
+		minMembers = 2,
+		maxMembers = 4,
+		-- monstros na sala: base da dificuldade x (1 + extraPerMember x (membros - 1)), até o total de pontos
+		extraPerMember = 0.6,
+		-- knight: exeta res quando um monstro à vista ataca outro membro
+		challengeSpell = "exeta res",
+		challengeMs = 2000,
+		-- druid/sorcerer atacado com a vida caindo: utamo vita
+		shieldSpell = "utamo vita",
+		shieldAtHp = 60,
+		shieldMs = 10000,
+		-- curandeiro
+		healerHealAt = 75,
+		healerSpell = "exura sio",
+		-- divisão: só entra quem atacou ou curou nos últimos N segundos antes do fim
+		activeSeconds = 300,
+	},
 	-- Loot automático: liga para todo jogador novo (exige autoLoot = true no config.lua)
 	autoLootDefaultOn = true,
 

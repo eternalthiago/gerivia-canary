@@ -25,6 +25,11 @@ local function huntById(id)
 	end
 end
 
+-- Com mercenários (mercenaries.lua) a hunt aceita alguns níveis abaixo do mínimo.
+function PH.levelAllowance(player)
+	return Gerivia.Mercs and Gerivia.Mercs.levelAllowance(player) or 0
+end
+
 local function roomKey(huntId, index)
 	return huntId .. "#" .. index
 end
@@ -77,7 +82,7 @@ function PH.choose(player, huntId)
 	local public = huntId == "public"
 	local h = not public and huntById(huntId) or nil
 	if not public and not h then return false, "Hunt desconhecida." end
-	if h and player:getLevel() < h.minLevel then
+	if h and player:getLevel() < h.minLevel - PH.levelAllowance(player) then
 		return false, "Voce precisa de nivel " .. h.minLevel .. " para esta hunt."
 	end
 	local Bot = Gerivia.Bot
@@ -288,7 +293,7 @@ function PH.chooseWith(player, huntId, difficultyId)
 		if not player:isVip() then return false, "Hunt dedicada exige VIP ativo." end
 		local h = huntById(huntId)
 		if not h then return false, "Hunt desconhecida." end
-		if player:getLevel() < h.minLevel then return false, "Voce precisa de nivel " .. h.minLevel .. " para esta hunt." end
+		if player:getLevel() < h.minLevel - PH.levelAllowance(player) then return false, "Voce precisa de nivel " .. h.minLevel .. " para esta hunt." end
 		local ok, err = PH.setDifficulty(player, difficultyId, true)
 		if not ok then return false, err end
 	end
@@ -366,7 +371,7 @@ function PH.enter(player, huntId, trusted)
 	if not h then
 		return nil, "Nenhum respawn privado escolhido."
 	end
-	if player:getLevel() < h.minLevel then
+	if player:getLevel() < h.minLevel - PH.levelAllowance(player) then
 		return nil, "Você precisa de nível " .. h.minLevel .. " para " .. h.name .. "."
 	end
 	local blocked, kind = PH.blockedSeconds(player, h.id)

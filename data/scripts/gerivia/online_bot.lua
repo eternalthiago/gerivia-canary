@@ -45,6 +45,7 @@ end
 -- Configuração do jogador --------------------------------------------------
 
 local defaults = {
+	mercs = 0, -- VIP: leva a party de mercenários na hunt dedicada (mercenaries.lua)
 	walkEnabled = 1,
 	attackEnabled = 1,
 	healEnabled = 1,
@@ -2925,7 +2926,13 @@ function Bot.stop(player, reason)
 	if Bot.recordSession then
 		Bot.recordSession(player, state, reason)
 	end
-	if state.privateRoom and Gerivia.PrivateHunt then
+	-- mercenários somem; na hunt solo cobram a parte do ouro (na party, entra na divisão)
+	if Gerivia.Mercs and not state.party then
+		Gerivia.Mercs.dismiss(player, true)
+	end
+	-- membro da hunt em party (não o líder): só sai, a sala continua com a party
+	local partyMember = state.party and Gerivia.PartyHunt and Gerivia.PartyHunt.onBotStop(player, state, reason)
+	if state.privateRoom and Gerivia.PrivateHunt and not partyMember then
 		if reason == "morte" and Gerivia.PrivateHunt.noteDanger then
 			Gerivia.PrivateHunt.noteDanger(player, state.privateRoom.huntId, "death")
 		end
@@ -3060,7 +3067,7 @@ function Bot.tick(playerId, session)
 		Bot.active[playerId] = nil
 		return
 	end
-	if state.privateRoom and not player:isVip() then
+	if state.privateRoom and not state.party and not player:isVip() then
 		Bot.stop(player, "VIP encerrado")
 		return
 	end
@@ -3072,6 +3079,11 @@ function Bot.tick(playerId, session)
 	local s = Bot.getSettings(player)
 	if state.defense then
 		s = Bot.defenseSettings(player, s)
+	end
+	-- hunt em party (party_hunt.lua): funções de grupo por cima da configuração do jogador
+	local partyHunt = state.party and Gerivia.PartyHunt
+	if partyHunt then
+		s = partyHunt.overlay(player, state, s)
 	end
 	local previousPhase = state.phase
 	state.phase = "waiting"
@@ -3236,6 +3248,12 @@ function Bot.tick(playerId, session)
 	end
 
 	local war = Bot.War and Bot.War.tick(player, state, s)
+	if partyHunt then
+		partyHunt.tick(player, state, s)
+	end
+	if Gerivia.Mercs and Gerivia.Mercs.byOwner[player:getId()] then
+		Gerivia.Mercs.tick(player, state)
+	end
 	if war and war.flee and s.walkEnabled ~= 0 then
 		if state.followId then
 			player:setFollowCreature(nil)
@@ -3432,7 +3450,11 @@ function Bot.start(player, options)
 		Bot.active[player:getId()] = nil
 		return false, "A hunt escolhida exige VIP ativo."
 	end
-	if player:isVip() and Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player) then
+	if options and options.party then
+		-- hunt em party: a sala já foi aberta pelo líder (party_hunt.lua)
+		state.party = options.party
+		state.privateRoom = options.party.room
+	elseif player:isVip() and Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player) then
 		local room, err, why = Gerivia.PrivateHunt.enter(player, nil, state.rotation ~= nil)
 		if room then
 			state.privateRoom = room
@@ -3448,6 +3470,11 @@ function Bot.start(player, options)
 	state.kills, state.lootValue, state.suppliesSpent = 0, 0, 0
 	if state.privateRoom then
 		state.home = player:getPosition() -- explora dentro da sala
+		-- mercenários na hunt solo (na party quem chama é party_hunt.lua, com os papéis de todos)
+		local Mercs = Gerivia.Mercs
+		if not state.party and Mercs and Mercs.wants(player) and Gerivia.PartyHunt then
+			Mercs.summon(player, { [Gerivia.PartyHunt.role(player)] = true })
+		end
 	end
 	Bot.dbStart(player, state)
 	addEvent(Bot.tick, cfg().tickMs, player:getId(), Bot.sessionCounter)
