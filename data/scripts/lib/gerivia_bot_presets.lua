@@ -229,6 +229,8 @@ Gerivia.BotPresets = {
 	-- Hunt com poucos pontos de monstro (spawnPoints <= 3): um a menos.
 	-- Magias de ataque no preset (no máximo maxAttackSpells do bot).
 	maxSingle = 3,
+	-- Segunda magia de área na lista de ataque (13/12): só a partir dessa força (exori, gfb...).
+	secondAreaMinTier = 3,
 	-- Magia que perde mais que isso para o monstro (resistência) só entra se não houver outra.
 	minElementFactor = 0.5,
 }
