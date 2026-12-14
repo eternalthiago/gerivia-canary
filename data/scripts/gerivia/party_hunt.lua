@@ -458,6 +458,8 @@ function P.overlay(player, state, s)
 	-- de perto do seu lugar (P.toSlot puxa de volta quem passou de slotLeash) (14/12, Thiago)
 	if state.partyChasing then
 		o.chaseMode = "chase"
+	elseif not isLeader and p.role ~= "melee" and group and not group.barrier and nowMs() - (state.partyHitAt or 0) < (cfg().hitHoldMs or 2000) then
+		o.chaseMode = "stand" -- com monstro em mim: não recua para longe da party
 	elseif group and not group.barrier then
 		if isLeader and (state.partyPulling or P.someoneFar(group, player)) then
 			o.walkEnabled = 0 -- puxando (anda pelo P.tick) ou esperando quem ficou longe
@@ -593,6 +595,9 @@ function P.tick(player, state, s)
 			Bot.cast(player, cfg().shieldSpell)
 		end
 	end
+	-- monstro em mim: não recua para longe da party (levaria o monstro para onde os outros não
+	-- alcançam); vai para o lado do tanque (14/12, Thiago: "o paladin ficou com bixos longe")
+	state.partyHitAt = hitMe and nowMs() or state.partyHitAt
 	if hitMe and p.role ~= "tank" then
 		state.targetedTicks = (state.targetedTicks or 0) + 1
 		P.dodgeToTank(player, state, group, onMe)
