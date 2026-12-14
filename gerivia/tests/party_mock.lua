@@ -595,6 +595,11 @@ do
 	P.lure(tk, stb, grp, {}, false, nil, 99)
 	check(grp.anchor.x == 806, "tanque preso voltando: o ponto da party vem até ele")
 	grp.anchor = Position(800, 800, 7); tk.pos = Position(800, 800, 7)
+	check(P.overlay(sr, st, {}).followLeader == 0, "formação: não segue o líder, vai para o seu lugar")
+	grp.members[9202].diag = 2
+	local s2 = P.formationSlot(sr, st, grp)
+	check(s2.x == 796 and s2.y == 802, "segundo mago: mesma linha do primeiro, 2 mais à esquerda")
+	grp.members[9202].diag = nil
 	check(P.overlay(sr, st, {}).potionWithSpell == 1, "party: poção de vida junto com a magia de cura")
 	check(P.overlay(sr, st, { manaAt = 30 }).manaAt == 70 and P.overlay(sr, st, { manaAt = 80 }).manaAt == 80, "party: mana acima de 70%")
 	P.groups[9201] = nil

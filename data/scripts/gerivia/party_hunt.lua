@@ -432,7 +432,10 @@ function P.overlay(player, state, s)
 	o.paralyzeRune = ""
 	o.wallRune = ""
 	o.leader = isLeader and "" or p.leaderName
-	o.followLeader = isLeader and 0 or 1
+	-- na formação ninguém segue o líder: cada um vai para o seu lugar (P.regroup/P.toSlot). Seguir
+	-- o líder atropelava a ida ao lugar e o paladino ficava parado (14/12, Thiago)
+	local grp0 = P.groups[p.leaderGuid]
+	o.followLeader = (isLeader or (grp0 and grp0.formation)) and 0 or 1
 	o.partyRegroup = isLeader and 0 or 1 -- líder fora da tela: anda até ele (P.regroup), sem aviso
 	-- 14/12: cada um escolhe o alvo de menor vida (sem deixar fugir) e tira o monstro do mago
 	-- primeiro (P.peelTarget); não segue mais o alvo do líder
@@ -1065,9 +1068,11 @@ function P.formationSlot(player, state, group)
 	local wide = 0
 	if (p.role == "damage" or p.role == "healer") and baseVoc(player) ~= 3 then
 		-- o segundo mago fica 3 quadrados mais para o lado: um não bate no outro (14/12, Thiago)
+		-- o segundo mago fica na mesma linha, 2 quadrados mais à esquerda (14/12, Thiago: "o
+		-- sorcerer muito pra baixo")
 		local k = (me and me.diag or 1) - 1
-		back = back + k
-		wide = back + 2 * k
+		wide = back
+		back = back + 2 * k
 	end
 	return Position(kp.x - f[1] * back - f[2] * wide, kp.y - f[2] * back + f[1] * wide, kp.z)
 end
@@ -1153,7 +1158,7 @@ function P.dodgeToTank(player, state, group, onMe)
 	local best, bestScore
 	for _, d in ipairs(STEPS) do
 		local np = Position(kp.x + d[1], kp.y + d[2], kp.z)
-		local t = Tile(np)
+		local t = (not group.formation or d[1] <= 0) and Tile(np) -- formação: só do lado esquerdo do tanque
 		if t and not t:getFieldItem() and (np.x ~= pos.x or np.y ~= pos.y) and t:queryAdd(player) == RETURNVALUE_NOERROR then
 			local score = 0
 			for _, m in ipairs(onMe) do
@@ -1236,7 +1241,12 @@ function P.regroup(player, state)
 	end
 	local group = P.groups[p.leaderGuid]
 	if group and group.formation then
-		return P.toSlot(player, state, group)
+		if player.getFollowCreature and player:getFollowCreature() then
+			player:setFollowCreature(nil)
+			state.followId = nil
+		end
+		P.toSlot(player, state, group)
+		return true -- sem alvo: fica no lugar dele (não sai andando pela rota)
 	end
 	local leader = Player(p.leaderGuid)
 	if not leader then
