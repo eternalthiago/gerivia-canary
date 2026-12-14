@@ -409,6 +409,17 @@ function P.friendRune(player)
 	return ""
 end
 
+-- Primeira runa de área (partyAreaRunes) que o personagem carrega e pode usar.
+function P.areaRune(player)
+	for _, name in ipairs(cfg().partyAreaRunes or {}) do
+		local it = ItemType and ItemType(name)
+		if it and it:getId() > 0 and player:getItemCount(it:getId()) > 0 then
+			return name
+		end
+	end
+	return nil
+end
+
 function P.overlay(player, state, s)
 	local p = state.party
 	local isLeader = player:getGuid() == p.leaderGuid
@@ -453,6 +464,15 @@ function P.overlay(player, state, s)
 		elseif not isLeader and P.farFromLeader(player, p) then
 			o.chaseMode = "stand"
 		end
+	end
+	-- magos: runa de área nos monstros que o tanque segura e perto o bastante para a magia de
+	-- ataque alcançar (14/12, Thiago)
+	if (p.role == "damage" or p.role == "healer") and baseVoc(player) ~= 3 and not (group and group.barrier) then
+		local rune = P.areaRune(player)
+		if rune then
+			o.attackRune = rune
+		end
+		o.keepDistance = cfg().mageKeepDistance or 3
 	end
 	-- mana: na party todos bebem poção para ficar acima de partyManaAt (14/12, Thiago)
 	if (cfg().partyManaAt or 0) > 0 then

@@ -569,6 +569,12 @@ do
 	spectators = { strong }
 	check(P.focusTarget(sr, st) == nil, "nenhum com pouca vida: cada um no seu alvo")
 	spectators = {}
+	local savedIT = ItemType
+	ItemType = function(n) return { getId = function() return n == "great fireball rune" and 3191 or 0 end } end
+	sr.getItemCount = function(_, id) return id == 3191 and 50 or 0 end
+	local om = P.overlay(sr, st, { attackRune = "sudden death rune" })
+	check(om.attackRune == "great fireball rune" and om.keepDistance == 3, "mago na party: runa de área e perto o bastante para a magia")
+	ItemType = savedIT
 	check(P.overlay(sr, st, { manaAt = 30 }).manaAt == 70 and P.overlay(sr, st, { manaAt = 80 }).manaAt == 80, "party: mana acima de 70%")
 	P.groups[9201] = nil
 end
