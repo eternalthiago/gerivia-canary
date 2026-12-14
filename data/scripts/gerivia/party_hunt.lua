@@ -527,9 +527,19 @@ function P.overlay(player, state, s)
 			if not m then
 				return emergency
 			end
-			local voc = f:getVocation()
-			local base = voc and voc.getBaseId and voc:getBaseId() or 0
-			if m.role == "tank" or base == 3 then
+			-- cura forte só nos dois que seguram os monstros: o tanque e quem luta colado; sem
+			-- ninguém colado, o paladino (14/12, Thiago: "o druid só precisa se preocupar mais com
+			-- o healing dos dois que estiverem tankando")
+			if m.role == "tank" or m.role == "melee" then
+				return focus
+			end
+			local hasMelee = false
+			for _, om in pairs(group.members) do
+				if om.role == "melee" then
+					hasMelee = true
+				end
+			end
+			if not hasMelee and baseVoc(f) == 3 then
 				return focus
 			end
 			return emergency

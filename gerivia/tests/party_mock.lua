@@ -254,6 +254,14 @@ check(o.warEnabled == 1 and o.enemyMode == "off" and o.followLeader == 1 and o.c
 check(o.leader == "Kina" and o.healFriendAt == 75 and o.healFriendSpell == "exura sio", "druid cura a party com exura sio")
 check(o.healSpellAt == s.healSpellAt and o.manaAt == 70, "cura própria igual à da hunt individual; mana acima de 70% na party")
 check(o.healFriendAtFor(knight) == 75 and o.healFriendAtFor(druid) == 35, "druid foca o tanque; os outros só em emergência")
+do
+	local g = P.groups[stDruid.party.leaderGuid]
+	local m = g.members[druid:getGuid()]
+	local old = m.role
+	m.role = "melee"
+	check(o.healFriendAtFor(druid) == 75, "quem luta colado também recebe a cura forte")
+	m.role = old
+end
 check(o.attackEnabled == 1 and s.warEnabled == 0, "não muda a configuração salva do jogador")
 local oL = P.overlay(knight, Bot.active[knight:getId()], s)
 check(oL.followLeader == 0 and oL.combo == 0 and oL.leader == "", "líder anda a rota")
