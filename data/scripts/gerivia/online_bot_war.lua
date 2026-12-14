@@ -172,11 +172,15 @@ function War.healFriends(player, state, s, friends)
 	if at <= 0 or nowMs() < (state.nextFriendHeal or 0) then
 		return false
 	end
-	local worst, worstHp
+	-- limite por amigo (hunt em party: o druida foca tanque e paladino, os outros só em emergência)
+	local atFor = type(s.healFriendAtFor) == "function" and s.healFriendAtFor or nil
+	local worst, worstHp, worstGap
 	for _, f in ipairs(friends) do
 		local hp = hpPercent(f)
-		if hp < at and f:getHealth() > 0 and (not worstHp or hp < worstHp) then
-			worst, worstHp = f, hp
+		local limit = atFor and atFor(f) or at
+		local gap = hp - limit
+		if hp < limit and f:getHealth() > 0 and (not worstGap or gap < worstGap) then
+			worst, worstHp, worstGap = f, hp, gap
 		end
 	end
 	if not worst then

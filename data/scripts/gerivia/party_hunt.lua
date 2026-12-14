@@ -383,6 +383,17 @@ end
 -- Durante a hunt --------------------------------------------------------------------------
 
 -- Configuração do bot por cima da do jogador: funções de grupo ligadas, sem PvP.
+-- Runa de cura que o membro carrega para apoiar a party em emergência (ou nada).
+function P.friendRune(player)
+	for _, name in ipairs(cfg().friendRunes or { "ultimate healing rune", "intense healing rune" }) do
+		local it = ItemType and ItemType(name)
+		if it and it:getId() > 0 and player:getItemCount(it:getId()) > 0 then
+			return name
+		end
+	end
+	return ""
+end
+
 function P.overlay(player, state, s)
 	local p = state.party
 	local isLeader = player:getGuid() == p.leaderGuid
@@ -424,13 +435,32 @@ function P.overlay(player, state, s)
 			o.chaseMode = "stand"
 		end
 	end
+	-- cura: cada um com as próprias curas (iguais às da hunt individual); além disso apoia a party.
+	-- Druida: foca tanque e paladino (healerHealAt); os outros só em emergência. Os demais
+	-- membros ajudam só em emergência, com runa de cura (14/12, Thiago).
+	local emergency = cfg().friendEmergencyAt or 35
 	if p.role == "healer" then
-		-- o curandeiro também é alvo: cura a si mesmo e toma poção de mana mais cedo
-		o.healSpellAt = math.max(tonumber(s.healSpellAt) or 0, cfg().healerSelfAt or 70)
-		o.manaAt = math.max(tonumber(s.manaAt) or 0, cfg().healerManaAt or 60)
 		o.healFriendAt = math.max(tonumber(s.healFriendAt) or 0, cfg().healerHealAt)
 		if (s.healFriendSpell or "") == "" and (s.healFriendRune or "") == "" then
 			o.healFriendSpell = cfg().healerSpell
+		end
+		local focus = cfg().healerHealAt
+		o.healFriendAtFor = function(f)
+			local m = group and group.members[f:getGuid()]
+			if not m then
+				return emergency
+			end
+			local voc = f:getVocation()
+			local base = voc and voc.getBaseId and voc:getBaseId() or 0
+			if m.role == "tank" or base == 3 then
+				return focus
+			end
+			return emergency
+		end
+	else
+		o.healFriendAt = math.max(tonumber(s.healFriendAt) or 0, emergency)
+		if (s.healFriendSpell or "") == "" and (s.healFriendRune or "") == "" then
+			o.healFriendRune = P.friendRune(player)
 		end
 	end
 	return o
