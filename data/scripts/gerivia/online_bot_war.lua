@@ -182,6 +182,10 @@ function War.healFriends(player, state, s, friends)
 	if not worst then
 		return false
 	end
+	-- 14/12: quem cura a party se cura primeiro (antes gastava a mana nos outros e morria)
+	if hpPercent(player) < worstHp then
+		return false
+	end
 	state.nextFriendHeal = nowMs() + (warCfg().friendHealMs or 1000)
 	if useRune(player, s.healFriendRune, worst) then
 		state.friendHeals = (state.friendHeals or 0) + 1

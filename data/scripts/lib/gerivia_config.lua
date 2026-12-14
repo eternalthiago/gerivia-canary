@@ -40,6 +40,8 @@ Gerivia.Config = {
 		dodgeMaxAttackers = 2, -- ... e com no máximo esses monstros nele (senão é risco de combo)
 		dodgeMaxDistance = 4, -- ... e com o tanque até essa distância
 		dodgeMs = 3000,
+		healerSelfAt = 70, -- curandeiro da party se cura com a magia abaixo disso
+		healerManaAt = 60, -- ... e toma poção de mana abaixo disso
 		pullMaxDistance = 3,
 		-- formação na sala de party (sem barreira): monstros nascem só do lado da frente
 		frontMinDx = 2, -- pontos de nascimento a partir de 2 quadrados à direita da entrada

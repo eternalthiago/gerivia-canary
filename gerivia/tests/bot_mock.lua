@@ -1923,6 +1923,11 @@ for _, w in ipairs(warrior.cast) do
 	healed = healed or w == 'exura sio "P101"'
 end
 check(healed, "cura o amigo com exura sio")
+do
+	local me = { getHealth = function() return 30 end, getMaxHealth = function() return 100 end, castSpellByWords = function() return true end }
+	local fr = { getHealth = function() return 40 end, getMaxHealth = function() return 100 end, getName = function() return "F" end }
+	check(BW.War.healFriends(me, {}, { healFriendAt = 75, healFriendSpell = "exura sio" }, { fr }) == false, "curandeiro com menos vida que o amigo se cura primeiro")
+end
 check(warrior.target == enemy and BW.active[100].mode == "war", "ataca o inimigo da lista")
 check(warrior.usedRunes[1] and warrior.usedRunes[1].id == 3165 and warrior.usedRunes[1].target == enemy, "usa paralyze no inimigo")
 local alerted = false

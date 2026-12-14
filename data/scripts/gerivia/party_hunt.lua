@@ -425,6 +425,9 @@ function P.overlay(player, state, s)
 		end
 	end
 	if p.role == "healer" then
+		-- o curandeiro também é alvo: cura a si mesmo e toma poção de mana mais cedo
+		o.healSpellAt = math.max(tonumber(s.healSpellAt) or 0, cfg().healerSelfAt or 70)
+		o.manaAt = math.max(tonumber(s.manaAt) or 0, cfg().healerManaAt or 60)
 		o.healFriendAt = math.max(tonumber(s.healFriendAt) or 0, cfg().healerHealAt)
 		if (s.healFriendSpell or "") == "" and (s.healFriendRune or "") == "" then
 			o.healFriendSpell = cfg().healerSpell
