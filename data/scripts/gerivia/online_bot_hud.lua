@@ -87,7 +87,7 @@ function Hud.sendPreset(player, huntId)
 	end
 	preset.t = "preset"
 	preset.hunts = hunts
-	preset.checks = Bot.presetChecks and Bot.presetChecks(player) or {}
+	preset.checks = Bot.presetChecks and Bot.presetChecks(player, preset.hunt) or {}
 	if Bot.presetRefillCards and preset.cards then
 		for _, c in ipairs(Bot.presetRefillCards(player, preset)) do
 			preset.cards[#preset.cards + 1] = c
@@ -1230,7 +1230,17 @@ function Hud.handle(player, buffer)
 	elseif a == "preset_fix" then
 		-- conferências do assistente (presetChecks): repor poções/runas usadas, % da poção de mana
 		local hunt = type(msg.hunt) == "string" and #msg.hunt <= 40 and msg.hunt or nil
-		if not Bot.presetFix or (msg.fix ~= "refill" and msg.fix ~= "mana") then
+		if msg.fix == "gear" and Bot.presetGearFix then
+			-- 14/12: equipamento melhor (loja ou drop na mochila); VIP compra, sem VIP só equipa o da mochila
+			local text
+			ok, text = Bot.presetGearFix(player, hunt)
+			if ok then
+				Hud.sendPreset(player, hunt)
+				Hud.send(player, { t = "alert", text = text })
+			else
+				err = text
+			end
+		elseif not Bot.presetFix or (msg.fix ~= "refill" and msg.fix ~= "mana") then
 			ok, err = false, "Correção indisponível."
 		else
 			ok, err = Bot.presetFix(player, msg.fix)

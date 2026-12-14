@@ -65,6 +65,7 @@ luajit gerivia/tests/achievements_db.lua data/scripts       # conquistas (regras
 luajit gerivia/tests/boosts_db.lua data/scripts             # boosts (regras, idle turbinada); com GERIVIA_TEST_DB roda os SQLs
 luajit gerivia/tests/missions_db.lua data/scripts           # missões diárias e semanais; idem com GERIVIA_TEST_DB
 python3 gerivia/tools/gerar_precos_venda.py --check         # tabela de venda do bot igual aos NPCs (rode sem --check para gerar)
+python3 gerivia/tools/gerar_gear_loja.py --check            # equipamento do assistente (lib/gerivia_gear_items.lua) igual ao items.xml e às lojas
 luajit gerivia/tests/panel_mock.lua data/scripts            # painel do cliente (opcode 203): telas, validação e comandos antigos
 luajit gerivia/tests/rotation_test.lua data/scripts         # revezamento: stamina offline, fila, paradas, validação e estimativa
 luajit gerivia/tests/admin_remote_mock.lua                  # pedidos da equipe pelo MCP e desempenho
