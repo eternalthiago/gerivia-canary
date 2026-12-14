@@ -87,6 +87,7 @@ Gerivia.Config = {
 		shieldHunts = { party_inferno = true },
 		-- curandeiro
 		healerHealAt = 75,
+		healerOthersAt = 60, -- druida: os que não ficam na frente (magos) recebem cura abaixo disso
 		healerSpell = "exura sio",
 		-- divisão: só entra quem atacou ou curou nos últimos N segundos antes do fim
 		activeSeconds = 300,

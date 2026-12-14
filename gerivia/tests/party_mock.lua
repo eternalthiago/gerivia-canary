@@ -253,7 +253,7 @@ local o = P.overlay(druid, stDruid, s)
 check(o.warEnabled == 1 and o.enemyMode == "off" and o.followLeader == 1 and o.combo == 0 and o.targetMode == "lowest", "membro segue o líder, sem PvP, alvo de menor vida")
 check(o.leader == "Kina" and o.healFriendAt == 75 and o.healFriendSpell == "exura sio", "druid cura a party com exura sio")
 check(o.healSpellAt == s.healSpellAt and o.manaAt == 70, "cura própria igual à da hunt individual; mana acima de 70% na party")
-check(o.healFriendAtFor(knight) == 75 and o.healFriendAtFor(druid) == 35, "druid foca o tanque; os outros só em emergência")
+check(o.healFriendAtFor(knight) == 75 and o.healFriendAtFor(druid) == 60, "druid foca o tanque; os outros abaixo de 60%")
 do
 	local g = P.groups[stDruid.party.leaderGuid]
 	local m = g.members[druid:getGuid()]
