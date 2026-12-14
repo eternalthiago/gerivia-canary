@@ -584,6 +584,13 @@ do
 	st.partyHitAt = 1e15 -- monstro em mim agora
 	check(P.overlay(sr, st, { chaseMode = "distance" }).chaseMode == "stand", "com monstro em mim: não recua para longe da party")
 	st.partyHitAt = nil
+	-- tanque longe do ponto por muito tempo: o ponto vai até ele
+	tk.pos = Position(808, 800, 7)
+	local stk = { party = { role = "tank", leaderGuid = 9201 }, lure = "hold", awaySince = -1e12 }
+	spectators = {}
+	P.lure(tk, stk, grp, {}, false, nil, 99)
+	check(grp.anchor.x == 808 and stk.regroups == 1, "tanque não voltou: a party acompanha (ponto vai até ele)")
+	grp.anchor = Position(800, 800, 7); tk.pos = Position(800, 800, 7)
 	check(P.overlay(sr, st, {}).potionWithSpell == 1, "party: poção de vida junto com a magia de cura")
 	check(P.overlay(sr, st, { manaAt = 30 }).manaAt == 70 and P.overlay(sr, st, { manaAt = 80 }).manaAt == 80, "party: mana acima de 70%")
 	P.groups[9201] = nil

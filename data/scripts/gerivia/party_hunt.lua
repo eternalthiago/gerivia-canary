@@ -906,6 +906,19 @@ function P.lure(player, state, group, onMe, hitOther, loose, looseDist)
 	end
 	-- hold: segura no ponto. Longe do ponto (perseguiu o alvo): volta, para os magos alcançarem
 	-- (14/12, Thiago: "o knight foi pra muito longe e não voltou")
+	-- não conseguiu voltar (preso, cercado): o ponto da party vai até ele e os outros acompanham
+	-- (14/12, Thiago: "se o knight for e não voltar os magos precisam acompanhar")
+	if pos:getDistance(a) > (cfg().tankLeash or 2) + 1 then
+		state.awaySince = state.awaySince or nowMs()
+		if nowMs() - state.awaySince >= (cfg().regroupAtTankMs or 4000) then
+			group.anchor = Position(pos.x, pos.y, pos.z)
+			a = group.anchor
+			state.awaySince = nil
+			state.regroups = (state.regroups or 0) + 1
+		end
+	else
+		state.awaySince = nil
+	end
 	if pos:getDistance(a) > (cfg().tankLeash or 2) + 1 and not (hitOther and loose and looseDist <= 1) then
 		state.partyPulling = true
 		Bot.walkTowards(player, state, a)

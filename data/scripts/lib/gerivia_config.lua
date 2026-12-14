@@ -60,6 +60,7 @@ Gerivia.Config = {
 		mageKeepDistance = 3, -- magos a 3 dos monstros (alcance do exori vis/tera)
 		partyManaAt = 70, -- todos bebem poção de mana abaixo de 70%
 		hitHoldMs = 2000, -- com monstro em mim: 2 s sem recuar para longe da party
+		regroupAtTankMs = 4000, -- tanque longe do ponto por 4 s: o ponto vai até ele e a party acompanha
 		tankLeash = 2, -- o tanque segura até 2 do ponto da party; mais longe, para de perseguir e volta
 		slotLeash = 2, -- cada um anda livre até 2 quadrados do seu lugar na formação
 		lureMin = 2, -- com menos que isso de monstros no tanque, ele vai buscar mais
