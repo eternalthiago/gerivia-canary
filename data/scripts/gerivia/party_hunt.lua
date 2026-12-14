@@ -457,7 +457,11 @@ function P.overlay(player, state, s)
 	-- monstro fugindo (com pouca vida): todos vão atrás para não deixar correr (14/12, Thiago)
 	-- quem vai atrás: o paladino (o tanque segura e os magos ficam); sem paladino, o tanque
 	local wasChasing = state.partyChasing
-	state.partyChasing = group and not group.barrier and P.isChaser(player, group) and P.fleeingTarget(player, group) and true or nil
+	local fleeing = group and not group.barrier and P.isChaser(player, group) and P.fleeingTarget(player, group)
+	state.partyChasing = fleeing and true or nil
+	if fleeing and player:getTarget() ~= fleeing then
+		player:setTarget(fleeing)
+	end
 	if wasChasing and not state.partyChasing then
 		state.backToSlot = true -- matou (ou desistiu): volta para o lugar dele na formação
 	end
@@ -862,10 +866,9 @@ function P.isChaser(player, group)
 end
 
 -- Alvo fugindo (vida abaixo do runHealth do monstro) perto do ponto da party.
-function P.fleeingTarget(player, group)
-	local t = player:getTarget()
-	if not t or not t.isMonster or not t:isMonster() or t:getHealth() <= 0 then
-		return nil
+local function isFleeing(t, base)
+	if not t or not t.isMonster or not t:isMonster() or t:getHealth() <= 0 or (t.getMaster and t:getMaster()) then
+		return false
 	end
 	local ok, run = pcall(function()
 		local mt = t.getType and t:getType()
@@ -873,14 +876,28 @@ function P.fleeingTarget(player, group)
 	end)
 	run = ok and tonumber(run) or 0
 	if run <= 0 or t:getHealth() > run then
-		return nil
+		return false
 	end
-	local base = group.anchor or player:getPosition()
 	local tp = t:getPosition()
-	if tp.z ~= base.z or base:getDistance(tp) > (cfg().fleeChaseMax or 8) then
-		return nil -- fugiu longe demais: deixa e volta para a party
+	return tp.z == base.z and base:getDistance(tp) <= (cfg().fleeChaseMax or 8) -- longe demais: deixa
+end
+
+-- Monstro com pouca vida fugindo: o alvo atual, ou qualquer um na tela (o de menos vida). Quem
+-- persegue (paladino) troca o alvo para ele (14/12, Thiago: "o paladin precisa correr atrás dos
+-- monstros com vida baixa").
+function P.fleeingTarget(player, group)
+	local base = group.anchor or player:getPosition()
+	local t = player:getTarget()
+	if isFleeing(t, base) then
+		return t
 	end
-	return t
+	local best, bestHp
+	for _, spec in ipairs(Game.getSpectators(player:getPosition(), false, false, 7, 7, 5, 5)) do
+		if isFleeing(spec, base) and (not bestHp or spec:getHealth() < bestHp) then
+			best, bestHp = spec, spec:getHealth()
+		end
+	end
+	return best
 end
 
 -- Caça de party "manual" (sala com formação): o tanque busca monstros (vai até eles, eles viram
@@ -1082,15 +1099,18 @@ function P.formationSlot(player, state, group)
 	local f = { 1, 0 }
 	-- magos na diagonal do tanque, fora da linha da onda/sopro de dragon e dragon lord; os dois na
 	-- mesma diagonal, atrás e para o lado (14/12, Thiago)
+	-- 14/12, Thiago: paladino na diagonal perto do tanque (2 atrás, 2 abaixo); magos na mesma linha,
+	-- mais à esquerda (druida 4 atrás, o segundo mago mais 2), um sem bater no outro
 	local me = group.members[player:getGuid()]
-	local wide = 0
-	if (p.role == "damage" or p.role == "healer") and baseVoc(player) ~= 3 then
-		-- o segundo mago fica 3 quadrados mais para o lado: um não bate no outro (14/12, Thiago)
-		-- o segundo mago fica na mesma linha, 2 quadrados mais à esquerda (14/12, Thiago: "o
-		-- sorcerer muito pra baixo")
+	local c = cfg()
+	local wide = c.formationRow or 2
+	if baseVoc(player) == 3 then
+		back = c.paladinBack or 2
+	elseif p.role == "damage" or p.role == "healer" then
 		local k = (me and me.diag or 1) - 1
-		wide = back
-		back = back + 2 * k
+		back = (c.mageSlotBack or 4) + (c.mageGap or 2) * k
+	else
+		wide = 0
 	end
 	return Position(kp.x - f[1] * back - f[2] * wide, kp.y - f[2] * back + f[1] * wide, kp.z)
 end

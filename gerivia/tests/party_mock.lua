@@ -58,6 +58,7 @@ local function newPlayer(guid, name, voc, opts)
 	function p:getMaxHealth() return self.maxHp end
 	function p:getCondition() return nil end
 	function p:getTarget() return self.target end
+	function p:setTarget(t) self.target = t; return true end
 	function p:getItemCount() return 0 end
 	byGuid[guid], byId[p.id] = p, p
 	return p
@@ -533,8 +534,8 @@ do
 	local grp = { leaderGuid = 9101, formation = true, members = { [9101] = { role = "tank" }, [9102] = { role = "damage" }, [9103] = { role = "damage" } } }
 	local sp = P.formationSlot(pa, { party = { role = "damage", leaderGuid = 9101 } }, grp)
 	local ss = P.formationSlot(sr, { party = { role = "damage", leaderGuid = 9101 } }, grp)
-	check(sp.x == 698 and sp.y == 700, "paladino 2 atrás do tanque")
-	check(ss.x == 698 and ss.y == 702, "mago na diagonal do tanque (2 atrás, 2 para baixo)")
+	check(sp.x == 698 and sp.y == 702, "paladino na diagonal perto do tanque (2 atrás, 2 abaixo)")
+	check(ss.x == 696 and ss.y == 702, "mago na mesma linha, mais à esquerda (4 atrás, 2 abaixo)")
 	grp.anchor = Position(700, 700, 7)
 	grp.route = { Position(710, 700, 7), Position(710, 690, 7) }
 	P.advance(grp)
@@ -544,7 +545,7 @@ do
 	P.advance(grp)
 	check(grp.face[1] == 0 and grp.face[2] == -1, "vira para o próximo ponto")
 	local up = P.formationSlot(sr, { party = { role = "damage", leaderGuid = 9101 } }, grp)
-	check(up.x == grp.anchor.x - 2 and up.y == grp.anchor.y + 2, "formação fixa: mago sempre à esquerda do tanque, na diagonal")
+	check(up.x == grp.anchor.x - 4 and up.y == grp.anchor.y + 2, "formação fixa: mago sempre à esquerda do tanque")
 	check(P.formationOffset(tk, "tank", 1) == 3 and P.formationOffset(sr, "damage", 3) == 1, "na entrada: tanque à frente, mago atrás")
 end
 
@@ -566,6 +567,13 @@ do
 	grp.members[9203] = { role = "damage" }
 	local stp = { party = { role = "damage", leaderGuid = 9201 } }
 	check(P.overlay(pa, stp, { chaseMode = "distance" }).chaseMode == "chase" and stp.partyChasing, "dragão fugindo: o paladino vai atrás")
+	-- fugindo sem ser o alvo dele: o paladino troca o alvo e vai atrás
+	pa.target = nil
+	local oldSpec = spectators
+	spectators = { drag }
+	P.overlay(pa, stp, { chaseMode = "distance" })
+	check(stp.partyChasing and pa:getTarget() == drag, "monstro com vida baixa fugindo: o paladino troca o alvo e persegue")
+	spectators = oldSpec
 	hp = 900
 	check(P.overlay(sr, st, { chaseMode = "distance" }).chaseMode == "distance" and not st.partyChasing, "formação: o mago anda mantendo distância (não fica travado)")
 	-- monstro com pouca vida: todos focam nele
@@ -617,7 +625,7 @@ do
 	check(P.overlay(sr, st, {}).followLeader == 0, "formação: não segue o líder, vai para o seu lugar")
 	grp.members[9202].diag = 2
 	local s2 = P.formationSlot(sr, st, grp)
-	check(s2.x == 796 and s2.y == 802, "segundo mago: mesma linha do primeiro, 2 mais à esquerda")
+	check(s2.x == 794 and s2.y == 802, "segundo mago: mesma linha do primeiro, 2 mais à esquerda")
 	grp.members[9202].diag = nil
 	check(P.overlay(sr, st, {}).potionWithSpell == 1, "party: poção de vida junto com a magia de cura")
 	check(P.overlay(sr, st, { manaAt = 30 }).manaAt == 70 and P.overlay(sr, st, { manaAt = 80 }).manaAt == 80, "party: mana acima de 70%")

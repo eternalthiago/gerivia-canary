@@ -38,7 +38,7 @@ Gerivia.Config = {
 		challengeMs = 2000,
 		dodgeMinHp = 50, -- mago passa por dentro do tanque só com vida acima disso
 		dodgeMaxAttackers = 2, -- ... e com no máximo esses monstros nele (senão é risco de combo)
-		dodgeMaxDistance = 4, -- mago: até 4 do tanque vai para o lado dele com o monstro
+		dodgeMaxDistance = 7, -- mago: até 7 do tanque vai para o lado esquerdo dele com o monstro
 		dodgeMaxDistancePaladin = 7, -- paladino: até 7
 		dodgeMs = 3000,
 		friendEmergencyAt = 35, -- emergência: qualquer membro cura o outro abaixo disso (runa de cura)
@@ -47,6 +47,9 @@ Gerivia.Config = {
 		-- formação na sala de party (sem barreira): caça de party "manual" (14/12, Thiago)
 		frontMinDx = 4, -- monstros nascem a partir de 4 quadrados à direita da entrada (longe dos magos)
 		tankFront = 3, -- ponto onde o tanque segura: 3 quadrados à frente da entrada
+		formationRow = 2, -- paladino e magos 2 linhas abaixo do tanque (fora da onda/sopro)
+		mageSlotBack = 4, -- primeiro mago 4 à esquerda do tanque
+		mageGap = 2, -- segundo mago mais 2 à esquerda
 		paladinBack = 2, -- paladino 2 atrás do ponto do tanque (pega o monstro que passar)
 		mageBack = 2, -- druida e feiticeiro 2 atrás e 2 ao lado do tanque (diagonal), um de cada lado
 		lureCount = 3, -- o tanque busca monstros e volta quando tem esses atrás dele
@@ -67,7 +70,7 @@ Gerivia.Config = {
 		tankLeash = 2, -- o tanque segura até 2 do ponto da party; mais longe, para de perseguir e volta
 		slotLeash = 1, -- sempre que puder volta para o lugar na formação (folga de 1)
 		lureMin = 2, -- com menos que isso de monstros no tanque, ele vai buscar mais
-		fleeChaseMax = 4, -- vai atrás do monstro que foge até 4 quadrados do ponto da party (mais longe, os magos não alcançam)
+		fleeChaseMax = 8, -- paladino persegue monstro fugindo até 8 do ponto da party
 		advanceStep = 6, -- a party anda até 6 quadrados por vez pela rota
 		-- druid/sorcerer atacado com a vida caindo: utamo vita
 		shieldSpell = "utamo vita",
