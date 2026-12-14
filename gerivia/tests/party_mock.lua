@@ -315,6 +315,15 @@ check(sorc.pos.x == 1, "quem sai volta ao templo")
 Bot.stop(druid, "desligado pelo jogador")
 check(not Bot.active[knight:getId()], "líder sozinho: a party acaba")
 
+-- alguém morre: todos saem (os vivos voltam ao templo)
+P.call(knight, "dragoes")
+P.answer(druid, 1, true)
+P.answer(sorc, 1, true)
+sorc.pos = { x = 600, y = 600, z = 7 }
+Bot.stop(druid, "morte")
+check(not P.groups[1] and not Bot.active[knight:getId()] and not Bot.active[sorc:getId()], "um morreu: a party inteira sai")
+check(sorc.pos.x == 1, "quem está vivo volta ao templo")
+
 -- quem ficou parado não entra na divisão
 P.call(knight, "dragoes")
 P.answer(druid, 1, true)

@@ -695,7 +695,7 @@ function P.finish(leaderGuid, reason)
 				Bot.active[pl:getId()].privateRoom = nil
 				Bot.stop(pl, "a hunt em party terminou")
 				local town = pl:getTown()
-				if town and reason ~= "morte" then
+				if town and pl:getHealth() > 0 then -- vivo sai da sala, mesmo quando o líder morreu
 					pl:teleportTo(town:getTemplePosition())
 				end
 			end
@@ -742,8 +742,13 @@ function P.memberLeft(player, reason)
 	for _ in pairs(group.members) do
 		count = count + 1
 	end
-	if count < 2 and leader and bot().active[leader:getId()] then
-		bot().stop(leader, "a party ficou sem membros")
+	if leader and bot().active[leader:getId()] then
+		if reason == "morte" then
+			-- alguém morreu: a party inteira sai (14/12, Thiago)
+			bot().stop(leader, string.format("%s morreu", player:getName()))
+		elseif count < 2 then
+			bot().stop(leader, "a party ficou sem membros")
+		end
 	end
 end
 
