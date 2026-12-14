@@ -410,6 +410,51 @@ check("idle: detalhe do loot só da hunt pedida", idle.d.detail and idle.d.detai
 idle = lastOf(say(p, { a = "open", s = "idle", id = { "x" } }), "screen")
 check("idle: id inválido não traz detalhe", idle.d.detail == nil and #idle.d.areas == 2)
 
+-- 13/12: VIP escolhe no loot da hunt idle o que vende e o que vai para o DP (mesma escolha do bot)
+do
+	local oldBot, oldBC, oldIdle = Gerivia.Bot, Gerivia.BotConfig, { sellChoice = Gerivia.Idle.sellChoice, canSell = Gerivia.Idle.canSell }
+	local st = { sellMode = "list", sellList = "" }
+	local function split(x) local t = {} for n in tostring(x):gmatch("[^;]+") do t[#t + 1] = n end return t end
+	Gerivia.BotConfig = { vip = { autoSell = true, maxSellList = 200 } }
+	Gerivia.Bot = {
+		getSettings = function() return st end,
+		set = function(_, k, v) st[k] = v end,
+		split = split,
+		sellMode = function(x) return x.sellMode == "all" and "all" or "list" end,
+		sellPriceByName = function(n) return n == "wolf paw" and 70 or nil end,
+		sellKeeps = function() return {} end,
+	}
+	local vipNow = true
+	Gerivia.Idle.canSell = function() return vipNow end
+	Gerivia.Idle.sellChoice = function(_, area)
+		local out, want = {}, {}
+		for _, n in ipairs(split(st.sellList)) do want[n] = true end
+		for _, l in ipairs(area.loot) do if want[l.name] then out[l.name] = 70 end end
+		return out
+	end
+	local function loot(name, sell)
+		local sent = say(p, { a = "do", s = "idle", op = "loot", area = "bosque", id = "bosque", name = name, sell = sell })
+		return lastOf(sent, "result"), lastOf(sent, "screen")
+	end
+	local r, scr = loot("wolf paw", true)
+	check("idle loot: VIP marca para vender (vai para a lista do bot)", r.ok and st.sellList == "wolf paw")
+	check("idle loot: a tela volta com o item marcado", scr and scr.d.detail and scr.d.detail.loot[1].sell == true and scr.d.detail.loot[1].price == 70 and scr.d.detail.canSell)
+	r = loot("wolf paw", false)
+	check("idle loot: VIP manda para o DP (sai da lista)", r.ok and st.sellList == "")
+	st.sellMode, st.sellExcept = "all", ""
+	r = loot("wolf paw", false)
+	check("idle loot: modo vender tudo, DP vira exceção", r.ok and st.sellExcept == "wolf paw")
+	r = loot("wolf paw", true)
+	check("idle loot: modo vender tudo, vender tira da exceção", r.ok and st.sellExcept == "")
+	r = loot("dragon scale", true)
+	check("idle loot: item fora da hunt recusado", r.ok == false)
+	vipNow = false
+	r = loot("wolf paw", true)
+	check("idle loot: grátis não escolhe venda", r.ok == false)
+	Gerivia.Bot, Gerivia.BotConfig = oldBot, oldBC
+	Gerivia.Idle.sellChoice, Gerivia.Idle.canSell = oldIdle.sellChoice, oldIdle.canSell
+end
+
 -- mercado
 local function market(t)
 	marketCalls = {}

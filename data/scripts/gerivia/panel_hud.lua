@@ -229,7 +229,12 @@ local function idleDifficulty(player, area, efficiency, risky)
 end
 
 -- Loot da área para o assistente (passo "Loot"): todos os itens, com a chance por abate.
-local function idleDetail(area)
+local function idleDetail(area, player)
+	-- 13/12: VIP escolhe aqui o que vende e o que vai para o DP (sell = vai vender; price = do NPC)
+	local I = Gerivia.Idle
+	local canSell = player and I and I.canSell and I.canSell(player) or false
+	local selling = canSell and I.sellChoice(player, area) or {}
+	local Bot = Gerivia.Bot or {}
 	local loot = {}
 	for _, l in ipairs(area.loot or {}) do
 		local id = l.id
@@ -238,12 +243,15 @@ local function idleDetail(area)
 			local list = Bot.itemIdsByName and Bot.itemIdsByName(l.name)
 			id = type(list) == "table" and list[1] or 0
 		end
-		loot[#loot + 1] = { id = id, name = l.name, chance = l.chance, value = l.value, rare = l.rare and true or nil }
+		local price = canSell and Bot.sellPriceByName and Bot.sellPriceByName(tostring(l.name):lower()) or nil
+		loot[#loot + 1] = { id = id, name = l.name, chance = l.chance, value = l.value, rare = l.rare and true or nil,
+			price = price, sell = price and selling[tostring(l.name):lower()] ~= nil or nil }
 	end
 	table.sort(loot, function(x, y)
 		return x.chance * x.value > y.chance * y.value
 	end)
-	return { id = area.id, loot = loot, killsPerHour = area.killsPerHour, xpPerKill = area.xpPerKill }
+	return { id = area.id, loot = loot, killsPerHour = area.killsPerHour, xpPerKill = area.xpPerKill, canSell = canSell or nil,
+		vip = player and player:isVip() or nil }
 end
 
 function S.idle(player, msg)
@@ -284,7 +292,7 @@ function S.idle(player, msg)
 	-- 09/12: o assistente pede o loot de uma hunt (open com id): só dela, para a mensagem não crescer
 	local want = msg and type(msg.id) == "string" and #msg.id <= 40 and Gerivia.getIdleArea(msg.id)
 	if want then
-		d.detail = idleDetail(want)
+		d.detail = idleDetail(want, player)
 	end
 	local G = Gerivia.GroupHunt
 	if G and c.group.enabled then
@@ -762,6 +770,51 @@ end
 
 local A = {}
 
+-- 13/12: vender ou mandar para o DP um item do loot da hunt idle. Grava na mesma escolha do loot
+-- do bot (modo "tudo": tira/põe nas exceções; modo "lista": põe/tira da lista), então vale nos dois.
+function P.idleLootChoice(player, area, name, sell)
+	local I, Bot = Gerivia.Idle, Gerivia.Bot
+	if not (I and I.canSell and I.canSell(player)) then
+		return false, "Vender o loot da hunt idle é benefício VIP."
+	end
+	name = type(name) == "string" and name:lower() or ""
+	local inArea = false
+	for _, l in ipairs(area.loot or {}) do
+		if tostring(l.name):lower() == name then
+			inArea = true
+			break
+		end
+	end
+	if not inArea or not Bot.sellPriceByName(name) then
+		return false, "Este item não tem venda."
+	end
+	local s = Bot.getSettings(player)
+	local all = Bot.sellMode(s) == "all"
+	local key = all and "sellExcept" or "sellList"
+	local list, has = {}, false
+	for _, n in ipairs(Bot.split(s[key] or "")) do
+		if n == name then
+			has = true
+		else
+			list[#list + 1] = n
+		end
+	end
+	-- no modo "tudo", estar nas exceções = não vende; no modo "lista", estar na lista = vende
+	local keep = (all and not sell) or (not all and sell)
+	if keep then
+		local max = ((Gerivia.BotConfig or {}).vip or {}).maxSellList or 200
+		if not has and #list >= max then
+			return false, "Lista de venda cheia (máximo " .. max .. " itens)."
+		end
+		list[#list + 1] = name
+	end
+	Bot.set(player, key, table.concat(list, ";"))
+	if all and sell and Bot.sellKeeps and Bot.sellKeeps(s)[name] then
+		return true, "Este item é supply do bot: no modo vender tudo ele não é vendido."
+	end
+	return true, sell and ("Vai vender " .. name .. ".") or (name .. " vai para o DP.")
+end
+
 -- idle: start / group (area, hours)
 function A.idle(player, msg)
 	local area = type(msg.area) == "string" and Gerivia.getIdleArea(msg.area)
@@ -769,6 +822,9 @@ function A.idle(player, msg)
 		return false, "Área desconhecida."
 	end
 	local c = Gerivia.Config.idle
+	if msg.op == "loot" then
+		return P.idleLootChoice(player, area, msg.name, msg.sell == true)
+	end
 	local hours = int(msg.hours, 1, player:isVip() and c.vipMaxSessionHours or c.maxSessionHours)
 	if not hours then
 		return false, "Escolha por quanto tempo."

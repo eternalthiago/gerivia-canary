@@ -476,6 +476,44 @@ local previousRows=#rows
 idle.onSay(dayPlayer,"!idle","bosque, 24")
 check(#rows==previousRows+1 and rows[#rows].max_seconds==86400,"VIP inicia sessao offline de exatamente 24h")
 
+-- VIP: o loot marcado para vender vira ouro na volta; o resto vai para o DP (13/12)
+do
+	local oldBot, oldBC = Gerivia.Bot, Gerivia.BotConfig
+	local sellSet = {}
+	Gerivia.BotConfig = { vip = { autoSell = true } }
+	Gerivia.Bot = {
+		getSettings = function() return {} end,
+		sellWants = function() return function(name) return sellSet[name] == true end end,
+		sellPriceByName = function(name) return 7 end,
+	}
+	local area = Gerivia.getIdleArea("bosque")
+	for _, l in ipairs(area.loot) do sellSet[l.name:lower()] = true end
+	local seller = newPlayer({ guid = 40, acc = 40, level = 22, bank = 10000, ip = 140 })
+	accounts[40] = { creation = now - 40 * 86400 }
+	seller.vip, seller.pz = true, true
+	local ch = Gerivia.Idle.sellChoice(seller, area)
+	check(next(ch) ~= nil, "VIP: a escolha de venda lista os itens marcados")
+	idle.onSay(seller, "!idle", "bosque, 8")
+	local row = rows[#rows]
+	check(row.snapshot:find("sell"), "VIP: o que vende fica gravado na saída")
+	sellSet = {} -- mudar depois de sair não muda esta hunt
+	runEvents()
+	now = now + 5 * 3600
+	local before = seller.bank
+	login(seller)
+	local n = 0
+	for _ in pairs(seller.inbox) do n = n + 1 end
+	local res = row.result or ""
+	check(row.status == "done" and n == 0, "VIP: tudo marcado para vender, nada vai para o inbox")
+	check(res:find('"soldGold":%d') and not res:find('"soldGold":0[,}]'), "VIP: o relatório tem o ouro da venda")
+	check(seller.bank > before, "VIP: o ouro da venda vai para o banco")
+	-- quem não é VIP: nada vende
+	local free = newPlayer({ guid = 41, acc = 41, level = 22, bank = 10000, ip = 141 })
+	free.vip, free.premium = false, 0
+	check(next(Gerivia.Idle.sellChoice(free, area)) == nil, "grátis: hunt idle não vende nada")
+	Gerivia.Bot, Gerivia.BotConfig = oldBot, oldBC
+end
+
 -- Hunt idle pelo site/app (idle_remote.lua): pedidos com o personagem fora do jogo
 do
 	local globals = {}

@@ -2467,6 +2467,9 @@ local function sellDecider(s)
 	end
 end
 
+-- 13/12: a hunt idle usa a mesma escolha (o que o VIP marcou para vender no loot do bot).
+Bot.sellWants = sellDecider
+
 -- Itens da mochila que têm preço: { {item, price, count} }, mais valiosos primeiro.
 function Bot.sellableInBackpack(player, max)
 	local backpack = player:getSlotItem(CONST_SLOT_BACKPACK)
