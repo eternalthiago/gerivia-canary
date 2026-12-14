@@ -248,6 +248,16 @@ r = ask(10, "edit", {})
 E.poll()
 check(r.status == "failed" and r.message:find("sem mudanças"), "pedido vazio")
 
+-- erro no meio da aplicação (script quebrado) também desfaz
+local realChoose = PH.chooseWith
+PH.chooseWith = function() error("sala sem spawns") end
+saved = KV[10].healRules
+r = ask(10, "edit", { healRules = { { kind = "spell", name = "exura", pct = 50, enabled = true } }, privateHunt = "dragons" })
+E.poll()
+PH.chooseWith = realChoose
+check(r.status == "failed" and r.message:find("Nada mudou") and KV[10].healRules == saved, "erro no meio desfaz: " .. tostring(r.message))
+check(logs[#logs]:find("sala sem spawns"), "erro no meio vai para o log")
+
 -- 4. hunt: com o bot ligado não troca (teleportaria); dificuldade troca
 Bot.active[1010] = { guid = 10 }
 r = ask(10, "edit", { privateHunt = "dragons" })

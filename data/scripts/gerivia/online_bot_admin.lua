@@ -207,6 +207,41 @@ local function checkShape(changes)
 	return nil
 end
 
+-- Aplica na ordem: opções do painel e depois hunt/dificuldade. Devolve true ou false, "motivo".
+function Edit.applyChanges(player, changes, Hud, PH)
+	for _, k in ipairs(Edit.HUD_KEYS) do
+		if changes[k] ~= nil then
+			local ok, err = Hud.apply(player, k, changes[k])
+			if not ok then
+				return false, string.format("%s: %s", k, err or "valor recusado")
+			end
+		end
+	end
+	if changes.privateHunt ~= nil or changes.privateDifficulty ~= nil then
+		if not PH then
+			return false, "Hunt dedicada desligada neste servidor."
+		end
+		local hunt, diff = changes.privateHunt, changes.privateDifficulty
+		if type(hunt) ~= "nil" and type(hunt) ~= "string" or type(diff) ~= "nil" and type(diff) ~= "string" then
+			return false, "Hunt ou dificuldade inválida."
+		end
+		local current = kv(player):get("privateHunt") or ""
+		local ok, err = true, nil
+		if hunt ~= nil and (hunt == "public" and "" or hunt) ~= current then
+			ok, err = PH.chooseWith(player, hunt, diff)
+			if ok and diff and diff ~= "" and hunt == "public" then
+				ok, err = PH.setDifficulty(player, diff, true)
+			end
+		elseif diff ~= nil and diff ~= "" then
+			ok, err = PH.setDifficulty(player, diff, true)
+		end
+		if not ok then
+			return false, err or "Hunt recusada."
+		end
+	end
+	return true
+end
+
 -- Aplica as mudanças num personagem. Devolve true ou false, "motivo".
 function Edit.apply(player, changes, online)
 	local Bot, Hud, PH = Gerivia.Bot, Gerivia.BotHud, Gerivia.PrivateHunt
@@ -230,35 +265,14 @@ function Edit.apply(player, changes, online)
 		restore(player, raw)
 		return false, msg
 	end
-	for _, k in ipairs(Edit.HUD_KEYS) do
-		if changes[k] ~= nil then
-			local ok, err = Hud.apply(player, k, changes[k])
-			if not ok then
-				return fail(string.format("%s: %s", k, err or "valor recusado"))
-			end
-		end
+	-- erro no meio (script quebrado) também desfaz o que já tinha entrado
+	local okRun, ok, err = pcall(Edit.applyChanges, player, changes, Hud, PH)
+	if not okRun then
+		logger.error("[GeriviaBotAdmin] aplicar em {}: {}", player:getGuid(), tostring(ok))
+		return fail("Não deu certo agora. Nada mudou.")
 	end
-	if changes.privateHunt ~= nil or changes.privateDifficulty ~= nil then
-		if not PH then
-			return fail("Hunt dedicada desligada neste servidor.")
-		end
-		local hunt, diff = changes.privateHunt, changes.privateDifficulty
-		if type(hunt) ~= "nil" and type(hunt) ~= "string" or type(diff) ~= "nil" and type(diff) ~= "string" then
-			return fail("Hunt ou dificuldade inválida.")
-		end
-		local current = kv(player):get("privateHunt") or ""
-		local ok, err = true, nil
-		if hunt ~= nil and (hunt == "public" and "" or hunt) ~= current then
-			ok, err = PH.chooseWith(player, hunt, diff)
-			if ok and diff and diff ~= "" and hunt == "public" then
-				ok, err = PH.setDifficulty(player, diff, true)
-			end
-		elseif diff ~= nil and diff ~= "" then
-			ok, err = PH.setDifficulty(player, diff, true)
-		end
-		if not ok then
-			return fail(err or "Hunt recusada.")
-		end
+	if not ok then
+		return fail(err)
 	end
 	Bot.forgetSettings(player)
 	return true
