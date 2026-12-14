@@ -87,6 +87,8 @@ Gerivia.Config = {
 		shieldHunts = { party_cripta = true, party_vale = true, party_inferno = true }, -- utamo vita sempre ligado nessas hunts (magos com pouca vida morrem na entrada)
 		-- curandeiro
 		healerHealAt = 75,
+		partySellMs = 10000, -- na party todos vendem o loot a cada 10 s (a mochila enche rápido)
+		lootRange = 7, -- quem recolhe (monge/paladino) pega o corpo até 7 quadrados dele
 		healerOthersAt = 60, -- druida: os que não ficam na frente (magos) recebem cura abaixo disso
 		healerSpell = "exura sio",
 		-- divisão: só entra quem atacou ou curou nos últimos N segundos antes do fim

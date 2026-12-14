@@ -562,6 +562,16 @@ function P.tick(player, state, s)
 	if not me then
 		return
 	end
+	-- vende o loot enquanto caça (VIP ou não): mais monstros enchem a mochila rápido e a divisão
+	-- no fim conta o banco (14/12, Thiago: "precisa ir vendendo conforme pega")
+	if nowMs() >= (state.nextPartySell or 0) then
+		state.nextPartySell = nowMs() + (cfg().partySellMs or 10000)
+		local Bot = bot()
+		local earned = Bot and Bot.sellLoot and Bot.sellLoot(player, s) or 0
+		if earned > 0 then
+			state.lootValue = (state.lootValue or 0) + earned
+		end
+	end
 	if player:getTarget() or (state.friendHeals or 0) ~= (me.heals or 0) then
 		me.lastActive = os.time()
 		me.heals = state.friendHeals or 0
@@ -1365,6 +1375,74 @@ end
 
 -- Na sala da party a magia de área não pega os companheiros (o servidor é PvP: sem isso o
 -- bot não usava área com alguém da party perto, e a mão acertava o amigo e ganhava skull).
+-- Quem recolhe o loot da party: o tanque segura, então o loot dos monstros dele vai para quem luta
+-- colado (monge); sem monge, para o paladino (14/12, Thiago).
+function P.looter(group)
+	local pick
+	for guid, m in pairs(group.members) do
+		local pl = m.role ~= "tank" and Player(guid)
+		if pl and pl:getHealth() > 0 then
+			if m.role == "melee" then
+				return pl
+			elseif baseVoc(pl) == 3 then
+				pick = pick or pl
+			end
+		end
+	end
+	return pick
+end
+
+local COIN_VALUE = { [3031] = 1, [3035] = 100, [3043] = 10000 }
+
+-- Recolhe o corpo na hora da morte, igual ao loot automático da hunt sozinho: moedas vão para o
+-- banco e os itens para a mochila de quem recolhe. Mochila cheia: o resto fica no corpo (o tanque
+-- recolhe pelo loot automático dele).
+function P.collectCorpse(group, corpse)
+	local looter = P.looter(group)
+	local bp = looter and looter:getSlotItem(CONST_SLOT_BACKPACK)
+	if not bp or not corpse or not corpse.getItems then
+		return 0
+	end
+	local cp, lp = corpse:getPosition(), looter:getPosition()
+	if cp.z ~= lp.z or cp:getDistance(lp) > (cfg().lootRange or 7) then
+		return 0
+	end
+	local moved, gold = 0, 0
+	for _, item in ipairs(corpse:getItems()) do
+		local coin = COIN_VALUE[item:getId()]
+		if coin then
+			gold = gold + coin * item:getCount()
+			item:remove()
+		elseif item:moveTo(bp) then
+			moved = moved + 1
+		end
+	end
+	if gold > 0 then
+		looter:setBankBalance(looter:getBankBalance() + gold)
+	end
+	local st = bot() and bot().active[looter:getId()]
+	if st then
+		st.partyLooted = (st.partyLooted or 0) + moved
+		st.partyGold = (st.partyGold or 0) + gold
+	end
+	return moved, gold
+end
+
+if EventCallback then
+	local pl = EventCallback("GeriviaPartyHuntLoot")
+	function pl.monsterPostDropLoot(monster, corpse)
+		local ownerId = corpse and corpse.getCorpseOwner and corpse:getCorpseOwner()
+		local owner = ownerId and ownerId ~= 0 and Player(ownerId)
+		local leaderGuid = owner and P.byMember[owner:getGuid()]
+		local group = leaderGuid and P.groups[leaderGuid]
+		local me = group and group.members[owner:getGuid()]
+		if me and me.role == "tank" and group.formation then
+			P.collectCorpse(group, corpse)
+		end
+	end
+	pl:register()
+end
+
 if EventCallback then
 	local ff = EventCallback("GeriviaPartyHuntNoFriendlyFire")
 	function ff.creatureOnTargetCombat(attacker, target)

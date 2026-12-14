@@ -645,4 +645,25 @@ do
 	P.groups[9201] = nil
 end
 
+-- loot da party: o corpo do monstro do tanque vai direto para o monge; moedas para o banco
+do
+	CONST_SLOT_BACKPACK = CONST_SLOT_BACKPACK or 3
+	local tk = newPlayer(9301, "Tanque L", 4, { level = 100 })
+	local mk = newPlayer(9302, "Monge L", 5, { level = 100 })
+	tk.pos, mk.pos = Position(900, 900, 7), Position(899, 901, 7)
+	local bag = {}
+	mk.getSlotItem = function() return { addItem = function() end } end
+	local function item(id, count, ok)
+		return { getId = function() return id end, getCount = function() return count end, remove = function() return true end,
+			moveTo = function() if ok then bag[#bag + 1] = id end return ok end }
+	end
+	local corpse = { getPosition = function() return Position(901, 900, 7) end,
+		getItems = function() return { item(3031, 50, true), item(3035, 2, true), item(3381, 1, true), item(3382, 1, false) } end }
+	local grp = { formation = true, members = { [9301] = { role = "tank" }, [9302] = { role = "melee" } } }
+	mk.bank = 0
+	local moved, gold = P.collectCorpse(grp, corpse)
+	check(moved == 1 and gold == 250 and mk.bank == 250 and bag[1] == 3381, "loot do tanque vai para o monge na hora; moedas no banco; mochila cheia fica no corpo")
+	check(P.looter(grp) == mk, "quem recolhe é o monge")
+end
+
 print(checks .. " verificações da hunt em party passaram")
