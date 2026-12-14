@@ -3156,6 +3156,8 @@ do
 	local saved = Gerivia.Config.party
 	Gerivia.Config.party = { maxMonsters = 8 }
 	check(PH.partyCap(22) == 8 and PH.partyCap(5) == 5, "sala da party: teto de 8 monstros")
+	Gerivia.Config.party.respawnSeconds = 5
+	check(PH.respawnSeconds({ party = 1 }) == 5 and PH.respawnSeconds({}) == Gerivia.PrivateHuntConfig.respawnSeconds, "sala da party renasce em 5 s; solo no tempo normal")
 	Gerivia.Config.party = saved
 end
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))

@@ -229,6 +229,13 @@ local function clearMonsters(entry)
 	entry.monsters = {}
 end
 
+-- Hunt em party: com no máximo 8 na sala, o morto volta logo (party.respawnSeconds) para o
+-- tanque não ficar sem monstro nem ter de ir buscar.
+function PH.respawnSeconds(entry)
+	local party = entry.party and Gerivia.Config.party
+	return party and party.respawnSeconds or cfg().respawnSeconds
+end
+
 -- Renascimento: criatura morta volta depois de respawnSeconds.
 function PH.check(key, session)
 	local entry = PH.rooms[key]
@@ -248,7 +255,7 @@ function PH.check(key, session)
 		if not alive and not (entry.queued and entry.queued[index]) then
 			if not m or m.diedAt == 0 then
 				entry.monsters[index] = { id = 0, diedAt = os.time() }
-			elseif os.time() - m.diedAt >= cfg().respawnSeconds then
+			elseif os.time() - m.diedAt >= PH.respawnSeconds(entry) then
 				spawnAt(entry, index)
 			end
 		end
