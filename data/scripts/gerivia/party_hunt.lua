@@ -237,6 +237,10 @@ function P.launch(leaderGuid, session)
 	local formation = not group.barrier and entry and entry.spawnMap
 	group.formation = formation and true or nil
 	if formation then
+		group.anchor = Position(entryPos.x + (cfg().tankFront or 3), entryPos.y, entryPos.z)
+		group.face = { 1, 0 }
+	end
+	if formation then
 		local front = {}
 		for _, rp in ipairs(room.route or {}) do
 			if rp.x >= entryPos.x then
@@ -245,6 +249,7 @@ function P.launch(leaderGuid, session)
 		end
 		if #front > 0 then
 			room.route = front
+			group.route = front
 		end
 	end
 	for i, m in ipairs(going) do
@@ -429,7 +434,7 @@ function P.overlay(player, state, s)
 		o.chaseMode = "stand" -- atacam do lugar da formação (o tanque segura na frente)
 	end
 	if group and not group.barrier then
-		if isLeader and (state.partyPulling or P.someoneFar(group, player)) then
+		if isLeader and (state.partyPulling or group.formation or P.someoneFar(group, player)) then
 			o.walkEnabled = 0 -- puxando (anda pelo P.tick) ou esperando quem ficou longe
 		elseif not isLeader and P.farFromLeader(player, p) then
 			o.chaseMode = "stand"
@@ -518,14 +523,17 @@ function P.tick(player, state, s)
 	-- tanque: o exeta res só pega quem está do lado dele. Monstro colado num mago: o tanque vai até
 	-- ele e puxa (14/12, Thiago: "o kina não foi puxar").
 	state.partyPulling = nil
-	if p.role == "tank" and hitOther then
-		if looseNear and nowMs() >= (state.nextChallenge or 0) then
+	if p.role == "tank" then
+		-- exeta res: só pega quem está do lado do tanque
+		if hitOther and looseNear and nowMs() >= (state.nextChallenge or 0) then
 			state.nextChallenge = nowMs() + cfg().challengeMs
 			if Bot.cast(player, cfg().challengeSpell) then
 				state.challenges = (state.challenges or 0) + 1
 			end
 		end
-		if loose and looseDist <= (cfg().pullMaxDistance or 6) and Bot.walkTowards then
+		if group.formation and group.anchor then
+			P.lure(player, state, group, onMe, hitOther, loose, looseDist)
+		elseif hitOther and loose and looseDist <= (cfg().pullMaxDistance or 2) and Bot.walkTowards then
 			state.partyPulling = true
 			if Bot.walkTowards(player, state, loose:getPosition()) then
 				state.pulls = (state.pulls or 0) + 1
@@ -767,6 +775,118 @@ function P.leaveField(player, state, group)
 end
 
 -- Membro sem alvo que perdeu o líder de vista (sala de party é maior que a tela): anda até ele.
+-- Caça de party "manual" (sala com formação): o tanque busca monstros (vai até eles, eles viram
+-- para ele por ser o mais perto), traz até o ponto da party, segura ali com exeta res e os outros
+-- batem do lugar deles. Ciclo: hold (segurando) -> out (buscando) -> back (trazendo) -> hold.
+function P.lure(player, state, group, onMe, hitOther, loose, looseDist)
+	local Bot = bot()
+	local pos, a = player:getPosition(), group.anchor
+	local hp = player:getHealth() * 100 / math.max(1, player:getMaxHealth())
+	state.lure = state.lure or "hold"
+	if state.lure == "out" then
+		local m = state.lureTarget and Creature(state.lureTarget)
+		if not m or #onMe >= (cfg().lureCount or 3) or hp < (cfg().lureReturnHp or 60) or hitOther
+			or pos:getDistance(m:getPosition()) <= 1 or pos:getDistance(a) > (cfg().lureMaxDistance or 12) then
+			state.lure = "back"
+		else
+			state.partyPulling = true
+			Bot.walkTowards(player, state, m:getPosition())
+			return
+		end
+	end
+	if state.lure == "back" then
+		if pos:getDistance(a) <= 1 then
+			state.lure = "hold"
+			state.lures = (state.lures or 0) + 1
+		else
+			state.partyPulling = true
+			Bot.walkTowards(player, state, a)
+			return
+		end
+	end
+	-- hold: segura no ponto
+	if hitOther and loose and looseDist <= (cfg().pullMaxDistance or 2) then
+		state.partyPulling = true
+		if Bot.walkTowards(player, state, loose:getPosition()) then
+			state.pulls = (state.pulls or 0) + 1
+		end
+		return
+	end
+	if #onMe > 0 or hitOther then
+		state.lureIdleSince = nil
+		if pos:getDistance(a) > 2 then
+			state.partyPulling = true
+			Bot.walkTowards(player, state, a) -- empurrado para longe: volta ao ponto com os monstros
+		end
+		return
+	end
+	if pos:getDistance(a) > 1 then
+		state.partyPulling = true
+		Bot.walkTowards(player, state, a)
+		return
+	end
+	state.lureIdleSince = state.lureIdleSince or nowMs()
+	if nowMs() - state.lureIdleSince < (cfg().lureIdleMs or 2000) then
+		return
+	end
+	-- sala calma: vai buscar o monstro mais perto do ponto; sem nenhum perto, a party anda junta
+	-- para o próximo ponto da rota (o ponto da party muda e todos vão para o lugar deles)
+	local best, bestD
+	for _, spec in ipairs(Game.getSpectators(a, false, false, 14, 14, 12, 12)) do
+		if spec:isMonster() and not (spec.getMaster and spec:getMaster()) and spec:getHealth() > 0 then
+			local sp = spec:getPosition()
+			local d = sp.z == a.z and a:getDistance(sp) or 99
+			if d <= (cfg().lureSeek or 8) and (not bestD or d < bestD) then
+				best, bestD = spec, d
+			end
+		end
+	end
+	if best then
+		state.lure, state.lureTarget, state.lureIdleSince = "out", best:getId(), nil
+		P.face(group, a, best:getPosition())
+		state.partyPulling = true
+		Bot.walkTowards(player, state, best:getPosition())
+		return
+	end
+	P.advance(group)
+	state.lureIdleSince = nil
+end
+
+-- Para onde a party olha (de onde vêm os monstros): os outros ficam do lado oposto.
+function P.face(group, from, to)
+	local dx, dy = to.x - from.x, to.y - from.y
+	local fx = dx > 0 and 1 or (dx < 0 and -1 or 0)
+	local fy = dy > 0 and 1 or (dy < 0 and -1 or 0)
+	if math.abs(dx) > 2 * math.abs(dy) then fy = 0 end
+	if math.abs(dy) > 2 * math.abs(dx) then fx = 0 end
+	if fx ~= 0 or fy ~= 0 then
+		group.face = { fx, fy }
+	end
+end
+
+-- Ponto da party anda até advanceStep quadrados para o próximo ponto da rota.
+function P.advance(group)
+	local route = group.route
+	if not route or #route == 0 then
+		return
+	end
+	group.routeIdx = (group.routeIdx or 0) % #route + 1
+	local target = route[group.routeIdx]
+	local a = group.anchor
+	local step = cfg().advanceStep or 6
+	local dx, dy = target.x - a.x, target.y - a.y
+	local d = math.max(math.abs(dx), math.abs(dy))
+	local nx, ny = target.x, target.y
+	if d > step then
+		nx = a.x + math.floor(dx * step / d + 0.5)
+		ny = a.y + math.floor(dy * step / d + 0.5)
+		group.routeIdx = group.routeIdx - 1 -- ainda não chegou no ponto da rota
+	end
+	P.face(group, a, target)
+	group.anchor = Position(nx, ny, a.z)
+	group.advances = (group.advances or 0) + 1
+end
+
 -- Linha da formação: distância atrás do tanque (para o lado sem monstros). Paladino no meio,
 -- para pegar o monstro que passar; druida e feiticeiro atrás; monge colado no tanque.
 function P.lineBack(player, role)
@@ -804,10 +924,12 @@ function P.formationSlot(player, state, group)
 	if not tank then
 		return nil
 	end
-	local kp = tank:getPosition()
+	local kp = group.anchor or tank:getPosition()
 	local back = P.lineBack(player, p.role)
 	local side = (player:getGuid() % 2 == 0) and -1 or 1
-	return Position(kp.x - back, kp.y + (back >= 3 and side or 0), kp.z)
+	local f = group.face or { 1, 0 }
+	local wide = back >= 3 and side or 0
+	return Position(kp.x - f[1] * back - f[2] * wide, kp.y - f[2] * back + f[1] * wide, kp.z)
 end
 
 -- Fora do lugar da formação (mais de 1 quadrado): anda até ele.
@@ -847,6 +969,11 @@ function P.dodgeToTank(player, state, group, onMe)
 	local pos, kp = player:getPosition(), tank:getPosition()
 	if kp.z ~= pos.z or pos:getDistance(kp) > (cfg().dodgeMaxDistance or 4) then
 		return false
+	end
+	local Bot0 = bot()
+	local ts = Bot0 and Bot0.active and Bot0.active[tank:getId()]
+	if group.formation and ts and ts.lure and ts.lure ~= "hold" then
+		return false -- tanque buscando monstro: o mago fica no lugar
 	end
 	local hp = player:getHealth() * 100 / math.max(1, player:getMaxHealth())
 	if hp < (cfg().dodgeMinHp or 50) or #onMe > (cfg().dodgeMaxAttackers or 2) then

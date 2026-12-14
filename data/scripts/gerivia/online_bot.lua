@@ -901,18 +901,27 @@ function Bot.isTakenByOther(player, monster, others)
 	if mTarget and mTarget:getId() == player:getId() then
 		return false -- a criatura está atacando o bot: ele revida
 	end
+	-- hunt em party: o monstro no companheiro (o tanque segurando) é de todos
+	local PHunt = Gerivia.PartyHunt
+	local function mate(c)
+		return PHunt and PHunt.sameHunt and PHunt.sameHunt(player, c) or false
+	end
 	if mTarget and mTarget:isPlayer() then
-		return true
+		return not mate(mTarget)
 	end
 	local mPos = monster:getPosition()
 	local myDist = player:getPosition():getDistance(mPos)
 	for _, other in ipairs(others) do
+		if mate(other) then
+			goto continue
+		end
 		if other:getTarget() and other:getTarget():getId() == monster:getId() then
 			return true
 		end
 		if other:getPosition():getDistance(mPos) < myDist then
 			return true
 		end
+		::continue::
 	end
 	return false
 end

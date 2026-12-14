@@ -42,12 +42,18 @@ Gerivia.Config = {
 		dodgeMs = 3000,
 		friendEmergencyAt = 35, -- emergência: qualquer membro cura o outro abaixo disso (runa de cura)
 		friendRunes = { "ultimate healing rune", "intense healing rune" },
-		pullMaxDistance = 3,
-		-- formação na sala de party (sem barreira): monstros nascem só do lado da frente
-		frontMinDx = 2, -- pontos de nascimento a partir de 2 quadrados à direita da entrada
-		tankFront = 3, -- o tanque entra 3 quadrados à frente da entrada
-		paladinBack = 2, -- paladino 2 atrás do tanque (pega o monstro que passar)
-		mageBack = 4, -- druida e feiticeiro 4 atrás do tanque -- o tanque dá alguns passos até o monstro que está num membro (sem largar a party)
+		pullMaxDistance = 2, -- segurando: o tanque dá um passo até o monstro que está num membro
+		-- formação na sala de party (sem barreira): caça de party "manual" (14/12, Thiago)
+		frontMinDx = 4, -- monstros nascem a partir de 4 quadrados à direita da entrada (longe dos magos)
+		tankFront = 3, -- ponto onde o tanque segura: 3 quadrados à frente da entrada
+		paladinBack = 2, -- paladino 2 atrás do ponto do tanque (pega o monstro que passar)
+		mageBack = 3, -- druida e feiticeiro 3 atrás (exori vis/tera alcança 3), um de cada lado
+		lureCount = 3, -- o tanque busca monstros e volta quando tem esses atrás dele
+		lureMaxDistance = 12, -- ... ou quando se afastou isso do ponto
+		lureReturnHp = 60, -- ... ou quando a vida cai abaixo disso
+		lureIdleMs = 2000, -- parado sem monstro por esse tempo: vai buscar
+		lureSeek = 8, -- busca monstro até essa distância do ponto da party; sem nenhum, a party anda
+		advanceStep = 6, -- a party anda até 6 quadrados por vez pela rota
 		-- druid/sorcerer atacado com a vida caindo: utamo vita
 		shieldSpell = "utamo vita",
 		shieldAtHp = 60,

@@ -264,10 +264,10 @@ local dragon = { isMonster = function() return true end, getMaster = function() 
 spectators = { dragon }
 -- longe do tanque: o exeta res não pega; o tanque anda até o monstro
 local kp = knight:getPosition()
-dragonPos = Pos(kp.x + 3, kp.y, kp.z)
+dragonPos = Pos(kp.x + 2, kp.y, kp.z)
 walked = nil
 P.tick(knight, Bot.active[knight:getId()], s)
-check(#knight.casts == 0 and walked and walked.to.x == kp.x + 3, "monstro no druid longe do tanque: o tanque vai até ele, sem gastar exeta res")
+check(#knight.casts == 0 and walked and walked.to.x == kp.x + 2, "monstro no druid longe do tanque: o tanque vai até ele, sem gastar exeta res")
 check(Bot.active[knight:getId()].partyPulling == true, "tanque marcado como puxando")
 -- do lado do tanque: exeta res
 dragonPos = Pos(kp.x + 1, kp.y, kp.z)
@@ -525,8 +525,18 @@ do
 	local sp = P.formationSlot(pa, { party = { role = "damage", leaderGuid = 9101 } }, grp)
 	local ss = P.formationSlot(sr, { party = { role = "damage", leaderGuid = 9101 } }, grp)
 	check(sp.x == 698 and sp.y == 700, "paladino 2 atrás do tanque")
-	check(ss.x == 696 and math.abs(ss.y - 700) == 1, "mago 4 atrás do tanque, ao lado da linha")
-	check(P.formationOffset(tk, "tank", 1) == 3 and P.formationOffset(sr, "damage", 3) == -1, "na entrada: tanque à frente, mago atrás")
+	check(ss.x == 697 and math.abs(ss.y - 700) == 1, "mago 3 atrás do tanque, ao lado da linha")
+	grp.anchor = Position(700, 700, 7)
+	grp.route = { Position(710, 700, 7), Position(710, 690, 7) }
+	P.advance(grp)
+	check(grp.anchor.x == 706 and grp.anchor.y == 700 and grp.face[1] == 1, "sala calma: a party anda junta até 6 quadrados pela rota")
+	P.advance(grp)
+	check(grp.anchor.x == 710 and grp.anchor.y == 700, "chega no ponto da rota")
+	P.advance(grp)
+	check(grp.face[1] == 0 and grp.face[2] == -1, "vira para o próximo ponto")
+	local up = P.formationSlot(sr, { party = { role = "damage", leaderGuid = 9101 } }, grp)
+	check(up.y == grp.anchor.y + 3, "mago fica atrás de quem olha para o norte")
+	check(P.formationOffset(tk, "tank", 1) == 3 and P.formationOffset(sr, "damage", 3) == 0, "na entrada: tanque à frente, mago atrás")
 end
 
 print(checks .. " verificações da hunt em party passaram")

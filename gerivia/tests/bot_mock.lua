@@ -3155,6 +3155,19 @@ do
 	check(B.shortReason("morte") == "morte", "motivo curto fica igual")
 	check(B.shortReason(nil) == "", "motivo nil vira vazio")
 end
+-- hunt em party: o monstro que o tanque segura não é "de outro jogador"
+do
+	local savedPH = Gerivia.PartyHunt
+	local me = { getId = function() return 1 end, getPosition = function() return Position(10, 10, 7) end }
+	local tank = { getId = function() return 2 end, isPlayer = function() return true end }
+	local mon = { getTarget = function() return tank end, getPosition = function() return Position(12, 10, 7) end }
+	Gerivia.PartyHunt = { sameHunt = function() return false end }
+	check(Gerivia.Bot.isTakenByOther(me, mon, {}) == true, "fora da party: monstro em outro jogador é dele")
+	Gerivia.PartyHunt = { sameHunt = function(a, b) return b == tank end }
+	check(Gerivia.Bot.isTakenByOther(me, mon, {}) == false, "na party: o monstro no tanque é de todos")
+	Gerivia.PartyHunt = savedPH
+end
+
 -- hunt em party: no máximo 8 monstros na sala, em qualquer dificuldade
 do
 	local PH = Gerivia.PrivateHunt
