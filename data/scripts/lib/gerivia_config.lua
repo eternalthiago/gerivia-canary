@@ -36,6 +36,7 @@ Gerivia.Config = {
 		maxSpread = 3, -- o líder para de andar a rota se alguém ficou a mais que isso
 		stackSpread = 1, -- os outros ficam colados no líder (o exeta res pega só em volta dele)
 		challengeMs = 2000,
+		pullMaxDistance = 6, -- o tanque anda até o monstro que está num membro, até essa distância
 		-- druid/sorcerer atacado com a vida caindo: utamo vita
 		shieldSpell = "utamo vita",
 		shieldAtHp = 60,

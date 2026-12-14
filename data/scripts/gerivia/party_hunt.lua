@@ -390,9 +390,15 @@ function P.overlay(player, state, s)
 	end
 	-- a party anda junta: o líder espera quem ficou longe e quem está longe volta para perto dele
 	if group and not group.barrier then
-		if isLeader and P.someoneFar(group, player) then
-			o.walkEnabled = 0
+		if isLeader and (state.partyPulling or P.someoneFar(group, player)) then
+			o.walkEnabled = 0 -- puxando (anda pelo P.tick) ou esperando quem ficou longe
 		elseif not isLeader and P.farFromLeader(player, p) then
+			o.chaseMode = "stand"
+		end
+		-- com tanque na frente, mago e paladino não recuam do monstro: ficam colados no tanque
+		-- e o monstro que vier atrás deles cai no exeta res
+		local lead = group.members[p.leaderGuid]
+		if not isLeader and lead and lead.role == "tank" and (p.role == "damage" or p.role == "healer") then
 			o.chaseMode = "stand"
 		end
 	end
@@ -432,6 +438,7 @@ function P.tick(player, state, s)
 	local members = partyGuids(group)
 	local pos = player:getPosition()
 	local hitMe, hitOther = false, false
+	local loose, looseDist, looseNear = nil, nil, false
 	for _, spec in ipairs(Game.getSpectators(pos, false, false, 7, 7, 5, 5)) do
 		if spec:isMonster() and not (spec.getMaster and spec:getMaster()) then
 			local t = spec:getTarget()
@@ -440,15 +447,32 @@ function P.tick(player, state, s)
 					hitMe = true
 				elseif group.members[t:getGuid()].role ~= "tank" then
 					hitOther = true
+					local sp = spec:getPosition()
+					local d = sp.z == pos.z and pos:getDistance(sp) or 99
+					if d <= 1 then
+						looseNear = true
+					elseif not looseDist or d < looseDist then
+						loose, looseDist = spec, d
+					end
 				end
 			end
 		end
 	end
-	-- tanque: puxa de volta o monstro que virou para outro membro
-	if p.role == "tank" and hitOther and nowMs() >= (state.nextChallenge or 0) then
-		state.nextChallenge = nowMs() + cfg().challengeMs
-		if Bot.cast(player, cfg().challengeSpell) then
-			state.challenges = (state.challenges or 0) + 1
+	-- tanque: o exeta res só pega quem está do lado dele. Monstro colado num mago: o tanque vai até
+	-- ele e puxa (14/12, Thiago: "o kina não foi puxar").
+	state.partyPulling = nil
+	if p.role == "tank" and hitOther then
+		if looseNear and nowMs() >= (state.nextChallenge or 0) then
+			state.nextChallenge = nowMs() + cfg().challengeMs
+			if Bot.cast(player, cfg().challengeSpell) then
+				state.challenges = (state.challenges or 0) + 1
+			end
+		end
+		if loose and looseDist <= (cfg().pullMaxDistance or 6) and Bot.walkTowards then
+			state.partyPulling = true
+			if Bot.walkTowards(player, state, loose:getPosition()) then
+				state.pulls = (state.pulls or 0) + 1
+			end
 		end
 	end
 	-- mago apanhando com a vida caindo: escudo de mana

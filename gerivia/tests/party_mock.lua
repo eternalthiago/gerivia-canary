@@ -226,7 +226,10 @@ P.tick(druid, Bot.active[druid:getId()], {})
 check(walked and walked.to.x == 520, "membro longe anda até o líder mesmo lutando")
 druid.pos = Pos(519, 500, 7)
 check(P.overlay(knight, Bot.active[knight:getId()], { walkEnabled = 1 }).walkEnabled == 1, "todos perto: o líder segue a rota")
-check(P.overlay(druid, Bot.active[druid:getId()], { chaseMode = "auto" }).chaseMode == "auto", "membro perto: combate normal")
+check(P.overlay(druid, Bot.active[druid:getId()], { chaseMode = "auto" }).chaseMode == "stand", "com tanque líder o druida não recua: fica colado no tanque")
+Bot.active[knight:getId()].partyPulling = true
+check(P.overlay(knight, Bot.active[knight:getId()], { walkEnabled = 1 }).walkEnabled == 0, "tanque puxando: anda sozinho até o monstro")
+Bot.active[knight:getId()].partyPulling = nil
 -- em cima de fogo: um passo para o lado, sem sair de perto do líder
 local moved
 druid.move = function(self, dir) moved = dir; return true end
@@ -253,8 +256,19 @@ local oL = P.overlay(knight, Bot.active[knight:getId()], s)
 check(oL.followLeader == 0 and oL.combo == 0 and oL.leader == "", "líder anda a rota")
 
 -- tanque puxa de volta o monstro que virou para o druid
-local dragon = { isMonster = function() return true end, getMaster = function() return nil end, getTarget = function() return druid end }
+local dragonPos
+local dragon = { isMonster = function() return true end, getMaster = function() return nil end, getTarget = function() return druid end,
+	getPosition = function() return dragonPos end }
 spectators = { dragon }
+-- longe do tanque: o exeta res não pega; o tanque anda até o monstro
+local kp = knight:getPosition()
+dragonPos = Pos(kp.x + 3, kp.y, kp.z)
+walked = nil
+P.tick(knight, Bot.active[knight:getId()], s)
+check(#knight.casts == 0 and walked and walked.to.x == kp.x + 3, "monstro no druid longe do tanque: o tanque vai até ele, sem gastar exeta res")
+check(Bot.active[knight:getId()].partyPulling == true, "tanque marcado como puxando")
+-- do lado do tanque: exeta res
+dragonPos = Pos(kp.x + 1, kp.y, kp.z)
 P.tick(knight, Bot.active[knight:getId()], s)
 check(knight.casts[1] == "exeta res", "knight usa exeta res quando o monstro vira para o druid")
 P.tick(knight, Bot.active[knight:getId()], s)
