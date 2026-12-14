@@ -940,7 +940,7 @@ local function manaPlan(player, s)
 	return manaRule, healCost, healName, atkCost, atkName
 end
 
-function Bot.presetChecks(player)
+function Bot.presetChecks(player, huntId)
 	local s = Bot.getSettings(player)
 	local p, out = P(), {}
 	local Hud = Gerivia.BotHud
@@ -981,6 +981,19 @@ function Bot.presetChecks(player)
 			out[#out + 1] = { kind = "mana", fix = "mana", label = string.format("Poção de mana com %d%%", wantPct), pct = wantPct,
 				text = string.format("A poção de mana entra com %d%% (%d de mana), menos que %s = %d. Sugerido: %d%%.", manaRule.pct, at, spells, need, wantPct) }
 		end
+	end
+	-- equipamento de loja melhor para o nível e a hunt (wand/rod): VIP compra e equipa
+	local g = Bot.presetGear and Bot.presetGear(player, huntId)
+	if g then
+		local c = { kind = "gear", text = Bot.presetGearText(g) }
+		if player:isVip() then
+			c.fix = "gear"
+			c.label = g.owned and string.format("Equipar %s", g.item.name)
+				or string.format("Comprar e equipar (%s gp)", Bot.presetGold(g.item.price))
+		else
+			c.text = c.text .. " Compre na loja de magias da cidade. Com VIP, o assistente compra e equipa."
+		end
+		out[#out + 1] = c
 	end
 	return out
 end
@@ -1251,4 +1264,184 @@ function Bot.presetFix(player, fix)
 		return true
 	end
 	return false, "Correção inválida."
+end
+
+-- Equipamento de loja no assistente da hunt (14/12, Thiago) --------------------------------
+-- Fase 1: wand (sorcerer) e rod (druid). Tabela em gerivia_bot_presets.lua (gear).
+-- A melhor é a de maior dano médio x quanto do elemento chega nos monstros da hunt; empate fica
+-- com a mais barata. Só sugere se bater a da mão em pelo menos gear.minGainPct. Item da mão que
+-- não está na tabela (quest, loja de coins) fica: o bot não sabe se é melhor.
+
+function Bot.presetGold(n)
+	local s = tostring(math.floor(tonumber(n) or 0))
+	local out = s:reverse():gsub("(%d%d%d)", "%1."):reverse()
+	return (out:gsub("^%.", ""))
+end
+
+local function gearList(player)
+	local list = (P().gear or {})[vocationBase(player)]
+	if type(list) ~= "table" or not list.enabled or type(list.items) ~= "table" or #list.items == 0 then
+		return nil
+	end
+	return list
+end
+
+local function isWand(item)
+	local t = item and ItemType(item:getId())
+	return t and t.getWeaponType and WEAPON_WAND ~= nil and t:getWeaponType() == WEAPON_WAND
+end
+
+-- Wand/rod na mão: item e slot (mão esquerda primeiro).
+local function handGear(player, list)
+	for _, slot in ipairs({ CONST_SLOT_LEFT, CONST_SLOT_RIGHT }) do
+		local item = player:getSlotItem(slot)
+		if item and list.kind == "wand" and isWand(item) then
+			return item, slot
+		end
+	end
+	return nil, nil
+end
+
+local function gearScore(e, monsters)
+	return ((e.min or 0) + (e.max or 0)) / 2 * elementFactor(monsters, e.el)
+end
+
+-- Sugestão para o personagem nesta hunt, ou nil.
+function Bot.presetGear(player, huntId)
+	local list = gearList(player)
+	if not list then
+		return nil
+	end
+	local hunt = (huntId and findHunt(huntId)) or findHunt(Bot.presetDefaultHunt(player) or "")
+	if not hunt then
+		return nil
+	end
+	local level = player:getLevel()
+	local best, bestScore
+	for _, e in ipairs(list.items) do
+		if e.level <= level then
+			local sc = gearScore(e, hunt.monsters)
+			if not best or sc > bestScore or (sc == bestScore and e.price < best.price) then
+				best, bestScore = e, sc
+			end
+		end
+	end
+	if not best or bestScore <= 0 then
+		return nil
+	end
+	local cur, slot = handGear(player, list)
+	local current
+	if cur then
+		for _, e in ipairs(list.items) do
+			if e.id == cur:getId() then
+				current = e
+			end
+		end
+		if not current or current.id == best.id then
+			return nil
+		end
+	end
+	local gain
+	if current then
+		local curScore = gearScore(current, hunt.monsters)
+		gain = curScore > 0 and math.floor((bestScore - curScore) * 100 / curScore) or 100
+		if gain < ((P().gear or {}).minGainPct or 10) then
+			return nil
+		end
+	end
+	return {
+		item = best,
+		current = current,
+		gain = gain,
+		slot = slot,
+		label = list.label,
+		hunt = hunt,
+		owned = player:getItemCount(best.id) > 0,
+	}
+end
+
+local ELEMENT_NAME = { energy = "energia", earth = "terra", fire = "fogo", ice = "gelo", death = "morte", holy = "sagrado", physical = "físico" }
+
+function Bot.presetGearText(g)
+	local e = g.item
+	local what = string.format("%s (nível %d, %s gp, %s)", e.name, e.level, Bot.presetGold(e.price), ELEMENT_NAME[e.el] or e.el)
+	if g.owned then
+		what = string.format("%s, que já está na sua mochila,", e.name)
+	end
+	if g.current then
+		return string.format("%s bate %d%% mais que sua %s nos monstros desta hunt.", what:gsub("^%l", string.upper), g.gain, g.current.name)
+	end
+	return string.format("Sem %s na mão: %s é a melhor para esta hunt.", g.label, what)
+end
+
+-- Compra (mochila + banco) e equipa a sugerida; a antiga vai para a mochila. Só VIP.
+-- Devolve true e o texto do que fez, ou false e o motivo.
+function Bot.presetGearFix(player, huntId)
+	if not player:isVip() then
+		return false, "Comprar e equipar pelo assistente é VIP. Compre na loja de magias da cidade."
+	end
+	local g = Bot.presetGear(player, huntId)
+	if not g then
+		return false, "Nada para trocar: sua arma já é a melhor de loja para esta hunt."
+	end
+	local e = g.item
+	local t = ItemType(e.id)
+	if not t or t:getId() == 0 then
+		return false, "Item indisponível."
+	end
+	local list = gearList(player)
+	local cur, slot = handGear(player, list)
+	local backpack = player:getSlotItem(CONST_SLOT_BACKPACK)
+	if cur and not (backpack and backpack.getEmptySlots and backpack:getEmptySlots(true) > 0) then
+		return false, string.format("Sem espaço na mochila para guardar sua %s.", cur:getName())
+	end
+	if not slot then
+		if not player:getSlotItem(CONST_SLOT_LEFT) then
+			slot = CONST_SLOT_LEFT
+		elseif not player:getSlotItem(CONST_SLOT_RIGHT) then
+			slot = CONST_SLOT_RIGHT
+		else
+			return false, "As duas mãos estão ocupadas: tire um item da mão e tente de novo."
+		end
+	end
+	if not g.owned then
+		local money = player:getMoney() + player:getBankBalance()
+		if money < e.price then
+			return false, string.format("Sem ouro: %s custa %s gp e você tem %s (mochila + banco).", e.name, Bot.presetGold(e.price), Bot.presetGold(money))
+		end
+		local weight = t:getWeight()
+		if player:getFreeCapacity() < weight then
+			return false, string.format("Sem capacidade: %s pesa %.1f oz.", e.name, weight / 100)
+		end
+	end
+	if cur and not cur:moveTo(backpack) then
+		return false, string.format("Não deu para guardar sua %s na mochila.", cur:getName())
+	end
+	local paid = false
+	if g.owned then
+		if not player:removeItem(e.id, 1) then
+			return false, "Não achei o item na mochila." .. (cur and " Sua arma antiga ficou na mochila." or "")
+		end
+	else
+		if not player:removeMoneyBank(e.price) then
+			return false, "Sem ouro para pagar." .. (cur and " Sua arma antiga ficou na mochila." or "")
+		end
+		paid = true
+	end
+	local added = player:addItem(e.id, 1, false, 1, slot)
+	if not added then
+		if paid then
+			player:setBankBalance(player:getBankBalance() + e.price)
+		else
+			player:addItem(e.id, 1)
+		end
+		return false, "Não deu para equipar" .. (cur and "; sua arma antiga ficou na mochila." or ".") .. (paid and " O ouro voltou para o banco." or "")
+	end
+	logger.info("[Gerivia] Assistente: {} {} {} ({} gp)", player:getName(), paid and "comprou e equipou" or "equipou", e.name, paid and e.price or 0)
+	local msg = paid and string.format("Comprou e equipou %s por %s gp.", e.name, Bot.presetGold(e.price))
+		or string.format("Equipou %s.", e.name)
+	if cur then
+		msg = msg .. " A antiga ficou na mochila."
+	end
+	return true, msg
 end

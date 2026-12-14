@@ -152,6 +152,12 @@ quanto falta de gp, indisponível), e o `state`. O mesmo texto vai na tela do jo
 porque no PC o aviso do HUD do bot só aparece com o painel aberto (10/12).
 
 Sem `hunt`: a sala privada escolhida ou a hunt de maior nível mínimo que o personagem já tem.
+Conferências do assistente (`checks` no `preset`): `{kind, text, fix?, label?}`. `kind`: `refill`, `mana` e,
+desde 14/12, `gear` (wand/rod de loja melhor para o nível e a hunt; tabela `gear` em `lib/gerivia_bot_presets.lua`).
+`{"a":"preset_fix","hunt":"dragoes","fix":"refill"|"mana"|"gear"}` corrige. `gear` só para VIP: compra com o ouro
+da mochila e do banco, equipa na mão e guarda a antiga na mochila; responde `preset` e um `alert`, ou `error` com o
+motivo (sem VIP, sem ouro, sem espaço, sem capacidade, mãos ocupadas).
+
 `{"a":"preset_apply","hunt":"dragoes","part":"heal"|"attack"|"all"}` aplica pelas mesmas validações do `set`
 (liga cura/mana/ataque), responde com `preset`, um `alert` e o `state`.
 `"part":"refill"` (08/12) põe na reposição automática as poções, a runa e a munição da sugestão (os cartões

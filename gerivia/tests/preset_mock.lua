@@ -565,7 +565,7 @@ check(Bot.presetFix(sc, "mana"), "assistente: corrige a % de mana")
 local mr
 for _, r in ipairs(Bot.parseHealRules(Bot.getSettings(sc).healRules)) do if r.kind == "mana" then mr = r end end
 check(mr and mr.pct == cm.pct and Bot.getSettings(sc).manaAt == cm.pct, "assistente: poção de mana no % sugerido")
-check(#Bot.presetChecks(sc) == 0, "assistente: depois das correções não sobra aviso")
+check(checkOf(Bot.presetChecks(sc), "refill") == nil and checkOf(Bot.presetChecks(sc), "mana") == nil, "assistente: depois das correções não sobra aviso de reposição nem de mana")
 local free = newChar(1, 120, 70, false)
 Hud.apply(free, "healRules", { { kind = "health", name = "health potion", pct = 50, enabled = true } })
 local fc = checkOf(Bot.presetChecks(free), "refill")
@@ -881,6 +881,173 @@ heavy.capOz = 1000
 Bot.applyPreset(heavy, "dragoes", "attack")
 check((Bot.refillTargets(Bot.getSettings(heavy))["royal spear"] or 0) == 20, "spear pesa: pouco cap, menos spear (metade do cap)")
 ItemType = prevItemType
+
+-- 6g. wand/rod de loja no assistente (14/12, Thiago) --------------------------------------
+do
+	CONST_SLOT_LEFT, CONST_SLOT_RIGHT, CONST_SLOT_BACKPACK = 6, 5, 3
+	WEAPON_WAND = 6
+	local WANDS = {}
+	for voc, list in pairs(Gerivia.BotPresets.gear) do
+		if type(voc) == "number" then
+			for _, e in ipairs(list.items) do WANDS[e.id], WANDS[e.name] = e, e end
+		end
+	end
+	WANDS[16096] = { id = 16096, name = "wand of defiance" }
+	WANDS["wand of defiance"] = WANDS[16096]
+	local baseItemType = ItemType
+	function ItemType(x)
+		local e = WANDS[x]
+		if e then
+			return { getId = function() return e.id end, getName = function() return e.name end,
+				getWeight = function() return 1900 end, getWeaponType = function() return WEAPON_WAND end }
+		end
+		return baseItemType(x)
+	end
+	local function mage(base, level, vip, opts)
+		opts = opts or {}
+		local c = newChar(base, level, 30, vip)
+		c.bank, c.money = opts.bank or 100000, opts.money or 0
+		c.slots = {}
+		local function mk(name)
+			local it = { name = name }
+			function it:getId() return WANDS[self.name].id end
+			function it:getName() return self.name end
+			function it:moveTo()
+				if opts.bagFull then return false end
+				for sl, x in pairs(c.slots) do if x == self then c.slots[sl] = nil end end
+				c.bag[#c.bag + 1] = self
+				return true
+			end
+			return it
+		end
+		if opts.hand then c.slots[CONST_SLOT_LEFT] = mk(opts.hand) end
+		if opts.bag then c.bag[#c.bag + 1] = mk(opts.bag) end
+		function c:getSlotItem(slot)
+			if slot == CONST_SLOT_BACKPACK then
+				return { getEmptySlots = function() return opts.bagFull and 0 or 5 end }
+			end
+			return self.slots[slot]
+		end
+		function c:removeMoneyBank(n)
+			local total = self.money + self.bank
+			if n > total then return false end
+			local fromInv = math.min(self.money, n)
+			self.money, self.bank = self.money - fromInv, self.bank - (n - fromInv)
+			return true
+		end
+		function c:removeItem(id)
+			for i, x in ipairs(self.bag) do if x:getId() == id then table.remove(self.bag, i) return true end end
+			return false
+		end
+		function c:addItem(id, count, drop, sub, slot)
+			if opts.addFails then return nil end
+			local it = mk(WANDS[id].name)
+			if slot then self.slots[slot] = it else self.bag[#self.bag + 1] = it end
+			return it
+		end
+		return c
+	end
+	local function gearCheck(c, hunt)
+		for _, ck in ipairs(Bot.presetChecks(c, hunt)) do if ck.kind == "gear" then return ck end end
+	end
+	check(Bot.presetGold(15000) == "15.000" and Bot.presetGold(500) == "500" and Bot.presetGold(1000000) == "1.000.000", "ouro com ponto de milhar")
+
+	-- sorcerer 50 contra dragões (imunes a fogo): nunca wand de fogo
+	local s50 = mage(1, 50, true)
+	local g = Bot.presetGear(s50, "dragoes")
+	check(g and g.item.el ~= "fire" and g.item.level <= 50, "sorcerer 50 em dragões: wand sem fogo: " .. tostring(g and g.item.name))
+	check(g and g.item.level >= 37, "sorcerer 50: wand de nível alto: " .. tostring(g and g.item.name))
+	local ck = gearCheck(s50, "dragoes")
+	check(ck and ck.fix == "gear" and ck.label:find("Comprar e equipar", 1, true) and ck.text:find("Sem wand na mão", 1, true), "VIP sem wand: aviso com botão comprar: " .. tostring(ck and ck.label))
+	-- contra monstros que sentem fogo, a de fogo pode ganhar; sempre a de maior pontuação
+	local gr = Bot.presetGear(mage(1, 34, true), "rotworms")
+	check(gr and gr.item.level <= 34, "sorcerer 34: só wand até o nível dele: " .. tostring(gr and gr.item.name))
+
+	-- sem VIP: só o aviso
+	local free = gearCheck(mage(1, 50, false), "dragoes")
+	check(free and not free.fix and free.text:find("loja de magias", 1, true), "sem VIP: aviso sem botão, compre na loja")
+
+	-- já com a melhor na mão: nada
+	local best = g.item.name
+	check(Bot.presetGear(mage(1, 50, true, { hand = best }), "dragoes") == nil, "com a melhor na mão não sugere")
+	-- wand fraca na mão: sugere com o ganho
+	local weak = mage(1, 50, true, { hand = "wand of vortex" })
+	local gw = Bot.presetGear(weak, "dragoes")
+	check(gw and gw.current and gw.current.name == "wand of vortex" and gw.gain >= 100, "wand of vortex na mão: sugere a melhor com ganho: " .. tostring(gw and gw.gain))
+	local ckw = gearCheck(weak, "dragoes")
+	check(ckw and ckw.text:find("bate", 1, true) and ckw.text:find("wand of vortex", 1, true), "texto compara com a da mão: " .. tostring(ckw and ckw.text))
+	-- wand de fora da tabela (quest, coins): não mexe
+	check(Bot.presetGear(mage(1, 50, true, { hand = "wand of defiance" }), "dragoes") == nil, "wand fora da tabela fica")
+	-- nível baixo, knight (fase 2 desligada), monk: nada
+	check(Bot.presetGear(mage(1, 5, true), "rotworms") == nil, "sorcerer nível 5: nenhuma wand ainda")
+	check(Bot.presetGear(newChar(4, 50, 8, true), "dragoes") == nil, "knight: fase 2 desligada")
+	check(Bot.presetGear(newChar(3, 50, 15, true), "dragoes") == nil, "paladino: fase 2 desligada")
+	-- druid ganha rod, nunca wand
+	local gd = Bot.presetGear(mage(2, 50, true), "dragoes")
+	check(gd and gd.item.name:find("rod", 1, true), "druid: rod: " .. tostring(gd and gd.item.name))
+
+	-- compra e equipa: mochila primeiro, depois o banco; a antiga vai para a mochila
+	local buyer = mage(1, 50, true, { hand = "wand of vortex", money = 1000, bank = 50000 })
+	local price = Bot.presetGear(buyer, "dragoes").item.price
+	local ok, msg = Bot.presetGearFix(buyer, "dragoes")
+	check(ok and msg:find("Comprou e equipou", 1, true) and msg:find("antiga", 1, true), "VIP compra e equipa: " .. tostring(msg))
+	check(buyer.slots[CONST_SLOT_LEFT] and buyer.slots[CONST_SLOT_LEFT].name == best, "a nova fica na mão")
+	check(buyer.money == 0 and buyer.bank == 51000 - price, "pagou com a mochila e o resto do banco: " .. buyer.bank)
+	check(buyer:getItemCount(3074) == 1, "a wand of vortex foi para a mochila")
+	check(Bot.presetGear(buyer, "dragoes") == nil and gearCheck(buyer, "dragoes") == nil, "depois da troca, sem aviso")
+
+	-- sem VIP, sem ouro, mochila cheia, mãos ocupadas, falha ao equipar
+	local okF, msgF = Bot.presetGearFix(mage(1, 50, false), "dragoes")
+	check(not okF and msgF:find("VIP", 1, true), "sem VIP não compra")
+	local poor = mage(1, 50, true, { bank = 100, money = 50 })
+	local okP, msgP = Bot.presetGearFix(poor, "dragoes")
+	check(not okP and msgP:find("Sem ouro", 1, true) and poor.bank == 100 and not poor.slots[CONST_SLOT_LEFT], "sem ouro: não cobra nem equipa: " .. tostring(msgP))
+	local full = mage(1, 50, true, { hand = "wand of vortex", bagFull = true })
+	local okB, msgB = Bot.presetGearFix(full, "dragoes")
+	check(not okB and msgB:find("Sem espaço", 1, true) and full.bank == 100000, "mochila cheia: não cobra")
+	local heavy = mage(1, 50, true)
+	heavy.capOz = 5
+	local okC, msgC = Bot.presetGearFix(heavy, "dragoes")
+	check(not okC and msgC:find("capacidade", 1, true) and heavy.bank == 100000, "sem cap: não cobra: " .. tostring(msgC))
+	local busy = mage(1, 50, true)
+	busy.slots[CONST_SLOT_LEFT] = { getId = function() return 3412 end, getName = function() return "wooden shield" end }
+	busy.slots[CONST_SLOT_RIGHT] = { getId = function() return 3264 end, getName = function() return "sword" end }
+	local okH, msgH = Bot.presetGearFix(busy, "dragoes")
+	check(not okH and msgH:find("mãos", 1, true) and busy.bank == 100000, "mãos ocupadas: não cobra")
+	local fail = mage(1, 50, true, { addFails = true })
+	local okA, msgA = Bot.presetGearFix(fail, "dragoes")
+	check(not okA and fail.bank == 100000 and msgA:find("ouro voltou", 1, true), "falha ao equipar devolve o ouro: " .. tostring(msgA))
+
+	-- já está na mochila: equipa sem cobrar
+	local owner = mage(1, 50, true, { bag = best })
+	local cko = gearCheck(owner, "dragoes")
+	check(cko and cko.label:find("^Equipar") and cko.text:find("mochila", 1, true), "na mochila: botão Equipar: " .. tostring(cko and cko.label))
+	local okO, msgO = Bot.presetGearFix(owner, "dragoes")
+	check(okO and owner.bank == 100000 and owner.slots[CONST_SLOT_LEFT].name == best and owner:getItemCount(WANDS[best].id) == 0, "equipa a da mochila sem cobrar: " .. tostring(msgO))
+
+	-- painel: preset_fix gear chama a compra e volta o preset e o aviso
+	local sentMsgs, realSend, realState = {}, Hud.send, Hud.sendState
+	Hud.send = function(_, m) sentMsgs[#sentMsgs + 1] = m; return true end
+	Hud.sendState = function() return true end
+	local viaHud = mage(1, 50, true)
+	Hud.handle(viaHud, Gerivia.toJson({ a = "preset_fix", hunt = "dragoes", fix = "gear" }))
+	local gotAlert, gotPreset = nil, nil
+	for _, m in ipairs(sentMsgs) do
+		if m.t == "alert" then gotAlert = m end
+		if m.t == "preset" then gotPreset = m end
+	end
+	check(gotAlert and tostring(gotAlert.text):find("Comprou e equipou", 1, true), "painel: preset_fix gear compra e avisa: " .. tostring(gotAlert and gotAlert.text))
+	check(gotPreset and gotPreset.hunt == "dragoes", "painel: manda o preset de novo")
+	check(viaHud.slots[CONST_SLOT_LEFT] ~= nil, "painel: equipou")
+	sentMsgs = {}
+	Hud.handle(mage(1, 50, false), Gerivia.toJson({ a = "preset_fix", hunt = "dragoes", fix = "gear" }))
+	local gotErr = false
+	for _, m in ipairs(sentMsgs) do if m.t == "error" and tostring(m.text):find("VIP", 1, true) then gotErr = true end end
+	check(gotErr, "painel: sem VIP volta erro")
+	Hud.send, Hud.sendState = realSend, realState
+	ItemType = baseItemType
+	CONST_SLOT_LEFT, CONST_SLOT_RIGHT, WEAPON_WAND = nil, nil, nil
+end
 
 -- 7. todas as hunts x vocações montam um preset sem erro
 local hunts = Bot.presetHunts()
