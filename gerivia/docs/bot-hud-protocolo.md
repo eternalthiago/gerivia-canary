@@ -165,6 +165,9 @@ Conferências do assistente (`checks` no `preset`): `{kind, text, fix?, label?}`
 desde 14/12, `gear`: equipamento melhor para o nível e a hunt (arma, escudo, capacete, armadura, calça e bota,
 conforme `gear.parts` da vocação em `lib/gerivia_bot_presets.lua`), vendido em loja ou já na mochila (drop). Itens em
 `lib/gerivia_gear_items.lua`, gerado por `gerivia/tools/gerar_gear_loja.py`.
+O check `gear` traz também `cost` (total em gp) e `cards` (um por troca, formato dos cartões: `k="item"`, `id`,
+`name`, `v` = preço ou `"mochila"`, `s` = parte do corpo e o que sai, `tip` = `"+N%"` ou `"novo"`). O cliente
+mostra isso num passo próprio do assistente da hunt ("Equipamento"), antes de "Entrar".
 `{"a":"preset_fix","hunt":"dragoes","fix":"refill"|"mana"|"gear"}` corrige. `gear`: VIP compra com o ouro da mochila
 e do banco e equipa tudo; sem VIP só equipa o que já está na mochila. O que sai vai para a mochila. Responde
 `preset` e um `alert`, ou `error` com o motivo (sem VIP, sem ouro, sem espaço, sem capacidade).

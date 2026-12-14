@@ -1031,7 +1031,8 @@ function Bot.presetChecks(player, huntId)
 	-- equipamento melhor (loja ou drop na mochila) para o nível e a hunt: VIP compra e equipa
 	local g = Bot.presetGear and Bot.presetGear(player, huntId)
 	if g then
-		local c = { kind = "gear", text = Bot.presetGearText(g) }
+		-- 14/12: cards = um cartão por troca (passo "Equipamento" do assistente da hunt)
+		local c = { kind = "gear", text = Bot.presetGearText(g), cost = g.cost, cards = Bot.presetGearCards(g) }
 		if player:isVip() then
 			c.fix = "gear"
 			c.label = g.cost > 0 and string.format("Comprar e equipar (%s gp)", Bot.presetGold(g.cost)) or "Equipar"
@@ -1570,6 +1571,28 @@ function Bot.presetGearText(g)
 		lines[#lines + 1] = changeText(c)
 	end
 	return "Equipamento melhor para esta hunt: " .. table.concat(lines, "; ") .. "."
+end
+
+-- Cartões no formato do assistente (k, id, name, v, s, tip): ícone do item, preço ou "mochila",
+-- a parte do corpo e o que sai (doc bot-hud-protocolo.md)
+function Bot.presetGearCards(g)
+	local out = {}
+	for _, c in ipairs(g.changes) do
+		local e = c.item
+		local s = PART_NAME[c.part] or c.part
+		if c.current then
+			s = s .. string.format(": sai %s", c.current.name)
+		end
+		out[#out + 1] = {
+			k = "item",
+			id = e.id,
+			name = e.name,
+			v = c.owned and "mochila" or (Bot.presetGold(e.price) .. " gp"),
+			s = s,
+			tip = c.current and string.format("+%d%%", c.gain or 0) or "novo",
+		}
+	end
+	return out
 end
 
 local function emptyHand(player, taken)

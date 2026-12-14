@@ -1032,6 +1032,16 @@ ItemType = prevItemType
 	local ck = gearCheck(s50, "dragoes")
 	check(ck and ck.fix == "gear" and ck.label == "Comprar e equipar (" .. Bot.presetGold(g.cost) .. " gp)", "VIP: botão comprar com o total: " .. tostring(ck and ck.label))
 	check(ck and ck.text:find("Capacete: ", 1, true) and ck.text:find("você está sem", 1, true), "texto por parte: " .. tostring(ck and ck.text))
+	-- cartões do passo "Equipamento": um por troca, com ícone (id), preço e a parte do corpo
+	check(ck and ck.cost == g.cost and type(ck.cards) == "table" and #ck.cards == #g.changes, "check traz custo e um cartão por troca")
+	local okCards = ck ~= nil
+	for i, cd in ipairs(ck and ck.cards or {}) do
+		local c = g.changes[i]
+		okCards = okCards and cd.k == "item" and cd.id == c.item.id and cd.name == c.item.name
+			and cd.v == Bot.presetGold(c.item.price) .. " gp" and cd.s:find("^[A-Z]") ~= nil
+			and cd.tip == (c.current and ("+" .. c.gain .. "%") or "novo")
+	end
+	check(okCards, "cartões: item, preço, parte e ganho/novo")
 
 	-- nível: só o que ele pode usar
 	local g34 = Bot.presetGear(hero(1, 34, true), "rotworms")
@@ -1077,6 +1087,9 @@ ItemType = prevItemType
 	check(cl and cl.owned and cl.cost == 0 and cl.item.name == "dragon scale legs", "drop na mochila: dragon scale legs no lugar da leather legs: " .. tostring(cl and cl.item.name))
 	local ckl = gearCheck(looter, "dragoes")
 	check(ckl and ckl.fix == "gear" and ckl.label == "Equipar o que está na mochila" and ckl.text:find("está na sua mochila", 1, true), "sem VIP com drop: botão equipar: " .. tostring(ckl and ckl.label))
+	local legCard
+	for _, cd in ipairs(ckl and ckl.cards or {}) do if cd.name == "dragon scale legs" then legCard = cd end end
+	check(legCard and legCard.v == "mochila" and legCard.s == "Calça: sai leather legs", "cartão do drop diz mochila e o que sai: " .. tostring(legCard and legCard.s))
 	local bankL = looter.bank
 	local okL, msgL = Bot.presetGearFix(looter, "dragoes")
 	check(okL and looter.slots[CONST_SLOT_LEGS].id == idOf("dragon scale legs") and looter.bank == bankL, "sem VIP equipa o drop sem comprar nada: " .. tostring(msgL))
