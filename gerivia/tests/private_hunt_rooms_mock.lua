@@ -15,6 +15,12 @@ Gerivia = {}
 dofile(root .. '/lib/gerivia_private_hunt_config.lua')
 dofile(root .. '/gerivia/private_hunt_rooms.lua')
 local cfg, Rooms = Gerivia.PrivateHuntConfig, Gerivia.PrivateHuntRooms
+-- Época de Natal: 14/12 está dentro, 20/02 e 30/11 não; 03/01 vira o ano
+local function at(m, d) return os.time({ year = 2026, month = m, day = d, hour = 12 }) end
+assert(Rooms.season(at(12, 14)).id == 'natal', 'christmas in december')
+assert(Rooms.season(at(1, 3)).id == 'natal', 'christmas until january 6')
+assert(Rooms.season(at(2, 20)) == nil and Rooms.season(at(11, 30)) == nil, 'no season outside')
+Rooms.now = at(12, 14)
 local a = cfg.autoRooms
 local function check(value, message) assert(value,message) end
 -- Existing geometry must prevent all allocation (even when overlap is in a later room).
@@ -112,6 +118,13 @@ for _,h in ipairs(cfg.hunts) do
 		end
 	end
 end
+-- Natal: árvore de natal na borda e enfeites nos cantos
+local natal = cfg.seasons[1]
+local seenTree, seenCorner = false, false
+local rr = huntBy('orcs').rooms[1]
+for dx = 0, a.width - 1 do local _, b = groundAt(rr, dx, 0); if b == natal.border[1] then seenTree = true end end
+for _, l in pairs(items) do for _, id in ipairs(l) do if id == natal.details[2] then seenCorner = true end end end
+check(seenTree and seenCorner, 'christmas decorations in december')
 local previous = created
 check(Rooms.build() and created==previous,'initialization is idempotent')
 print(string.format('Private arenas: overlap guard, %d hunts, %d isolated rooms, %d floors, valid routes and idempotence OK', #cfg.hunts, count, created))

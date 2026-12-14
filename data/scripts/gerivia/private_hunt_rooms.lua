@@ -41,6 +41,18 @@ function Rooms.geometry(hunt)
 	return a
 end
 
+-- Época ativa hoje (natal etc.), ou nil. now = os.time() (os testes passam outro).
+function Rooms.season(now)
+	local seasons = Gerivia.PrivateHuntConfig.seasons or {}
+	local t = os.date("*t", now or os.time())
+	local md = t.month * 100 + t.day
+	for _, s in ipairs(seasons) do
+		local on = s.from <= s.to and (md >= s.from and md <= s.to) or (s.from > s.to and (md >= s.from or md <= s.to))
+		if on then return s end
+	end
+	return nil
+end
+
 local function makeRoom(plan, a)
 	local x, y = plan.x, plan.y
 	local theme = Rooms.theme(plan.hunt)
@@ -60,18 +72,29 @@ local function makeRoom(plan, a)
 	for _, id in ipairs(theme.border or {}) do
 		if validItem(id) then border[#border + 1] = id end
 	end
-	if #border > 0 then
-		local k = 0
-		local function put(dx, dy)
-			k = k + 1
-			Game.createItem(border[(k - 1) % #border + 1], 1, p(dx, dy))
+	local season = Rooms.season(Rooms.now)
+	local festive = {}
+	for _, id in ipairs(season and season.border or {}) do
+		if validItem(id) then festive[#festive + 1] = id end
+	end
+	if #border > 0 or #festive > 0 then
+		local k, f = 0, 0
+		local every = season and season.borderEvery or 0
+		local function put(dx, dy, i)
+			if #festive > 0 and every > 0 and i % every == every / 2 then
+				f = f + 1
+				Game.createItem(festive[(f - 1) % #festive + 1], 1, p(dx, dy))
+			elseif #border > 0 then
+				k = k + 1
+				Game.createItem(border[(k - 1) % #border + 1], 1, p(dx, dy))
+			end
 		end
-		for dx = 0, a.width - 1, 2 do put(dx, 0); put(dx, a.height - 1) end
-		for dy = 2, a.height - 3, 2 do put(0, dy); put(a.width - 1, dy) end
+		for dx = 0, a.width - 1, 2 do put(dx, 0, dx / 2); put(dx, a.height - 1, dx / 2) end
+		for dy = 2, a.height - 3, 2 do put(0, dy, dy / 2); put(a.width - 1, dy, dy / 2) end
 	end
 	-- detalhes no chão (cantos de dentro), sem bloquear
 	local details = {}
-	for _, id in ipairs(theme.details or {}) do
+	for _, id in ipairs(season and season.details or theme.details or {}) do
 		if validItem(id) then details[#details + 1] = id end
 	end
 	local light = validItem(theme.light) or 2110
