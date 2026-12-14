@@ -3111,5 +3111,15 @@ do
 	tick()
 	check(B.guarding[4101] == nil, "guarda: desligar a chave encerra a cura")
 end
+-- motivo de parada cabe no varchar(64), sem quebrar acento
+do
+	local long = "vida caiu rápido ao entrar em Ninho dos Dragões: voltou ao templo"
+	local r = B.shortReason(long)
+	local count = select(2, r:gsub("[%z\1-\127\194-\244][\128-\191]*", ""))
+	check(count == 64, "motivo cortado em 64 letras")
+	check(long:sub(1, #r) == r, "motivo cortado no começo, sem quebrar acento")
+	check(B.shortReason("morte") == "morte", "motivo curto fica igual")
+	check(B.shortReason(nil) == "", "motivo nil vira vazio")
+end
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

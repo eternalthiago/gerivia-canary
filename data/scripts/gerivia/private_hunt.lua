@@ -151,6 +151,61 @@ local function spawnAt(entry, index)
 	entry.monsters[index] = { id = monster and monster:getId() or 0, diedAt = monster and 0 or os.time() }
 end
 
+local function nowMs()
+	return systemTime and systemTime() or os.time() * 1000
+end
+
+-- 14/12 (Thiago): na entrada os monstros nascem aos poucos. Antes nasciam todos juntos, alguns a
+-- 2 quadrados da entrada, e a vida despencava nos primeiros segundos (morte do Carlos nos Mutantes
+-- em 8 s; no teste local, 24 de 58 salas de sorcerer terminavam em fuga na entrada).
+-- Ordem: os pontos mais longe da entrada primeiro; os colados nela por último.
+local function queueEntrySpawns(entry)
+	local order = {}
+	for index = 1, entryCount(entry) do
+		order[#order + 1] = index
+	end
+	local e = entry.room.entry
+	local function dist(i)
+		local p = entry.room.spawns[i]
+		return math.max(math.abs(p.x - e.x), math.abs(p.y - e.y))
+	end
+	table.sort(order, function(a, b)
+		local da, db = dist(a), dist(b)
+		if da ~= db then return da > db end
+		return a < b
+	end)
+	entry.queue, entry.queued = {}, {}
+	local first = math.max(1, tonumber(cfg().entryFirst) or 2)
+	for n, index in ipairs(order) do
+		if n <= first then
+			spawnAt(entry, index)
+		else
+			entry.queue[#entry.queue + 1] = index
+			entry.queued[index] = true
+		end
+	end
+	entry.nextQueued = nowMs() + (tonumber(cfg().entryEveryMs) or 3000)
+end
+
+-- Próximo da fila (no PH.check). true = ainda falta algum.
+local function spawnQueued(entry)
+	if not entry.queue or #entry.queue == 0 then
+		return false
+	end
+	local now = nowMs()
+	if now < (entry.nextQueued or 0) then
+		return true
+	end
+	local index = table.remove(entry.queue, 1)
+	entry.queued[index] = nil
+	if index <= entryCount(entry) then
+		spawnAt(entry, index)
+	end
+	entry.nextQueued = now + (tonumber(cfg().entryEveryMs) or 3000)
+	return #entry.queue > 0
+end
+PH.spawnQueued = spawnQueued
+
 local function clearMonsters(entry)
 	for _, m in pairs(entry.monsters) do
 		local creature = m.id ~= 0 and Creature(m.id)
@@ -173,10 +228,11 @@ function PH.check(key, session)
 		PH.rooms[key] = nil
 		return
 	end
+	spawnQueued(entry)
 	for index = 1, entryCount(entry) do
 		local m = entry.monsters[index]
 		local alive = m and m.id ~= 0 and Creature(m.id)
-		if not alive then
+		if not alive and not (entry.queued and entry.queued[index]) then
 			if not m or m.diedAt == 0 then
 				entry.monsters[index] = { id = 0, diedAt = os.time() }
 			elseif os.time() - m.diedAt >= cfg().respawnSeconds then
@@ -208,7 +264,9 @@ function PH.setDifficulty(player, id, quiet)
 			entry.monsters[index] = nil
 		end
 		for index = old + 1, entry.count do
-			spawnAt(entry, index)
+			if not (entry.queued and entry.queued[index]) then
+				spawnAt(entry, index)
+			end
 		end
 	end
 	local h = PH.chosen(player)
@@ -336,9 +394,7 @@ function PH.enter(player, huntId, trusted)
 				PH.rooms[key] = nil
 				return nil, "Nao foi possivel entrar na sala. Sua hunt anterior foi mantida."
 			end
-			for index = 1, entryCount(entry) do
-				spawnAt(entry, index)
-			end
+			queueEntrySpawns(entry)
 			room.entry:sendMagicEffect(CONST_ME_TELEPORT)
 			addEvent(PH.check, cfg().checkEveryMs, key, entry.session)
 			player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Você entrou no seu respawn privado: %s. Dificuldade %s: %d monstros.", h.name, d.name, entryCount(entry)))
