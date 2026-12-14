@@ -575,6 +575,11 @@ do
 	local om = P.overlay(sr, st, { attackRune = "sudden death rune" })
 	check(om.attackRune == "avalanche rune" and om.keepDistance == 3 and om.hasteSpell == "utani hur", "mago na party: runa de área e perto o bastante para a magia")
 	ItemType = savedIT
+	stp.partyChasing = true
+	drag.getHealth = function() return 0 end
+	P.overlay(pa, stp, { chaseMode = "distance" })
+	check(stp.backToSlot == true, "matou o monstro que fugia: volta para o lugar na formação")
+	drag.getHealth = function() return hp end
 	hp = 900
 	st.partyHitAt = 1e15 -- monstro em mim agora
 	check(P.overlay(sr, st, { chaseMode = "distance" }).chaseMode == "stand", "com monstro em mim: não recua para longe da party")

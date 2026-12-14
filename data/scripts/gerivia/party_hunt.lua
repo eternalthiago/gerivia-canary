@@ -452,7 +452,11 @@ function P.overlay(player, state, s)
 	end
 	-- monstro fugindo (com pouca vida): todos vão atrás para não deixar correr (14/12, Thiago)
 	-- quem vai atrás: o paladino (o tanque segura e os magos ficam); sem paladino, o tanque
+	local wasChasing = state.partyChasing
 	state.partyChasing = group and not group.barrier and P.isChaser(player, group) and P.fleeingTarget(player, group) and true or nil
+	if wasChasing and not state.partyChasing then
+		state.backToSlot = true -- matou (ou desistiu): volta para o lugar dele na formação
+	end
 	-- a party anda junta: o líder espera quem ficou longe e quem está longe volta para perto dele
 	-- formação: cada um luta do seu jeito (paladino e magos mantêm distância e andam), mas sem sair
 	-- de perto do seu lugar (P.toSlot puxa de volta quem passou de slotLeash) (14/12, Thiago)
@@ -1041,7 +1045,9 @@ function P.toSlot(player, state, group)
 		return false
 	end
 	local pos = player:getPosition()
-	if slot.z ~= pos.z or pos:getDistance(slot) <= (cfg().slotLeash or 2) then
+	local leash = state.backToSlot and 0 or (cfg().slotLeash or 2)
+	if slot.z ~= pos.z or pos:getDistance(slot) <= leash then
+		state.backToSlot = nil
 		return false
 	end
 	local Bot = bot()
