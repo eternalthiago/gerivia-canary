@@ -84,7 +84,7 @@ Gerivia.Config = {
 		shieldAtHp = 60,
 		shieldMs = 10000,
 		-- hunts em que os magos mantêm o utamo vita sempre ligado (dano alto demais para curar só com vida)
-		shieldHunts = { party_inferno = true },
+		shieldHunts = { party_cripta = true, party_vale = true, party_inferno = true }, -- utamo vita sempre ligado nessas hunts (magos com pouca vida morrem na entrada)
 		-- curandeiro
 		healerHealAt = 75,
 		healerOthersAt = 60, -- druida: os que não ficam na frente (magos) recebem cura abaixo disso
