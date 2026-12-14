@@ -584,6 +584,7 @@ do
 	st.partyHitAt = 1e15 -- monstro em mim agora
 	check(P.overlay(sr, st, { chaseMode = "distance" }).chaseMode == "stand", "com monstro em mim: não recua para longe da party")
 	st.partyHitAt = nil
+	check(P.overlay(sr, st, {}).potionWithSpell == 1, "party: poção de vida junto com a magia de cura")
 	check(P.overlay(sr, st, { manaAt = 30 }).manaAt == 70 and P.overlay(sr, st, { manaAt = 80 }).manaAt == 80, "party: mana acima de 70%")
 	P.groups[9201] = nil
 end

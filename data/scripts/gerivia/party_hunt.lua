@@ -465,7 +465,9 @@ function P.overlay(player, state, s)
 	elseif not isLeader and p.role ~= "melee" and group and not group.barrier and nowMs() - (state.partyHitAt or 0) < (cfg().hitHoldMs or 2000) then
 		o.chaseMode = "stand" -- com monstro em mim: não recua para longe da party
 	elseif group and not group.barrier then
-		if isLeader and (state.partyPulling or P.someoneFar(group, player)) then
+		local farFromSpot = isLeader and group.formation and group.anchor
+			and player:getPosition():getDistance(group.anchor) > (cfg().tankLeash or 2)
+		if isLeader and (state.partyPulling or farFromSpot or P.someoneFar(group, player)) then
 			o.walkEnabled = 0 -- puxando (anda pelo P.tick) ou esperando quem ficou longe
 		elseif not isLeader and P.farFromLeader(player, p) then
 			o.chaseMode = "stand"
@@ -484,6 +486,8 @@ function P.overlay(player, state, s)
 	if (s.hasteSpell or "") == "" then
 		o.hasteSpell = cfg().partyHaste or "utani hur"
 	end
+	-- vida: abaixo do healAt a poção vai junto com a magia de cura (como na mão), não só sem mana
+	o.potionWithSpell = 1
 	-- mana: na party todos bebem poção para ficar acima de partyManaAt (14/12, Thiago)
 	if (cfg().partyManaAt or 0) > 0 then
 		o.manaAt = math.max(tonumber(s.manaAt) or 0, cfg().partyManaAt)
@@ -589,12 +593,14 @@ function P.tick(player, state, s)
 			end
 		end
 	end
-	-- mago apanhando com a vida caindo: escudo de mana
-	if hitMe and (p.role == "healer" or p.role == "damage") and nowMs() >= (state.nextShield or 0) then
+	-- mago apanhando com a vida caindo: escudo de mana; nas hunts de shieldHunts fica sempre
+	-- ligado (14/12, Thiago: "dependendo da hunt, eles terão que usar utamo vita")
+	local alwaysShield = (cfg().shieldHunts or {})[group.huntId or ""]
+	if (hitMe or alwaysShield) and (p.role == "healer" or p.role == "damage") and nowMs() >= (state.nextShield or 0) then
 		local hp = player:getHealth() * 100 / math.max(1, player:getMaxHealth())
 		local voc = player:getVocation()
 		local base = voc and voc.getBaseId and voc:getBaseId() or 0
-		if hp < cfg().shieldAtHp and (base == 1 or base == 2) and not (CONDITION_MANASHIELD and player:getCondition(CONDITION_MANASHIELD)) then
+		if (alwaysShield or hp < cfg().shieldAtHp) and (base == 1 or base == 2) and not (CONDITION_MANASHIELD and player:getCondition(CONDITION_MANASHIELD)) then
 			state.nextShield = nowMs() + cfg().shieldMs
 			Bot.cast(player, cfg().shieldSpell)
 		end
@@ -898,7 +904,13 @@ function P.lure(player, state, group, onMe, hitOther, loose, looseDist)
 			return
 		end
 	end
-	-- hold: segura no ponto
+	-- hold: segura no ponto. Longe do ponto (perseguiu o alvo): volta, para os magos alcançarem
+	-- (14/12, Thiago: "o knight foi pra muito longe e não voltou")
+	if pos:getDistance(a) > (cfg().tankLeash or 2) + 1 and not (hitOther and loose and looseDist <= 1) then
+		state.partyPulling = true
+		Bot.walkTowards(player, state, a)
+		return
+	end
 	if hitOther and loose and looseDist <= (cfg().pullMaxDistance or 2) then
 		state.partyPulling = true
 		if Bot.walkTowards(player, state, loose:getPosition()) then
@@ -1029,13 +1041,29 @@ function P.formationSlot(player, state, group)
 	local me = group.members[player:getGuid()]
 	local wide = 0
 	if (p.role == "damage" or p.role == "healer") and baseVoc(player) ~= 3 then
-		back = back + ((me and me.diag or 1) - 1)
-		wide = back
+		-- o segundo mago fica 3 quadrados mais para o lado: um não bate no outro (14/12, Thiago)
+		local k = (me and me.diag or 1) - 1
+		back = back + k
+		wide = back + 2 * k
 	end
 	return Position(kp.x - f[1] * back - f[2] * wide, kp.y - f[2] * back + f[1] * wide, kp.z)
 end
 
 -- Fora do lugar da formação (mais de 1 quadrado): anda até ele.
+-- Outro membro (fora o tanque) a 1 quadrado de mim.
+function P.crowded(player, group)
+	local pos = player:getPosition()
+	for guid, m in pairs(group.members) do
+		if guid ~= player:getGuid() and m.role ~= "tank" then
+			local o = Player(guid)
+			if o and o:getPosition().z == pos.z and o:getPosition():getDistance(pos) <= 1 then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 function P.toSlot(player, state, group)
 	if (state.partyDodgeUntil or 0) > nowMs() then
 		return false
@@ -1046,6 +1074,9 @@ function P.toSlot(player, state, group)
 	end
 	local pos = player:getPosition()
 	local leash = state.backToSlot and 0 or (cfg().slotLeash or 2)
+	if P.crowded(player, group) then
+		leash = 0 -- colado em outro da party: volta para o seu lugar
+	end
 	if slot.z ~= pos.z or pos:getDistance(slot) <= leash then
 		state.backToSlot = nil
 		return false

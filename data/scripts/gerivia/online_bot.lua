@@ -849,12 +849,12 @@ local function heal(player, state, s)
     end
 	if s.healEnabled ~= 0 and s.healSpell ~= "" and hp < s.healSpellAt and nowMs() >= state.nextHealSpell and player.castSpellByWords and Bot.canUseSpell(player,s.healSpell) then
 		state.nextHealSpell = nowMs() + cfg().spellAttemptMs
-		if Bot.cast(player, s.healSpell) then
-			return
+		if Bot.cast(player, s.healSpell) and not ((tonumber(s.potionWithSpell) or 0) ~= 0 and hp < s.healAt) then
+			return -- com potionWithSpell e vida abaixo do healAt, a poção vai no mesmo ciclo
 		end
 	end
 	if s.healEnabled ~= 0 and hp < s.healAt
-		and not (spellHealVocation(player) and Bot.hasManaForHealSpell(player, s.healSpell)) then
+		and ((tonumber(s.potionWithSpell) or 0) ~= 0 or not (spellHealVocation(player) and Bot.hasManaForHealSpell(player, s.healSpell))) then
 		usePotion(player, state, s.healPotion, false)
 	elseif s.manaEnabled ~= 0 and manaPercent(player) < manaLimit(player, state, s.manaAt) then
 		usePotion(player, state, s.manaPotion, true)

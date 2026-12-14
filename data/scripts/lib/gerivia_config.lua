@@ -49,10 +49,10 @@ Gerivia.Config = {
 		paladinBack = 2, -- paladino 2 atrás do ponto do tanque (pega o monstro que passar)
 		mageBack = 2, -- druida e feiticeiro 2 atrás e 2 ao lado do tanque (diagonal), um de cada lado
 		lureCount = 3, -- o tanque busca monstros e volta quando tem esses atrás dele
-		lureMaxDistance = 12, -- ... ou quando se afastou isso do ponto
+		lureMaxDistance = 6, -- vai buscar até 6 do ponto (mais longe, perde a party)
 		lureReturnHp = 60, -- ... ou quando a vida cai abaixo disso
 		lureIdleMs = 2000, -- parado sem monstro por esse tempo: vai buscar
-		lureSeek = 8, -- busca monstro até essa distância do ponto da party; sem nenhum, a party anda
+		lureSeek = 6, -- busca monstro até 6 do ponto; sem nenhum, a party anda
 		focusAt = 40, -- monstro abaixo disso de vida: todos atacam ele
 		-- ordem: avalanche primeiro (dragões são imunes a fogo); great fireball por último
 		partyAreaRunes = { "avalanche rune", "thunderstorm rune", "stone shower rune", "great fireball rune" },
@@ -60,6 +60,7 @@ Gerivia.Config = {
 		mageKeepDistance = 3, -- magos a 3 dos monstros (alcance do exori vis/tera)
 		partyManaAt = 70, -- todos bebem poção de mana abaixo de 70%
 		hitHoldMs = 2000, -- com monstro em mim: 2 s sem recuar para longe da party
+		tankLeash = 2, -- o tanque segura até 2 do ponto da party; mais longe, para de perseguir e volta
 		slotLeash = 2, -- cada um anda livre até 2 quadrados do seu lugar na formação
 		lureMin = 2, -- com menos que isso de monstros no tanque, ele vai buscar mais
 		fleeChaseMax = 4, -- vai atrás do monstro que foge até 4 quadrados do ponto da party (mais longe, os magos não alcançam)
@@ -68,6 +69,8 @@ Gerivia.Config = {
 		shieldSpell = "utamo vita",
 		shieldAtHp = 60,
 		shieldMs = 10000,
+		-- hunts em que os magos mantêm o utamo vita sempre ligado (dano alto demais para curar só com vida)
+		shieldHunts = { party_inferno = true },
 		-- curandeiro
 		healerHealAt = 75,
 		healerSpell = "exura sio",
