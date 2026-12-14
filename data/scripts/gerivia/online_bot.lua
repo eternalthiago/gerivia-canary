@@ -970,7 +970,33 @@ local function pickTarget(player, targets, others, mode)
 			return c.spec
 		end
 	end
-	return nil
+	return Bot.blockingSummon(player, pos)
+end
+
+-- Invocação de monstro (war wolf do brutetamer, ghoul do necromancer...) é monstro de monstro.
+function Bot.isMonsterSummon(c)
+	local master = c and c.getMaster and c:getMaster()
+	return master ~= nil and master ~= false and master.isMonster and master:isMonster() or false
+end
+
+-- 14/12 (teste das hunts): as invocações cercavam o personagem e o bot ficava parado sem alvo,
+-- apanhando, porque só ataca monstro sem dono e os da lista estavam atrás delas (barbaros,
+-- necromantes: 60 s "parado sem alvo" com 9 vivos). Sem alvo alcançável, ataca a invocação
+-- alcançável mais perto (a colada primeiro) para abrir caminho.
+function Bot.blockingSummon(player, pos)
+	pos = pos or player:getPosition()
+	local best, bestD
+	for _, spec in ipairs(Game.getSpectators(pos, false, false, cfg().targetRangeX, cfg().targetRangeX, cfg().targetRangeY, cfg().targetRangeY)) do
+		local sp = spec:getPosition()
+		if spec:isMonster() and sp.z == pos.z and spec:getHealth() > 0 and Bot.isMonsterSummon(spec)
+			and not (Bot.monsterPriority and Bot.monsterPriority(spec:getName()) == 0) then
+			local d = pos:getDistance(sp)
+			if (not bestD or d < bestD) and (d <= 1 or player:getPathTo(sp, 0, 1, true, true, 12)) then
+				best, bestD = spec, d
+			end
+		end
+	end
+	return best
 end
 
 -- Alvo fugindo para finalizar: com "Perseguir com vida abaixo de" ligado (chaseLowHp > 0),
@@ -1005,9 +1031,10 @@ function Bot.selectCombatTarget(player, state, settings, others)
 	if current then
 		local cp = current:getPosition()
 		local extra = fleeing and ((cfg().combat or {}).fleeExtraRange or 3) or 0
-		if not current:isMonster() or current:getMaster() or current:getHealth() <= 0
+		local summon = Bot.isMonsterSummon(current) and state.summonTarget == current:getId()
+		if not current:isMonster() or (current:getMaster() and not summon) or current:getHealth() <= 0
 			or cp.z ~= pos.z or math.abs(cp.x - pos.x) > cfg().targetRangeX + extra
-			or math.abs(cp.y - pos.y) > cfg().targetRangeY + extra or not isWanted(current, wanted)
+			or math.abs(cp.y - pos.y) > cfg().targetRangeY + extra or (not summon and not isWanted(current, wanted))
 			or (cfg().shareRespawn and Bot.isTakenByOther(player, current, others)) then
 			current = nil
 		end
@@ -1031,7 +1058,9 @@ function Bot.selectCombatTarget(player, state, settings, others)
 			end
 		end
 		local prioOf = Bot.monsterPriority or function() return 1 end
-		if current and best and best ~= current and prioOf(best:getName()) > prioOf(current:getName()) then
+		if current and best and best ~= current and Bot.isMonsterSummon(current) and not Bot.isMonsterSummon(best) then
+			current = best -- abriu caminho até um monstro da lista: volta para ele
+		elseif current and best and best ~= current and prioOf(best:getName()) > prioOf(current:getName()) then
 			current = best -- apareceu um monstro de prioridade maior
 		elseif current and fleeing and not (best and best ~= current and Bot.isFleeing(best, settings)) then
 			-- alvo fugindo: fica nele até matar (antes trocava pelo mais perto e o monstro escapava)
@@ -1055,6 +1084,7 @@ function Bot.selectCombatTarget(player, state, settings, others)
 			end
 		end
 	end
+	state.summonTarget = current and Bot.isMonsterSummon(current) and current:getId() or nil
 	return current
 end
 
