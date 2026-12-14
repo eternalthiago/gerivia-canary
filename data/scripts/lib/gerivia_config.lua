@@ -110,6 +110,12 @@ Gerivia.Config = {
 	-- Aviso "vote hoje" no cliente web (vote_notice.lua, opcode 206, 11/12/2026): faixa com o botão Votar
 	-- para quem não votou no TopIdle nas últimas 24 h (o TopIdle grátis libera 1 voto por dia). O site grava
 	-- a hora do último voto da conta em gerivia_vote_last; o servidor lê no login e de tempos em tempos.
+	-- 14/12: HUD de GM no cliente (gerivia/gm_hud.lua, lib/gerivia_gm.lua)
+	gmHud = {
+		enabled = true,
+		opcode = 207,
+		maxMessagesPerSecond = 4,
+	},
 	voteNotice = {
 		enabled = true,
 		opcode = 206,
