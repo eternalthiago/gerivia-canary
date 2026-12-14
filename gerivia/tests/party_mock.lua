@@ -198,11 +198,11 @@ check(started[2].opts.party.leaderName == "Kina", "bot do membro sabe quem é o 
 check(lastMsg(knight):find("exeta res"), "tanque sem promoção é avisado que o bot não usa exeta res")
 -- área sem fogo amigo dentro da hunt em party
 local ff = callbacks.GeriviaPartyHuntNoFriendlyFire
-check(ff and ff.creatureOnTargetCombat(knight, druid) == RETURNVALUE_YOUMAYNOTATTACKTHISPLAYER, "área do tanque não pega o druid da mesma hunt")
-check(ff.creatureOnTargetCombat(druid, sorc) == RETURNVALUE_NOERROR, "quem ficou de fora pode levar (fora da hunt)")
+check(ff and ff.creatureOnTargetCombat(knight, druid) == false, "área do tanque não pega o druid da mesma hunt")
+check(ff.creatureOnTargetCombat(druid, sorc) == true, "quem ficou de fora pode levar (fora da hunt)")
 local summon = { isPlayer = function() return false end, getMaster = function() return knight end }
-check(ff.creatureOnTargetCombat(summon, druid) == RETURNVALUE_YOUMAYNOTATTACKTHISPLAYER, "summon do membro também não pega")
-check(ff.creatureOnTargetCombat(knight, knight) == RETURNVALUE_NOERROR, "a si mesmo: sem mudança")
+check(ff.creatureOnTargetCombat(summon, druid) == false, "summon do membro também não pega")
+check(ff.creatureOnTargetCombat(knight, knight) == true, "a si mesmo: sem mudança")
 check(P.sameHunt(knight, druid) and not P.sameHunt(knight, sorc), "sameHunt só com a mesma hunt")
 -- líder fora da tela: o membro anda até ele
 local walked
@@ -589,6 +589,7 @@ do
 	st.partyHitAt = 1e15 -- monstro em mim agora
 	check(P.overlay(sr, st, { chaseMode = "distance" }).chaseMode == "stand", "com monstro em mim: não recua para longe da party")
 	st.partyHitAt = nil
+	check(P.overlay(pa, stp, { chaseMode = "distance" }).chaseMode == "stand", "formação: paladino fica no lugar, não recua do alvo")
 	-- tanque longe do ponto por muito tempo: o ponto vai até ele
 	tk.pos = Position(808, 800, 7)
 	local stk = { party = { role = "tank", leaderGuid = 9201 }, lure = "hold", awaySince = -1e12 }

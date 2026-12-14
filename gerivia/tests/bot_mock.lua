@@ -3159,7 +3159,8 @@ end
 do
 	local B = Gerivia.Bot
 	local savedSpell = B.spell
-	B.spell = function() return { needTarget = function() return true end, range = function() return 3 end } end
+	-- exori vis e cia. usam needCasterTargetOrDirection, não needTarget
+	B.spell = function() return { needTarget = function() return false end, needCasterTargetOrDirection = function() return true end, range = function() return 3 end } end
 	local mon = { getId = function() return 77 end, getHealth = function() return 100 end, getPosition = function() return Position(15, 10, 7) end }
 	local me = { getPosition = function() return Position(10, 10, 7) end, getTarget = function() return mon end }
 	check(B.aimAttackSpell(me, "exori vis teste", mon, {}) == false, "exori vis: alvo a 5 quadrados não lança")

@@ -1272,7 +1272,7 @@ function Bot.targetSpellReach(s)
 	for _, words in ipairs(splitCached(s.attackSpells or "")) do
 		local spell = Bot.spell and Bot.spell(words)
 		local ok, need, range = pcall(function()
-			return spell and spell.needTarget and spell:needTarget(), spell and spell.range and spell:range()
+			return spell and ((spell.needTarget and spell:needTarget()) or (spell.needCasterTargetOrDirection and spell:needCasterTargetOrDirection())), spell and spell.range and spell:range()
 		end)
 		range = ok and need and tonumber(range) or nil
 		if range and range > 0 and (not reach or range > reach) then

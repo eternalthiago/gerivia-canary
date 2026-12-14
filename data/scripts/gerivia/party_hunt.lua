@@ -473,7 +473,9 @@ function P.overlay(player, state, s)
 			and player:getPosition():getDistance(group.anchor) > (cfg().tankLeash or 2)
 		if isLeader and (state.partyPulling or farFromSpot or P.someoneFar(group, player)) then
 			o.walkEnabled = 0 -- puxando (anda pelo P.tick) ou esperando quem ficou longe
-		elseif not isLeader and P.farFromLeader(player, p) then
+		elseif not isLeader and (P.farFromLeader(player, p) or (group.formation and p.role ~= "melee")) then
+			-- formação: quem ataca de longe fica no lugar (não recua do alvo); monstro em cima
+			-- dele = passa pelo tanque (14/12, Thiago: "sempre q puder, voltar pra formação")
 			o.chaseMode = "stand"
 		end
 	end
@@ -1335,10 +1337,10 @@ if EventCallback then
 		if attacker and target and target:isPlayer() then
 			local a = ownerPlayer(attacker)
 			if a and P.sameHunt(a, target) then
-				return RETURNVALUE_YOUMAYNOTATTACKTHISPLAYER
+				return false -- o Canary lê o retorno como booleano: false bloqueia
 			end
 		end
-		return RETURNVALUE_NOERROR
+		return true
 	end
 	ff:register()
 end
