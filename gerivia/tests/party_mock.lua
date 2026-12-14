@@ -676,6 +676,13 @@ do
 	local moved, gold = P.collectCorpse(grp, corpse)
 	check(moved == 1 and gold == 250 and mk.bank == 250 and bag[1] == 3381, "loot do tanque vai para o monge na hora; moedas no banco; mochila cheia fica no corpo")
 	check(P.looter(grp) == mk, "quem recolhe é o monge")
+	-- "não pegar" do loot fica no corpo
+	local oldBot = Gerivia.Bot
+	Gerivia.Bot = setmetatable({ lootSkipIds = function() return { [3381] = true } end, active = {} }, { __index = oldBot })
+	bag = {}
+	moved = P.collectCorpse(grp, corpse)
+	check(moved == 0 and #bag == 0, "item marcado para não pegar fica no corpo")
+	Gerivia.Bot = oldBot
 end
 
 print(checks .. " verificações da hunt em party passaram")

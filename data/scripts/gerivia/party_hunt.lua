@@ -1402,10 +1402,16 @@ function P.collectCorpse(group, corpse)
 	if cp.z ~= lp.z or cp:getDistance(lp) > (cfg().lootRange or 7) then
 		return 0
 	end
+	local B = bot()
+	local st = B and B.active[looter:getId()]
+	-- o que o jogador marcou "não pegar" no loot (assistente) fica no corpo, igual ao loot automático
+	local skip = B and B.lootSkipIds and B.lootSkipIds(looter, st) or {}
 	local moved, gold = 0, 0
 	for _, item in ipairs(corpse:getItems()) do
 		local coin = COIN_VALUE[item:getId()]
-		if coin then
+		if skip[item:getId()] then
+			-- fica no corpo
+		elseif coin then
 			gold = gold + coin * item:getCount()
 			item:remove()
 		elseif item:moveTo(bp) then
@@ -1415,7 +1421,6 @@ function P.collectCorpse(group, corpse)
 	if gold > 0 then
 		looter:setBankBalance(looter:getBankBalance() + gold)
 	end
-	local st = bot() and bot().active[looter:getId()]
 	if st then
 		st.partyLooted = (st.partyLooted or 0) + moved
 		st.partyGold = (st.partyGold or 0) + gold
