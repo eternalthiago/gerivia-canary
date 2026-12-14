@@ -88,8 +88,9 @@ Gerivia.PrivateHuntConfig = { hunts = { hunt } }
 local entryPos = { x = 500, y = 500, z = 7, sendMagicEffect = function() end }
 Gerivia.PrivateHunt = { rooms = {} }
 function Gerivia.PrivateHunt.enter(leader, huntId)
-	local room = { key = "r1", huntId = huntId, entry = entryPos }
-	Gerivia.PrivateHunt.rooms.r1 = { count = 4, room = { spawns = hunt.rooms[1].spawns } }
+	-- igual ao real: o retorno não traz a entrada; ela fica em rooms[key].room.entry
+	local room = { key = "r1", huntId = huntId, route = {}, name = hunt.name }
+	Gerivia.PrivateHunt.rooms.r1 = { count = 4, room = { spawns = hunt.rooms[1].spawns, entry = entryPos } }
 	leader:teleportTo(entryPos)
 	return room
 end
@@ -122,6 +123,13 @@ function Bot.getSettings(p) return { mercs = settings[p:getGuid()] or 0 } end
 dofile(root .. "/gerivia/mercenaries.lua")
 local M = Gerivia.Mercs
 
+RETURNVALUE_NOERROR, RETURNVALUE_YOUMAYNOTATTACKTHISPLAYER = 0, 7
+local callbacks = {}
+function EventCallback(name)
+	local cb = { name = name }
+	function cb:register() callbacks[self.name] = self end
+	return cb
+end
 dofile(root .. "/gerivia/party_hunt.lua")
 local P = Gerivia.PartyHunt
 
@@ -172,6 +180,26 @@ check(Gerivia.PrivateHunt.rooms.r1.count == 7, "sala com mais monstros: 4 x 1,6 
 local g = P.groups[1]
 check(g and g.members[2].role == "healer", "grupo guarda o papel")
 check(started[2].opts.party.leaderName == "Kina", "bot do membro sabe quem é o líder")
+-- área sem fogo amigo dentro da hunt em party
+local ff = callbacks.GeriviaPartyHuntNoFriendlyFire
+check(ff and ff.creatureOnTargetCombat(knight, druid) == RETURNVALUE_YOUMAYNOTATTACKTHISPLAYER, "área do tanque não pega o druid da mesma hunt")
+check(ff.creatureOnTargetCombat(druid, sorc) == RETURNVALUE_NOERROR, "quem ficou de fora pode levar (fora da hunt)")
+local summon = { isPlayer = function() return false end, getMaster = function() return knight end }
+check(ff.creatureOnTargetCombat(summon, druid) == RETURNVALUE_YOUMAYNOTATTACKTHISPLAYER, "summon do membro também não pega")
+check(ff.creatureOnTargetCombat(knight, knight) == RETURNVALUE_NOERROR, "a si mesmo: sem mudança")
+check(P.sameHunt(knight, druid) and not P.sameHunt(knight, sorc), "sameHunt só com a mesma hunt")
+-- líder fora da tela: o membro anda até ele
+local walked
+local function Pos(x, y, z) return { x = x, y = y, z = z, getDistance = function(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) end } end
+Bot.walkTowards = function(pl, st, to) walked = { pl = pl, to = to }; return true end
+knight.pos = Pos(520, 500, 7); druid.pos = Pos(500, 500, 7)
+check(P.regroup(druid, Bot.active[druid:getId()]) and walked.pl == druid and walked.to.x == 520, "membro longe anda até o líder")
+walked = nil
+druid.pos = Pos(518, 500, 7)
+check(not P.regroup(druid, Bot.active[druid:getId()]) and not walked, "perto do líder: não anda")
+check(not P.regroup(knight, Bot.active[knight:getId()]), "o líder não se reagrupa")
+check(P.overlay(druid, Bot.active[druid:getId()], {}).partyRegroup == 1, "membro sem aviso de líder perdido (anda até ele)")
+knight.pos, druid.pos = entryPos, entryPos
 
 -- overlay
 local s = { healFriendAt = 0, healFriendSpell = "", healFriendRune = "", warEnabled = 0, enemyMode = "all", attackEnabled = 1 }

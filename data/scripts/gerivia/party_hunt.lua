@@ -230,16 +230,18 @@ function P.launch(leaderGuid, session)
 	if party and party.setSharedExperience then
 		party:setSharedExperience(true)
 	end
+	-- PH.enter devolve { key, route, ... } (sem a entrada): os outros vão para onde o líder chegou
+	local entryPos = entry and entry.room and entry.room.entry or leader:getPosition()
 	for i, m in ipairs(going) do
 		if i > 1 then
-			m:teleportTo(room.entry)
+			m:teleportTo(entryPos)
 		end
 		local role = P.role(m)
 		group.members[m:getGuid()] = { name = m:getName(), role = role, startBank = m:getBankBalance(), lastActive = os.time() }
 		group.order[#group.order + 1] = m:getGuid()
 		P.byMember[m:getGuid()] = leaderGuid
 	end
-	room.entry:sendMagicEffect(CONST_ME_TELEPORT)
+	entryPos:sendMagicEffect(CONST_ME_TELEPORT)
 	for _, m in ipairs(going) do
 		local ok, startErr = Bot.start(m, { party = { leaderGuid = leaderGuid, leaderName = leader:getName(), role = group.members[m:getGuid()].role, room = room } })
 		if not ok then
@@ -372,6 +374,7 @@ function P.overlay(player, state, s)
 	o.wallRune = ""
 	o.leader = isLeader and "" or p.leaderName
 	o.followLeader = isLeader and 0 or 1
+	o.partyRegroup = isLeader and 0 or 1 -- líder fora da tela: anda até ele (P.regroup), sem aviso
 	o.combo = isLeader and 0 or 1
 	local group = P.groups[p.leaderGuid]
 	if group and group.barrier then
@@ -583,6 +586,57 @@ function P.onBotStop(player, state, reason)
 		end
 	end
 	return true
+end
+
+-- Membro sem alvo que perdeu o líder de vista (sala de party é maior que a tela): anda até ele.
+function P.regroup(player, state)
+	local p = state.party
+	if not p or player:getGuid() == p.leaderGuid then
+		return false
+	end
+	local leader = Player(p.leaderGuid)
+	if not leader then
+		return false
+	end
+	local from, to = player:getPosition(), leader:getPosition()
+	if from.z ~= to.z or from:getDistance(to) <= 3 or from:getDistance(to) > (cfg().regroupMaxDistance or 40) then
+		return false
+	end
+	local Bot = bot()
+	return Bot and Bot.walkTowards and Bot.walkTowards(player, state, to) or false
+end
+
+-- Dois jogadores na mesma hunt em party (o dono de um summon conta como o jogador).
+function P.sameHunt(a, b)
+	if not a or not b or a:getId() == b:getId() then
+		return false
+	end
+	local la = P.byMember[a:getGuid()]
+	return la ~= nil and la == P.byMember[b:getGuid()]
+end
+
+local function ownerPlayer(c)
+	if c:isPlayer() then
+		return c
+	end
+	local master = c.getMaster and c:getMaster()
+	return master and master:isPlayer() and master or nil
+end
+
+-- Na sala da party a magia de área não pega os companheiros (o servidor é PvP: sem isso o
+-- bot não usava área com alguém da party perto, e a mão acertava o amigo e ganhava skull).
+if EventCallback then
+	local ff = EventCallback("GeriviaPartyHuntNoFriendlyFire")
+	function ff.creatureOnTargetCombat(attacker, target)
+		if attacker and target and target:isPlayer() then
+			local a = ownerPlayer(attacker)
+			if a and P.sameHunt(a, target) then
+				return RETURNVALUE_YOUMAYNOTATTACKTHISPLAYER
+			end
+		end
+		return RETURNVALUE_NOERROR
+	end
+	ff:register()
 end
 
 -- Saiu da party no jogo = sai da hunt.

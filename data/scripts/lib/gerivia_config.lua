@@ -23,6 +23,8 @@ Gerivia.Config = {
 		enabled = true,
 		inviteSeconds = 30,
 		minMembers = 2,
+		escapeHealthPercent = 20, -- saída de emergência ao entrar na sala (solo: bot.stop.escapeHealthPercent)
+		regroupMaxDistance = 40, -- membro sem o líder na tela anda até ele (até essa distância)
 		maxMembers = 4,
 		-- monstros na sala: base da dificuldade x (1 + extraPerMember x (membros - 1)), até o total de pontos
 		extraPerMember = 0.6,

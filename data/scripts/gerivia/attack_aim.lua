@@ -102,6 +102,9 @@ function Bot.areaBlocker(player, s, c, target)
 	if not owner or owner:getId() == player:getId() then return nil end
 	if target and owner:getId() == target:getId() then return nil end
 	if owner.isInGhostMode and owner:isInGhostMode() then return nil end
+	-- companheiro da hunt em party: a área não o acerta lá (party_hunt.lua), então não trava
+	local PH = Gerivia.PartyHunt
+	if PH and PH.sameHunt and PH.sameHunt(player, owner) then return nil end
 	local War = Bot.War
 	if War and War.enabled(s) and War.isEnemy(player, s, owner) then return nil end
 	return owner

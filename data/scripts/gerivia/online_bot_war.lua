@@ -262,7 +262,7 @@ function War.tick(player, state, s)
 		end
 		Bot.alert(player, "enemy", string.format("Inimigo na tela: %s%s.", table.concat(names, ", "), #enemies > 3 and (" e mais " .. (#enemies - 3)) or ""), state)
 	end
-	if (s.leader or "") ~= "" and not leader and (tonumber(s.followLeader) or 0) ~= 0 then
+	if (s.leader or "") ~= "" and not leader and (tonumber(s.followLeader) or 0) ~= 0 and (tonumber(s.partyRegroup) or 0) == 0 then
 		Bot.alert(player, "leader-lost", "Líder " .. s.leader .. " fora da tela.", state)
 	end
 

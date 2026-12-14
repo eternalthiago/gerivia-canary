@@ -3047,7 +3047,12 @@ function Bot.escapeRoom(player, state, hp, c)
 	if state.defense or not room or not room.enteredAt then
 		return false
 	end
-	if os.time() - room.enteredAt > (stop.escapeWindowSeconds or 60) or hp >= (stop.escapeHealthPercent or 40) then
+	-- na hunt em party o tanque apanha ao entrar e o curandeiro segura: só sai com a vida bem mais baixa
+	local limit = stop.escapeHealthPercent or 40
+	if state.party then
+		limit = (Gerivia.Config.party or {}).escapeHealthPercent or 20
+	end
+	if os.time() - room.enteredAt > (stop.escapeWindowSeconds or 60) or hp >= limit then
 		return false
 	end
 	if Gerivia.PrivateHunt and Gerivia.PrivateHunt.noteDanger then
@@ -3317,6 +3322,8 @@ function Bot.tick(playerId, session)
 		castAttack(player, state, s, target, others)
 	elseif s.walkEnabled ~= 0 and war and Bot.War.followLeader(player, state, s, war.leader) then
 		state.mode = "follow"
+	elseif s.walkEnabled ~= 0 and state.party and Gerivia.PartyHunt and Gerivia.PartyHunt.regroup(player, state) then
+		state.mode = "follow" -- hunt em party: o líder saiu da tela, anda até ele
 	elseif war and Bot.War.antiPush and (s.walkEnabled == 0 or Bot.walkModeNow(s, #(state.privateRoom and state.privateRoom.route or parseRoute(s.route))) == "stay")
 		and Bot.War.antiPush(player, state, s) then
 		state.mode = "anti-push"
