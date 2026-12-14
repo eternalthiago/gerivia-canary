@@ -95,6 +95,31 @@ end
 local invites = {}
 Gerivia.Menu = { partyInvite = function(p, leaderName, leaderGuid, h, role) invites[#invites + 1] = { p = p, leaderGuid = leaderGuid, role = role } end }
 
+-- mercenários imitados: monstros criados com Game.createMonster
+local creatures, nextCid, combats = {}, 5000, {}
+function Creature(id) return creatures[id] end
+function Game.createMonster(name, pos)
+	nextCid = nextCid + 1
+	local m = { cid = nextCid, name = name, hp = 500, maxHp = 500, pos = { x = pos.x, y = pos.y, z = pos.z } }
+	function m:getId() return self.cid end
+	function m:setMaster(o) self.master = o end
+	function m:getMaster() return self.master end
+	function m:setMaxHealth(v) self.maxHp = v end
+	function m:addHealth(v) self.hp = math.min(self.maxHp, self.hp + v) end
+	function m:getHealth() return self.hp end
+	function m:getMaxHealth() return self.maxHp end
+	function m:getPosition() local q = self.pos; q.getDistance = function(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) end; return q end
+	function m:remove() creatures[self.cid] = nil end
+	creatures[m.cid] = m
+	return m
+end
+function doTargetCombatHealth(src, target, kind, lo, hi) combats[#combats + 1] = { src = src, target = target, kind = kind, lo = lo, hi = hi } end
+COMBAT_PHYSICALDAMAGE, COMBAT_HEALING, CONST_ME_DRAWBLOOD, CONST_ME_HITAREA, CONST_ME_MAGIC_BLUE = 1, 2, 3, 4, 5
+local settings = {}
+function Bot.getSettings(p) return { mercs = settings[p:getGuid()] or 0 } end
+dofile(root .. "/gerivia/mercenaries.lua")
+local M = Gerivia.Mercs
+
 dofile(root .. "/gerivia/party_hunt.lua")
 local P = Gerivia.PartyHunt
 
@@ -218,5 +243,85 @@ local sorcBank = sorc.bank
 knight.bank = knight.bank + 2000
 Bot.stop(knight, "desligado pelo jogador")
 check(sorc.bank == sorcBank, "parado há mais de 5 min não divide")
+
+
+-- Mercenários -----------------------------------------------------------------------------
+local function posWithDistance(p) p.pos.getDistance = function(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) end end
+for _, pl in ipairs({ knight, druid, sorc }) do posWithDistance(pl) end
+local mc = M.missingRoles({ damage = true })
+check(#mc == 2 and mc[1] == "tank" and mc[2] == "healer", "sorcerer sozinho: faltam tanque e curandeira")
+check(#M.missingRoles({ tank = true, healer = true, melee = true }) == 0, "party completa: sem mercenários")
+check(not M.wants(sorc), "opção desligada: sem mercenários")
+settings[3] = 1
+check(M.wants(sorc) and M.levelAllowance(sorc) == 15, "VIP com a opção ligada: 15 níveis abaixo")
+sorc.vip = false
+check(not M.wants(sorc) and M.levelAllowance(sorc) == 0, "sem VIP: sem mercenários")
+sorc.vip = true
+-- hunt solo do sorcerer nível 60, banco 5000
+sorc.bank, sorc.pos = 5000, { x = 500, y = 500, z = 7 }
+posWithDistance(sorc)
+local e = M.summon(sorc, { damage = true })
+check(e and #e.roles == 2 and creatures[e.ids.tank] and creatures[e.ids.healer], "chama tanque e curandeira")
+check(creatures[e.ids.tank].master == sorc and creatures[e.ids.tank].maxHp == 800 + 30 * 60, "tanque é summon do dono, vida pelo nível")
+check(M.summon(sorc, { damage = true }) == e, "não chama duas vezes")
+check(math.abs(M.xpFactor(sorc) - 0.7) < 1e-9 and M.xpFactor(druid) == 1, "XP: 70% com mercenários, 100% sem")
+-- tanque puxa o monstro que ataca o dono
+local selected
+local orc = { isMonster = function() return true end, getMaster = function() return nil end, getTarget = function() return sorc end,
+	selectTarget = function(_, c) selected = c end, getHealth = function() return 100 end, getPosition = function() return { x = 501, y = 500, z = 7 } end }
+spectators = { orc }
+sorc.target = orc
+creatures[e.ids.tank].pos = { x = 501, y = 501, z = 7 }
+M.tick(sorc, {})
+check(selected == creatures[e.ids.tank], "tanque puxa o monstro que atacava o dono")
+check(#combats >= 1 and combats[1].target == orc and combats[1].kind == COMBAT_PHYSICALDAMAGE, "tanque bate no alvo do dono")
+-- curandeira cura o dono com vida baixa
+sorc.hp = 50
+now = now + 3
+local before = #combats
+M.tick(sorc, {})
+local healed = false
+for i = before + 1, #combats do if combats[i].kind == COMBAT_HEALING and combats[i].target == sorc then healed = true end end
+check(healed, "curandeira cura o dono abaixo de 70%")
+sorc.hp = 100
+-- fim da hunt solo: cobra 20% do ouro ganho e some com eles
+sorc.bank = 15000
+local fee = M.dismiss(sorc, true)
+check(fee == 2000 and sorc.bank == 13000, "fica com 20% do ouro ganho (10.000 -> 2.000)")
+check(not creatures[e.ids.tank] and not M.byOwner[sorc:getId()], "mercenários somem")
+check(M.xpFactor(sorc) == 1, "XP volta a 100%")
+-- perdeu ouro: não cobra
+M.summon(sorc, { damage = true })
+sorc.bank = 12000
+check(M.dismiss(sorc, true) == 0 and sorc.bank == 12000, "sem ganho, sem cobrança")
+
+-- party de 2 (sorcerer líder + druid): mercenário tanque completa, ouro dividido já sem a parte deles
+local party2 = newParty(sorc)
+party2.members = { druid }
+sorc.party, druid.party, knight.party = party2, party2, nil
+sorc.pz, druid.pz = true, true
+started = {}
+check(P.call(sorc, "dragoes"), "líder sorcerer chama a party de 2")
+P.answer(druid, 3, true)
+local g2 = P.groups[3]
+check(g2 and g2.mercs, "party com mercenários do líder")
+local ent = M.byOwner[sorc:getId()]
+check(ent and #ent.roles == 1 and ent.roles[1] == "tank", "só o tanque falta (druid cura)")
+check(math.abs(M.xpFactor(druid) - 0.7) < 1e-9, "membro da party também divide XP com os mercenários")
+sorc.target, druid.target = orc, orc
+P.tick(sorc, Bot.active[sorc:getId()], {})
+P.tick(druid, Bot.active[druid:getId()], {})
+sorc.bank, druid.bank = sorc.bank + 8000, druid.bank + 2000
+local total0 = sorc.bank + druid.bank
+Bot.stop(sorc, "desligado pelo jogador")
+check(sorc.bank + druid.bank == total0 - 2000, "mercenários levam 20% dos 10.000 do grupo")
+check(not M.byOwner[sorc:getId()], "mercenários somem no fim da party")
+-- sorcerer nível 30 entra em hunt de nível 42 com mercenários
+sorc.level, druid.level = 30, 30
+settings[3] = 1
+local hs = P.huntsFor(sorc)
+check(#hs == 1, "com mercenários a party de nível 30 vê a hunt de nível 42")
+settings[3] = 0
+check(#P.huntsFor(sorc) == 0, "sem mercenários não vê")
 
 print(checks .. " verificações da hunt em party passaram")

@@ -297,6 +297,29 @@ function Menu.partyHunt(player)
 	})
 end
 
+-- Party de mercenários (VIP): liga e desliga, com a explicação.
+function Menu.botMercs(player)
+	local B = Gerivia.Bot
+	local c = Gerivia.Config.mercs
+	local on = (tonumber(B.getSettings(player).mercs) or 0) ~= 0
+	local lines = {
+		"Na hunt dedicada, o bot leva mercenários que completam o que falta no seu grupo:",
+		"- tanque: puxa para ele os monstros que atacam você ou a party",
+		"- curandeira: cura quem estiver com menos vida",
+		"- arqueiro: ataca o seu alvo",
+		string.format("Com eles você entra em hunts até %d níveis abaixo do mínimo. Eles ficam com %d%% da XP e %d%% do ouro da hunt.", c.levelBelow, c.xpCutPct, c.goldCutPct),
+		"A força deles acompanha o seu nível. Se caírem, voltam na próxima vez que você ligar o bot.",
+		"Agora: " .. (on and "ligados." or "desligados."),
+	}
+	window(player, "Mercenários (VIP)", table.concat(lines, "\n"), {}, {
+		{ on and "Desligar" or "Ligar", function(p)
+			B.set(p, "mercs", on and 0 or 1)
+			Menu.bot(p)
+		end },
+		{ "Voltar", Menu.bot },
+	})
+end
+
 -- Convite para a hunt em party (aparece para cada membro).
 function Menu.partyInvite(player, leaderName, leaderGuid, hunt, role)
 	local P = Gerivia.PartyHunt
@@ -462,6 +485,9 @@ function Menu.bot(player)
 		local chosen, d = PHd.chosen(player), PHd.difficulty(player)
 		items[#items + 1] = { "Dificuldade da sala: " .. d.name .. (chosen and string.format(" (%d monstros)", Gerivia.privateHuntMonsterCount(chosen, d.id, chosen.rooms[1] and #chosen.rooms[1].spawns or nil)) or ""), "difficulty" }
 	end
+	if vip and Gerivia.Mercs then
+		items[#items + 1] = { "Mercenários na hunt dedicada (VIP): " .. ((tonumber(s.mercs) or 0) ~= 0 and "ligados" or "desligados"), "mercs" }
+	end
 	if Gerivia.PartyHunt and player:getParty() then
 		items[#items + 1] = { "Hunt em party: chamar a party para uma hunt", "party" }
 	end
@@ -533,6 +559,9 @@ function Menu.bot(player)
 		end,
 		party = function(p)
 			Menu.partyHunt(p)
+		end,
+		mercs = function(p)
+			Menu.botMercs(p)
 		end,
 		difficulty = function(p)
 			Menu.botDifficulty(p)
