@@ -411,8 +411,17 @@ function P.friendRune(player)
 end
 
 -- Primeira runa de área (partyAreaRunes) que o personagem carrega e pode usar.
-function P.areaRune(player)
-	for _, name in ipairs(cfg().partyAreaRunes or {}) do
+-- Runa de área: primeiro as da hunt (elemento que pega nos monstros dela: nunca fogo em dragão,
+-- fogo em morto-vivo), depois a lista geral.
+function P.areaRune(player, huntId)
+	local list = {}
+	for _, name in ipairs((cfg().partyHuntRunes or {})[huntId or ""] or {}) do
+		list[#list + 1] = name
+	end
+	if #list == 0 then
+		list = cfg().partyAreaRunes or {}
+	end
+	for _, name in ipairs(list) do
 		local it = ItemType and ItemType(name)
 		if it and it:getId() > 0 and player:getItemCount(it:getId()) > 0 then
 			return name
@@ -486,7 +495,7 @@ function P.overlay(player, state, s)
 	-- magos: runa de área nos monstros que o tanque segura e perto o bastante para a magia de
 	-- ataque alcançar (14/12, Thiago)
 	if (p.role == "damage" or p.role == "healer") and baseVoc(player) ~= 3 and not (group and group.barrier) then
-		local rune = P.areaRune(player)
+		local rune = P.areaRune(player, group and group.huntId)
 		if rune then
 			o.attackRune = rune
 		end

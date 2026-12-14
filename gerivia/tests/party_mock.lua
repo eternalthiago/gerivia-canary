@@ -596,6 +596,11 @@ do
 	sr.getItemCount = function(_, id) return (id == 3191 or id == 3161) and 50 or 0 end
 	local om = P.overlay(sr, st, { attackRune = "sudden death rune" })
 	check(om.attackRune == "avalanche rune" and om.keepDistance == 3 and om.hasteSpell == "utani hur", "mago na party: runa de área e perto o bastante para a magia")
+	grp.huntId = "party_cripta"
+	check(P.overlay(sr, st, {}).attackRune == "great fireball rune", "cripta (mortos-vivos): great fireball")
+	grp.huntId = "party_dragoes"
+	check(P.overlay(sr, st, {}).attackRune == "avalanche rune", "dragões: nunca great fireball")
+	grp.huntId = nil
 	ItemType = savedIT
 	stp.partyChasing = true
 	drag.getHealth = function() return 0 end

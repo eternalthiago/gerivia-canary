@@ -60,6 +60,13 @@ Gerivia.Config = {
 		threatRadius = 2, -- monstro a até 2 de paladino/magos vem antes do de pouca vida
 		focusAt = 40, -- monstro abaixo disso de vida: todos atacam ele
 		-- ordem: avalanche primeiro (dragões são imunes a fogo); great fireball por último
+		-- runa de área por hunt de party (só estas; sem nenhuma na mochila, usa a lista geral)
+		partyHuntRunes = {
+			party_dragoes = { "avalanche rune", "thunderstorm rune", "stone shower rune" }, -- dragão: imune a fogo
+			party_cripta = { "great fireball rune", "thunderstorm rune" }, -- mortos-vivos: fogo
+			party_vale = { "thunderstorm rune", "great fireball rune", "avalanche rune" },
+			party_inferno = { "avalanche rune", "thunderstorm rune" }, -- demônios: gelo, nunca fogo
+		},
 		partyAreaRunes = { "avalanche rune", "thunderstorm rune", "stone shower rune", "great fireball rune" },
 		partyHaste = "utani hur",
 		mageKeepDistance = 3, -- magos a 3 dos monstros (alcance do exori vis/tera)
