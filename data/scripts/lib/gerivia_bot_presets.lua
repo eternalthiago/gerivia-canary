@@ -231,36 +231,21 @@ Gerivia.BotPresets = {
 	maxSingle = 3,
 	-- Magia que perde mais que isso para o monstro (resistência) só entra se não houver outra.
 	minElementFactor = 0.5,
-	-- Equipamento de loja no assistente da hunt (14/12, Thiago: "sugerir wands, rods novas
-	-- conforme o personagem avança de level; para VIP, trocar ao entrar na hunt").
-	-- O assistente sugere a melhor da lista para o nível e os monstros da hunt (dano médio x
-	-- quanto do elemento chega neles). VIP compra (mochila + banco), equipa e guarda a antiga.
-	-- id, nome, nível, preço da loja (Nelly/Rabaz), dano (de/até, items.xml), elemento.
-	-- Fase 2 (paladino/knight) fica com enabled = false até ter a lista conferida.
+	-- Equipamento no assistente (14/12, Thiago: "sugerir wands, rods novas conforme o personagem avança
+	-- de level; para VIP, trocar ao entrar na hunt"; depois "paladino, knight e monk também",
+	-- "helmet, legs, armor, shield" e "equipar itens melhores que drope onde for caçar").
+	-- Itens em lib/gerivia_gear_items.lua (gerado por
+	-- gerivia/tools/gerar_gear_loja.py a partir do items.xml e das lojas). parts = o que olhar por
+	-- vocação base; arma de distância e munição do paladino ficam com a reposição.
 	gear = {
-		minGainPct = 10, -- só sugere se bater pelo menos isso a mais que a equipada
-		[1] = { enabled = true, kind = "wand", label = "wand", items = {
-			{ id = 3074, name = "wand of vortex", level = 6, price = 500, min = 8, max = 18, el = "energy" },
-			{ id = 3075, name = "wand of dragonbreath", level = 13, price = 1000, min = 13, max = 25, el = "fire" },
-			{ id = 3072, name = "wand of decay", level = 19, price = 5000, min = 23, max = 37, el = "death" },
-			{ id = 8093, name = "wand of draconia", level = 22, price = 7500, min = 23, max = 37, el = "fire" },
-			{ id = 3073, name = "wand of cosmic energy", level = 26, price = 10000, min = 37, max = 53, el = "energy" },
-			{ id = 3071, name = "wand of inferno", level = 33, price = 15000, min = 56, max = 74, el = "fire" },
-			{ id = 8092, name = "wand of starstorm", level = 37, price = 18000, min = 56, max = 74, el = "energy" },
-			{ id = 8094, name = "wand of voodoo", level = 42, price = 22000, min = 56, max = 74, el = "death" },
-		} },
-		[2] = { enabled = true, kind = "wand", label = "rod", items = {
-			{ id = 3066, name = "snakebite rod", level = 6, price = 500, min = 8, max = 18, el = "earth" },
-			{ id = 3070, name = "moonlight rod", level = 13, price = 1000, min = 13, max = 25, el = "ice" },
-			{ id = 3069, name = "necrotic rod", level = 19, price = 5000, min = 23, max = 37, el = "death" },
-			{ id = 8083, name = "northwind rod", level = 22, price = 7500, min = 23, max = 37, el = "ice" },
-			{ id = 3065, name = "terra rod", level = 26, price = 10000, min = 37, max = 53, el = "earth" },
-			{ id = 3067, name = "hailstorm rod", level = 33, price = 15000, min = 56, max = 74, el = "ice" },
-			{ id = 8084, name = "springsprout rod", level = 37, price = 18000, min = 56, max = 74, el = "earth" },
-			{ id = 8082, name = "underworld rod", level = 42, price = 22000, min = 56, max = 74, el = "death" },
-		} },
-		-- fase 2: arma de distância (paladino) e corpo a corpo (knight); preencher e conferir antes
-		[3] = { enabled = false, kind = "distance", label = "arma de distância", items = {} },
-		[4] = { enabled = false, kind = "melee", label = "arma", items = {} },
+		minGainPct = 10, -- só troca se bater pelo menos isso a mais que o equipado
+		drops = true, -- também equipa o que já está na mochila (drop) quando é melhor
+		parts = {
+			[1] = { "wand", "head", "body", "legs", "feet" },
+			[2] = { "wand", "head", "body", "legs", "feet" },
+			[3] = { "head", "body", "legs", "feet", "shield" },
+			[4] = { "melee", "shield", "head", "body", "legs", "feet" },
+			[9] = { "fist", "head", "body", "legs", "feet" },
+		},
 	},
 }

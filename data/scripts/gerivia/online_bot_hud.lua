@@ -1231,7 +1231,7 @@ function Hud.handle(player, buffer)
 		-- conferências do assistente (presetChecks): repor poções/runas usadas, % da poção de mana
 		local hunt = type(msg.hunt) == "string" and #msg.hunt <= 40 and msg.hunt or nil
 		if msg.fix == "gear" and Bot.presetGearFix then
-			-- 14/12: wand/rod de loja sugerida (VIP compra e equipa); a hunt escolhe o elemento
+			-- 14/12: equipamento melhor (loja ou drop na mochila); VIP compra, sem VIP só equipa o da mochila
 			local text
 			ok, text = Bot.presetGearFix(player, hunt)
 			if ok then
