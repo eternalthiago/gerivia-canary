@@ -219,7 +219,7 @@ function P.launch(leaderGuid, session)
 	end
 	local entry = PH.rooms[room.key]
 	if entry then
-		local spawns = #entry.room.spawns
+		local spawns = PH.spawnTotal and PH.spawnTotal(entry) or #entry.room.spawns
 		entry.count = math.min(spawns, cfg().maxMonsters or spawns, math.ceil((entry.count or spawns) * (1 + cfg().extraPerMember * (#going - 1))))
 		entry.party = leaderGuid
 	end
@@ -232,11 +232,30 @@ function P.launch(leaderGuid, session)
 	end
 	-- PH.enter devolve { key, route, ... } (sem a entrada): os outros vão para onde o líder chegou
 	local entryPos = entry and entry.room and entry.room.entry or leader:getPosition()
-	for i, m in ipairs(going) do
-		if i > 1 then
-			m:teleportTo(entryPos)
+	-- formação: tanque na frente (lado dos monstros), paladino no meio, magos atrás; a rota do
+	-- líder fica só no lado da frente
+	local formation = not group.barrier and entry and entry.spawnMap
+	group.formation = formation and true or nil
+	if formation then
+		local front = {}
+		for _, rp in ipairs(room.route or {}) do
+			if rp.x >= entryPos.x then
+				front[#front + 1] = rp
+			end
 		end
+		if #front > 0 then
+			room.route = front
+		end
+	end
+	for i, m in ipairs(going) do
 		local role = P.role(m)
+		if i > 1 or formation then
+			local dx = formation and P.formationOffset(m, role, i) or 0
+			local dest = Position(entryPos.x + dx, entryPos.y + (formation and role ~= "tank" and ((i % 2 == 0) and -1 or 1) or 0), entryPos.z)
+			if not (formation and m:teleportTo(dest)) then
+				m:teleportTo(entryPos)
+			end
+		end
 		group.members[m:getGuid()] = { name = m:getName(), role = role, startBank = m:getBankBalance(), lastActive = os.time() }
 		group.order[#group.order + 1] = m:getGuid()
 		P.byMember[m:getGuid()] = leaderGuid
@@ -378,7 +397,13 @@ function P.overlay(player, state, s)
 	o.leader = isLeader and "" or p.leaderName
 	o.followLeader = isLeader and 0 or 1
 	o.partyRegroup = isLeader and 0 or 1 -- líder fora da tela: anda até ele (P.regroup), sem aviso
-	o.combo = isLeader and 0 or 1
+	-- 14/12: cada um escolhe o alvo de menor vida (sem deixar fugir) e tira o monstro do mago
+	-- primeiro (P.peelTarget); não segue mais o alvo do líder
+	o.combo = 0
+	o.targetMode = "lowest"
+	if (state.partyDodgeUntil or 0) > nowMs() then
+		o.chaseMode = "stand" -- passando pelo tanque: não recua no meio do caminho
+	end
 	local group = P.groups[p.leaderGuid]
 	if group and group.barrier then
 		-- barreira: todos parados em volta do líder, atacando de dentro
@@ -389,16 +414,13 @@ function P.overlay(player, state, s)
 		end
 	end
 	-- a party anda junta: o líder espera quem ficou longe e quem está longe volta para perto dele
+	if group and group.formation and not isLeader and p.role ~= "melee" then
+		o.chaseMode = "stand" -- atacam do lugar da formação (o tanque segura na frente)
+	end
 	if group and not group.barrier then
 		if isLeader and (state.partyPulling or P.someoneFar(group, player)) then
 			o.walkEnabled = 0 -- puxando (anda pelo P.tick) ou esperando quem ficou longe
 		elseif not isLeader and P.farFromLeader(player, p) then
-			o.chaseMode = "stand"
-		end
-		-- com tanque na frente, mago e paladino não recuam do monstro: ficam colados no tanque
-		-- e o monstro que vier atrás deles cai no exeta res
-		local lead = group.members[p.leaderGuid]
-		if not isLeader and lead and lead.role == "tank" and (p.role == "damage" or p.role == "healer") then
 			o.chaseMode = "stand"
 		end
 	end
@@ -439,12 +461,14 @@ function P.tick(player, state, s)
 	local pos = player:getPosition()
 	local hitMe, hitOther = false, false
 	local loose, looseDist, looseNear = nil, nil, false
+	local onMe = {}
 	for _, spec in ipairs(Game.getSpectators(pos, false, false, 7, 7, 5, 5)) do
 		if spec:isMonster() and not (spec.getMaster and spec:getMaster()) then
 			local t = spec:getTarget()
 			if t and t:isPlayer() and members[t:getGuid()] then
 				if t:getGuid() == player:getGuid() then
 					hitMe = true
+					onMe[#onMe + 1] = spec
 				elseif group.members[t:getGuid()].role ~= "tank" then
 					hitOther = true
 					local sp = spec:getPosition()
@@ -487,11 +511,17 @@ function P.tick(player, state, s)
 	end
 	if hitMe and p.role ~= "tank" then
 		state.targetedTicks = (state.targetedTicks or 0) + 1
+		P.dodgeToTank(player, state, group, onMe)
 	end
 	if group.barrier and (p.role == "damage" or p.role == "healer") then
 		P.throwBomb(player, state, group, group.barrier)
 	end
 	if P.leaveField(player, state, group) then
+		return
+	end
+	-- formação: cada um volta para o seu lugar atrás do tanque
+	if group.formation then
+		P.toSlot(player, state, group)
 		return
 	end
 	-- longe do líder (mesmo lutando): anda até ele; a magia e o ataque continuam no caminho
@@ -659,11 +689,12 @@ end
 
 function P.someoneFar(group, leader)
 	local pos = leader:getPosition()
+	local limit = group.formation and ((cfg().mageBack or 4) + 2) or spread()
 	for guid in pairs(group.members) do
 		if guid ~= group.leaderGuid then
 			local m = Player(guid)
 			local mp = m and m:getPosition()
-			if mp and mp.z == pos.z and mp:getDistance(pos) > spread() then
+			if mp and mp.z == pos.z and mp:getDistance(pos) > limit then
 				return true
 			end
 		end
@@ -703,10 +734,167 @@ function P.leaveField(player, state, group)
 end
 
 -- Membro sem alvo que perdeu o líder de vista (sala de party é maior que a tela): anda até ele.
+-- Linha da formação: distância atrás do tanque (para o lado sem monstros). Paladino no meio,
+-- para pegar o monstro que passar; druida e feiticeiro atrás; monge colado no tanque.
+function P.lineBack(player, role)
+	if role == "tank" then
+		return 0
+	end
+	local voc = player:getVocation()
+	local base = voc and voc.getBaseId and voc:getBaseId() or 0
+	local c = cfg()
+	if base == 3 then
+		return c.paladinBack or 2
+	elseif role == "melee" then
+		return 1
+	end
+	return c.mageBack or 4
+end
+
+-- Deslocamento x na entrada: tanque à frente (+), os outros atrás dele.
+function P.formationOffset(player, role, i)
+	return (cfg().tankFront or 3) - P.lineBack(player, role)
+end
+
+-- Lugar do membro na formação: atrás do tanque, na mesma altura (os magos um acima/abaixo).
+function P.formationSlot(player, state, group)
+	local p = state.party
+	if not group.formation or p.role == "tank" then
+		return nil
+	end
+	local tank
+	for guid, m in pairs(group.members) do
+		if m.role == "tank" then
+			tank = Player(guid)
+		end
+	end
+	if not tank then
+		return nil
+	end
+	local kp = tank:getPosition()
+	local back = P.lineBack(player, p.role)
+	local side = (player:getGuid() % 2 == 0) and -1 or 1
+	return Position(kp.x - back, kp.y + (back >= 3 and side or 0), kp.z)
+end
+
+-- Fora do lugar da formação (mais de 1 quadrado): anda até ele.
+function P.toSlot(player, state, group)
+	if (state.partyDodgeUntil or 0) > nowMs() then
+		return false
+	end
+	local slot = P.formationSlot(player, state, group)
+	if not slot then
+		return false
+	end
+	local pos = player:getPosition()
+	if slot.z ~= pos.z or pos:getDistance(slot) <= 1 then
+		return false
+	end
+	local Bot = bot()
+	return Bot and Bot.walkTowards and Bot.walkTowards(player, state, slot) or false
+end
+
+-- Monstro virou para o mago/paladino/druida: se o tanque tem espaço em volta e não há risco de
+-- morrer num combo, passa por dentro do tanque (vai para o lado dele oposto ao monstro); o
+-- monstro vem atrás, fica colado no tanque e o exeta res pega (14/12, Thiago).
+function P.dodgeToTank(player, state, group, onMe)
+	local p = state.party
+	if not (p.role == "damage" or p.role == "healer") or #onMe == 0 or nowMs() < (state.nextDodge or 0) then
+		return false
+	end
+	local tank
+	for guid, m in pairs(group.members) do
+		if m.role == "tank" then
+			tank = Player(guid)
+		end
+	end
+	if not tank then
+		return false
+	end
+	local pos, kp = player:getPosition(), tank:getPosition()
+	if kp.z ~= pos.z or pos:getDistance(kp) > (cfg().dodgeMaxDistance or 4) then
+		return false
+	end
+	local hp = player:getHealth() * 100 / math.max(1, player:getMaxHealth())
+	if hp < (cfg().dodgeMinHp or 50) or #onMe > (cfg().dodgeMaxAttackers or 2) then
+		return false -- risco de combo: fica com a cura/fuga normal do bot
+	end
+	local away = false
+	for _, m in ipairs(onMe) do
+		if m:getPosition():getDistance(kp) > 1 then
+			away = true -- tem monstro fora do alcance do exeta res
+		end
+	end
+	if not away then
+		return false
+	end
+	local best, bestScore
+	for _, d in ipairs(STEPS) do
+		local np = Position(kp.x + d[1], kp.y + d[2], kp.z)
+		local t = Tile(np)
+		if t and not t:getFieldItem() and (np.x ~= pos.x or np.y ~= pos.y) and t:queryAdd(player) == RETURNVALUE_NOERROR then
+			local score = 0
+			for _, m in ipairs(onMe) do
+				score = score + np:getDistance(m:getPosition())
+			end
+			if not bestScore or score > bestScore then
+				best, bestScore = np, score
+			end
+		end
+	end
+	if not best then
+		return false -- tanque cercado: fica e os outros matam o monstro do mago primeiro
+	end
+	local path = player:getPathTo(best, 0, 0, true, true, 10)
+	if not path or not path[1] then
+		return false
+	end
+	local Bot = bot()
+	path = Bot.forwardPath and Bot.forwardPath(path) or path
+	state.nextDodge = nowMs() + (cfg().dodgeMs or 3000)
+	state.partyDodgeUntil = nowMs() + (cfg().dodgeMs or 3000)
+	state.dodges = (state.dodges or 0) + 1
+	if player.autoWalk then
+		player:autoWalk(path)
+	else
+		player:move(path[1])
+	end
+	return true
+end
+
+-- Alvo na party: primeiro o monstro que está num membro que não é o tanque (o de menor vida);
+-- com o tanque segurando o resto, os outros tiram o monstro de cima do mago.
+function P.peelTarget(player, state)
+	local p = state.party
+	local group = p and P.groups[p.leaderGuid]
+	if not group or p.role == "tank" then
+		return nil
+	end
+	local pos = player:getPosition()
+	local best, bestHp
+	for _, spec in ipairs(Game.getSpectators(pos, false, false, 7, 7, 5, 5)) do
+		if spec:isMonster() and not (spec.getMaster and spec:getMaster()) and spec:getHealth() > 0 then
+			local t = spec:getTarget()
+			local m = t and t:isPlayer() and group.members[t:getGuid()]
+			if m and m.role ~= "tank" and spec:getPosition().z == pos.z then
+				local hp = spec:getHealth() * 100 / math.max(1, spec:getMaxHealth())
+				if not bestHp or hp < bestHp then
+					best, bestHp = spec, hp
+				end
+			end
+		end
+	end
+	return best
+end
+
 function P.regroup(player, state)
 	local p = state.party
 	if not p or player:getGuid() == p.leaderGuid then
 		return false
+	end
+	local group = P.groups[p.leaderGuid]
+	if group and group.formation then
+		return P.toSlot(player, state, group)
 	end
 	local leader = Player(p.leaderGuid)
 	if not leader then

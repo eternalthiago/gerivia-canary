@@ -226,7 +226,7 @@ P.tick(druid, Bot.active[druid:getId()], {})
 check(walked and walked.to.x == 520, "membro longe anda até o líder mesmo lutando")
 druid.pos = Pos(519, 500, 7)
 check(P.overlay(knight, Bot.active[knight:getId()], { walkEnabled = 1 }).walkEnabled == 1, "todos perto: o líder segue a rota")
-check(P.overlay(druid, Bot.active[druid:getId()], { chaseMode = "auto" }).chaseMode == "stand", "com tanque líder o druida não recua: fica colado no tanque")
+check(P.overlay(druid, Bot.active[druid:getId()], { chaseMode = "auto" }).chaseMode == "auto", "membro perto: caça do jeito da vocação")
 Bot.active[knight:getId()].partyPulling = true
 check(P.overlay(knight, Bot.active[knight:getId()], { walkEnabled = 1 }).walkEnabled == 0, "tanque puxando: anda sozinho até o monstro")
 Bot.active[knight:getId()].partyPulling = nil
@@ -249,7 +249,7 @@ knight.pos, druid.pos = entryPos, entryPos
 local s = { healFriendAt = 0, healFriendSpell = "", healFriendRune = "", warEnabled = 0, enemyMode = "all", attackEnabled = 1 }
 local stDruid = Bot.active[druid:getId()]
 local o = P.overlay(druid, stDruid, s)
-check(o.warEnabled == 1 and o.enemyMode == "off" and o.followLeader == 1 and o.combo == 1, "membro segue e ataca o alvo do líder, sem PvP")
+check(o.warEnabled == 1 and o.enemyMode == "off" and o.followLeader == 1 and o.combo == 0 and o.targetMode == "lowest", "membro segue o líder, sem PvP, alvo de menor vida")
 check(o.leader == "Kina" and o.healFriendAt == 75 and o.healFriendSpell == "exura sio", "druid cura a party com exura sio")
 check(o.attackEnabled == 1 and s.warEnabled == 0, "não muda a configuração salva do jogador")
 local oL = P.overlay(knight, Bot.active[knight:getId()], s)
@@ -485,5 +485,46 @@ P.tick(druid, Bot.active[druid:getId()], {})
 check(#thrown == 2, "sem runa na mochila: não joga")
 check(gb.bombs == 2, "conta as bombas")
 Bot.stop(knight, "desligado pelo jogador")
+
+-- mago passa por dentro do tanque quando um monstro vira para ele
+do
+	local tk = newPlayer(9001, "Tanque", 4, { level = 100 })
+	local mg = newPlayer(9002, "Mago", 1, { level = 100 })
+	tk.pos = Position(600, 600, 7); mg.pos = Position(602, 600, 7)
+	local walkedPath
+	mg.getPathTo = function(_, to) walkedPath = to; return { 1 } end
+	mg.autoWalk = function() end
+	local grp = { leaderGuid = 9001, members = { [9001] = { role = "tank" }, [9002] = { role = "damage" } } }
+	local st = { party = { role = "damage", leaderGuid = 9001 } }
+	local mon = { getPosition = function() return Position(604, 600, 7) end }
+	check(P.dodgeToTank(mg, st, grp, { mon }) == true and walkedPath and walkedPath.x == 599, "mago passa para o outro lado do tanque, longe do monstro")
+	check(P.overlay(mg, st, {}).chaseMode == "stand", "passando pelo tanque: não recua no caminho")
+	st.nextDodge = 0
+	mg.hp = 30
+	check(P.dodgeToTank(mg, st, grp, { mon }) == false, "vida baixa: risco de combo, não passa")
+	mg.hp = 100
+	check(P.dodgeToTank(mg, st, grp, { mon, mon, mon }) == false, "muitos monstros nele: não passa")
+	local near = { getPosition = function() return Position(601, 600, 7) end }
+	check(P.dodgeToTank(mg, st, grp, { near }) == false, "monstro já colado no tanque: o exeta res resolve")
+	for _, d in ipairs({ { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 0 }, { 1, 0 }, { -1, 1 }, { 0, 1 }, { 1, 1 } }) do
+		BLOCKED[(600 + d[1]) .. "," .. (600 + d[2])] = true
+	end
+	check(P.dodgeToTank(mg, st, grp, { mon }) == false, "tanque cercado: não passa")
+	BLOCKED = {}
+end
+
+-- formação: tanque na frente, paladino no meio, magos atrás
+do
+	local tk = newPlayer(9101, "Tanque F", 4, { level = 100 })
+	local pa = newPlayer(9102, "Paladino F", 3, { level = 100 })
+	local sr = newPlayer(9103, "Mago F", 1, { level = 100 })
+	tk.pos = Position(700, 700, 7)
+	local grp = { leaderGuid = 9101, formation = true, members = { [9101] = { role = "tank" }, [9102] = { role = "damage" }, [9103] = { role = "damage" } } }
+	local sp = P.formationSlot(pa, { party = { role = "damage", leaderGuid = 9101 } }, grp)
+	local ss = P.formationSlot(sr, { party = { role = "damage", leaderGuid = 9101 } }, grp)
+	check(sp.x == 698 and sp.y == 700, "paladino 2 atrás do tanque")
+	check(ss.x == 696 and math.abs(ss.y - 700) == 1, "mago 4 atrás do tanque, ao lado da linha")
+	check(P.formationOffset(tk, "tank", 1) == 3 and P.formationOffset(sr, "damage", 3) == -1, "na entrada: tanque à frente, mago atrás")
+end
 
 print(checks .. " verificações da hunt em party passaram")

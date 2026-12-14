@@ -34,9 +34,18 @@ Gerivia.Config = {
 		challengeSpell = "exeta res",
 		challengeVocations = { [8] = true }, -- exeta res é só do Elite Knight
 		maxSpread = 3, -- o líder para de andar a rota se alguém ficou a mais que isso
-		stackSpread = 1, -- os outros ficam colados no líder (o exeta res pega só em volta dele)
+		stackSpread = 3, -- 14/12: cada um caça do jeito da vocação (kite, distância), sem colar no tanque
 		challengeMs = 2000,
-		pullMaxDistance = 6, -- o tanque anda até o monstro que está num membro, até essa distância
+		dodgeMinHp = 50, -- mago passa por dentro do tanque só com vida acima disso
+		dodgeMaxAttackers = 2, -- ... e com no máximo esses monstros nele (senão é risco de combo)
+		dodgeMaxDistance = 4, -- ... e com o tanque até essa distância
+		dodgeMs = 3000,
+		pullMaxDistance = 3,
+		-- formação na sala de party (sem barreira): monstros nascem só do lado da frente
+		frontMinDx = 2, -- pontos de nascimento a partir de 2 quadrados à direita da entrada
+		tankFront = 3, -- o tanque entra 3 quadrados à frente da entrada
+		paladinBack = 2, -- paladino 2 atrás do tanque (pega o monstro que passar)
+		mageBack = 4, -- druida e feiticeiro 4 atrás do tanque -- o tanque dá alguns passos até o monstro que está num membro (sem largar a party)
 		-- druid/sorcerer atacado com a vida caindo: utamo vita
 		shieldSpell = "utamo vita",
 		shieldAtHp = 60,

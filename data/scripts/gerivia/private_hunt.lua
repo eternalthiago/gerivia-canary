@@ -153,14 +153,40 @@ local function partyCap(count)
 end
 PH.partyCap = partyCap
 
+-- Sala de party: os monstros nascem só no lado da frente (o do tanque); o outro lado fica livre
+-- para os magos (14/12, Thiago). spawnMap lista os pontos permitidos.
+local function spawnPos(entry, index)
+	local map = entry.spawnMap
+	return entry.room.spawns[map and map[index] or index]
+end
+
+local function spawnTotal(entry)
+	return entry.spawnMap and #entry.spawnMap or #entry.room.spawns
+end
+PH.spawnTotal = spawnTotal
+
+-- Pontos do lado da frente da sala (x à direita da entrada).
+function PH.frontSpawns(room)
+	local c = Gerivia.Config.party
+	local minDx = c and c.frontMinDx or 2
+	local out = {}
+	for i, sp in ipairs(room.spawns) do
+		if sp.x >= room.entry.x + minDx then
+			out[#out + 1] = i
+		end
+	end
+	return #out > 0 and out or nil
+end
+
 local function entryCount(entry)
-	return math.min(entry.count or #entry.room.spawns, #entry.room.spawns)
+	local total = spawnTotal(entry)
+	return math.min(entry.count or total, total)
 end
 
 local function spawnAt(entry, index)
 	local h = entry.hunt
 	local name = h.monsters[(index - 1) % #h.monsters + 1]
-	local monster = Game.createMonster(name, entry.room.spawns[index], false, true)
+	local monster = Game.createMonster(name, spawnPos(entry, index), false, true)
 	entry.monsters[index] = { id = monster and monster:getId() or 0, diedAt = monster and 0 or os.time() }
 end
 
@@ -179,7 +205,7 @@ local function queueEntrySpawns(entry)
 	end
 	local e = entry.room.entry
 	local function dist(i)
-		local p = entry.room.spawns[i]
+		local p = spawnPos(entry, i)
 		return math.max(math.abs(p.x - e.x), math.abs(p.y - e.y))
 	end
 	table.sort(order, function(a, b)
@@ -421,6 +447,7 @@ function PH.enter(player, huntId, trusted, party)
 				count = Gerivia.privateHuntMonsterCount(h, d.id, #room.spawns), difficulty = d.id }
 			if party then
 				entry.count = partyCap(entry.count)
+				entry.spawnMap = PH.frontSpawns(room)
 			end
 			PH.rooms[key] = entry
 			if not player:teleportTo(room.entry) then

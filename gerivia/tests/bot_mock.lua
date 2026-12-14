@@ -3156,6 +3156,10 @@ do
 	local saved = Gerivia.Config.party
 	Gerivia.Config.party = { maxMonsters = 8 }
 	check(PH.partyCap(22) == 8 and PH.partyCap(5) == 5, "sala da party: teto de 8 monstros")
+	Gerivia.Config.party.frontMinDx = 2
+	local fr = PH.frontSpawns({ entry = { x = 10, y = 10 }, spawns = { { x = 5, y = 10 }, { x = 12, y = 9 }, { x = 11, y = 10 }, { x = 20, y = 12 } } })
+	check(fr and #fr == 2 and fr[1] == 2 and fr[2] == 4, "sala da party: monstros só nascem do lado da frente (o do tanque)")
+	check(PH.spawnTotal({ room = { spawns = { 1, 2, 3 } }, spawnMap = { 2 } }) == 1, "conta só os pontos da frente")
 	Gerivia.Config.party.respawnSeconds = 5
 	check(PH.respawnSeconds({ party = 1 }) == 5 and PH.respawnSeconds({}) == Gerivia.PrivateHuntConfig.respawnSeconds, "sala da party renasce em 5 s; solo no tempo normal")
 	Gerivia.Config.party = saved
