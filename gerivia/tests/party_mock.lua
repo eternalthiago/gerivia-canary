@@ -685,4 +685,20 @@ do
 	Gerivia.Bot = oldBot
 end
 
+-- caixa da party: quem fica sem ouro recebe do ganho de outro; o resultado de cada um não muda
+do
+	local a = newPlayer(9401, "Druida C", 2, { level = 100 })
+	local b = newPlayer(9402, "Monge C", 5, { level = 100 })
+	a.bank, b.bank = 2000, 150000
+	local grp = { members = { [9401] = { startBank = 12000 }, [9402] = { startBank = 50000 } } }
+	local netA, netB = a.bank - 12000, b.bank - 50000
+	local moved = P.fundTopUp(grp, a, grp.members[9401])
+	check(moved == 28000 and a.bank == 30000 and b.bank == 122000, "caixa: druida recebe até 30 mil do ganho do monge")
+	check((a.bank - 12000) + (b.bank - 50000) == netA + netB, "caixa: a soma dos resultados (o que a divisão iguala) não muda")
+	b.bank = 60000
+	grp.members[9402].startBank = 59000
+	a.bank = 0
+	check(P.fundTopUp(grp, a, grp.members[9401]) == 1000, "caixa: nunca tira do dinheiro de antes da hunt")
+end
+
 print(checks .. " verificações da hunt em party passaram")

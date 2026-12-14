@@ -856,6 +856,17 @@ local function heal(player, state, s)
                 if rule.kind == 'spell' and rule.enabled then words[#words + 1] = rule.name end
             end
             skipHealthPotion = Bot.hasManaForHealSpell(player, words)
+            -- 14/12 (druida da party morreu com 0% de mana): sem mana para a magia de cura e com a vida
+            -- fora do crítico, a poção de mana vem antes da de vida; senão a vez da poção sempre ia para
+            -- a de vida e a mana nunca voltava
+            if not skipHealthPotion and #words > 0 and s.manaEnabled ~= 0 and hp >= (cfg().manaFirstAboveHp or 30) then
+                for _, rule in ipairs(rules) do
+                    if rule.enabled and rule.kind == 'mana' and manaPercent(player) < manaLimit(player, state, rule.pct) then
+                        if usePotion(player, state, Bot.potionOrFallback(player, rule.name, cfg().manaPotions), true) then return end
+                        break
+                    end
+                end
+            end
         end
         for _, rule in ipairs(rules) do
             local mana = rule.kind == 'mana'
@@ -871,7 +882,11 @@ local function heal(player, state, s)
                     end
                 elseif rule.kind == 'rune' then
                     if Bot.useHealRune(player, state, rule.name) then return end
-                elseif not Bot.potionProblem(player,rule.name) and usePotion(player,state,rule.name,mana) then return end
+                else
+                    -- acabou ou não serve: a próxima menor da mochila (Bot.potionOrFallback)
+                    local pot = Bot.potionOrFallback(player, rule.name, mana and cfg().manaPotions or cfg().healthPotions)
+                    if not Bot.potionProblem(player, pot) and usePotion(player, state, pot, mana) then return end
+                end
             end
         end
         return
@@ -883,6 +898,11 @@ local function heal(player, state, s)
 		if Bot.cast(player, s.healSpell) and not (withPotion and hp < s.healAt) then
 			return -- com potionWithSpell e vida abaixo do healAt, a poção vai no mesmo ciclo
 		end
+	end
+	local noSpellMana = spellHealVocation(player) and s.healSpell ~= "" and not Bot.hasManaForHealSpell(player, s.healSpell)
+	if noSpellMana and s.manaEnabled ~= 0 and hp >= (cfg().manaFirstAboveHp or 30) and manaPercent(player) < manaLimit(player, state, s.manaAt)
+		and usePotion(player, state, Bot.potionOrFallback(player, s.manaPotion, cfg().manaPotions), true) then
+		return -- 14/12: sem mana para curar, a mana vem antes (ver acima)
 	end
 	if s.healEnabled ~= 0 and hp < s.healAt
 		and (((tonumber(s.potionWithSpell) or 0) ~= 0 and manaPercent(player) >= (cfg().potionWithSpellMana or 50)) or not (spellHealVocation(player) and Bot.hasManaForHealSpell(player, s.healSpell))) then

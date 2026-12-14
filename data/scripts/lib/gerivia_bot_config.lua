@@ -127,6 +127,8 @@ Gerivia.BotConfig = {
 		checkEveryMs = 1000,
 	},
 	spellAttemptMs = 1000,
+	manaFirstAboveHp = 30, -- quem cura com magia e está sem mana para ela bebe poção de mana antes da de vida, se a vida estiver acima disso (%)
+	potionWithSpellMana = 50, -- poção de vida junto com a magia só com mana acima disso (%)
 	-- Economia de poções (05/12: o bot gastava ~82 gp de poção por ciclope).
 	economy = {
 		potionEmergencyPct = 35, -- abaixo disso a poção de vida vem antes da magia de cura

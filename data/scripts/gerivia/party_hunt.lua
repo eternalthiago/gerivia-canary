@@ -567,6 +567,7 @@ function P.tick(player, state, s)
 	if not me then
 		return
 	end
+	P.fundTopUp(group, player, me)
 	if player:getTarget() or (state.friendHeals or 0) ~= (me.heals or 0) then
 		me.lastActive = os.time()
 		me.heals = state.friendHeals or 0
@@ -662,6 +663,33 @@ local function settleOne(group, guid)
 	group.members[guid] = nil
 	P.byMember[guid] = nil
 	return m
+end
+
+-- Caixa da party (14/12): o ouro do loot cai no banco de quem recolhe, mas cada um paga a própria
+-- reposição. Quem fica com pouco no banco recebe do GANHO de outro membro (nunca do dinheiro que ele
+-- tinha antes). A soma dos resultados não muda (um -x, outro +x) e a divisão no fim iguala todos.
+function P.fundTopUp(group, player, me)
+	local c = cfg()
+	local min, want = c.fundMin or 10000, c.fundTopUp or 30000
+	local bank = player:getBankBalance()
+	if bank >= min then
+		return 0
+	end
+	local donor, donorM, best = nil, nil, 0
+	for guid, m in pairs(group.members) do
+		local pl = guid ~= player:getGuid() and Player(guid)
+		local gain = pl and (pl:getBankBalance() - m.startBank) or 0
+		if gain > best then
+			donor, donorM, best = pl, m, gain
+		end
+	end
+	local amount = math.min(want - bank, best)
+	if not donor or amount <= 0 then
+		return 0
+	end
+	donor:setBankBalance(donor:getBankBalance() - amount)
+	player:setBankBalance(bank + amount)
+	return amount
 end
 
 -- Divide o resultado (variação do banco) igual entre quem terminou junto e esteve ativo.

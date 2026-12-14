@@ -87,6 +87,8 @@ Gerivia.Config = {
 		shieldHunts = { party_cripta = true, party_vale = true, party_inferno = true }, -- utamo vita sempre ligado nessas hunts (magos com pouca vida morrem na entrada)
 		-- curandeiro
 		healerHealAt = 75,
+		fundMin = 10000, -- caixa da party: banco abaixo disso recebe do ganho de outro membro...
+		fundTopUp = 30000, -- ...até ficar com isso (o resultado de cada um não muda)
 		lootRange = 7, -- quem recolhe (monge/paladino) pega o corpo até 7 quadrados dele
 		healerOthersAt = 60, -- druida: os que não ficam na frente (magos) recebem cura abaixo disso
 		healerSpell = "exura sio",
