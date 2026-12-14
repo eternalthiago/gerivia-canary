@@ -535,7 +535,7 @@ do
 	P.advance(grp)
 	check(grp.face[1] == 0 and grp.face[2] == -1, "vira para o próximo ponto")
 	local up = P.formationSlot(sr, { party = { role = "damage", leaderGuid = 9101 } }, grp)
-	check(up.y == grp.anchor.y + 2 and up.x == grp.anchor.x + 2, "olhando para o norte: mago atrás, na diagonal")
+	check(up.x == grp.anchor.x - 2 and up.y == grp.anchor.y + 2, "formação fixa: mago sempre à esquerda do tanque, na diagonal")
 	check(P.formationOffset(tk, "tank", 1) == 3 and P.formationOffset(sr, "damage", 3) == 1, "na entrada: tanque à frente, mago atrás")
 end
 
@@ -590,6 +590,10 @@ do
 	spectators = {}
 	P.lure(tk, stk, grp, {}, false, nil, 99)
 	check(grp.anchor.x == 808 and stk.regroups == 1, "tanque não voltou: a party acompanha (ponto vai até ele)")
+	grp.anchor = Position(800, 800, 7); tk.pos = Position(806, 800, 7)
+	local stb = { party = { role = "tank", leaderGuid = 9201 }, lure = "back", backSince = -1e12 }
+	P.lure(tk, stb, grp, {}, false, nil, 99)
+	check(grp.anchor.x == 806, "tanque preso voltando: o ponto da party vem até ele")
 	grp.anchor = Position(800, 800, 7); tk.pos = Position(800, 800, 7)
 	check(P.overlay(sr, st, {}).potionWithSpell == 1, "party: poção de vida junto com a magia de cura")
 	check(P.overlay(sr, st, { manaAt = 30 }).manaAt == 70 and P.overlay(sr, st, { manaAt = 80 }).manaAt == 80, "party: mana acima de 70%")

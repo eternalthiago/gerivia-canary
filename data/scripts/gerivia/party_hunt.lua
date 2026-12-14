@@ -895,7 +895,15 @@ function P.lure(player, state, group, onMe, hitOther, loose, looseDist)
 		end
 	end
 	if state.lure == "back" then
+		state.backSince = state.backSince or nowMs()
+		if nowMs() - state.backSince >= (cfg().regroupAtTankMs or 4000) then
+			-- não consegue voltar (monstros no caminho): o ponto da party vem até ele
+			group.anchor = Position(pos.x, pos.y, pos.z)
+			a = group.anchor
+			state.regroups = (state.regroups or 0) + 1
+		end
 		if pos:getDistance(a) <= 1 then
+			state.backSince = nil
 			state.lure = "hold"
 			state.lures = (state.lures or 0) + 1
 		else
@@ -1048,7 +1056,9 @@ function P.formationSlot(player, state, group)
 	end
 	local kp = group.anchor or tank:getPosition()
 	local back = P.lineBack(player, p.role)
-	local f = group.face or { 1, 0 }
+	-- padrão fixo: todos à esquerda do tanque, monstros à direita (os spawns da sala de party ficam
+	-- do lado direito). Não gira quando o tanque vai buscar (14/12, Thiago)
+	local f = { 1, 0 }
 	-- magos na diagonal do tanque, fora da linha da onda/sopro de dragon e dragon lord; os dois na
 	-- mesma diagonal, atrás e para o lado (14/12, Thiago)
 	local me = group.members[player:getGuid()]
@@ -1116,7 +1126,10 @@ function P.dodgeToTank(player, state, group, onMe)
 		return false
 	end
 	local pos, kp = player:getPosition(), tank:getPosition()
-	if kp.z ~= pos.z or pos:getDistance(kp) > (cfg().dodgeMaxDistance or 4) then
+	-- paladino vai de mais longe (fica entre o tanque e os magos); mago só de perto, senão
+	-- atravessa para o lado dos monstros (14/12, Thiago: "o sorcerer ficou do lado direito")
+	local maxD = baseVoc(player) == 3 and (cfg().dodgeMaxDistancePaladin or 7) or (cfg().dodgeMaxDistance or 4)
+	if kp.z ~= pos.z or pos:getDistance(kp) > maxD then
 		return false
 	end
 	local Bot0 = bot()
