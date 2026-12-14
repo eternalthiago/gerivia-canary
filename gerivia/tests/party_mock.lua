@@ -566,6 +566,11 @@ do
 		getMaxHealth = function() return 100 end, getPosition = function() return Position(802, 800, 7) end }
 	spectators = { strong, weak }
 	check(P.focusTarget(sr, st) == weak, "monstro com pouca vida: todos focam nele")
+	-- monstro perto do mago (a 1) vem antes do que está longe dele
+	strong.getPosition = function() return Position(798, 800, 7) end
+	spectators = { strong, weak }
+	check(P.threatTarget(sr, st) == strong, "monstro mais perto do mago vem primeiro")
+	strong.getPosition = function() return Position(802, 800, 7) end
 	spectators = { strong }
 	check(P.focusTarget(sr, st) == nil, "nenhum com pouca vida: cada um no seu alvo")
 	spectators = {}

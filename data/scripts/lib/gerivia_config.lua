@@ -54,6 +54,7 @@ Gerivia.Config = {
 		lureReturnHp = 60, -- ... ou quando a vida cai abaixo disso
 		lureIdleMs = 2000, -- parado sem monstro por esse tempo: vai buscar
 		lureSeek = 6, -- busca monstro até 6 do ponto; sem nenhum, a party anda
+		threatRadius = 2, -- monstro a até 2 de paladino/magos vem antes do de pouca vida
 		focusAt = 40, -- monstro abaixo disso de vida: todos atacam ele
 		-- ordem: avalanche primeiro (dragões são imunes a fogo); great fireball por último
 		partyAreaRunes = { "avalanche rune", "thunderstorm rune", "stone shower rune", "great fireball rune" },

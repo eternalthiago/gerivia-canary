@@ -1234,6 +1234,45 @@ function P.peelTarget(player, state)
 	return best
 end
 
+-- Monstro mais perto do paladino/magos (até threatRadius): é o que mais pode virar para eles.
+-- Empate: o de menor vida (14/12, Thiago: "tem q vir o monstro mais perto primeiro").
+function P.threatTarget(player, state)
+	local p = state.party
+	local group = p and P.groups[p.leaderGuid]
+	if not group or p.role == "tank" then
+		return nil
+	end
+	local backs = {}
+	for guid, m in pairs(group.members) do
+		local pl = m.role ~= "tank" and Player(guid)
+		if pl then
+			backs[#backs + 1] = pl:getPosition()
+		end
+	end
+	local pos = player:getPosition()
+	local radius = cfg().threatRadius or 2
+	local best, bestD, bestHp
+	for _, spec in ipairs(Game.getSpectators(pos, false, false, 7, 7, 5, 5)) do
+		if spec:isMonster() and not (spec.getMaster and spec:getMaster()) and spec:getHealth() > 0 then
+			local sp = spec:getPosition()
+			local d
+			for _, bp in ipairs(backs) do
+				if bp.z == sp.z then
+					local dd = bp:getDistance(sp)
+					d = (not d or dd < d) and dd or d
+				end
+			end
+			if d and d <= radius then
+				local hp = spec:getHealth() * 100 / math.max(1, spec:getMaxHealth())
+				if not bestD or d < bestD or (d == bestD and hp < bestHp) then
+					best, bestD, bestHp = spec, d, hp
+				end
+			end
+		end
+	end
+	return best
+end
+
 function P.regroup(player, state)
 	local p = state.party
 	if not p or player:getGuid() == p.leaderGuid then

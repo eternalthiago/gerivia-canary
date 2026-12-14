@@ -1039,12 +1039,34 @@ function Bot.selectCombatTarget(player, state, settings, others)
 	end
 	local current = player:getTarget()
 	local pos, wanted = player:getPosition(), splitCached(settings.targets)
-	-- hunt em party: monstro com pouca vida (todos focam) e depois o que está no mago (menos o alvo fugindo, que termina antes)
+	-- hunt em party: primeiro o monstro que está num companheiro (fora o tanque), depois o mais
+	-- perto de paladino/magos (o que mais pode virar), depois o de pouca vida (todos focam); o alvo fugindo termina antes (14/12, Thiago: "tem q matar primeiro esse
+	-- monstro no paladin doq do kina")
 	if state.party and Gerivia.PartyHunt and Gerivia.PartyHunt.peelTarget
 		and not (current and current:isMonster() and current:getHealth() > 0 and Bot.isFleeing(current, settings)) then
-		local peel = (Gerivia.PartyHunt.focusTarget and Gerivia.PartyHunt.focusTarget(player, state)) or Gerivia.PartyHunt.peelTarget(player, state)
-		if peel and (pos:getDistance(peel:getPosition()) <= 1 or player:getPathTo(peel:getPosition(), 0, 1, true, true, 12)) then
+		local PHunt = Gerivia.PartyHunt
+		local ranged = state.party.role ~= "tank" and state.party.role ~= "melee"
+		local function canHit(m)
+			local mp = m and m:getPosition()
+			if not mp or mp.z ~= pos.z then
+				return false
+			end
+			if ranged then -- distância: basta ver e alcançar (runa/flecha), sem caminho a pé
+				return pos:getDistance(mp) <= (cfg().combat and cfg().combat.rangedReach or 7) and pos:isSightClear(mp)
+			end
+			return pos:getDistance(mp) <= 1 or player:getPathTo(mp, 0, 1, true, true, 12)
+		end
+		local peel = PHunt.peelTarget(player, state)
+		if peel and canHit(peel) then
 			return peel
+		end
+		local threat = PHunt.threatTarget and PHunt.threatTarget(player, state)
+		if threat and canHit(threat) then
+			return threat
+		end
+		local focus = PHunt.focusTarget and PHunt.focusTarget(player, state)
+		if focus and canHit(focus) then
+			return focus
 		end
 	end
 	local fleeing = current and Bot.isFleeing(current, settings)
