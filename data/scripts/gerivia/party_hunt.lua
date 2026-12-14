@@ -574,6 +574,18 @@ function P.tick(player, state, s)
 		if earned > 0 then
 			state.lootValue = (state.lootValue or 0) + earned
 		end
+		-- repõe poções e runas pelo banco na hora, igual ao VIP sozinho; quem não configurou reposição
+		-- repõe as poções de cura e mana do bot até partyRefillAmount (14/12, druida ficou sem mana)
+		if Bot and Bot.refill then
+			local rs = s
+			if next(Bot.refillTargets(s)) == nil then
+				rs = setmetatable({ refillAmount = cfg().partyRefillAmount or 100 }, { __index = s })
+			end
+			-- só quando algum item fica abaixo do limite (refillLowPercent): sem mensagem de compra a cada 10 s
+			if Bot.refillRunningLow(player, rs) then
+				state.suppliesSpent = (state.suppliesSpent or 0) + (Bot.refill(player, rs, state) or 0)
+			end
+		end
 	end
 	if player:getTarget() or (state.friendHeals or 0) ~= (me.heals or 0) then
 		me.lastActive = os.time()

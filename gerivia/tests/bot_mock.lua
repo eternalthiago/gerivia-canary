@@ -108,7 +108,7 @@ Result = {
 	free = function() end,
 }
 
-local ITEMS = { ["health potion"] = { id=266, w=270 }, ["ham"] = { id = 3582, w = 300 }, ["meat"] = { id = 3577, w = 1300 }, ["sudden death rune"] = { id = 3155, w = 70 }, ["paralyse rune"] = { id = 3165, w = 70 }, ["power bolt"] = { id = 3450, w = 90 }, ["arrow"] = { id = 3447, w = 70 }, ["great spirit potion"] = { id = 7642, w = 310 }, ["great health potion"] = { id = 239, w = 310 }, ["great mana potion"] = { id = 238, w = 310 }, ["strong mana potion"] = { id = 237, w = 290 }, ["wolf paw"] = { id = 5897, w = 80 }, ["ultimate healing rune"] = { id = 3160, w = 70 } }
+local ITEMS = { ["health potion"] = { id=266, w=270 }, ["ham"] = { id = 3582, w = 300 }, ["meat"] = { id = 3577, w = 1300 }, ["sudden death rune"] = { id = 3155, w = 70 }, ["paralyse rune"] = { id = 3165, w = 70 }, ["power bolt"] = { id = 3450, w = 90 }, ["arrow"] = { id = 3447, w = 70 }, ["great spirit potion"] = { id = 7642, w = 310 }, ["great health potion"] = { id = 239, w = 310 }, ["great mana potion"] = { id = 238, w = 310 }, ["strong mana potion"] = { id = 237, w = 290 }, ["mana potion"] = { id = 268, w = 270 }, ["wolf paw"] = { id = 5897, w = 80 }, ["ultimate healing rune"] = { id = 3160, w = 70 } }
 function ItemType(name)
 	local d = ITEMS[name]
 	return {
@@ -731,6 +731,16 @@ check(Gerivia.Bot.potionProblem(sorc, "health potion") == nil, "health potion va
 check(Gerivia.Bot.potionProblem(sorc, "great mana potion") == nil, "sorcerer nível 200 bebe great mana potion")
 local monk = newPlayer({ id = 62, level = 50, vocationBase = 9, vocationName = "Monk" })
 check(Gerivia.Bot.potionProblem(monk, "strong health potion") == nil, "monk nível 50 bebe strong health potion")
+
+-- poção configurada acabou: usa outra do mesmo tipo que está na mochila (14/12)
+local dru = newPlayer({ id = 63, items = { [268] = 10 }, level = 150, vocationBase = 2, vocationName = "Druid" })
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "mana potion", "sem strong mana potion, bebe a mana potion da mochila")
+dru.items[237] = 5
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "strong mana potion", "com a configurada na mochila, usa ela")
+dru.items[237], dru.items[238] = 0, 5
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "mana potion", "acabou: usa a menor, não a maior")
+dru.items[268] = 0
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "great mana potion", "sem menor, usa a maior que tiver")
 
 -- ---------- menus ----------
 creatures = {}

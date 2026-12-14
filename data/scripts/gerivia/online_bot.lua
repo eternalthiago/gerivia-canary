@@ -649,6 +649,35 @@ function Bot.potionProblem(player, name)
 	return nil
 end
 
+-- A poção configurada acabou: usa a próxima MENOR do mesmo tipo que esteja na mochila e sirva para a
+-- vocação; sem nenhuma menor, a maior que tiver. Antes o druida da party ficava sem mana com 100 mana
+-- potions na mochila porque só bebia a strong (14/12, Thiago: "se acabar a poção, use outra menor").
+local function potionAvg(amount)
+	return type(amount) == "table" and ((amount[1] or 0) + (amount[2] or 0)) / 2 or (tonumber(amount) or 0)
+end
+
+function Bot.potionOrFallback(player, name, list)
+	local it = name ~= "" and ItemType(name)
+	if it and it:getId() > 0 and player:getItemCount(it:getId()) > 0 and not Bot.potionProblem(player, name) then
+		return name
+	end
+	local ref = list and list[name] and potionAvg(list[name])
+	local below, belowAvg, above, aboveAvg
+	for other, amount in pairs(list or {}) do
+		local ot = ItemType(other)
+		local id = ot and ot:getId() or 0
+		local avg = potionAvg(amount)
+		if id > 0 and other ~= name and player:getItemCount(id) > 0 and not Bot.potionProblem(player, other) then
+			if not ref or avg <= ref then
+				if not belowAvg or avg > belowAvg then below, belowAvg = other, avg end
+			elseif not aboveAvg or avg > aboveAvg then
+				above, aboveAvg = other, avg
+			end
+		end
+	end
+	return below or above or name
+end
+
 local function usePotion(player, state, name, isMana)
 	if name == "" or nowMs() < state.nextPotion then
 		return false
@@ -857,9 +886,9 @@ local function heal(player, state, s)
 	end
 	if s.healEnabled ~= 0 and hp < s.healAt
 		and (((tonumber(s.potionWithSpell) or 0) ~= 0 and manaPercent(player) >= (cfg().potionWithSpellMana or 50)) or not (spellHealVocation(player) and Bot.hasManaForHealSpell(player, s.healSpell))) then
-		usePotion(player, state, s.healPotion, false)
+		usePotion(player, state, Bot.potionOrFallback(player, s.healPotion, cfg().healthPotions), false)
 	elseif s.manaEnabled ~= 0 and manaPercent(player) < manaLimit(player, state, s.manaAt) then
-		usePotion(player, state, s.manaPotion, true)
+		usePotion(player, state, Bot.potionOrFallback(player, s.manaPotion, cfg().manaPotions), true)
 	end
 end
 
