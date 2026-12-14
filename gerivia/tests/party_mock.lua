@@ -595,6 +595,10 @@ do
 	spectators = {}
 	P.lure(tk, stk, grp, {}, false, nil, 99)
 	check(grp.anchor.x == 808 and stk.regroups == 1, "tanque não voltou: a party acompanha (ponto vai até ele)")
+	grp.maxAnchorX = 804
+	P.setAnchor(grp, Position(810, 801, 7))
+	check(grp.anchor.x == 804 and grp.anchor.y == 801, "ponto da party não passa para o lado dos spawns")
+	grp.maxAnchorX = nil
 	grp.anchor = Position(800, 800, 7); tk.pos = Position(806, 800, 7)
 	local stb = { party = { role = "tank", leaderGuid = 9201 }, lure = "back", backSince = -1e12 }
 	P.lure(tk, stb, grp, {}, false, nil, 99)

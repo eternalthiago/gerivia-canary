@@ -244,6 +244,7 @@ function P.launch(leaderGuid, session)
 	group.formation = formation and true or nil
 	if formation then
 		group.anchor = Position(entryPos.x + (cfg().tankFront or 3), entryPos.y, entryPos.z)
+		group.maxAnchorX = entryPos.x + (cfg().tankFront or 3) + (cfg().anchorSlack or 1)
 		group.face = { 1, 0 }
 	end
 	if formation then
@@ -901,7 +902,7 @@ function P.lure(player, state, group, onMe, hitOther, loose, looseDist)
 		state.backSince = state.backSince or nowMs()
 		if nowMs() - state.backSince >= (cfg().regroupAtTankMs or 4000) then
 			-- não consegue voltar (monstros no caminho): o ponto da party vem até ele
-			group.anchor = Position(pos.x, pos.y, pos.z)
+			P.setAnchor(group, pos)
 			a = group.anchor
 			state.regroups = (state.regroups or 0) + 1
 		end
@@ -922,7 +923,7 @@ function P.lure(player, state, group, onMe, hitOther, loose, looseDist)
 	if pos:getDistance(a) > (cfg().tankLeash or 2) + 1 then
 		state.awaySince = state.awaySince or nowMs()
 		if nowMs() - state.awaySince >= (cfg().regroupAtTankMs or 4000) then
-			group.anchor = Position(pos.x, pos.y, pos.z)
+			P.setAnchor(group, pos)
 			a = group.anchor
 			state.awaySince = nil
 			state.regroups = (state.regroups or 0) + 1
@@ -985,6 +986,16 @@ function P.lure(player, state, group, onMe, hitOther, loose, looseDist)
 	state.lureIdleSince = nil
 end
 
+-- Muda o ponto da party sem passar para o lado dos spawns (os magos iriam junto para o meio dos
+-- monstros; 14/12, Thiago: "o druid saiu da formação e não voltou mais").
+function P.setAnchor(group, pos)
+	local x = pos.x
+	if group.maxAnchorX and x > group.maxAnchorX then
+		x = group.maxAnchorX
+	end
+	group.anchor = Position(x, pos.y, pos.z)
+end
+
 -- Para onde a party olha (de onde vêm os monstros): os outros ficam do lado oposto.
 function P.face(group, from, to)
 	local dx, dy = to.x - from.x, to.y - from.y
@@ -1016,7 +1027,7 @@ function P.advance(group)
 		group.routeIdx = group.routeIdx - 1 -- ainda não chegou no ponto da rota
 	end
 	P.face(group, a, target)
-	group.anchor = Position(nx, ny, a.z)
+	P.setAnchor(group, Position(nx, ny, a.z))
 	group.advances = (group.advances or 0) + 1
 end
 
