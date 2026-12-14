@@ -1028,6 +1028,12 @@ ItemType = prevItemType
 	-- preço: entre os que ficam a até 10% do melhor, o mais barato (plate armor 10 por 1.200, não noble 11 por 8.000)
 	check(change(g, "body").item.name == "plate armor", "armadura: a mais barata perto da melhor: " .. change(g, "body").item.name)
 	check(change(g, "wand").item.price <= 18000, "wand: não paga 22.000 por menos de 10% a mais")
+	-- teto de preço: com 6.000 gp, nada acima de 3.000 por item (wand de 18.000 não entra)
+	local thrifty = Bot.presetGear(hero(1, 50, true, { bank = 6000 }), "dragoes")
+	local tw = change(thrifty, "wand")
+	check(tw and tw.item.price <= 3000 and change(thrifty, "body").item.price <= 3000, "teto de preço pelo ouro: " .. tostring(tw and tw.item.name))
+	local broke = Bot.presetGear(hero(1, 50, true, { bank = 0 }), "dragoes")
+	check(change(broke, "wand") and change(broke, "wand").item.price <= 2000, "sem ouro: ainda sugere até o mínimo de 2.000")
 	-- ganho pequeno não troca: armadura 10 -> 11 é 10%, 9 -> 10 passa; com minGainPct 50 não
 	local P = Gerivia.BotPresets.gear
 	local oldMin = P.minGainPct

@@ -240,6 +240,9 @@ Gerivia.BotPresets = {
 	gear = {
 		minGainPct = 10, -- só troca se bater pelo menos isso a mais que o equipado
 		drops = true, -- também equipa o que já está na mochila (drop) quando é melhor
+		-- teto de preço por item: maxGoldPct do ouro (mochila + banco), nunca abaixo de minPriceCap
+		maxGoldPct = 50,
+		minPriceCap = 2000,
 		parts = {
 			[1] = { "wand", "head", "body", "legs", "feet" },
 			[2] = { "wand", "head", "body", "legs", "feet" },

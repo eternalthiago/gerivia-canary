@@ -1277,7 +1277,8 @@ end
 -- lib/gerivia_gear_items.lua (gerado do items.xml + lojas; só equipamento sem bônus escondido).
 -- Pontos: wand/rod = dano médio x quanto do elemento chega nos monstros da hunt; arma = ataque;
 -- escudo = defesa; o resto = armadura. Entre os que ficam a até gear.minGainPct do melhor, o mais
--- barato (o da mochila custa zero). Só troca se bater o equipado em gear.minGainPct. Item equipado fora da tabela (bônus, quest, loja de coins) fica.
+-- barato (o da mochila custa zero). Só troca se bater o equipado em gear.minGainPct. Item de loja só
+-- até o teto de preço (gear.maxGoldPct do ouro do personagem, mínimo gear.minPriceCap). Item equipado fora da tabela (bônus, quest, loja de coins) fica.
 
 function Bot.presetGold(n)
 	local s = tostring(math.floor(tonumber(n) or 0))
@@ -1418,7 +1419,7 @@ local function gearPart(player, part, hunt, ctx)
 		if kinds[e.kind] and e.level <= level and fitsVocation(e, base) and not (oneHandOnly and e.two)
 			and (not cur or id ~= cur:getId()) and (e.price > 0 or drops) then
 			local owned = drops and player:getItemCount(id) > 0
-			if e.price > 0 or owned then
+			if owned or (e.price > 0 and e.price <= ctx.priceCap) then
 				local sc = gearScore(e, part, hunt.monsters)
 				cands[#cands + 1] = { id = id, e = e, sc = sc, owned = owned, cost = owned and 0 or e.price }
 				top = math.max(top, sc)
@@ -1474,7 +1475,9 @@ function Bot.presetGear(player, huntId)
 		return nil
 	end
 	local h = hands(player)
-	local ctx = { hands = h, twoHanded = twoHanded(player, h.weapon) }
+	local gold = player:getMoney() + player:getBankBalance()
+	local ctx = { hands = h, twoHanded = twoHanded(player, h.weapon),
+		priceCap = math.max(gearCfg().minPriceCap or 2000, math.floor(gold * (gearCfg().maxGoldPct or 50) / 100)) }
 	local out = { changes = {}, cost = 0, ownedCount = 0, hunt = hunt }
 	for _, part in ipairs(parts) do
 		local c = gearPart(player, part, hunt, ctx)
