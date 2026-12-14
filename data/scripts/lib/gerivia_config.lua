@@ -38,6 +38,20 @@ Gerivia.Config = {
 		healerSpell = "exura sio",
 		-- divisão: só entra quem atacou ou curou nos últimos N segundos antes do fim
 		activeSeconds = 300,
+		-- Barreira de field (14/12): na hunt em que nenhum monstro atravessa um tipo de field, a party
+		-- fica parada em volta do líder e os magos jogam bombas desse field a barrierDistance quadrados
+		-- do líder, no caminho de quem vem. Os monstros de perto não passam e apanham de dentro.
+		barrier = {
+			enabled = true,
+			distance = 4,
+			bombMs = 2000,
+			-- ordem de preferência: runa e o field que ela cria (o MonsterType diz quem atravessa)
+			runes = {
+				{ id = 3192, name = "fire bomb rune", field = "fire" },
+				{ id = 3149, name = "energy bomb rune", field = "energy" },
+				{ id = 3173, name = "poison bomb rune", field = "poison" },
+			},
+		},
 	},
 	-- Loot automático: liga para todo jogador novo (exige autoLoot = true no config.lua)
 	autoLootDefaultOn = true,

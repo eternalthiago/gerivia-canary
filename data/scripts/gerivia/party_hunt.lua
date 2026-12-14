@@ -221,6 +221,7 @@ function P.launch(leaderGuid, session)
 		entry.party = leaderGuid
 	end
 	local group = { leaderGuid = leaderGuid, huntId = inv.huntId, huntName = inv.huntName, room = room, members = {}, order = {}, startedAt = os.time() }
+	group.barrier = P.barrierRune(inv.huntId)
 	P.groups[leaderGuid] = group
 	local party = leader:getParty()
 	if party and party.setSharedExperience then
@@ -242,7 +243,13 @@ function P.launch(leaderGuid, session)
 			msg(m, "Seu bot não ligou: " .. tostring(startErr))
 			P.memberLeft(m, "bot não ligou")
 		else
-			msg(m, string.format("Hunt em party em %s. Seu papel: %s.", inv.huntName, P.ROLE_NAMES[group.members[m:getGuid()].role]))
+			local role = group.members[m:getGuid()].role
+			local extra = ""
+			if group.barrier and (role == "damage" or role == "healer") then
+				extra = m:getItemCount(group.barrier.id) > 0 and string.format(" Os monstros daqui não atravessam field: jogue %s em volta da party (o bot faz isso).", group.barrier.name)
+					or string.format(" Leve %s: os monstros daqui não atravessam field e o bot fecha a party com elas.", group.barrier.name)
+			end
+			msg(m, string.format("Hunt em party em %s. Seu papel: %s.%s", inv.huntName, P.ROLE_NAMES[role], extra))
 		end
 	end
 	-- mercenários do líder completam os papéis que faltam
@@ -256,6 +263,94 @@ function P.launch(leaderGuid, session)
 		group.mercs = Mercs.summon(leader, roles, guids) ~= nil
 	end
 	return true
+end
+
+-- Barreira de field ------------------------------------------------------------------------
+
+-- Runa de bomba que serve para a hunt: nenhum monstro dela atravessa o field. nil = não serve.
+P.barrierCache = P.barrierCache or {}
+function P.barrierRune(huntId)
+	local c = cfg().barrier
+	if not c or not c.enabled then
+		return nil
+	end
+	if P.barrierCache[huntId] ~= nil then
+		return P.barrierCache[huntId] or nil
+	end
+	local h = huntById(huntId)
+	local found = false
+	if h and MonsterType then
+		for _, r in ipairs(c.runes) do
+			local monsters = h.monsters or {}
+			local all = #monsters > 0
+			for _, name in ipairs(monsters) do
+				local mt = MonsterType(name)
+				local walks = not mt or (r.field == "fire" and mt:canWalkOnFire()) or (r.field == "energy" and mt:canWalkOnEnergy()) or (r.field == "poison" and mt:canWalkOnPoison())
+				if walks then
+					all = false
+					break
+				end
+			end
+			if all then
+				found = r
+				break
+			end
+		end
+	end
+	P.barrierCache[huntId] = found
+	return found or nil
+end
+
+local function sign(n)
+	return n > 0 and 1 or (n < 0 and -1 or 0)
+end
+
+-- Quadrado da bomba: barrierDistance quadrados do centro, na direção do monstro.
+function P.bombSpot(center, mpos, distance)
+	local dx, dy = mpos.x - center.x, mpos.y - center.y
+	local len = math.max(math.abs(dx), math.abs(dy))
+	if len == 0 then
+		return nil
+	end
+	local fx = sign(dx) * math.floor(math.abs(dx) * distance / len + 0.5)
+	local fy = sign(dy) * math.floor(math.abs(dy) * distance / len + 0.5)
+	return Position(center.x + fx, center.y + fy, center.z)
+end
+
+-- Mago da party: bomba no caminho do monstro que vem e ainda não tem field na frente.
+function P.throwBomb(player, state, group, rune)
+	local c = cfg().barrier
+	if nowMs() < (state.nextBomb or 0) or player:getItemCount(rune.id) < 1 then
+		return false
+	end
+	local leader = Player(group.leaderGuid)
+	if not leader then
+		return false
+	end
+	local center = leader:getPosition()
+	local best, bestD
+	for _, spec in ipairs(Game.getSpectators(center, false, false, 7, 7, 6, 6)) do
+		if spec:isMonster() and not spec:getMaster() and spec:getHealth() > 0 then
+			local d = center:getDistance(spec:getPosition())
+			if d > c.distance - 1 and d <= 7 and (not bestD or d < bestD) then
+				best, bestD = spec, d
+			end
+		end
+	end
+	if not best then
+		return false
+	end
+	local spot = P.bombSpot(center, best:getPosition(), c.distance)
+	local tile = spot and Tile(spot)
+	if not tile or tile:getFieldItem() then
+		return false
+	end
+	state.nextBomb = nowMs() + c.bombMs
+	if player:useRuneOnPosition(rune.id, spot) then
+		group.bombs = (group.bombs or 0) + 1
+		return true
+	end
+	return false
 end
 
 -- Durante a hunt --------------------------------------------------------------------------
@@ -275,6 +370,15 @@ function P.overlay(player, state, s)
 	o.leader = isLeader and "" or p.leaderName
 	o.followLeader = isLeader and 0 or 1
 	o.combo = isLeader and 0 or 1
+	local group = P.groups[p.leaderGuid]
+	if group and group.barrier then
+		-- barreira: todos parados em volta do líder, atacando de dentro
+		o.chaseMode = "stand"
+		o.chaseLowHp = 0
+		if isLeader then
+			o.walkEnabled = 0
+		end
+	end
 	if p.role == "healer" then
 		o.healFriendAt = math.max(tonumber(s.healFriendAt) or 0, cfg().healerHealAt)
 		if (s.healFriendSpell or "") == "" and (s.healFriendRune or "") == "" then
@@ -342,6 +446,9 @@ function P.tick(player, state, s)
 	end
 	if hitMe and p.role ~= "tank" then
 		state.targetedTicks = (state.targetedTicks or 0) + 1
+	end
+	if group.barrier and (p.role == "damage" or p.role == "healer") then
+		P.throwBomb(player, state, group, group.barrier)
 	end
 end
 

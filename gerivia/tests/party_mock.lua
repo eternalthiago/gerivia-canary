@@ -58,6 +58,7 @@ local function newPlayer(guid, name, voc, opts)
 	function p:getMaxHealth() return self.maxHp end
 	function p:getCondition() return nil end
 	function p:getTarget() return self.target end
+	function p:getItemCount() return 0 end
 	byGuid[guid], byId[p.id] = p, p
 	return p
 end
@@ -323,5 +324,83 @@ local hs = P.huntsFor(sorc)
 check(#hs == 1, "com mercenários a party de nível 30 vê a hunt de nível 42")
 settings[3] = 0
 check(#P.huntsFor(sorc) == 0, "sem mercenários não vê")
+
+
+-- Barreira de field -------------------------------------------------------------------------
+local mtypes = {
+	["Dragon"] = { fire = true, energy = false, poison = false },
+	["Dragon Hatchling"] = { fire = true, energy = false, poison = false },
+	["Orc"] = { fire = false, energy = false, poison = false },
+}
+function MonsterType(name)
+	local t = mtypes[name]
+	if not t then return nil end
+	return { canWalkOnFire = function() return t.fire end, canWalkOnEnergy = function() return t.energy end, canWalkOnPoison = function() return t.poison end }
+end
+P.barrierCache = {}
+hunt.monsters = { "Dragon", "Dragon Hatchling" }
+local r = P.barrierRune("dragoes")
+check(r and r.field == "energy" and r.id == 3149, "dragões atravessam fogo: usa energy bomb")
+hunt.monsters = { "Orc" }
+P.barrierCache = {}
+check(P.barrierRune("dragoes").field == "fire", "orcs não atravessam fogo: fire bomb")
+hunt.monsters = { "Dragon", "Desconhecido" }
+P.barrierCache = {}
+check(P.barrierRune("dragoes") == nil, "monstro sem tipo conhecido: sem barreira")
+hunt.monsters = { "Orc" }
+P.barrierCache = {}
+
+function Position(x, y, z)
+	local q = { x = x, y = y, z = z }
+	q.getDistance = function(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) end
+	return q
+end
+local c0 = Position(100, 100, 7)
+local sp = P.bombSpot(c0, { x = 106, y = 100 }, 4)
+check(sp.x == 104 and sp.y == 100, "bomba a 4 quadrados, na direção do monstro (leste)")
+sp = P.bombSpot(c0, { x = 94, y = 94 }, 4)
+check(sp.x == 96 and sp.y == 96, "diagonal noroeste")
+sp = P.bombSpot(c0, { x = 106, y = 103 }, 4)
+check(sp.x == 104 and sp.y == 102, "direção intermediária arredonda")
+
+-- party de 3 em hunt de orcs: barreira ligada, líder parado, mago joga a bomba
+local fields, thrown = {}, {}
+function Tile(pos) return { getFieldItem = function() return fields[pos.x .. "," .. pos.y] end } end
+knight.party, druid.party, sorc.party = party, party, party
+party.leader, party.members = knight, { druid, sorc }
+knight.level, druid.level, sorc.level = 60, 60, 60
+knight.pos, druid.pos, sorc.pos = Position(500, 500, 7), Position(500, 500, 7), Position(500, 500, 7)
+for _, pl in ipairs({ knight, druid, sorc }) do pl.pz = true; pl.target = nil end
+settings[1] = 0
+function sorc:getItemCount(id) return id == 3192 and 10 or 0 end
+P.call(knight, "dragoes")
+P.answer(druid, 1, true)
+P.answer(sorc, 1, true)
+local gb = P.groups[1]
+check(gb and gb.barrier and gb.barrier.field == "fire", "hunt de orcs: party com barreira de fogo")
+check(lastMsg(sorc):find("fire bomb rune") and lastMsg(druid):find("Leve fire bomb rune"), "explica a barreira e pede a runa a quem não tem")
+local stS = Bot.active[sorc:getId()]
+local ob = P.overlay(knight, Bot.active[knight:getId()], { walkEnabled = 1, chaseMode = "auto" })
+check(ob.walkEnabled == 0 and ob.chaseMode == "stand", "barreira: líder parado no meio")
+check(P.overlay(sorc, stS, { chaseMode = "distance" }).chaseMode == "stand", "barreira: magos parados, atacam de dentro")
+knight.pos = Position(500, 500, 7)
+local orc2 = { isMonster = function() return true end, getMaster = function() return nil end, getTarget = function() return nil end,
+	getHealth = function() return 100 end, getPosition = function() return Position(506, 500, 7) end }
+spectators = { orc2 }
+function sorc:getItemCount(id) return id == 3192 and 10 or 0 end
+function sorc:useRuneOnPosition(id, pos) thrown[#thrown + 1] = { id = id, pos = pos }; fields[pos.x .. "," .. pos.y] = true; return true end
+function druid:getItemCount() return 0 end
+P.tick(sorc, stS, {})
+check(#thrown == 1 and thrown[1].id == 3192 and thrown[1].pos.x == 504 and thrown[1].pos.y == 500, "sorcerer joga fire bomb a 4 do líder, no caminho do orc")
+now = now + 3
+P.tick(sorc, stS, {})
+check(#thrown == 1, "já tem field ali: não joga de novo")
+orc2.getPosition = function() return Position(500, 494, 7) end
+P.tick(sorc, stS, {})
+check(#thrown == 2 and thrown[2].pos.y == 496, "monstro vindo do norte: bomba ao norte")
+P.tick(druid, Bot.active[druid:getId()], {})
+check(#thrown == 2, "sem runa na mochila: não joga")
+check(gb.bombs == 2, "conta as bombas")
+Bot.stop(knight, "desligado pelo jogador")
 
 print(checks .. " verificações da hunt em party passaram")
