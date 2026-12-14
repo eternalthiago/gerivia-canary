@@ -2473,6 +2473,35 @@ local function lowHpTests()
 	busy.hp = 0
 	f.target = nil
 
+	-- 14/12: invocações cercando (war wolf do brutetamer): sem alvo alcançável, ataca a invocação colada
+	do
+		local st2 = {}
+		local boss = mon("Dragon", 104, 100, 90)
+		boss.pos.blocked = true
+		local wolf = mon("War Wolf", 101, 100, 100)
+		function wolf:getMaster() return boss end
+		local far = mon("War Wolf", 104, 104, 100)
+		function far:getMaster() return boss end
+		local pet = mon("War Wolf", 99, 100, 100)
+		function pet:getMaster() return f end -- invocação de jogador nunca
+		f.target = nil
+		local got = B.selectCombatTarget(f, st2, B.getSettings(f), {})
+		check(got == wolf, "invocação: sem alvo alcançável ataca a invocação colada")
+		check(st2.summonTarget == wolf:getId(), "invocação: lembra que escolheu a invocação")
+		f.target = wolf
+		check(B.selectCombatTarget(f, st2, B.getSettings(f), {}) == wolf, "invocação: mantém a invocação no tick seguinte")
+		boss.pos.blocked = false
+		st2.nextTargetReview = 0
+		check(B.selectCombatTarget(f, st2, B.getSettings(f), {}) == boss, "invocação: abriu caminho, volta para o monstro da lista")
+		check(st2.summonTarget == nil, "invocação: esquece a invocação")
+		f.target = wolf
+		local st3 = {}
+		check(B.selectCombatTarget(f, st3, B.getSettings(f), {}) == boss, "invocação: alvo invocação sem ter sido escolhida pelo bot é largada")
+		boss.hp, wolf.hp, far.hp, pet.hp = 0, 0, 0, 0
+		check(B.selectCombatTarget(f, {}, B.getSettings(f), {}) == nil, "invocação: tudo morto, sem alvo")
+		f.target = nil
+	end
+
 	-- alvo fugindo (06/12): fica nele até matar, mesmo com outro mais perto ou fora do alcance normal
 	B.set(f, "targetMode", "nearest")
 	f.target = nil
