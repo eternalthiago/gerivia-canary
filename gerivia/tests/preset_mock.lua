@@ -363,7 +363,10 @@ check(ico and kop.heal.manaAt * ko.maxmana >= 2 * icoMana * 100,
 local km = realChar(4, 20, 4)
 km.maxmana = 300
 local reserveAt = Bot.presetManaAt(km, "mana potion", { mana = 50 }, { main = { mana = 60 }, emergency = { mana = 50 } }, 0)
-check(reserveAt == 57, "reserva (2 principais + 1 emergência = 170 de 300) vence os 50%: " .. reserveAt)
+check(reserveAt == 66, "mínimo de 70% (14/12) limitado pela poção que passaria de 100% (100 de 300): " .. reserveAt)
+km.maxmana = 1000
+local high = Bot.presetManaAt(km, "mana potion", { mana = 50 }, { main = { mana = 60 }, emergency = { mana = 50 } }, 0)
+check(high == 70, "mana alta: poção de mana a partir de 70%: " .. high)
 -- 11/12 (Thiago, knight 125 com strong mana em 87%): a sugestão nunca deixa a poção encher a mana
 local k125 = realChar(4, 125, 12)
 for _, hunt in ipairs({ Bot.presetDefaultHunt(k125) or "orcs", "minotauros" }) do

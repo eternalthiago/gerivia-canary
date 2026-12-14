@@ -156,7 +156,7 @@ Gerivia.BotPresets = {
 	heal = {
 		-- 05/12: poção mais baixa (a magia cura antes; poção é para emergência)
 		-- 08/12 (Thiago: "as sugestões de cura estão muito altas"): poção em ~35%; a mana entra em
-		-- 50% ou mais (ver manaMath), por isso o mana daqui é só o mínimo da vocação.
+		-- 70% ou mais (ver manaMath), por isso o mana daqui é só o mínimo da vocação.
 		[1] = { spell = 85, potion = 35, mana = 50 },
 		[2] = { spell = 85, potion = 35, mana = 50 },
 		[3] = { spell = 80, potion = 35, mana = 50 },
@@ -222,7 +222,7 @@ Gerivia.BotPresets = {
 	-- Poção de mana (08/12, Thiago): "sempre acima de 50%, desde que a poção não deixe a mana em
 	-- 100%" e "sem deixar sem mana para curar". manaAt = min(max(min, base), 100 - cura da poção em %),
 	-- mas nunca abaixo da mana de healCasts magias principais + 1 de emergência (e de cura + ataque).
-	manaMath = { min = 50, healCasts = 2, max = 95 },
+	manaMath = { min = 70, healCasts = 2, max = 95 }, -- 14/12 (Thiago): poção de mana sempre acima de 70%, salvo se a poção passaria de 100% da mana
 
 	-- Mínimo de monstros na área para a magia de área.
 	areaMin = { [1] = 3, [2] = 3, [3] = 3, [4] = 2, [9] = 2 },
