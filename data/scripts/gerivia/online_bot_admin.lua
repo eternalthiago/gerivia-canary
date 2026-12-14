@@ -64,6 +64,39 @@ local function sortedKeys(t)
 	return out
 end
 
+-- Itens equipados (slot 1 a 10) e da mochila somados por item, para a equipe ver (só leitura).
+local SLOT_NAMES = { "head", "necklace", "backpack", "armor", "right", "left", "legs", "feet", "ring", "ammo" }
+function Edit.items(player)
+	local equipment, backpack = {}, {}
+	for slot = 1, #SLOT_NAMES do
+		local it = player:getSlotItem(slot)
+		if it then
+			equipment[#equipment + 1] = { slot = SLOT_NAMES[slot], id = it:getId(), name = it:getName(), count = it:getCount() }
+		end
+	end
+	local bp = player:getSlotItem(3)
+	local list = bp and bp.getItems and bp:getItems(true) or {}
+	local byId, order = {}, {}
+	for i = 1, math.min(#list, 2000) do
+		local it = list[i]
+		local id = it:getId()
+		local e = byId[id]
+		if not e then
+			if #order >= 150 then
+				break
+			end
+			e = { id = id, name = it:getName(), count = 0 }
+			byId[id] = e
+			order[#order + 1] = e
+		end
+		e.count = e.count + it:getCount()
+	end
+	table.sort(order, function(a, b)
+		return a.name < b.name
+	end)
+	return { equipment = equipment, backpack = order }
+end
+
 -- Retrato da configuração do bot de um personagem (online ou carregado fora do jogo).
 function Edit.snapshot(player)
 	local Bot = Gerivia.Bot
@@ -105,6 +138,10 @@ function Edit.snapshot(player)
 		privateHuntName = PH and PH.chosenName and PH.chosenName(player) or nil,
 		privateDifficulty = PH and PH.difficulty and (PH.difficulty(player) or {}).id or (store:get("privateDifficulty") or ""),
 		vip = player:isVip() and true or false,
+		items = (function()
+			local ok, items = pcall(Edit.items, player)
+			return ok and items or nil
+		end)(),
 		options = {
 			healthPotions = sortedKeys(bc.healthPotions),
 			manaPotions = sortedKeys(bc.manaPotions),

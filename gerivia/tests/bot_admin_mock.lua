@@ -80,6 +80,15 @@ local function mkPlayer(guid, vip, isOnline)
 	function p:getLevel() return 50 end
 	function p:getInstantSpells() return { { words = "exori" }, { words = "exura" }, { words = "exori gran" } } end
 	function p:sendTextMessage(_, m) msgs[#msgs + 1] = self.guid .. ":" .. m end
+	local function item(id, name, count, children)
+		return { getId = function() return id end, getName = function() return name end, getCount = function() return count end,
+			getItems = children and function(_, rec) assert(rec == true, "mochila inteira"); return children end or nil }
+	end
+	function p:getSlotItem(slot)
+		if slot == 1 then return item(3351, "steel helmet", 1) end
+		if slot == 3 then return item(2854, "backpack", 1, { item(236, "strong health potion", 40), item(236, "strong health potion", 25), item(3031, "gold coin", 100) }) end
+		return nil
+	end
 	return p
 end
 local online = { [10] = mkPlayer(10, true, true) }
@@ -207,6 +216,8 @@ check(s and #s.healRules == 2 and s.healRules[1].name == "exura" and s.healRules
 check(s.privateHunt == "rotworms" and s.privateHuntName == "Caverna dos Rotworms" and s.privateDifficulty == "media", "retrato com hunt e dificuldade")
 check(#s.options.attackSpells == 2 and s.options.healSpells[1] == "exura" and #s.options.hunts == 2, "retrato com as opções do personagem")
 check(r.before == r.after, "ler: antes = depois")
+check(s.items and s.items.equipment[2].slot == "backpack" and s.items.equipment[1].name == "steel helmet", "itens equipados com nome")
+check(#s.items.backpack == 2 and s.items.backpack[2].name == "strong health potion" and s.items.backpack[2].count == 65, "mochila somada por item")
 
 -- 2. editar online: aplica, avisa o jogador, atualiza o painel e o retrato; antes e depois no pedido
 r = ask(10, "edit", { healRules = { { kind = "spell", name = "exura gran", pct = 80, enabled = true }, { kind = "spell", name = "exura", pct = 55, enabled = true }, { kind = "health", name = "strong health potion", pct = 35, enabled = true } },
