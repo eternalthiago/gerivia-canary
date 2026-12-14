@@ -220,7 +220,7 @@ function P.launch(leaderGuid, session)
 	local entry = PH.rooms[room.key]
 	if entry then
 		local spawns = #entry.room.spawns
-		entry.count = math.min(spawns, math.ceil((entry.count or spawns) * (1 + cfg().extraPerMember * (#going - 1))))
+		entry.count = math.min(spawns, cfg().maxMonsters or spawns, math.ceil((entry.count or spawns) * (1 + cfg().extraPerMember * (#going - 1))))
 		entry.party = leaderGuid
 	end
 	local group = { leaderGuid = leaderGuid, huntId = inv.huntId, huntName = inv.huntName, room = room, members = {}, order = {}, startedAt = os.time() }

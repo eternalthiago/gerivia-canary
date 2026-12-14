@@ -3150,5 +3150,13 @@ do
 	check(B.shortReason("morte") == "morte", "motivo curto fica igual")
 	check(B.shortReason(nil) == "", "motivo nil vira vazio")
 end
+-- hunt em party: no máximo 8 monstros na sala, em qualquer dificuldade
+do
+	local PH = Gerivia.PrivateHunt
+	local saved = Gerivia.Config.party
+	Gerivia.Config.party = { maxMonsters = 8 }
+	check(PH.partyCap(22) == 8 and PH.partyCap(5) == 5, "sala da party: teto de 8 monstros")
+	Gerivia.Config.party = saved
+end
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

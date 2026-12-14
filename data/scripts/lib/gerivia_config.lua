@@ -28,6 +28,7 @@ Gerivia.Config = {
 		maxMembers = 4,
 		-- monstros na sala: base da dificuldade x (1 + extraPerMember x (membros - 1)), até o total de pontos
 		extraPerMember = 0.6,
+		maxMonsters = 8, -- teto na sala da party, em qualquer dificuldade (o tanque segura até isso)
 		-- knight: exeta res quando um monstro à vista ataca outro membro
 		challengeSpell = "exeta res",
 		challengeVocations = { [8] = true }, -- exeta res é só do Elite Knight

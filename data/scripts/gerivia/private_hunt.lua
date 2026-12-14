@@ -145,6 +145,14 @@ function PH.availableFor(player)
 	return out
 end
 
+-- Hunt em party: no máximo party.maxMonsters na sala (14/12, Thiago: com mais o tanque não segura
+-- e os monstros vão nos magos).
+local function partyCap(count)
+	local c = Gerivia.Config.party
+	return math.min(count, c and c.maxMonsters or count)
+end
+PH.partyCap = partyCap
+
 local function entryCount(entry)
 	return math.min(entry.count or #entry.room.spawns, #entry.room.spawns)
 end
@@ -261,6 +269,9 @@ function PH.setDifficulty(player, id, quiet)
 	if entry and entry.playerGuid == player:getGuid() then
 		local old = entryCount(entry)
 		entry.count = Gerivia.privateHuntMonsterCount(entry.hunt, d.id, #entry.room.spawns)
+		if entry.party then
+			entry.count = partyCap(entry.count)
+		end
 		entry.difficulty = d.id
 		for index = entry.count + 1, old do
 			local m = entry.monsters[index]
@@ -401,6 +412,9 @@ function PH.enter(player, huntId, trusted, party)
 			local d = PH.difficulty(player)
 			local entry = { playerId = player:getId(), playerGuid = player:getGuid(), hunt = h, room = room, monsters = {}, session = PH.sessionCounter, key = key,
 				count = Gerivia.privateHuntMonsterCount(h, d.id, #room.spawns), difficulty = d.id }
+			if party then
+				entry.count = partyCap(entry.count)
+			end
 			PH.rooms[key] = entry
 			if not player:teleportTo(room.entry) then
 				PH.rooms[key] = nil
