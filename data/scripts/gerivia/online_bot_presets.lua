@@ -569,6 +569,11 @@ function Bot.preset(player, huntId)
 	-- ataque, na frente. O bot só usa área da lista com 2+ monstros (Bot.spellRule), e ela tem
 	-- recarga própria: com o grupo junto sai exori gran e exori, sozinho segue nas de alvo único.
 	-- Lista cheia: troca a última de alvo único se a área for mais forte.
+	local areaMin = (p.areaMin or {})[voc] or 3
+	-- spawn pequeno: área menor pode sair com 2; as grandes (UE e afins, tier 5+) só com 3+
+	if (tonumber(hunt.spawnPoints) or 99) <= 3 and not (areas[1] and (areas[1].tier or 0) >= 5) then
+		areaMin = math.max(2, areaMin - 1)
+	end
 	local area2 = areas[2]
 	if area2 and (area2.tier or 0) < (p.secondAreaMinTier or 3) then
 		area2 = nil
@@ -603,7 +608,7 @@ function Bot.preset(player, huntId)
 		local order = 0
 		for i = 1, #attackSpells do
 			if singles[i] == area2 then
-				local n = math.max(2, (p.areaMin or {})[voc] or 3)
+				local n = math.max(2, areaMin)
 				attackLines[#attackLines + 1] = string.format("Área extra: %s com %d+ monstros, junto com a área principal", area2.key, n)
 				cards[#cards + 1] = { g = "attack", k = "spell", w = area2.key, name = area2.key, v = n .. "+", s = "monstros", el = elementTag(area2), tip = "área" }
 			else
@@ -616,11 +621,6 @@ function Bot.preset(player, huntId)
 		cards[#cards + 1] = { g = "attack", k = "info", name = "Ataca com a arma", s = "sem magia de ataque ainda" }
 	end
 	local areaSpell = areas[1] and areas[1].key or ""
-	local areaMin = (p.areaMin or {})[voc] or 3
-	-- spawn pequeno: área menor pode sair com 2; as grandes (UE e afins, tier 5+) só com 3+
-	if (tonumber(hunt.spawnPoints) or 99) <= 3 and not (areas[1] and (areas[1].tier or 0) >= 5) then
-		areaMin = math.max(2, areaMin - 1)
-	end
 	if areaSpell ~= "" then
 		attackLines[#attackLines + 1] = string.format("Área: %s%s com %d+ monstros", areaSpell, elementNote(areas[1]), areaMin)
 		cards[#cards + 1] = { g = "attack", k = "spell", w = areaSpell, name = areaSpell, v = areaMin .. "+", s = "monstros", el = elementTag(areas[1]), tip = "área" }
