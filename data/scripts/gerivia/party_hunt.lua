@@ -155,8 +155,13 @@ function P.call(leader, huntId)
 	end
 	P.invites[leader:getGuid()] = inv
 	for _, m in ipairs(members) do
-		if m:getGuid() ~= leader:getGuid() and Gerivia.Menu and Gerivia.Menu.partyInvite then
-			Gerivia.Menu.partyInvite(m, leader:getName(), leader:getGuid(), h, P.role(m))
+		if m:getGuid() ~= leader:getGuid() then
+			local Hud = Gerivia.BotHud
+			local wizard = Hud and Hud.partyWizard and Hud.partyWizard(m, { mode = "invite", hunt = h.id, name = h.name, minLevel = h.minLevel,
+				leader = leader:getGuid(), leaderName = leader:getName(), role = P.ROLE_NAMES[P.role(m)], seconds = cfg().inviteSeconds })
+			if not wizard and Gerivia.Menu and Gerivia.Menu.partyInvite then
+				Gerivia.Menu.partyInvite(m, leader:getName(), leader:getGuid(), h, P.role(m))
+			end
 		end
 	end
 	msg(leader, string.format("Convite enviado: %s. A hunt começa quando todos responderem (até %d s).", h.name, cfg().inviteSeconds))
@@ -561,31 +566,6 @@ function P.tick(player, state, s)
 	local me = group.members[player:getGuid()]
 	if not me then
 		return
-	end
-	-- vende o loot enquanto caça (VIP ou não): mais monstros enchem a mochila rápido e a divisão
-	-- no fim conta o banco (14/12, Thiago: "precisa ir vendendo conforme pega")
-	if nowMs() >= (state.nextPartySell or 0) then
-		state.nextPartySell = nowMs() + (cfg().partySellMs or 10000)
-		local Bot = bot()
-		-- loot da party é do grupo (a divisão é pelo banco): vende tudo, menos suprimentos e o que o
-		-- jogador marcou para guardar (sellExcept)
-		local sellAll = setmetatable({ sellMode = "all" }, { __index = s })
-		local earned = Bot and Bot.sellLoot and Bot.sellLoot(player, sellAll) or 0
-		if earned > 0 then
-			state.lootValue = (state.lootValue or 0) + earned
-		end
-		-- repõe poções e runas pelo banco na hora, igual ao VIP sozinho; quem não configurou reposição
-		-- repõe as poções de cura e mana do bot até partyRefillAmount (14/12, druida ficou sem mana)
-		if Bot and Bot.refill then
-			local rs = s
-			if next(Bot.refillTargets(s)) == nil then
-				rs = setmetatable({ refillAmount = cfg().partyRefillAmount or 100 }, { __index = s })
-			end
-			-- só quando algum item fica abaixo do limite (refillLowPercent): sem mensagem de compra a cada 10 s
-			if Bot.refillRunningLow(player, rs) then
-				state.suppliesSpent = (state.suppliesSpent or 0) + (Bot.refill(player, rs, state) or 0)
-			end
-		end
 	end
 	if player:getTarget() or (state.friendHeals or 0) ~= (me.heals or 0) then
 		me.lastActive = os.time()

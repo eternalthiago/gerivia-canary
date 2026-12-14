@@ -287,6 +287,15 @@ function Menu.partyHunt(player)
 			function(p, idx)
 				local h = hunts[idx or 0]
 				if not h then return Menu.bot(p) end
+				-- cliente com o assistente: o líder configura loot, cura e ataque da hunt antes de chamar
+				local okCall, errCall = P.canCall(p, h.id)
+				local Hud = Gerivia.BotHud
+				if okCall and Hud and Hud.partyWizard and Hud.partyWizard(p, { mode = "call", hunt = h.id, name = h.name, minLevel = h.minLevel,
+					leader = p:getGuid(), leaderName = p:getName(), role = P.ROLE_NAMES[P.role(p)] }) then
+					return
+				elseif not okCall then
+					return p:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Party] " .. errCall)
+				end
 				local ok, err = P.call(p, h.id)
 				if not ok then
 					p:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Party] " .. err)

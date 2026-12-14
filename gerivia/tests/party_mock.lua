@@ -179,6 +179,18 @@ sorc.level = 60
 local hunts = P.huntsFor(knight)
 check(#hunts == 1, "lista as hunts que cabem no menor nível")
 
+-- cliente com o assistente: o convite abre o assistente da hunt; sem ele, a janela antiga
+do
+	local wiz = {}
+	Gerivia.BotHud = { partyWizard = function(m, info) if m == druid then wiz[#wiz + 1] = info; return true end return false end }
+	check(P.call(knight, "dragoes"), "líder chama (assistente)")
+	check(#wiz == 1 and wiz[1].mode == "invite" and wiz[1].hunt == "dragoes" and wiz[1].leader == knight:getGuid(), "druida recebe o assistente da hunt")
+	check(#invites == 1 and invites[1].p == sorc, "quem não tem o assistente recebe a janela de convite")
+	P.invites[knight:getGuid()] = nil
+	for i = #invites, 1, -1 do invites[i] = nil end
+	Gerivia.BotHud = nil
+end
+
 -- convite e início
 check(P.call(knight, "dragoes"), "líder chama")
 check(#invites == 2 and invites[1].role == "healer", "convite para os 2 membros, com o papel")
