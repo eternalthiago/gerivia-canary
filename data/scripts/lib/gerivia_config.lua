@@ -146,6 +146,11 @@ Gerivia.Config = {
 		expireSeconds = 120,
 		maxGold = 1000000, -- ouro por pedido (compensação)
 		maxText = 200, -- aviso no jogo
+		-- configuração do bot pelo site (online_bot_admin.lua): retrato regravado até N s depois de mudar
+		snapshotSeconds = 30,
+		-- visão ao vivo do admin: mapinha de quem a equipe está olhando a cada N s (até maxWatch por vez)
+		watchSeconds = 2,
+		maxWatch = 10,
 	},
 
 	-- Desempenho para o MCP (server_stats.lua): online, bots e atraso do jogo a cada minuto
