@@ -511,8 +511,8 @@ CREATE TABLE IF NOT EXISTS `gerivia_bot_admin_requests` (
     `requested_by` varchar(64) NOT NULL DEFAULT '',
     `status` enum('pending','done','failed') NOT NULL DEFAULT 'pending',
     `message` varchar(500) NOT NULL DEFAULT '',
-    `before_json` text NULL,
-    `after_json` text NULL,
+    `before_json` mediumtext NULL,
+    `after_json` mediumtext NULL,
     `created_at` int(11) UNSIGNED NOT NULL,
     `done_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
     CONSTRAINT `gerivia_bot_admin_requests_pk` PRIMARY KEY (`id`),
@@ -524,7 +524,7 @@ CREATE TABLE IF NOT EXISTS `gerivia_bot_admin_requests` (
 CREATE TABLE IF NOT EXISTS `gerivia_bot_settings_snapshot` (
     `player_id` int(11) NOT NULL,
     `updated_at` int(11) UNSIGNED NOT NULL,
-    `data` text NOT NULL,
+    `data` mediumtext NOT NULL,
     CONSTRAINT `gerivia_bot_settings_snapshot_pk` PRIMARY KEY (`player_id`),
     CONSTRAINT `gerivia_bot_settings_snapshot_players_fk` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
