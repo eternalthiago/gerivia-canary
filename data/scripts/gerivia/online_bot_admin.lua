@@ -520,7 +520,7 @@ function Edit.view(player)
 	local creatures = {}
 	for _, cr in ipairs(Game.getSpectators(c, false, false, VIEW_X, VIEW_X, VIEW_Y, VIEW_Y) or {}) do
 		local isPlayer = cr:isPlayer()
-		if cr ~= player and not (isPlayer and cr:isInGhostMode()) then
+		if cr:getId() ~= player:getId() and not (isPlayer and cr:isInGhostMode()) then
 			local p = cr:getPosition()
 			if p.z == c.z then
 				creatures[#creatures + 1] = {
