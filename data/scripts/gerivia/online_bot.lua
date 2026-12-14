@@ -1887,7 +1887,11 @@ function Bot.combatMove(player, state, s, target)
 		state.followId = nil
 	end
 	if mode == "stand" then
-		Bot.stopWalking(player)
+		-- hunt em party: parado = não persegue nem recua do alvo, mas não corta o passo de volta
+		-- para o lugar na formação nem a passagem pelo tanque (o paladino ficava fora do lugar)
+		if not state.party then
+			Bot.stopWalking(player)
+		end
 		return mode
 	end
 	local want = Bot.keepDistanceNow(player, s)
