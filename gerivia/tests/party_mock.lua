@@ -83,7 +83,8 @@ end
 function Bot.cast(p, words) p.casts[#p.casts + 1] = words; return true end
 
 local hunt = { id = "dragoes", name = "Ninho dos Dragões", minLevel = 42, rooms = { { spawns = { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 } } } }
-function Gerivia.privateHuntsForMenu() return { hunt } end
+function Gerivia.privateHuntsForMenu(party) if party then return {} end return { hunt } end
+Gerivia.PrivateHuntConfig = { hunts = { hunt } }
 local entryPos = { x = 500, y = 500, z = 7, sendMagicEffect = function() end }
 Gerivia.PrivateHunt = { rooms = {} }
 function Gerivia.PrivateHunt.enter(leader, huntId)

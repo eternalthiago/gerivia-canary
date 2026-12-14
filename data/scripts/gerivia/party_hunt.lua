@@ -60,7 +60,7 @@ function P.partyMembers(player)
 end
 
 local function huntById(id)
-	for _, h in ipairs(Gerivia.privateHuntsForMenu and Gerivia.privateHuntsForMenu() or {}) do
+	for _, h in ipairs(Gerivia.PrivateHuntConfig and Gerivia.PrivateHuntConfig.hunts or {}) do
 		if h.id == id then
 			return h
 		end
@@ -85,9 +85,12 @@ function P.huntsFor(leader)
 		minLevel = math.min(minLevel, m:getLevel())
 	end
 	local out = {}
-	for _, h in ipairs(Gerivia.privateHuntsForMenu and Gerivia.privateHuntsForMenu() or {}) do
-		if #h.rooms > 0 and h.minLevel - P.levelAllowance(leader) <= minLevel then
-			out[#out + 1] = h
+	-- primeiro as hunts de party (salas maiores), depois as dedicadas de sempre
+	for _, list in ipairs({ Gerivia.privateHuntsForMenu(true), Gerivia.privateHuntsForMenu() }) do
+		for _, h in ipairs(list) do
+			if #h.rooms > 0 and h.minLevel - P.levelAllowance(leader) <= minLevel then
+				out[#out + 1] = h
+			end
 		end
 	end
 	return out, minLevel
@@ -209,7 +212,7 @@ function P.launch(leaderGuid, session)
 		end
 	end
 	local PH = Gerivia.PrivateHunt
-	local room, err = PH.enter(leader, inv.huntId, false)
+	local room, err = PH.enter(leader, inv.huntId, false, true)
 	if not room then
 		msg(leader, "A hunt em party não começou: " .. tostring(err))
 		return

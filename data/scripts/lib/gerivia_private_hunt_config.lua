@@ -470,14 +470,86 @@ Gerivia.PrivateHuntConfig = {
             spawnPoints = 4,
             rooms = {},
         },
+        -- 14/12: hunts só de party (salas maiores, partyRooms). Não aparecem na hunt dedicada solo.
+        -- Sempre no FIM da lista: o índice define a linha física das salas.
+        {
+            id = "party_dragoes",
+            name = "Ninho dos Dragões (party)",
+            minLevel = 70,
+            partyOnly = true,
+            monsters = { "Dragon Lord", "Dragon", "Dragon Hatchling" },
+            spawnPoints = 8,
+            rooms = {},
+        },
+        {
+            id = "party_cripta",
+            name = "Cripta dos Lordes (party)",
+            minLevel = 130,
+            partyOnly = true,
+            monsters = { "Lich", "Grim Reaper", "Undead Dragon" },
+            spawnPoints = 8,
+            rooms = {},
+        },
+        {
+            id = "party_vale",
+            name = "Vale dos Behemoths (party)",
+            minLevel = 150,
+            partyOnly = true,
+            monsters = { "Behemoth", "Hydra", "Serpent Spawn" },
+            spawnPoints = 8,
+            rooms = {},
+        },
+        {
+            id = "party_inferno",
+            name = "Portão do Inferno (party)",
+            minLevel = 250,
+            partyOnly = true,
+            monsters = { "Demon", "Hellfire Fighter", "Dark Torturer" },
+            spawnPoints = 8,
+            rooms = {},
+        },
+	},
+	-- Salas das hunts de party: maiores que as solo, numa faixa própria da região reservada
+	-- (abaixo de todas as linhas das salas solo). Ganham 6 pontos de monstros na volta (24).
+	partyRooms = { width = 37, height = 29, y = 61000, perHunt = 2 },
+	-- Tema de cada sala (14/12): chão, decoração na borda (a cada 2 quadrados, fora da área de
+	-- caça), luz e detalhes nos cantos. Id que não existe no items.xml é ignorado.
+	themes = {
+		padrao = { ground = 416, border = {}, light = 2110, details = {} },
+		grama = { ground = 106, border = { 3614, 3681 }, light = 2110, details = { 3681 } },
+		caverna = { ground = 372, border = { 1779, 1780 }, light = 2110, details = { 6411 } },
+		deserto = { ground = 231, border = { 3638, 3646, 3650 }, light = 2110, details = { 213 } },
+		gelo = { ground = 799, border = { 3614 }, light = 2110, details = {} },
+		pantano = { ground = 4701, border = { 958, 3624 }, light = 2110, details = { 9686 } },
+		cripta = { ground = 420, border = { 1992, 6986 }, light = 2110, details = { 3114, 6411 } },
+		inferno = { ground = 416, border = { 730, 2144 }, light = 2110, details = { 3114 } },
+	},
+	huntThemes = {
+		rotworms = "caverna", minotauros = "caverna", ciclopes = "caverna", dragoes = "caverna", aranhas = "caverna",
+		swamp_trolls = "pantano", orcs = "grama", cripta = "cripta", amazonas = "grama", anoes = "caverna",
+		elfos = "grama", dworcs = "grama", escaravelhos = "deserto", barbaros = "gelo", gelo = "gelo",
+		golems = "caverna", orc_fortaleza = "caverna", minotauros_templo = "cripta", piratas = "deserto",
+		wyverns = "grama", bonelords = "cripta", mutantes = "pantano", tumba = "deserto", vampiros = "cripta",
+		necromantes = "cripta", ogros = "grama", lagartos = "grama", lobisomens = "grama", herois = "grama",
+		wyrms = "caverna", werehyaenas = "deserto", dragon_lords = "caverna", liches = "cripta", quaras = "deserto",
+		hydras = "grama", frost_dragons = "gelo", behemoths = "caverna", elder_wyrms = "caverna", deeplings = "pantano",
+		serpentes = "pantano", warlocks = "cripta", inferno = "inferno", werelions = "grama", golems_glooth = "caverna",
+		draken = "deserto", demonios = "inferno", asuras = "grama", torturadores = "inferno", roshamuul = "cripta",
+		juggernauts = "inferno", cobras = "deserto", usurpadores = "grama", demonios_feru = "inferno",
+		falcoes = "cripta", girtablilus = "deserto", bulltaurs = "caverna", true_asuras = "grama",
+		almas_perdidas = "cripta", inferniarcas = "inferno",
+		party_dragoes = "caverna", party_cripta = "cripta", party_vale = "grama", party_inferno = "inferno",
 	},
 }
 
 -- UI order is independent of arena allocation order. Never sort .hunts in place:
 -- its indexes determine the physical rows of existing private rooms.
-function Gerivia.privateHuntsForMenu()
+-- party = true: só as hunts de party; sem isso, só as solo.
+function Gerivia.privateHuntsForMenu(party)
     local ordered = {}
-    for _, hunt in ipairs(Gerivia.PrivateHuntConfig.hunts) do ordered[#ordered + 1] = hunt end
+    for _, hunt in ipairs(Gerivia.PrivateHuntConfig.hunts) do
+        if (hunt.partyOnly == true) == (party == true) then ordered[#ordered + 1] = hunt end
+    end
     table.sort(ordered, function(a, b)
         if a.minLevel ~= b.minLevel then return a.minLevel < b.minLevel end
         return a.id < b.id

@@ -81,7 +81,7 @@ function PH.choose(player, huntId)
 	if not cfg().enabled or not player:isVip() then return false, "Hunt dedicada exige VIP ativo." end
 	local public = huntId == "public"
 	local h = not public and huntById(huntId) or nil
-	if not public and not h then return false, "Hunt desconhecida." end
+	if not public and (not h or h.partyOnly) then return false, "Hunt desconhecida." end
 	if h and player:getLevel() < h.minLevel - PH.levelAllowance(player) then
 		return false, "Voce precisa de nivel " .. h.minLevel .. " para esta hunt."
 	end
@@ -292,7 +292,7 @@ function PH.chooseWith(player, huntId, difficultyId)
 	if huntId ~= "public" and difficultyId and difficultyId ~= "" then
 		if not player:isVip() then return false, "Hunt dedicada exige VIP ativo." end
 		local h = huntById(huntId)
-		if not h then return false, "Hunt desconhecida." end
+		if not h or h.partyOnly then return false, "Hunt desconhecida." end
 		if player:getLevel() < h.minLevel - PH.levelAllowance(player) then return false, "Voce precisa de nivel " .. h.minLevel .. " para esta hunt." end
 		local ok, err = PH.setDifficulty(player, difficultyId, true)
 		if not ok then return false, err end
@@ -362,7 +362,8 @@ function PH.blockedMessage(h, blocked, kind)
 	return string.format("Seu personagem morreu há pouco em %s. O bot só volta para lá em %d min, ou agora se você baixar a dificuldade.", h.name, mins)
 end
 
-function PH.enter(player, huntId, trusted)
+-- party = true só pela hunt em party (party_hunt.lua): as hunts partyOnly exigem isso.
+function PH.enter(player, huntId, trusted, party)
 	if not cfg().enabled or not player:isVip() then return nil, "Hunt dedicada exige VIP ativo." end
 	if not trusted and not PH.safeSpot(player) then
 		return nil, "Vá ao templo ou ao depot (zona protegida) para entrar na hunt privada."
@@ -370,6 +371,9 @@ function PH.enter(player, huntId, trusted)
 	local h = huntId and huntById(huntId) or PH.chosen(player)
 	if not h then
 		return nil, "Nenhum respawn privado escolhido."
+	end
+	if h.partyOnly and not party then
+		return nil, "Essa hunt é só para party: o líder chama pelo menu do bot."
 	end
 	if player:getLevel() < h.minLevel - PH.levelAllowance(player) then
 		return nil, "Você precisa de nível " .. h.minLevel .. " para " .. h.name .. "."

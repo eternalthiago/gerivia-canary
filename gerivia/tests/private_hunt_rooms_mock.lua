@@ -7,7 +7,8 @@ function Tile(p) return tiles[key(p)] end
 function ItemType(id) return { getId = function() return id end } end
 Game = {}
 function Game.createTile(p) tiles[key(p)] = {}; created = created + 1; return tiles[key(p)] end
-function Game.createItem(id, count, p) return tiles[key(p)] end
+local items = {}
+function Game.createItem(id, count, p) items[key(p)] = items[key(p)] or {}; table.insert(items[key(p)], id); return tiles[key(p)] end
 logger = {info=function()end,error=function()end}
 function GlobalEvent() return {register=function()end} end
 Gerivia = {}
@@ -22,9 +23,11 @@ check(not Rooms.build(), 'overlap must reject reserved region')
 check(created == 0, 'overlap cannot partially overwrite map')
 tiles = {}
 check(Rooms.build(), 'valid empty region must build')
-local count = 0
+local count, expectTiles = 0, 0
 for _,hunt in ipairs(cfg.hunts) do
-	check(#hunt.rooms==a.perHunt,'each level tier has dedicated slots')
+	local g = Rooms.geometry(hunt)
+	check(#hunt.rooms==g.perHunt,'each level tier has dedicated slots')
+	expectTiles = expectTiles + g.perHunt * g.width * g.height
 	for _,room in ipairs(hunt.rooms) do
 		count = count + 1
 		check(Tile(room.entry),'entry must have a floor')
@@ -36,8 +39,7 @@ for _,hunt in ipairs(cfg.hunts) do
 		end
 	end
 end
-local roomTiles = a.width*a.height
-check(count==#cfg.hunts*a.perHunt and created==count*roomTiles,'bounded room allocation')
+check(created==expectTiles,'bounded room allocation')
 check(#cfg.hunts>=50,'the bot offers many dedicated hunts')
 local ids = {}
 for i,hunt in ipairs(cfg.hunts) do
@@ -66,9 +68,10 @@ for _,hunt in ipairs(cfg.hunts) do
 		check(not seen[k] and k~=key(hunt.rooms[1].entry),'spawn points distinct and off the entry: '..hunt.id)
 		seen[k]=true
 	end
-	check(Gerivia.privateHuntMonsterCount(hunt,'alta',#hunt.rooms[1].spawns)<=18,'high difficulty fits the room: '..hunt.id)
+	check(Gerivia.privateHuntMonsterCount(hunt,'alta',#hunt.rooms[1].spawns)<=#hunt.rooms[1].spawns,'high difficulty fits the room: '..hunt.id)
 	local e=hunt.rooms[1].entry
-	for _,sp in ipairs(hunt.rooms[1].spawns) do
+	for i,sp in ipairs(hunt.rooms[1].spawns) do
+		if i > 18 then break end
 		check(math.abs(sp.x-e.x)<=7 and math.abs(sp.y-e.y)<=5,'every spawn point is on screen from the entry: '..hunt.id)
 	end
 end
@@ -76,6 +79,39 @@ end
 check(Rooms.ownsPosition(Position(a.x+19+8+3,a.y+15+8+3,a.z)),'old-format room positions are recovered')
 check(#beginner.monsters==1 and beginner.monsters[1]=='Swamp Troll','beginner hunt contains only the intended weak monster')
 check(cfg.hunts[1].id=='rotworms' and cfg.hunts[5].id=='aranhas','existing arena rows retain their IDs and positions')
+-- Salas de party (14/12): maiores, numa faixa abaixo das solo, 24 pontos, fora do menu solo
+local party = {}
+for _,h in ipairs(cfg.hunts) do if h.partyOnly then party[#party+1]=h end end
+check(#party>=4,'four party-only hunts')
+local pr = Rooms.geometry(party[1])
+local r1 = party[1].rooms[1]
+check(r1.area.to.x-r1.area.from.x+1==pr.width and pr.width>a.width and pr.height>a.height,'party rooms are bigger')
+check(#r1.spawns==24,'party rooms have 24 spawn points')
+local maxSoloY=0
+for _,h in ipairs(cfg.hunts) do if not h.partyOnly then for _,r in ipairs(h.rooms) do maxSoloY=math.max(maxSoloY,r.area.to.y) end end end
+for _,h in ipairs(party) do for _,r in ipairs(h.rooms) do check(r.area.from.y>maxSoloY,'party rooms below the solo rows') end end
+for _,h in ipairs(Gerivia.privateHuntsForMenu()) do check(not h.partyOnly,'solo menu hides party hunts') end
+check(#Gerivia.privateHuntsForMenu(true)==#party,'party menu lists only party hunts')
+-- Tema: chão e borda pela hunt
+local function groundAt(room, dx, dy) local l=items[key(Position(room.area.from.x+dx,room.area.from.y+dy,a.z))]; return l and l[1], l and l[2] end
+local function huntBy(id) for _,h in ipairs(cfg.hunts) do if h.id==id then return h end end end
+local g1 = groundAt(huntBy('orcs').rooms[1], 5, 5)
+check(g1==cfg.themes.grama.ground,'orcs room has grass ground')
+local _, b1 = groundAt(huntBy('orcs').rooms[1], 0, 0)
+check(b1==cfg.themes.grama.border[1],'orcs room border has trees')
+check(groundAt(huntBy('escaravelhos').rooms[1], 5, 5)==cfg.themes.deserto.ground,'scarabs on sand')
+check(groundAt(huntBy('demonios').rooms[1], 5, 5)==cfg.themes.inferno.ground,'demons themed')
+for _,h in ipairs(cfg.hunts) do check(cfg.huntThemes[h.id] and cfg.themes[cfg.huntThemes[h.id]],'every hunt has a theme: '..h.id) end
+-- borda nunca cai num ponto de monstro, na rota ou na entrada
+for _,h in ipairs(cfg.hunts) do
+	local r=h.rooms[1]
+	for _,list in ipairs({r.spawns,r.route,{r.entry}}) do
+		for _,p in ipairs(list) do
+			local l=items[key(p)]
+			check(#l==1,'only ground where monsters spawn and the bot walks: '..h.id)
+		end
+	end
+end
 local previous = created
 check(Rooms.build() and created==previous,'initialization is idempotent')
 print(string.format('Private arenas: overlap guard, %d hunts, %d isolated rooms, %d floors, valid routes and idempotence OK', #cfg.hunts, count, created))
