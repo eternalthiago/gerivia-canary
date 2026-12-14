@@ -52,11 +52,11 @@ Gerivia.Config = {
 		mageGap = 2, -- segundo mago mais 2 à esquerda
 		paladinBack = 2, -- paladino 2 atrás do ponto do tanque (pega o monstro que passar)
 		mageBack = 2, -- druida e feiticeiro 2 atrás e 2 ao lado do tanque (diagonal), um de cada lado
-		lureCount = 3, -- o tanque busca monstros e volta quando tem esses atrás dele
-		lureMaxDistance = 6, -- vai buscar até 6 do ponto (mais longe, perde a party)
+		lureCount = 4, -- o tanque busca monstros e volta quando tem esses atrás dele
+		lureMaxDistance = 14, -- vai buscar até 14 do ponto e volta (14/12, Thiago: "ir pra frente puxar mais bixos")
 		lureReturnHp = 60, -- ... ou quando a vida cai abaixo disso
-		lureIdleMs = 2000, -- parado sem monstro por esse tempo: vai buscar
-		lureSeek = 6, -- busca monstro até 6 do ponto; sem nenhum, a party anda
+		lureIdleMs = 1000, -- parado sem monstro por esse tempo: vai buscar
+		lureSeek = 14, -- busca monstro até 14 do ponto (a sala de party tem 37x29); sem nenhum, a party anda
 		threatRadius = 2, -- monstro a até 2 de paladino/magos vem antes do de pouca vida
 		focusAt = 40, -- monstro abaixo disso de vida: todos atacam ele
 		-- ordem: avalanche primeiro (dragões são imunes a fogo); great fireball por último
@@ -76,7 +76,7 @@ Gerivia.Config = {
 		anchorSlack = 1, -- o ponto da party não passa de 1 quadrado à direita do ponto inicial (lado dos spawns)
 		tankLeash = 2, -- o tanque segura até 2 do ponto da party; mais longe, para de perseguir e volta
 		slotLeash = 1, -- sempre que puder volta para o lugar na formação (folga de 1)
-		lureMin = 2, -- com menos que isso de monstros no tanque, ele vai buscar mais
+		lureMin = 3, -- com menos que isso de monstros no tanque, ele vai buscar mais
 		fleeChaseMax = 8, -- paladino persegue monstro fugindo até 8 do ponto da party
 		advanceStep = 6, -- a party anda até 6 quadrados por vez pela rota
 		-- druid/sorcerer atacado com a vida caindo: utamo vita
