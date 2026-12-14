@@ -1040,6 +1040,7 @@ ItemType = prevItemType
 		okCards = okCards and cd.k == "item" and cd.id == c.item.id and cd.name == c.item.name
 			and cd.v == Bot.presetGold(c.item.price) .. " gp" and cd.s:find("^[A-Z]") ~= nil
 			and cd.tip == (c.current and ("+" .. c.gain .. "%") or "novo")
+			and cd.from == (c.curItem and c.curItem:getId() or 0)
 	end
 	check(okCards, "cartões: item, preço, parte e ganho/novo")
 
@@ -1089,6 +1090,7 @@ ItemType = prevItemType
 	check(ckl and ckl.fix == "gear" and ckl.label == "Equipar o que está na mochila" and ckl.text:find("está na sua mochila", 1, true), "sem VIP com drop: botão equipar: " .. tostring(ckl and ckl.label))
 	local legCard
 	for _, cd in ipairs(ckl and ckl.cards or {}) do if cd.name == "dragon scale legs" then legCard = cd end end
+	check(legCard and legCard.from == idOf("leather legs"), "cartão traz o ícone do que sai")
 	check(legCard and legCard.v == "mochila" and legCard.s == "Calça: sai leather legs", "cartão do drop diz mochila e o que sai: " .. tostring(legCard and legCard.s))
 	local bankL = looter.bank
 	local okL, msgL = Bot.presetGearFix(looter, "dragoes")

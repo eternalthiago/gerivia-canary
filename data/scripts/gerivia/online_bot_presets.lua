@@ -1573,8 +1573,8 @@ function Bot.presetGearText(g)
 	return "Equipamento melhor para esta hunt: " .. table.concat(lines, "; ") .. "."
 end
 
--- Cartões no formato do assistente (k, id, name, v, s, tip): ícone do item, preço ou "mochila",
--- a parte do corpo e o que sai (doc bot-hud-protocolo.md)
+-- Cartões no formato do assistente (k, id, from, name, v, s, tip): ícone do item e do que sai, preço
+-- ou "mochila", a parte do corpo (doc bot-hud-protocolo.md)
 function Bot.presetGearCards(g)
 	local out = {}
 	for _, c in ipairs(g.changes) do
@@ -1586,6 +1586,7 @@ function Bot.presetGearCards(g)
 		out[#out + 1] = {
 			k = "item",
 			id = e.id,
+			from = c.curItem and c.curItem:getId() or 0, -- ícone do que sai (0 = parte vazia)
 			name = e.name,
 			v = c.owned and "mochila" or (Bot.presetGold(e.price) .. " gp"),
 			s = s,
