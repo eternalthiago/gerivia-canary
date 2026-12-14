@@ -138,6 +138,8 @@ private:
 	}
 	void connect(const std::string &playerName, OperatingSystem_t operatingSystem);
 	void disconnectClient(const std::string &message) const;
+	// Gerivia: manda o texto (0x14), para de aceitar pacotes e fecha a conexao 1 s depois
+	void geriviaCloseWithMessage(const std::string &message);
 	void writeToOutputBuffer(NetworkMessage &msg);
 	[[nodiscard]] bool shouldSuppressPreLoginPacket() const;
 	[[nodiscard]] bool isSessionEnding() const;
@@ -642,6 +644,9 @@ private:
 	bool isOTCR = false;
 
 	uint16_t otclientV8 = 0;
+	// Gerivia: aparelho que abriu esta conexao e se o jogador confirmou fechar o outro (outro dispositivo)
+	std::string geriviaDevice;
+	bool geriviaTakeover = false;
 	bool m_isLivestreamBroadcaster = false;
 	bool m_isLivestreamViewer = false;
 	int64_t m_livestreamMessageCooldownTime = 0;

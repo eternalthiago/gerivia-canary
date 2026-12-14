@@ -2473,6 +2473,35 @@ local function lowHpTests()
 	busy.hp = 0
 	f.target = nil
 
+	-- 14/12: invocações cercando (war wolf do brutetamer): sem alvo alcançável, ataca a invocação colada
+	do
+		local st2 = {}
+		local boss = mon("Dragon", 104, 100, 90)
+		boss.pos.blocked = true
+		local wolf = mon("War Wolf", 101, 100, 100)
+		function wolf:getMaster() return boss end
+		local far = mon("War Wolf", 104, 104, 100)
+		function far:getMaster() return boss end
+		local pet = mon("War Wolf", 99, 100, 100)
+		function pet:getMaster() return f end -- invocação de jogador nunca
+		f.target = nil
+		local got = B.selectCombatTarget(f, st2, B.getSettings(f), {})
+		check(got == wolf, "invocação: sem alvo alcançável ataca a invocação colada")
+		check(st2.summonTarget == wolf:getId(), "invocação: lembra que escolheu a invocação")
+		f.target = wolf
+		check(B.selectCombatTarget(f, st2, B.getSettings(f), {}) == wolf, "invocação: mantém a invocação no tick seguinte")
+		boss.pos.blocked = false
+		st2.nextTargetReview = 0
+		check(B.selectCombatTarget(f, st2, B.getSettings(f), {}) == boss, "invocação: abriu caminho, volta para o monstro da lista")
+		check(st2.summonTarget == nil, "invocação: esquece a invocação")
+		f.target = wolf
+		local st3 = {}
+		check(B.selectCombatTarget(f, st3, B.getSettings(f), {}) == boss, "invocação: alvo invocação sem ter sido escolhida pelo bot é largada")
+		boss.hp, wolf.hp, far.hp, pet.hp = 0, 0, 0, 0
+		check(B.selectCombatTarget(f, {}, B.getSettings(f), {}) == nil, "invocação: tudo morto, sem alvo")
+		f.target = nil
+	end
+
 	-- alvo fugindo (06/12): fica nele até matar, mesmo com outro mais perto ou fora do alcance normal
 	B.set(f, "targetMode", "nearest")
 	f.target = nil
@@ -3055,6 +3084,28 @@ end
     end
     check(wrote and wrote:find('"paused":false') and cleaned, 'gravação periódica do bot ao vivo e limpeza dos parados')
     B.stop(a, 'teste')
+    -- 13/12: treino pedido pelo cartão do app com o personagem fora do jogo
+    local oldGOP, oldT, oldIR = Game.getOfflinePlayer, Gerivia.Training, Gerivia.IdleRemote
+    local saved, regen, startArgs = false, false, nil
+    local off = { getAccountId = function() return 7 end, saveNow = function() saved = true end }
+    Game.getOfflinePlayer = function(g) return g == 302 and off or nil end
+    Gerivia.IdleRemote = { regenOffline = function() regen = true end }
+    Gerivia.Training = { startOffline = function(p, skill, t) startArgs = { p, skill, t }; return skill == "sword", skill == "sword" and "foi treinar" or "não" end }
+    local tr = req(20, "train", 302); tr.skill = "sword"
+    out = run({ tr })
+    local st20, q20 = replyOf(out, 20)
+    local lastlog
+    for _, x in ipairs(out) do if x:find("SET `lastlogout`") and x:find("`id` = 302") then lastlog = true end end
+    check(st20 == 'done' and startArgs and startArgs[1] == off and saved and regen and lastlog, 'app: treino de personagem fora do jogo marca, grava e conta daqui')
+    saved = false
+    tr = req(21, "train", 302); tr.skill = "axe"
+    out = run({ tr })
+    check(replyOf(out, 21) == 'failed' and not saved, 'app: treino recusado não grava')
+    tr = req(22, "train", 302, 8); tr.skill = "sword"
+    out = run({ tr })
+    local st22, q22 = replyOf(out, 22)
+    check(st22 == 'failed' and q22:find('não encontrado'), 'app: treino de personagem de outra conta recusado')
+    Game.getOfflinePlayer, Gerivia.Training, Gerivia.IdleRemote = oldGOP, oldT, oldIR
     db.query, db.storeQuery, Result = qBefore, sBefore, rBefore
 end)()
 -- Bot desligado continua curando (09/12): ciclo à parte, sem andar nem atacar
@@ -3088,6 +3139,16 @@ do
 	B.set(g, "healWhenOff", 0)
 	tick()
 	check(B.guarding[4101] == nil, "guarda: desligar a chave encerra a cura")
+end
+-- motivo de parada cabe no varchar(64), sem quebrar acento
+do
+	local long = "vida caiu rápido ao entrar em Ninho dos Dragões: voltou ao templo"
+	local r = B.shortReason(long)
+	local count = select(2, r:gsub("[%z\1-\127\194-\244][\128-\191]*", ""))
+	check(count == 64, "motivo cortado em 64 letras")
+	check(long:sub(1, #r) == r, "motivo cortado no começo, sem quebrar acento")
+	check(B.shortReason("morte") == "morte", "motivo curto fica igual")
+	check(B.shortReason(nil) == "", "motivo nil vira vazio")
 end
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

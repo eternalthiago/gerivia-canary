@@ -24,6 +24,10 @@ Gerivia.PrivateHuntConfig = {
 	enabled = true,
 	respawnSeconds = 30, -- tempo para uma criatura morta voltar
 	checkEveryMs = 2000,
+	-- 14/12: ao entrar nascem entryFirst monstros (os mais longe) e depois um a cada entryEveryMs
+	-- (o PH.check roda a cada checkEveryMs, então o intervalo real é o múltiplo de 2 s acima)
+	entryFirst = 2,
+	entryEveryMs = 3000,
 	-- Empty map region reserved for isolated server-created rooms. Existing map
 	-- tiles are never replaced. Disable when providing hand-built map rooms.
 	-- 05/12/2026: salas 25x19 (eram 19x15) para caber a dificuldade alta.

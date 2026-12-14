@@ -229,6 +229,28 @@ Gerivia.BotPresets = {
 	-- Hunt com poucos pontos de monstro (spawnPoints <= 3): um a menos.
 	-- Magias de ataque no preset (no máximo maxAttackSpells do bot).
 	maxSingle = 3,
+	-- Segunda magia de área na lista de ataque (13/12): só a partir dessa força (exori, gfb...).
+	secondAreaMinTier = 3,
 	-- Magia que perde mais que isso para o monstro (resistência) só entra se não houver outra.
 	minElementFactor = 0.5,
+	-- Equipamento no assistente (14/12, Thiago: "sugerir wands, rods novas conforme o personagem avança
+	-- de level; para VIP, trocar ao entrar na hunt"; depois "paladino, knight e monk também",
+	-- "helmet, legs, armor, shield" e "equipar itens melhores que drope onde for caçar").
+	-- Itens em lib/gerivia_gear_items.lua (gerado por
+	-- gerivia/tools/gerar_gear_loja.py a partir do items.xml e das lojas). parts = o que olhar por
+	-- vocação base; arma de distância e munição do paladino ficam com a reposição.
+	gear = {
+		minGainPct = 10, -- só troca se bater pelo menos isso a mais que o equipado
+		drops = true, -- também equipa o que já está na mochila (drop) quando é melhor
+		-- teto de preço por item: maxGoldPct do ouro (mochila + banco), nunca abaixo de minPriceCap
+		maxGoldPct = 50,
+		minPriceCap = 2000,
+		parts = {
+			[1] = { "wand", "head", "body", "legs", "feet" },
+			[2] = { "wand", "head", "body", "legs", "feet" },
+			[3] = { "head", "body", "legs", "feet", "shield" },
+			[4] = { "melee", "shield", "head", "body", "legs", "feet" },
+			[9] = { "fist", "head", "body", "legs", "feet" },
+		},
+	},
 }

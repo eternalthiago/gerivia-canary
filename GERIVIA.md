@@ -33,6 +33,8 @@ Mapa, cliente e gráficos não fazem parte deste repositório.
 | Aviso de VIP acabando | `data/scripts/gerivia/vip_notice.lua`, `Gerivia.Config.vipNotice`, `player:reloadVip()` (C++) | Janela no cliente web (opcode 205) com 3 dias, 1 dia e 6 h para acabar e depois que acabou, uma vez por faixa por conta. "Renovar" abre `gerivia.com/vip/renovar` por cima do jogo; o servidor confere o banco (a cada 20 s por 30 min, depois a cada 5 min perto do fim) e relê a conta de todos os personagens online quando o pagamento cai. Protocolo: `gerivia/docs/vip-aviso-protocolo.md`. Teste: `luajit gerivia/tests/vip_notice_mock.lua data/scripts`. |
 | Aviso "vote hoje" | `data/scripts/gerivia/vote_notice.lua`, `Gerivia.Config.voteNotice`, tabela `gerivia_vote_last` (o site grava) | Faixa no cliente web (opcode 206) para a conta que não votou no TopIdle nas últimas 24 h, com o botão Votar (`gerivia.com/votar`). Confere o banco no login e a cada 10 min (20 s logo depois do clique) e volta na hora em que as 24 h passam. Protocolo: `gerivia/docs/voto-aviso-protocolo.md`. Teste: `luajit gerivia/tests/vote_notice_mock.lua data/scripts`. |
 | HUD de GM no cliente web | `data/scripts/gerivia/gm_hud.lua`, `data/scripts/lib/gerivia_gm.lua`, `Gerivia.Config.gmHud` | Para conta de GM: painel com botões dos comandos (invisível, ir até, ficha, puxar, templo, kick, ban, aviso; god: criar item/monstro, dinheiro, salvar), com o que cada um faz e a lista de jogadores online. Manda o comando como fala; a talkaction confere o tipo da conta. Protocolo (opcode 207): `gerivia/docs/gm-hud-protocolo.md`. Teste: `luajit gerivia/tests/gm_hud_mock.lua data/scripts`. |
+
+| Mesmo personagem em dois aparelhos | C++ `ProtocolGame::login` e `stripGeriviaDeviceLine` (`protocolgame.cpp`), doc `gerivia/docs/outro-dispositivo.md` | Entrar no PC com o personagem aberto no celular (ou o contrário): o cliente web pergunta "Entrar aqui fecha lá"; o outro aparelho mostra o aviso e não reconecta sozinho. O antigo só sai depois de conferir a senha. Personagem só com o bot (sem cliente) entra direto. |
 luajit gerivia/tests/level_race_mock.lua data/scripts       # corridas de nível 100 e 200: vagas, um por conta, bota e set por vocação
 
 Todos os números ficam em `data/scripts/lib/gerivia_config.lua` e `gerivia_idle_areas.lua`.
@@ -65,12 +67,15 @@ luajit gerivia/tests/achievements_db.lua data/scripts       # conquistas (regras
 luajit gerivia/tests/boosts_db.lua data/scripts             # boosts (regras, idle turbinada); com GERIVIA_TEST_DB roda os SQLs
 luajit gerivia/tests/missions_db.lua data/scripts           # missões diárias e semanais; idem com GERIVIA_TEST_DB
 python3 gerivia/tools/gerar_precos_venda.py --check         # tabela de venda do bot igual aos NPCs (rode sem --check para gerar)
+python3 gerivia/tools/gerar_gear_loja.py --check            # equipamento do assistente (lib/gerivia_gear_items.lua) igual ao items.xml e às lojas
 luajit gerivia/tests/panel_mock.lua data/scripts            # painel do cliente (opcode 203): telas, validação e comandos antigos
 luajit gerivia/tests/rotation_test.lua data/scripts         # revezamento: stamina offline, fila, paradas, validação e estimativa
 luajit gerivia/tests/admin_remote_mock.lua                  # pedidos da equipe pelo MCP e desempenho
 luajit gerivia/tests/vip_notice_mock.lua data/scripts      # aviso de VIP acabando (opcode 205) e renovação na tela
 luajit gerivia/tests/vote_notice_mock.lua data/scripts     # aviso "vote hoje" (opcode 206)
 luajit gerivia/tests/gm_hud_mock.lua data/scripts          # HUD de GM (opcode 207)
+
+luajit gerivia/tests/restart_notice_mock.lua                # aviso "servidor sendo atualizado" (opcode 201 restart)
 luajit gerivia/tests/training_mock.lua data/scripts        # treino offline pelo painel: recomendação, validação, saída para o app
 luajit gerivia/tests/level_race_mock.lua data/scripts       # corridas de nível 100 e 200: vagas, um por conta, bota e set por vocação
 ```

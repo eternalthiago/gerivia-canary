@@ -96,6 +96,34 @@ local function snapshotOf(player)
 	}
 end
 
+-- Venda do loot na hunt idle (13/12, pedido do Thiago): VIP escolhe antes de começar, no passo
+-- de loot do assistente, o que vende e o que vai para o DP. A escolha é a mesma do loot do bot
+-- (vender tudo menos as exceções, ou só a lista). Quem não é VIP: tudo vai para o DP, como antes.
+local function canSellIdle(player)
+	local bc = Gerivia.BotConfig or {}
+	local Bot = Gerivia.Bot
+	return player:isVip() and (bc.vip or {}).autoSell and Bot and Bot.sellWants and Bot.sellPriceByName and true or false
+end
+
+-- { [nome] = preço } dos itens desta área que vão ser vendidos com a escolha de agora.
+local function sellChoice(player, area)
+	local out = {}
+	if not canSellIdle(player) then
+		return out
+	end
+	local Bot = Gerivia.Bot
+	local s = Bot.getSettings(player)
+	local wants = Bot.sellWants(s)
+	for _, l in ipairs(area.loot or {}) do
+		local name = tostring(l.name):lower()
+		local price = Bot.sellPriceByName(name)
+		if price and wants(name) then
+			out[name] = price
+		end
+	end
+	return out
+end
+
 local function listAreas(player)
 	local snap = snapshotOf(player)
 	local lines = { "Áreas de hunt idle (estimativa para 8 h):" }
@@ -181,6 +209,16 @@ local function startHunt(player, areaId, hours, group, opts)
 	end
 
 	local snap = snapshotOf(player)
+	-- o que vende fica gravado na saída (mudar a escolha depois não muda esta hunt)
+	-- o snapshot é "chave=valor;..." plano: vai como "nome:preço|nome:preço"
+	local sellParts = {}
+	for name, price in pairs(sellChoice(player, area)) do
+		sellParts[#sellParts + 1] = name:gsub("[|:;=]", "") .. ":" .. math.floor(price)
+	end
+	if #sellParts > 0 then
+		table.sort(sellParts)
+		snap.sell = table.concat(sellParts, "|")
+	end
 	if opts.auto then
 		snap.auto = 1 -- entrou sozinho quando o celular saiu do app
 	end
@@ -227,6 +265,8 @@ Gerivia.Idle = {
 	start = startHunt,
 	check = checkStart,
 	snapshot = snapshotOf,
+	sellChoice = sellChoice,
+	canSell = canSellIdle,
 	activeHunt = activeHunt,
 	listText = listAreas,
 	xpRate = xpRate,
@@ -271,11 +311,30 @@ talk:register()
 
 -- Entrega -------------------------------------------------------------------
 
-local function deliverItems(player, items)
+local function decodeSell(str)
+	if type(str) ~= "string" or str == "" then
+		return nil
+	end
+	local out = {}
+	for name, price in str:gmatch("([^|:]+):(%d+)") do
+		out[name] = tonumber(price)
+	end
+	return next(out) and out or nil
+end
+
+local function deliverItems(player, items, sell)
 	local inbox = player:getInbox()
 	local goldFromMissing = 0
 	local delivered, list = {}, {}
+	local sold = { count = 0, gold = 0 }
 	for _, it in ipairs(items) do
+		local price = sell and tonumber(sell[tostring(it.name):lower()])
+		if price and price > 0 then
+			-- VIP marcou para vender: vira ouro no banco pelo preço do NPC (o mesmo do bot)
+			sold.count = sold.count + it.count
+			sold.gold = sold.gold + it.count * price
+			goto continue
+		end
 		-- áreas geradas guardam o id (nomes repetidos: ItemType(nome) pode dar o decorativo)
 		local itemType = it.id and ItemType(it.id) or ItemType(it.name)
 		local id = itemType and itemType:getId() or 0
@@ -298,8 +357,9 @@ local function deliverItems(player, items)
 				list[#list + 1] = { id = itemType.getClientId and itemType:getClientId() or id, name = it.name, count = it.count - left }
 			end
 		end
+		::continue::
 	end
-	return goldFromMissing, delivered, list
+	return goldFromMissing, delivered, list, sold
 end
 
 local function finish(row, status, result)
@@ -341,8 +401,10 @@ local function deliver(player, row, opts)
 		xpRate = xpRate(player),
 	})
 
-	local goldFromMissing, delivered, itemList = deliverItems(player, res.items)
+	local goldFromMissing, delivered, itemList, sold = deliverItems(player, res.items, decodeSell(snap.sell))
 	res.goldFromMissingItems = goldFromMissing
+	res.soldItems, res.soldGold = sold.count, sold.gold
+	goldFromMissing = goldFromMissing + sold.gold -- entra no ouro do banco e no resumo
 	player:addExperience(res.xp, true)
 	player:setBankBalance(player:getBankBalance() + res.gold + res.suppliesRefund + goldFromMissing)
 
@@ -385,6 +447,9 @@ local function deliver(player, row, opts)
 	if (res.boost or 0) > 0 then
 		lines[#lines + 1] = string.format("Hunt turbinada: +%d%%", res.boost)
 	end
+	if sold.count > 0 then
+		lines[#lines + 1] = string.format("Itens vendidos: %d por %d gp (já no ouro acima)", sold.count, sold.gold)
+	end
 	if #delivered > 0 then
 		lines[#lines + 1] = ""
 		lines[#lines + 1] = "Itens no inbox: " .. table.concat(delivered, ", ")
@@ -412,6 +477,7 @@ local function deliver(player, row, opts)
 		retreated = res.retreated and true or nil,
 		items = #itemList > 0 and itemList or nil,
 		itemsWhere = #itemList > 0 and "Os itens estão no inbox do depot." or nil,
+		sold = sold.count > 0 and { count = sold.count, gold = sold.gold } or nil,
 		reason = auto and "O personagem entrou sozinho na hunt idle porque o celular saiu do jogo." or nil,
 	}
 	local extras = {}

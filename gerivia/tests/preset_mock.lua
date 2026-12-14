@@ -12,6 +12,7 @@ print = function() end
 dofile(root:gsub("data/scripts$", "") .. "gerivia/tests/bot_mock.lua")
 os.exit, print = realExit, realPrint
 dofile(root .. "/lib/gerivia_bot_presets.lua")
+dofile(root .. "/lib/gerivia_gear_items.lua")
 dofile(root .. "/gerivia/online_bot_presets.lua")
 dofile(root .. "/gerivia/online_bot_support.lua")
 dofile(root .. "/gerivia/online_bot_targeting.lua")
@@ -255,7 +256,8 @@ local function ruleOf(rules, name) for _, r in ipairs(rules) do if r.name == nam
 local rv, rg = ruleOf(pr.heal.healRules, "exura vita"), ruleOf(pr.heal.healRules, "exura gran")
 check(rv and rg and rg.pct > rv.pct, "druid 120 cura em camadas: exura gran mais alto, exura vita mais baixo")
 check(pr.heal.healSpell == "exura gran", "druid 120: magia leve no modo simples: " .. tostring(pr.heal.healSpell))
-check(pr.attack.attackSpells[1] == "exori max frigo", "druid contra dragão: 1ª magia exori max frigo: " .. tostring(pr.attack.attackSpells[1]))
+-- 13/12: a segunda magia de área vem na frente da lista (só sai com 2+ monstros)
+check(pr.attack.attackSpells[1] == "exevo gran frigo hur" and pr.attack.attackSpells[2] == "exori max frigo", "druid contra dragão: área extra e depois exori max frigo: " .. table.concat(pr.attack.attackSpells, ","))
 check(not has(pr.attack.attackSpells, "exori max tera") and not has(pr.attack.attackSpells, "exori flam"), "druid contra dragão sem terra nem fogo")
 check(pr.attack.areaSpell == "exevo gran mas frigo", "área de gelo contra dragões: " .. tostring(pr.attack.areaSpell))
 check(pr.heal.manaPotion ~= "ultimate mana potion" and pr.heal.manaPotion == "great mana potion", "druid 120 usa great mana potion")
@@ -294,6 +296,35 @@ check(pgPot and pgPot.pct <= 40, "paladin: poção de vida perto de 35% (era 85%
 check(pgp.heal.healSpellAt <= 80 and pgPot.pct < pgp.heal.healSpellAt, "paladin: magia principal até 80% (era 90%) e acima da poção: " .. pgp.heal.healSpellAt)
 for _, r in ipairs(pgp.heal.healRules) do
 	check(r.kind ~= "spell" or r.pct <= 85, "paladin: " .. r.name .. " até 85%: " .. r.pct)
+end
+-- caso real (13/12): knight 114 (Lac) só com exori gran de área: exori entra na lista para 2+
+do
+	local lac = realChar(4, 114, 8)
+	local lp = Bot.preset(lac, "dragon_lords")
+	check(lp.attack.areaSpell == "exori gran" and lp.attack.attackSpells[1] == "exori", "knight 114: exori gran de área e exori na lista: " .. lp.attack.areaSpell .. " / " .. table.concat(lp.attack.attackSpells, ","))
+	local ce = cardOf(lp.cards, "attack", "exori")
+	check(ce and ce.tip == "área" and ce.v == "2+", "knight 114: cartão do exori com 2+ monstros")
+	local min = Bot.spellRule({ areaSpell = lp.attack.areaSpell, areaMinMonsters = lp.attack.areaMinMonsters, spellOpts = "" }, "exori")
+	check(min >= 2, "knight 114: o bot só usa o exori da lista com 2+ monstros: " .. min)
+end
+-- 13/12: knight 90/120 em dragon lords recebia exura gran ico em 30.007% (regra não gravava)
+for _, lv in ipairs({ 90, 120 }) do
+	local kn = realChar(4, lv, math.floor(lv * 0.08 + 2))
+	for _, r in ipairs(Bot.preset(kn, "dragon_lords").heal.healRules) do
+		check(r.pct == math.floor(r.pct), "knight " .. lv .. ": % inteiro em " .. r.name .. ": " .. r.pct)
+	end
+end
+-- caso real (13/12): paladin 76 ml 17 (Maly Wizak) recebia só exura gran san, sem camada leve
+do
+	local mw = realChar(3, 76, 17)
+	local mwp = Bot.preset(mw, "dragoes")
+	local spells = {}
+	for _, r in ipairs(mwp.heal.healRules) do if r.kind == "spell" then spells[#spells + 1] = r end end
+	check(#spells >= 2, "paladin 76: cura em pelo menos 2 camadas: " .. #spells)
+	if #spells >= 2 then
+		check(spells[1].pct < spells[#spells].pct, "paladin 76: a magia forte entra mais embaixo que a leve: " .. spells[1].name .. " " .. spells[1].pct .. "% / " .. spells[#spells].name .. " " .. spells[#spells].pct .. "%")
+	end
+	for _, r in ipairs(mwp.heal.healRules) do io.write("  maly: ", r.kind, " ", r.name, " ", r.pct, "%\n") end
 end
 for _, ch in ipairs({ { 4, 50, 8 }, { 3, 100, 25 }, { 9, 50, 15 }, { 4, 20, 4 } }) do
 	local c = realChar(ch[1], ch[2], ch[3])
@@ -390,7 +421,7 @@ check(h and h.minLevel <= 46, "hunt padrão dentro do nível")
 local ok, err = Bot.applyPreset(druid, "dragoes", "all")
 check(ok, "aplica tudo: " .. tostring(err))
 local s = Bot.getSettings(druid)
-check(s.attackSpells:find("exori max frigo", 1, true) == 1, "magias gravadas")
+check(s.attackSpells:find("exevo gran frigo hur;exori max frigo", 1, true) == 1, "magias gravadas: " .. s.attackSpells)
 check(s.healRules:find("exura vita", 1, true) and s.healRules:find("exura gran", 1, true) and s.healSpell == "exura gran", "cura em camadas gravada")
 check(s.areaSpell == "exevo gran mas frigo" and s.fightMode ~= "", "área e modo gravados")
 local sdRule = Bot.parseSpellOpts(s.spellOpts)["avalanche rune"]
@@ -565,7 +596,7 @@ check(Bot.presetFix(sc, "mana"), "assistente: corrige a % de mana")
 local mr
 for _, r in ipairs(Bot.parseHealRules(Bot.getSettings(sc).healRules)) do if r.kind == "mana" then mr = r end end
 check(mr and mr.pct == cm.pct and Bot.getSettings(sc).manaAt == cm.pct, "assistente: poção de mana no % sugerido")
-check(#Bot.presetChecks(sc) == 0, "assistente: depois das correções não sobra aviso")
+check(checkOf(Bot.presetChecks(sc), "refill") == nil and checkOf(Bot.presetChecks(sc), "mana") == nil, "assistente: depois das correções não sobra aviso de reposição nem de mana")
 local free = newChar(1, 120, 70, false)
 Hud.apply(free, "healRules", { { kind = "health", name = "health potion", pct = 50, enabled = true } })
 local fc = checkOf(Bot.presetChecks(free), "refill")
@@ -881,6 +912,264 @@ heavy.capOz = 1000
 Bot.applyPreset(heavy, "dragoes", "attack")
 check((Bot.refillTargets(Bot.getSettings(heavy))["royal spear"] or 0) == 20, "spear pesa: pouco cap, menos spear (metade do cap)")
 ItemType = prevItemType
+
+-- 6g. equipamento no assistente: loja e drop, todas as vocações (14/12, Thiago) ------------
+;(function() -- função própria: o arquivo passa do limite de 200 locais
+	CONST_SLOT_HEAD, CONST_SLOT_BACKPACK, CONST_SLOT_ARMOR, CONST_SLOT_RIGHT, CONST_SLOT_LEFT = 1, 3, 4, 5, 6
+	CONST_SLOT_LEGS, CONST_SLOT_FEET = 7, 8
+	WEAPON_SHIELD, WEAPON_WAND, WEAPON_SWORD = 4, 6, 1
+	SKILL_CLUB, SKILL_SWORD, SKILL_AXE = 1, 2, 3
+	local GI = Gerivia.GearItems
+	local BYNAME = {}
+	for id, e in pairs(GI) do BYNAME[e.name] = BYNAME[e.name] or id end
+	-- fora da tabela (bônus escondido): wand of defiance, spellbook, boots of haste
+	local EXTRA = { [16096] = { name = "wand of defiance", wt = 6 }, [3059] = { name = "spellbook", wt = 4 }, [3079] = { name = "boots of haste", wt = 0 } }
+	local function idOf(name)
+		if BYNAME[name] then return BYNAME[name] end
+		for id, e in pairs(EXTRA) do if e.name == name then return id end end
+		error("item desconhecido no teste: " .. name)
+	end
+	local baseItemType = ItemType
+	function ItemType(x)
+		local id = type(x) == "number" and x or (BYNAME[x] or nil)
+		local e = id and GI[id]
+		local ex = id and EXTRA[id]
+		if e or ex then
+			local wt = e and ((e.kind == "wand" and WEAPON_WAND) or (e.kind == "shield" and WEAPON_SHIELD)
+				or ((e.kind == "sword" or e.kind == "axe" or e.kind == "club" or e.kind == "fist") and WEAPON_SWORD) or 0) or ex.wt
+			return { getId = function() return id end, getName = function() return (e or ex).name end,
+				getWeight = function() return e and e.weight or 1000 end, getWeaponType = function() return wt end }
+		end
+		return baseItemType(x)
+	end
+	local function hero(base, level, vip, opts)
+		opts = opts or {}
+		local c = newChar(base, level, 30, vip)
+		c.bank, c.money = opts.bank or 1000000, opts.money or 0
+		c.skills = opts.skills or {}
+		local function mk(id)
+			local it = { id = id }
+			function it:getId() return self.id end
+			function it:getName() return (GI[self.id] or EXTRA[self.id]).name end
+			function it:clone() return mk(self.id) end
+			function it:remove()
+				for i, x in ipairs(c.bag) do if x == self then table.remove(c.bag, i) return true end end
+				return false
+			end
+			function it:moveTo()
+				if opts.bagFull then return false end
+				for sl, x in pairs(c.slots) do if x == self then c.slots[sl] = nil end end
+				c.bag[#c.bag + 1] = self
+				return true
+			end
+			return it
+		end
+		for slot, name in pairs(opts.wear or {}) do c.slots[slot] = mk(idOf(name)) end
+		for _, name in ipairs(opts.bag or {}) do c.bag[#c.bag + 1] = mk(idOf(name)) end
+		function c:getSkillLevel(sk) return self.skills[sk] or 10 end
+		function c:getSlotItem(slot)
+			if slot == CONST_SLOT_BACKPACK then
+				return { getEmptySlots = function() return opts.bagFull and 0 or 20 end }
+			end
+			return self.slots[slot]
+		end
+		function c:removeMoneyBank(n)
+			if n > self.money + self.bank then return false end
+			local fromInv = math.min(self.money, n)
+			self.money, self.bank = self.money - fromInv, self.bank - (n - fromInv)
+			return true
+		end
+		function c:removeItem(id)
+			for i, x in ipairs(self.bag) do if x:getId() == id then table.remove(self.bag, i) return true end end
+			return false
+		end
+		function c:addItemEx(item, drop, slot)
+			if opts.addFails then return 1 end
+			self.slots[slot] = item
+			return 0
+		end
+		function c:addItem(id, count, drop, sub, slot)
+			if opts.addFails and slot then return nil end
+			local it = mk(id)
+			if slot then self.slots[slot] = it else self.bag[#self.bag + 1] = it end
+			return it
+		end
+		return c
+	end
+	local function gearCheck(c, hunt)
+		for _, ck in ipairs(Bot.presetChecks(c, hunt)) do if ck.kind == "gear" then return ck end end
+	end
+	local function change(g, part)
+		for _, c in ipairs(g and g.changes or {}) do if c.part == part then return c end end
+	end
+	-- o melhor de loja esperado para a parte (para não fixar nomes no teste)
+	local function bestShop(kind, base, level, field)
+		local v = 0
+		for _, e in pairs(GI) do
+			local okVoc = #e.vocs == 0
+			for _, x in ipairs(e.vocs) do if x == base then okVoc = true end end
+			if e.kind == kind and e.price > 0 and e.level <= level and okVoc and e[field] > v then v = e[field] end
+		end
+		return v
+	end
+	check(Bot.presetGold(15000) == "15.000" and Bot.presetGold(500) == "500" and Bot.presetGold(1000000) == "1.000.000", "ouro com ponto de milhar")
+	check(GI[3074] and GI[3074].min == 8 and GI[3074].el == "energy" and GI[3074].price == 500, "tabela: wand of vortex com dano, elemento e preço")
+	check(GI[3357] and GI[3357].kind == "body" and GI[3357].arm == 10, "tabela: plate armor é body (slot armor do items.xml)")
+
+	-- sorcerer 50 sem nada contra dragões: wand sem fogo + capacete, armadura, calça e bota
+	local s50 = hero(1, 50, true)
+	local g = Bot.presetGear(s50, "dragoes")
+	local w = change(g, "wand")
+	check(w and w.item.el ~= "fire" and w.item.level >= 37 and w.item.level <= 50, "sorcerer 50 em dragões: wand alta sem fogo: " .. tostring(w and w.item.name))
+	for _, part in ipairs({ "head", "body", "legs", "feet" }) do
+		local c = change(g, part)
+		check(c and c.item.arm >= bestShop(part, 1, 50, "arm") * 0.9 and not c.current, "sorcerer 50: " .. part .. " a até 10% da maior armadura de loja: " .. tostring(c and c.item.name))
+	end
+	check(change(g, "shield") == nil, "mago não recebe escudo")
+	local sum = 0
+	for _, c in ipairs(g.changes) do sum = sum + c.cost end
+	check(g.cost == sum and g.cost > 0, "custo total soma as trocas")
+	local ck = gearCheck(s50, "dragoes")
+	check(ck and ck.fix == "gear" and ck.label == "Comprar e equipar (" .. Bot.presetGold(g.cost) .. " gp)", "VIP: botão comprar com o total: " .. tostring(ck and ck.label))
+	check(ck and ck.text:find("Capacete: ", 1, true) and ck.text:find("você está sem", 1, true), "texto por parte: " .. tostring(ck and ck.text))
+
+	-- nível: só o que ele pode usar
+	local g34 = Bot.presetGear(hero(1, 34, true), "rotworms")
+	check(change(g34, "wand") and change(g34, "wand").item.level <= 34, "sorcerer 34: wand até o nível dele")
+	check(change(Bot.presetGear(hero(1, 5, true), "rotworms"), "wand") == nil, "sorcerer 5: nenhuma wand ainda")
+
+	-- sem VIP: aviso sem botão
+	local free = gearCheck(hero(1, 50, false), "dragoes")
+	check(free and not free.fix and free.text:find("lojas da cidade", 1, true), "sem VIP: aviso sem botão")
+
+	-- tudo o melhor já equipado: nada
+	local wear = {}
+	local SLOT = { head = CONST_SLOT_HEAD, body = CONST_SLOT_ARMOR, legs = CONST_SLOT_LEGS, feet = CONST_SLOT_FEET, wand = CONST_SLOT_LEFT }
+	for _, c in ipairs(g.changes) do wear[SLOT[c.part]] = c.item.name end
+	check(Bot.presetGear(hero(1, 50, true, { wear = wear }), "dragoes") == nil, "com o melhor equipado não sugere")
+	-- wand fraca na mão: compara
+	local weak = hero(1, 50, true, { wear = { [CONST_SLOT_LEFT] = "wand of vortex" } })
+	local cw = change(Bot.presetGear(weak, "dragoes"), "wand")
+	check(cw and cw.current.name == "wand of vortex" and cw.gain >= 100 and cw.slot == CONST_SLOT_LEFT, "wand of vortex na mão: troca com ganho: " .. tostring(cw and cw.gain))
+	check(gearCheck(weak, "dragoes").text:find("no lugar de wand of vortex", 1, true), "texto compara com a da mão")
+	-- fora da tabela (bônus): fica
+	check(change(Bot.presetGear(hero(1, 50, true, { wear = { [CONST_SLOT_LEFT] = "wand of defiance" } }), "dragoes"), "wand") == nil, "wand fora da tabela fica")
+	check(change(Bot.presetGear(hero(1, 50, true, { wear = { [CONST_SLOT_FEET] = "boots of haste" } }), "dragoes"), "feet") == nil, "boots of haste (bônus) ficam")
+	-- preço: entre os que ficam a até 10% do melhor, o mais barato (plate armor 10 por 1.200, não noble 11 por 8.000)
+	check(change(g, "body").item.name == "plate armor", "armadura: a mais barata perto da melhor: " .. change(g, "body").item.name)
+	check(change(g, "wand").item.price <= 18000, "wand: não paga 22.000 por menos de 10% a mais")
+	-- teto de preço: com 6.000 gp, nada acima de 3.000 por item (wand de 18.000 não entra)
+	local thrifty = Bot.presetGear(hero(1, 50, true, { bank = 6000 }), "dragoes")
+	local tw = change(thrifty, "wand")
+	check(tw and tw.item.price <= 3000 and change(thrifty, "body").item.price <= 3000, "teto de preço pelo ouro: " .. tostring(tw and tw.item.name))
+	local broke = Bot.presetGear(hero(1, 50, true, { bank = 0 }), "dragoes")
+	check(change(broke, "wand") and change(broke, "wand").item.price <= 2000, "sem ouro: ainda sugere até o mínimo de 2.000")
+	-- ganho pequeno não troca: armadura 10 -> 11 é 10%, 9 -> 10 passa; com minGainPct 50 não
+	local P = Gerivia.BotPresets.gear
+	local oldMin = P.minGainPct
+	P.minGainPct = 200
+	check(change(Bot.presetGear(hero(1, 50, true, { wear = { [CONST_SLOT_ARMOR] = "chain armor" } }), "dragoes"), "body") == nil, "ganho abaixo do mínimo não troca")
+	P.minGainPct = oldMin
+
+	-- drop na mochila: melhor que o equipado entra, sem custo; sem VIP também equipa
+	local looter = hero(1, 50, false, { wear = { [CONST_SLOT_LEGS] = "leather legs" }, bag = { "dragon scale legs" } })
+	local cl = change(Bot.presetGear(looter, "dragoes"), "legs")
+	check(cl and cl.owned and cl.cost == 0 and cl.item.name == "dragon scale legs", "drop na mochila: dragon scale legs no lugar da leather legs: " .. tostring(cl and cl.item.name))
+	local ckl = gearCheck(looter, "dragoes")
+	check(ckl and ckl.fix == "gear" and ckl.label == "Equipar o que está na mochila" and ckl.text:find("está na sua mochila", 1, true), "sem VIP com drop: botão equipar: " .. tostring(ckl and ckl.label))
+	local bankL = looter.bank
+	local okL, msgL = Bot.presetGearFix(looter, "dragoes")
+	check(okL and looter.slots[CONST_SLOT_LEGS].id == idOf("dragon scale legs") and looter.bank == bankL, "sem VIP equipa o drop sem comprar nada: " .. tostring(msgL))
+	check(looter:getItemCount(idOf("leather legs")) == 1 and looter:getItemCount(idOf("dragon scale legs")) == 0, "a calça antiga foi para a mochila")
+	check(not looter.slots[CONST_SLOT_HEAD], "sem VIP não comprou o capacete")
+	local stuck = hero(1, 50, false, { bag = { "dragon scale legs" }, addFails = true })
+	local okSt = Bot.presetGearFix(stuck, "dragoes")
+	check(not okSt and stuck:getItemCount(idOf("dragon scale legs")) == 1 and not stuck.slots[CONST_SLOT_LEGS], "drop que não equipa continua na mochila")
+	local okNV, msgNV = Bot.presetGearFix(hero(1, 50, false), "dragoes")
+	check(not okNV and msgNV:find("VIP", 1, true), "sem VIP e sem drop: não compra")
+
+	-- knight: arma da skill mais alta, uma mão, e escudo
+	local k = hero(4, 50, true, { skills = { [SKILL_SWORD] = 70, [SKILL_AXE] = 40, [SKILL_CLUB] = 30 } })
+	local gk = Bot.presetGear(k, "dragoes")
+	local km, ks = change(gk, "melee"), change(gk, "shield")
+	check(km and km.item.kind == "sword" and not km.item.two and km.item.atk == (function()
+		local v = 0
+		for _, e in pairs(GI) do if e.kind == "sword" and e.price > 0 and not e.two and e.level <= 50 and (#e.vocs == 0 or e.vocs[1] == 4) and e.atk > v then v = e.atk end end
+		return v
+	end)(), "knight de sword: a espada de uma mão de maior ataque: " .. tostring(km and km.item.name))
+	check(ks and ks.item.def >= bestShop("shield", 4, 50, "def") * 0.9, "knight: escudo a até 10% da maior defesa: " .. tostring(ks and ks.item.name))
+	local kc = change(Bot.presetGear(hero(4, 50, true, { skills = { [SKILL_CLUB] = 80 } }), "dragoes"), "melee")
+	check(kc and kc.item.kind == "club", "knight de club: clava: " .. tostring(kc and kc.item.name))
+	local k2 = hero(4, 50, true, { skills = { [SKILL_SWORD] = 70 }, wear = { [CONST_SLOT_LEFT] = "two handed sword" } })
+	check(change(Bot.presetGear(k2, "dragoes"), "shield") == nil, "knight com arma de duas mãos: sem escudo")
+	-- paladino: sem arma (fica com a munição), escudo só sem arco/besta
+	local gp = Bot.presetGear(hero(3, 50, true), "dragoes")
+	check(gp and change(gp, "shield") and not change(gp, "melee") and not change(gp, "wand"), "paladino: escudo e armadura, sem arma")
+	local realAmmo = Bot.ammoWeapon
+	Bot.ammoWeapon = function() return 1 end
+	check(change(Bot.presetGear(hero(3, 50, true, { wear = { [CONST_SLOT_LEFT] = "wand of defiance" } }), "dragoes"), "shield") == nil, "paladino com arco: sem escudo")
+	Bot.ammoWeapon = realAmmo
+	-- monk: arma de monk, sem escudo
+	local gm = Bot.presetGear(hero(9, 60, true), "dragoes")
+	local mf = change(gm, "fist")
+	check(mf and GI[mf.item.id].vocs[1] == 9 and mf.item.level <= 60 and not change(gm, "shield"), "monk: arma de monk: " .. tostring(mf and mf.item.name))
+	-- druid: rod
+	local gd = change(Bot.presetGear(hero(2, 50, true), "dragoes"), "wand")
+	check(gd and gd.item.name:find("rod", 1, true), "druid: rod: " .. tostring(gd and gd.item.name))
+
+	-- VIP compra tudo: mochila primeiro, depois banco; o equipado vai para a mochila
+	local buyer = hero(1, 50, true, { wear = { [CONST_SLOT_LEFT] = "wand of vortex", [CONST_SLOT_HEAD] = "leather helmet" }, money = 1000, bank = 200000 })
+	local gb = Bot.presetGear(buyer, "dragoes")
+	local ok, msg = Bot.presetGearFix(buyer, "dragoes")
+	check(ok and msg:find("Comprou e equipou", 1, true) and msg:find("ficou na mochila", 1, true), "VIP compra e equipa: " .. tostring(msg))
+	check(buyer.money == 0 and buyer.bank == 201000 - gb.cost, "pagou mochila + banco: " .. buyer.bank)
+	check(buyer.slots[CONST_SLOT_LEFT].id == change(gb, "wand").item.id and buyer.slots[CONST_SLOT_ARMOR] ~= nil, "equipou a wand e a armadura")
+	check(buyer:getItemCount(3074) == 1 and buyer:getItemCount(idOf("leather helmet")) == 1, "a wand e o capacete antigos foram para a mochila")
+	check(Bot.presetGear(buyer, "dragoes") == nil, "depois das trocas, nada")
+
+	-- falhas não cobram
+	local poor = hero(1, 50, true, { bank = 100 })
+	local okP, msgP = Bot.presetGearFix(poor, "dragoes")
+	check(not okP and msgP:find("Sem ouro", 1, true) and poor.bank == 100 and not poor.slots[CONST_SLOT_LEFT], "sem ouro: não cobra: " .. tostring(msgP))
+	local full = hero(1, 50, true, { wear = { [CONST_SLOT_LEFT] = "wand of vortex" }, bagFull = true })
+	local okB, msgB = Bot.presetGearFix(full, "dragoes")
+	check(not okB and msgB:find("Sem espaço", 1, true) and full.bank == 1000000, "mochila cheia: não cobra")
+	local heavy = hero(1, 50, true)
+	heavy.capOz = 5
+	local okC, msgC = Bot.presetGearFix(heavy, "dragoes")
+	check(not okC and msgC:find("capacidade", 1, true) and heavy.bank == 1000000, "sem cap: não cobra: " .. tostring(msgC))
+	local fail = hero(1, 50, true, { addFails = true })
+	local okA, msgA = Bot.presetGearFix(fail, "dragoes")
+	check(not okA and fail.bank == 1000000 and msgA:find("ouro voltou", 1, true), "falha ao equipar devolve o ouro: " .. tostring(msgA))
+	-- spellbook (fora da tabela) fica e a wand vai para a outra mão
+	local sb = hero(1, 50, true, { wear = { [CONST_SLOT_LEFT] = "spellbook" } })
+	local okS = Bot.presetGearFix(sb, "dragoes")
+	check(okS and sb.slots[CONST_SLOT_LEFT].id == 3059 and sb.slots[CONST_SLOT_RIGHT] and GI[sb.slots[CONST_SLOT_RIGHT].id].kind == "wand", "spellbook fica, wand na outra mão")
+
+	-- painel: preset_fix gear
+	local sentMsgs, realSend, realState = {}, Hud.send, Hud.sendState
+	Hud.send = function(_, m) sentMsgs[#sentMsgs + 1] = m; return true end
+	Hud.sendState = function() return true end
+	local viaHud = hero(1, 50, true)
+	Hud.handle(viaHud, Gerivia.toJson({ a = "preset_fix", hunt = "dragoes", fix = "gear" }))
+	local gotAlert, gotPreset = nil, nil
+	for _, m in ipairs(sentMsgs) do
+		if m.t == "alert" then gotAlert = m end
+		if m.t == "preset" then gotPreset = m end
+	end
+	check(gotAlert and tostring(gotAlert.text):find("Comprou e equipou", 1, true), "painel: preset_fix gear compra e avisa: " .. tostring(gotAlert and gotAlert.text))
+	check(gotPreset and gotPreset.hunt == "dragoes", "painel: manda o preset de novo")
+	check(viaHud.slots[CONST_SLOT_LEFT] ~= nil, "painel: equipou")
+	sentMsgs = {}
+	Hud.handle(hero(1, 50, false), Gerivia.toJson({ a = "preset_fix", hunt = "dragoes", fix = "gear" }))
+	local gotErr = false
+	for _, m in ipairs(sentMsgs) do if m.t == "error" and tostring(m.text):find("VIP", 1, true) then gotErr = true end end
+	check(gotErr, "painel: sem VIP volta erro")
+	Hud.send, Hud.sendState = realSend, realState
+	ItemType = baseItemType
+	CONST_SLOT_HEAD, CONST_SLOT_ARMOR, CONST_SLOT_LEGS, CONST_SLOT_FEET, CONST_SLOT_LEFT, CONST_SLOT_RIGHT = nil, nil, nil, nil, nil, nil
+	WEAPON_SHIELD, WEAPON_WAND, WEAPON_SWORD, SKILL_CLUB, SKILL_SWORD, SKILL_AXE = nil, nil, nil, nil, nil, nil
+end)()
 
 -- 7. todas as hunts x vocações montam um preset sem erro
 local hunts = Bot.presetHunts()

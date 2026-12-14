@@ -23,6 +23,15 @@ logger = { info = function() end, error = function() end }
 function GlobalEvent() return { register = function() end } end
 function CreatureEvent() return { register = function() end } end
 function addEvent() end
+local clock = 1000000
+function systemTime() return clock end
+-- deixa a fila da entrada terminar (14/12: monstros nascem aos poucos)
+local function drain()
+	for _ = 1, 40 do
+		clock = clock + 3000
+		for k, e in pairs(Gerivia.PrivateHunt.rooms) do Gerivia.PrivateHunt.check(k, e.session) end
+	end
+end
 MESSAGE_EVENT_ADVANCE = 1
 CONST_ME_TELEPORT = 1
 Gerivia = { Bot = { active = {} } }
@@ -47,6 +56,7 @@ function player:getPosition() return self.pos end
 function player:sendTextMessage(_, t) msgs[#msgs + 1] = t end
 function player:getTown() return { getTemplePosition = function() return Position(1, 1, 7) end } end
 
+function Player(id) if id == 7 then return player end end
 local checks = 0
 local function check(v, m) checks = checks + 1; assert(v, m) end
 
@@ -59,7 +69,22 @@ check(PH.enter(player, nil, true) ~= nil and alive() > 0, 'revezamento (trusted)
 for k, e in pairs(PH.rooms) do PH.leave(player, { key = k }, false) end
 player.pz = true
 local room = PH.enter(player)
-check(room and alive() == 6, 'baixa: 6 monstros')
+check(room and alive() == 2, 'baixa: nascem 2 na entrada: ' .. alive())
+-- os 2 primeiros são os mais longe da entrada
+do
+	local e = PH.rooms[room.key].room.entry
+	for _, m in pairs(monsters) do
+		check(math.max(math.abs(m.pos.x - e.x), math.abs(m.pos.y - e.y)) >= 4, 'primeiros longe da entrada')
+	end
+end
+clock = clock + 1000
+PH.check(room.key, PH.rooms[room.key].session)
+check(alive() == 2, 'antes de 3 s não nasce outro')
+clock = clock + 2500
+PH.check(room.key, PH.rooms[room.key].session)
+check(alive() == 3, 'depois de 3 s nasce mais um: ' .. alive())
+drain()
+check(alive() == 6, 'baixa: 6 monstros depois da fila: ' .. alive())
 check(msgs[#msgs]:find('Baixa: 6 monstros', 1, true), 'mensagem de entrada diz a dificuldade')
 Gerivia.Bot.active[7] = { guid = 70, privateRoom = room }
 check(PH.setDifficulty(player, 'alta') and alive() == 18, 'alta com o bot ligado: 18 na hora')
@@ -79,6 +104,7 @@ Gerivia.Bot.active[7] = nil
 store.privateHunt = ''
 check(PH.chooseWith(player, 'rotworms', 'alta') and store.privateDifficulty == 'alta' and store.privateHunt == 'rotworms', 'chooseWith grava dificuldade e hunt')
 local r2 = PH.enter(player)
+drain()
 check(r2 and alive() == 18, 'entra já na alta: 18 monstros')
 PH.leave(player, r2, true)
 check(not PH.chooseWith(player, 'rotworms', 'x') and store.privateDifficulty == 'alta', 'dificuldade inválida não troca nada')

@@ -105,6 +105,29 @@ local function train(player, skillKey)
 	return "done", string.format("Bot desligado. %s saiu para treinar %s (até %d h). Entre de novo depois de pelo menos 10 min para receber o treino.", player:getName(), s.label, hours)
 end
 
+-- 13/12: personagem fora do jogo (cartão do app): marca o treino direto, como a hunt idle pelo app.
+local function trainOffline(req)
+	if Gerivia.AppLeave and Gerivia.AppLeave.justLeft and Gerivia.AppLeave.justLeft(req.playerId) then
+		return "failed", "O personagem acabou de sair do jogo. Tente de novo em alguns segundos."
+	end
+	local player = Game.getOfflinePlayer(req.playerId)
+	if not player or player:getAccountId() ~= req.accountId then
+		return "failed", "Personagem não encontrado nesta conta."
+	end
+	local t = os.time()
+	local IR = Gerivia.IdleRemote
+	if IR and IR.regenOffline then
+		IR.regenOffline(player, t) -- a stamina do tempo fora até agora (o login só conta daqui para frente)
+	end
+	local ok, msg = Gerivia.Training.startOffline(player, req.skill, t)
+	if not ok then
+		return "failed", msg
+	end
+	player:saveNow()
+	db.query(string.format("UPDATE `players` SET `lastlogout` = %d WHERE `id` = %d", t, req.playerId))
+	return "done", msg
+end
+
 -- Atende um pedido. Devolve status ("done"/"failed") e mensagem.
 function Remote.handle(req)
 	local Bot = Gerivia.Bot
@@ -112,6 +135,9 @@ function Remote.handle(req)
 		return "failed", "Pedido desconhecido."
 	end
 	local player = Player(req.playerId)
+	if not player and req.action == "train" then
+		return trainOffline(req)
+	end
 	if not player then
 		if req.action == "start" then
 			return "failed", "Entre no jogo com o personagem para ligar o bot. Pelo app dá para mandar para a hunt idle."

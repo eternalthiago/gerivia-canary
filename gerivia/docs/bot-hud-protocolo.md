@@ -54,6 +54,15 @@ Com `go` (09/12), quando a sessão termina o cliente sai do jogo e abre esse end
 (o app do site, onde o jogador acompanha a hunt ou o treino). Só endereços `https://gerivia.com/`.
 `Gerivia.Config.app.url` / `redirectOnLeave` no servidor.
 
+## Servidor vai reiniciar (`restart`)
+
+`{"t":"restart","why":"update"}`: o servidor vai ser atualizado (publicação pelo `gerivia-deploy`). O deploy cria
+`/tmp/gerivia-reiniciando` no container, o `reconnect_notice.lua` manda isto em até 1 s e o deploy espera 3 s
+antes de salvar e parar. O cliente mostra "Servidor sendo atualizado, reconectando..." e, quando cair, tenta
+entrar de novo no mesmo personagem a cada 3-5 s por até ~3 min, sozinho. Sem `why` (vem do `onShutdown`, que quase
+sempre se perde): mesma reconexão, sem o texto de atualização. Um `noreconnect` depois do `restart` vale mais
+(o cliente não reconecta).
+
 ## Cliente → servidor
 
 | Ação | Campos | O que faz |
@@ -152,6 +161,14 @@ quanto falta de gp, indisponível), e o `state`. O mesmo texto vai na tela do jo
 porque no PC o aviso do HUD do bot só aparece com o painel aberto (10/12).
 
 Sem `hunt`: a sala privada escolhida ou a hunt de maior nível mínimo que o personagem já tem.
+Conferências do assistente (`checks` no `preset`): `{kind, text, fix?, label?}`. `kind`: `refill`, `mana` e,
+desde 14/12, `gear`: equipamento melhor para o nível e a hunt (arma, escudo, capacete, armadura, calça e bota,
+conforme `gear.parts` da vocação em `lib/gerivia_bot_presets.lua`), vendido em loja ou já na mochila (drop). Itens em
+`lib/gerivia_gear_items.lua`, gerado por `gerivia/tools/gerar_gear_loja.py`.
+`{"a":"preset_fix","hunt":"dragoes","fix":"refill"|"mana"|"gear"}` corrige. `gear`: VIP compra com o ouro da mochila
+e do banco e equipa tudo; sem VIP só equipa o que já está na mochila. O que sai vai para a mochila. Responde
+`preset` e um `alert`, ou `error` com o motivo (sem VIP, sem ouro, sem espaço, sem capacidade).
+
 `{"a":"preset_apply","hunt":"dragoes","part":"heal"|"attack"|"all"}` aplica pelas mesmas validações do `set`
 (liga cura/mana/ataque), responde com `preset`, um `alert` e o `state`.
 `"part":"refill"` (08/12) põe na reposição automática as poções, a runa e a munição da sugestão (os cartões
