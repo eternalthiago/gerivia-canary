@@ -485,20 +485,20 @@ Gerivia.PrivateHuntConfig = {
 	-- caça), luz e detalhes nos cantos. Id que não existe no items.xml é ignorado.
 	themes = {
 		padrao = { ground = 416, border = {}, light = 2110, details = {} },
-		grama = { ground = 106, border = { 3614, 3681 }, light = 2110, details = { 3681 } },
+		grama = { ground = 106, border = { 3614, 3681 }, light = 2110, details = { 9686 } },
 		caverna = { ground = 372, border = { 1779, 1780 }, light = 2110, details = { 6411 } },
 		deserto = { ground = 231, border = { 3638, 3646, 3650 }, light = 2110, details = { 213 } },
 		gelo = { ground = 799, border = { 3614 }, light = 2110, details = {} },
-		pantano = { ground = 4701, border = { 958, 3624 }, light = 2110, details = { 9686 } },
+		pantano = { ground = 372, border = { 958, 3624 }, light = 2110, details = { 9686, 6411 } },
 		cripta = { ground = 420, border = { 1992, 6986 }, light = 2110, details = { 3114, 6411 } },
-		inferno = { ground = 416, border = { 730, 2144 }, light = 2110, details = { 3114 } },
+		inferno = { ground = 416, border = { 2144 }, light = 2110, details = { 3114, 6411 } },
 		natal = { ground = 799, border = { 2986, 7173 }, light = 2110, details = { 6505, 6510 } },
 	},
 	-- Decoração de época (14/12): entre from e to (MMDD, pode virar o ano) as salas criadas
 	-- ganham estes itens nos cantos no lugar dos detalhes do tema, e uma parte da borda.
 	-- As salas são montadas quando o servidor liga: o enfeite entra e sai no próximo reinício.
 	seasons = {
-		{ id = "natal", from = 1201, to = 106, details = { 2986, 7173, 6505, 6510 }, border = { 2986 }, borderEvery = 4 },
+		{ id = "natal", from = 1201, to = 106, details = { 6505, 6510 }, border = { 2986, 7173 }, borderEvery = 4 },
 	},
 	huntThemes = {
 		rotworms = "caverna", minotauros = "caverna", ciclopes = "caverna", dragoes = "caverna", aranhas = "caverna",
