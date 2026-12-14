@@ -378,8 +378,10 @@ function Bot.presetHealPlan(player, hunt, voc, hard)
 	if not main then
 		return plan
 	end
+	-- 13/12: o teto pode vir quebrado (limite do "não desperdiçar") e o % saía 30.007 para a
+	-- exura gran ico; o % é sempre inteiro (as regras de cura gravam só dígitos)
 	local function clamp(v, lo, hi)
-		return math.max(lo, math.min(hi, math.floor(v + 0.5)))
+		return math.floor(math.max(lo, math.min(hi, math.floor(v + 0.5))))
 	end
 	local noWaste = m.noWaste or 0.8
 	local hardUp = hard and (p.hardExtra or 5) or 0
@@ -423,6 +425,17 @@ function Bot.presetHealPlan(player, hunt, voc, hard)
 		if c ~= main and c ~= emergency and not c.long and c.mana < main.mana and c.ratio > main.ratio
 			and c.avg * 100 / maxHp >= (m.lightMinPct or 5) and (not light or c.ratio > light.ratio) then
 			light = c
+		end
+	end
+	-- 13/12 (Thiago, paladin 76 só com exura gran san): quando a principal já é a mais eficiente,
+	-- nenhuma magia rende mais por mana e a cura ficava numa camada só. Camada intermediária: a
+	-- mais forte entre as mais baratas que ainda curam o mínimo (ex.: exura san antes da gran san).
+	if not light and not emergency then
+		for _, c in ipairs(cands) do
+			if c ~= main and not c.long and c.mana < main.mana and c.avg < main.avg
+				and c.avg * 100 / maxHp >= (m.lightMinPct or 5) and (not light or c.avg > light.avg) then
+				light = c
+			end
 		end
 	end
 	if light then
@@ -551,8 +564,34 @@ function Bot.preset(player, huntId)
 		singles = strong
 	end
 	local max = math.min(p.maxSingle or 3, botCfg().maxAttackSpells or 3)
+	local areas = rank(player, (p.area or {})[voc], hunt.monsters, spellOk)
+	-- 13/12 (Thiago, knight Lac só com exori gran): a segunda magia de área entra na lista de
+	-- ataque, na frente. O bot só usa área da lista com 2+ monstros (Bot.spellRule), e ela tem
+	-- recarga própria: com o grupo junto sai exori gran e exori, sozinho segue nas de alvo único.
+	-- Lista cheia: troca a última de alvo único se a área for mais forte.
+	local area2 = areas[2]
+	if area2 and (area2.tier or 0) < (p.secondAreaMinTier or 3) then
+		area2 = nil
+	end
+	if area2 and math.min(max, #singles) >= max then
+		local last = singles[max]
+		if last and (last.score or 0) >= (area2.score or 0) then
+			area2 = nil
+		end
+	end
+	local picked = {}
+	if area2 then
+		picked[1] = area2
+	end
+	for i = 1, #singles do
+		if #picked >= max then
+			break
+		end
+		picked[#picked + 1] = singles[i]
+	end
+	singles = picked
 	local attackSpells, attackLines = {}, {}
-	for i = 1, math.min(max, #singles) do
+	for i = 1, #singles do
 		attackSpells[i] = singles[i].key
 	end
 	if #attackSpells > 0 then
@@ -561,14 +600,21 @@ function Bot.preset(player, huntId)
 			parts[i] = singles[i].key .. elementNote(singles[i])
 		end
 		attackLines[#attackLines + 1] = "Magias: " .. table.concat(parts, ", ")
+		local order = 0
 		for i = 1, #attackSpells do
-			cards[#cards + 1] = { g = "attack", k = "spell", w = singles[i].key, name = singles[i].key, v = i .. "º", s = "na ordem", el = elementTag(singles[i]) }
+			if singles[i] == area2 then
+				local n = math.max(2, (p.areaMin or {})[voc] or 3)
+				attackLines[#attackLines + 1] = string.format("Área extra: %s com %d+ monstros, junto com a área principal", area2.key, n)
+				cards[#cards + 1] = { g = "attack", k = "spell", w = area2.key, name = area2.key, v = n .. "+", s = "monstros", el = elementTag(area2), tip = "área" }
+			else
+				order = order + 1
+				cards[#cards + 1] = { g = "attack", k = "spell", w = singles[i].key, name = singles[i].key, v = order .. "º", s = "na ordem", el = elementTag(singles[i]) }
+			end
 		end
 	else
 		attackLines[#attackLines + 1] = "Sem magia de ataque ainda: ataca com a arma."
 		cards[#cards + 1] = { g = "attack", k = "info", name = "Ataca com a arma", s = "sem magia de ataque ainda" }
 	end
-	local areas = rank(player, (p.area or {})[voc], hunt.monsters, spellOk)
 	local areaSpell = areas[1] and areas[1].key or ""
 	local areaMin = (p.areaMin or {})[voc] or 3
 	-- spawn pequeno: área menor pode sair com 2; as grandes (UE e afins, tier 5+) só com 3+

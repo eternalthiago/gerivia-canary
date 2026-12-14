@@ -255,7 +255,8 @@ local function ruleOf(rules, name) for _, r in ipairs(rules) do if r.name == nam
 local rv, rg = ruleOf(pr.heal.healRules, "exura vita"), ruleOf(pr.heal.healRules, "exura gran")
 check(rv and rg and rg.pct > rv.pct, "druid 120 cura em camadas: exura gran mais alto, exura vita mais baixo")
 check(pr.heal.healSpell == "exura gran", "druid 120: magia leve no modo simples: " .. tostring(pr.heal.healSpell))
-check(pr.attack.attackSpells[1] == "exori max frigo", "druid contra dragão: 1ª magia exori max frigo: " .. tostring(pr.attack.attackSpells[1]))
+-- 13/12: a segunda magia de área vem na frente da lista (só sai com 2+ monstros)
+check(pr.attack.attackSpells[1] == "exevo gran frigo hur" and pr.attack.attackSpells[2] == "exori max frigo", "druid contra dragão: área extra e depois exori max frigo: " .. table.concat(pr.attack.attackSpells, ","))
 check(not has(pr.attack.attackSpells, "exori max tera") and not has(pr.attack.attackSpells, "exori flam"), "druid contra dragão sem terra nem fogo")
 check(pr.attack.areaSpell == "exevo gran mas frigo", "área de gelo contra dragões: " .. tostring(pr.attack.areaSpell))
 check(pr.heal.manaPotion ~= "ultimate mana potion" and pr.heal.manaPotion == "great mana potion", "druid 120 usa great mana potion")
@@ -294,6 +295,35 @@ check(pgPot and pgPot.pct <= 40, "paladin: poção de vida perto de 35% (era 85%
 check(pgp.heal.healSpellAt <= 80 and pgPot.pct < pgp.heal.healSpellAt, "paladin: magia principal até 80% (era 90%) e acima da poção: " .. pgp.heal.healSpellAt)
 for _, r in ipairs(pgp.heal.healRules) do
 	check(r.kind ~= "spell" or r.pct <= 85, "paladin: " .. r.name .. " até 85%: " .. r.pct)
+end
+-- caso real (13/12): knight 114 (Lac) só com exori gran de área: exori entra na lista para 2+
+do
+	local lac = realChar(4, 114, 8)
+	local lp = Bot.preset(lac, "dragon_lords")
+	check(lp.attack.areaSpell == "exori gran" and lp.attack.attackSpells[1] == "exori", "knight 114: exori gran de área e exori na lista: " .. lp.attack.areaSpell .. " / " .. table.concat(lp.attack.attackSpells, ","))
+	local ce = cardOf(lp.cards, "attack", "exori")
+	check(ce and ce.tip == "área" and ce.v == "2+", "knight 114: cartão do exori com 2+ monstros")
+	local min = Bot.spellRule({ areaSpell = lp.attack.areaSpell, areaMinMonsters = lp.attack.areaMinMonsters, spellOpts = "" }, "exori")
+	check(min >= 2, "knight 114: o bot só usa o exori da lista com 2+ monstros: " .. min)
+end
+-- 13/12: knight 90/120 em dragon lords recebia exura gran ico em 30.007% (regra não gravava)
+for _, lv in ipairs({ 90, 120 }) do
+	local kn = realChar(4, lv, math.floor(lv * 0.08 + 2))
+	for _, r in ipairs(Bot.preset(kn, "dragon_lords").heal.healRules) do
+		check(r.pct == math.floor(r.pct), "knight " .. lv .. ": % inteiro em " .. r.name .. ": " .. r.pct)
+	end
+end
+-- caso real (13/12): paladin 76 ml 17 (Maly Wizak) recebia só exura gran san, sem camada leve
+do
+	local mw = realChar(3, 76, 17)
+	local mwp = Bot.preset(mw, "dragoes")
+	local spells = {}
+	for _, r in ipairs(mwp.heal.healRules) do if r.kind == "spell" then spells[#spells + 1] = r end end
+	check(#spells >= 2, "paladin 76: cura em pelo menos 2 camadas: " .. #spells)
+	if #spells >= 2 then
+		check(spells[1].pct < spells[#spells].pct, "paladin 76: a magia forte entra mais embaixo que a leve: " .. spells[1].name .. " " .. spells[1].pct .. "% / " .. spells[#spells].name .. " " .. spells[#spells].pct .. "%")
+	end
+	for _, r in ipairs(mwp.heal.healRules) do io.write("  maly: ", r.kind, " ", r.name, " ", r.pct, "%\n") end
 end
 for _, ch in ipairs({ { 4, 50, 8 }, { 3, 100, 25 }, { 9, 50, 15 }, { 4, 20, 4 } }) do
 	local c = realChar(ch[1], ch[2], ch[3])
@@ -390,7 +420,7 @@ check(h and h.minLevel <= 46, "hunt padrão dentro do nível")
 local ok, err = Bot.applyPreset(druid, "dragoes", "all")
 check(ok, "aplica tudo: " .. tostring(err))
 local s = Bot.getSettings(druid)
-check(s.attackSpells:find("exori max frigo", 1, true) == 1, "magias gravadas")
+check(s.attackSpells:find("exevo gran frigo hur;exori max frigo", 1, true) == 1, "magias gravadas: " .. s.attackSpells)
 check(s.healRules:find("exura vita", 1, true) and s.healRules:find("exura gran", 1, true) and s.healSpell == "exura gran", "cura em camadas gravada")
 check(s.areaSpell == "exevo gran mas frigo" and s.fightMode ~= "", "área e modo gravados")
 local sdRule = Bot.parseSpellOpts(s.spellOpts)["avalanche rune"]
