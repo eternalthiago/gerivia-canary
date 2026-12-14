@@ -567,7 +567,10 @@ function P.tick(player, state, s)
 	if nowMs() >= (state.nextPartySell or 0) then
 		state.nextPartySell = nowMs() + (cfg().partySellMs or 10000)
 		local Bot = bot()
-		local earned = Bot and Bot.sellLoot and Bot.sellLoot(player, s) or 0
+		-- loot da party é do grupo (a divisão é pelo banco): vende tudo, menos suprimentos e o que o
+		-- jogador marcou para guardar (sellExcept)
+		local sellAll = setmetatable({ sellMode = "all" }, { __index = s })
+		local earned = Bot and Bot.sellLoot and Bot.sellLoot(player, sellAll) or 0
 		if earned > 0 then
 			state.lootValue = (state.lootValue or 0) + earned
 		end
