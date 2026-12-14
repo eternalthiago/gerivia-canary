@@ -473,9 +473,9 @@ function P.overlay(player, state, s)
 			and player:getPosition():getDistance(group.anchor) > (cfg().tankLeash or 2)
 		if isLeader and (state.partyPulling or farFromSpot or P.someoneFar(group, player)) then
 			o.walkEnabled = 0 -- puxando (anda pelo P.tick) ou esperando quem ficou longe
-		elseif not isLeader and (P.farFromLeader(player, p) or (group.formation and p.role ~= "melee")) then
-			-- formação: quem ataca de longe fica no lugar (não recua do alvo); monstro em cima
-			-- dele = passa pelo tanque (14/12, Thiago: "sempre q puder, voltar pra formação")
+		elseif not isLeader and (P.farFromLeader(player, p) or (group.formation and baseVoc(player) == 3)) then
+			-- formação: o paladino fica no lugar (não recua do alvo; os magos ainda mantêm distância
+			-- perto do lugar); monstro em cima dele = passa pelo tanque (14/12, Thiago: "sempre q puder, voltar pra formação")
 			o.chaseMode = "stand"
 		end
 	end
