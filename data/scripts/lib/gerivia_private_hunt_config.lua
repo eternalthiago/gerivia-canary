@@ -483,6 +483,12 @@ Gerivia.PrivateHuntConfig = {
 		cripta = { ground = 420, border = { 1992, 6986 }, light = 2110, details = { 3114, 6411 } },
 		inferno = { ground = 416, border = { 730, 2144 }, light = 2110, details = { 3114 } },
 	},
+	-- Decoração de época (14/12): entre from e to (MMDD, pode virar o ano) as salas criadas
+	-- ganham estes itens nos cantos no lugar dos detalhes do tema, e uma parte da borda.
+	-- As salas são montadas quando o servidor liga: o enfeite entra e sai no próximo reinício.
+	seasons = {
+		{ id = "natal", from = 1201, to = 106, details = { 2986, 7173, 6505, 6510 }, border = { 2986 }, borderEvery = 4 },
+	},
 	huntThemes = {
 		rotworms = "caverna", minotauros = "caverna", ciclopes = "caverna", dragoes = "caverna", aranhas = "caverna",
 		swamp_trolls = "pantano", orcs = "grama", cripta = "cripta", amazonas = "grama", anoes = "caverna",
