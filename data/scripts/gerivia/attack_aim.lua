@@ -146,6 +146,18 @@ function Bot.aimAttackSpell(player, words, target, others, minimum, avoidPlayers
 	if not mask then
 		local spell = (Gerivia.Bot and Gerivia.Bot.spell or Spell)(words) -- cache (07/12)
 		if spell and spell.needDirection and spell:needDirection() then return false, 0 end
+		-- magia de alvo (exori vis...): só com o alvo selecionado, no alcance e à vista. Antes ia
+		-- para a magia nativa e o personagem falava as palavras sem acertar nada (14/12, Thiago)
+		if spell and spell.needTarget and spell:needTarget() then
+			if not target or target:getHealth() <= 0 then return false, 0 end
+			local cur = player:getTarget()
+			if not cur or cur:getId() ~= target:getId() then return false, 0 end
+			local pos, tp = player:getPosition(), target:getPosition()
+			local okR, range = pcall(function() return spell.range and spell:range() end)
+			range = okR and tonumber(range) or 0
+			if range <= 0 then range = 3 end
+			if pos.z ~= tp.z or pos:getDistance(tp) > range or not pos:isSightClear(tp) then return false, 0 end
+		end
 		return true, nil -- Targeted spells retain native range/target checks.
 	end
 	if not target or target:getHealth() <= 0 then return false, 0 end

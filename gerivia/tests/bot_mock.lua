@@ -3155,6 +3155,22 @@ do
 	check(B.shortReason("morte") == "morte", "motivo curto fica igual")
 	check(B.shortReason(nil) == "", "motivo nil vira vazio")
 end
+-- magia de alvo (exori vis): só com o alvo selecionado e no alcance
+do
+	local B = Gerivia.Bot
+	local savedSpell = B.spell
+	B.spell = function() return { needTarget = function() return true end, range = function() return 3 end } end
+	local mon = { getId = function() return 77 end, getHealth = function() return 100 end, getPosition = function() return Position(15, 10, 7) end }
+	local me = { getPosition = function() return Position(10, 10, 7) end, getTarget = function() return mon end }
+	check(B.aimAttackSpell(me, "exori vis teste", mon, {}) == false, "exori vis: alvo a 5 quadrados não lança")
+	mon.getPosition = function() return Position(12, 10, 7) end
+	me.getTarget = function() return nil end
+	check(B.aimAttackSpell(me, "exori vis teste", mon, {}) == false, "exori vis: sem alvo selecionado não lança")
+	me.getTarget = function() return mon end
+	check(B.aimAttackSpell(me, "exori vis teste", mon, {}) == true, "exori vis: alvo selecionado a 2 quadrados lança")
+	B.spell = savedSpell
+end
+
 -- hunt em party: o monstro que o tanque segura não é "de outro jogador"
 do
 	local savedPH = Gerivia.PartyHunt
