@@ -21,6 +21,18 @@ local function validItem(id)
 	return it and it:getId() ~= 0 and id or nil
 end
 
+-- Chão do tema só se for chão de verdade e der para andar (o "swamp" 4701, por exemplo, bloqueia).
+local function validGround(id)
+	local it = validItem(id) and ItemType(id)
+	return it and it:isGroundTile() and not it:isBlocking() and id or nil
+end
+
+-- Detalhe de dentro da sala não pode bloquear a passagem.
+local function validDetail(id)
+	local it = validItem(id) and ItemType(id)
+	return it and not it:isGroundTile() and not it:isBlocking() and id or nil
+end
+
 function Rooms.theme(hunt)
 	local cfg = Gerivia.PrivateHuntConfig
 	local themes = cfg.themes or {}
@@ -49,7 +61,7 @@ end
 local function makeRoom(plan, a)
 	local x, y = plan.x, plan.y
 	local theme = Rooms.theme(plan.hunt)
-	local ground = validItem(theme.ground) or a.groundId
+	local ground = validGround(theme.ground) or a.groundId
 	for dx = 0, a.width - 1 do
 		for dy = 0, a.height - 1 do
 			local pos = Position(x + dx, y + dy, a.z)
@@ -88,7 +100,7 @@ local function makeRoom(plan, a)
 	-- detalhes no chão (cantos de dentro), sem bloquear
 	local details = {}
 	for _, id in ipairs(season and season.details or theme.details or {}) do
-		if validItem(id) then details[#details + 1] = id end
+		if validDetail(id) then details[#details + 1] = id end
 	end
 	local light = validItem(theme.light) or 2110
 	local w, h = a.width - 1, a.height - 1

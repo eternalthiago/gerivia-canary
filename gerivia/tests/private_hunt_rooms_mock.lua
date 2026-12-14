@@ -4,7 +4,10 @@ local tiles, created = {}, 0
 local function key(p) return p.x .. ',' .. p.y .. ',' .. p.z end
 function Position(x,y,z) return {x=x,y=y,z=z} end
 function Tile(p) return tiles[key(p)] end
-function ItemType(id) return { getId = function() return id end } end
+-- 4701 (swamp) bloqueia; 3614/3681 (árvore, arbusto) bloqueiam e não são chão
+local blocking = { [4701] = true, [3614] = true, [3681] = true, [2986] = true, [7173] = true, [2110] = true }
+local grounds = { [416] = true, [106] = true, [372] = true, [231] = true, [799] = true, [4701] = true, [420] = true, [2144] = true }
+function ItemType(id) return { getId = function() return id end, isBlocking = function() return blocking[id] == true end, isGroundTile = function() return grounds[id] == true end } end
 Game = {}
 function Game.createTile(p) tiles[key(p)] = {}; created = created + 1; return tiles[key(p)] end
 local items = {}
@@ -15,6 +18,7 @@ Gerivia = {}
 dofile(root .. '/lib/gerivia_private_hunt_config.lua')
 dofile(root .. '/gerivia/private_hunt_rooms.lua')
 local cfg, Rooms = Gerivia.PrivateHuntConfig, Gerivia.PrivateHuntRooms
+cfg.themes.pantano.ground = 4701 -- testa a trava: chão que bloqueia não é usado
 -- Época de Natal: 14/12 está dentro, 20/02 e 30/11 não; 03/01 vira o ano
 local function at(m, d) return os.time({ year = 2026, month = m, day = d, hour = 12 }) end
 assert(Rooms.season(at(12, 14)).id == 'natal', 'christmas in december')
@@ -125,6 +129,12 @@ local rr = huntBy('orcs').rooms[1]
 for dx = 0, a.width - 1 do local _, b = groundAt(rr, dx, 0); if b == natal.border[1] then seenTree = true end end
 for _, l in pairs(items) do for _, id in ipairs(l) do if id == natal.details[2] then seenCorner = true end end end
 check(seenTree and seenCorner, 'christmas decorations in december')
+-- chão que bloqueia (pantano forçado para 4701 no começo) caiu no padrão: todas as salas andáveis
+for _,h in ipairs(cfg.hunts) do
+	local g = groundAt(h.rooms[1], 5, 5)
+	check(not blocking[g], 'room floor is walkable: '..h.id)
+end
+check(groundAt(huntBy('swamp_trolls').rooms[1], 5, 5) == a.groundId, 'blocking theme ground falls back to stone floor')
 local previous = created
 check(Rooms.build() and created==previous,'initialization is idempotent')
 print(string.format('Private arenas: overlap guard, %d hunts, %d isolated rooms, %d floors, valid routes and idempotence OK', #cfg.hunts, count, created))
