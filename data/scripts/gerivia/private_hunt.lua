@@ -76,7 +76,7 @@ function PH.choose(player, huntId)
 	if not cfg().enabled or not player:isVip() then return false, "Hunt dedicada exige VIP ativo." end
 	local public = huntId == "public"
 	local h = not public and huntById(huntId) or nil
-	if not public and not h then return false, "Hunt desconhecida." end
+	if not public and (not h or not Gerivia.privateHuntAvailable(h)) then return false, "Hunt desconhecida." end
 	if h and player:getLevel() < h.minLevel then
 		return false, "Voce precisa de nivel " .. h.minLevel .. " para esta hunt."
 	end
@@ -287,7 +287,7 @@ function PH.chooseWith(player, huntId, difficultyId)
 	if huntId ~= "public" and difficultyId and difficultyId ~= "" then
 		if not player:isVip() then return false, "Hunt dedicada exige VIP ativo." end
 		local h = huntById(huntId)
-		if not h then return false, "Hunt desconhecida." end
+		if not h or not Gerivia.privateHuntAvailable(h) then return false, "Hunt desconhecida." end
 		if player:getLevel() < h.minLevel then return false, "Voce precisa de nivel " .. h.minLevel .. " para esta hunt." end
 		local ok, err = PH.setDifficulty(player, difficultyId, true)
 		if not ok then return false, err end
@@ -365,6 +365,9 @@ function PH.enter(player, huntId, trusted)
 	local h = huntId and huntById(huntId) or PH.chosen(player)
 	if not h then
 		return nil, "Nenhum respawn privado escolhido."
+	end
+	if not Gerivia.privateHuntAvailable(h) then
+		return nil, h.name .. " só abre na época dela."
 	end
 	if player:getLevel() < h.minLevel then
 		return nil, "Você precisa de nível " .. h.minLevel .. " para " .. h.name .. "."

@@ -470,6 +470,16 @@ Gerivia.PrivateHuntConfig = {
             spawnPoints = 4,
             rooms = {},
         },
+        -- 14/12: hunt de época. Só aparece e só deixa entrar enquanto a época (seasons) está ativa.
+        -- Sempre no FIM da lista: o índice define a linha física das salas.
+        {
+            id = "natal_yetis",
+            name = "Vale dos Yetis (Natal)",
+            minLevel = 25,
+            season = "natal",
+            monsters = { "Yeti", "Grynch Clan Goblin" },
+            rooms = {},
+        },
 	},
 	-- Tema de cada sala (14/12): chão, decoração na borda (a cada 2 quadrados, fora da área de
 	-- caça), luz e detalhes nos cantos. Id que não existe no items.xml é ignorado.
@@ -482,6 +492,7 @@ Gerivia.PrivateHuntConfig = {
 		pantano = { ground = 4701, border = { 958, 3624 }, light = 2110, details = { 9686 } },
 		cripta = { ground = 420, border = { 1992, 6986 }, light = 2110, details = { 3114, 6411 } },
 		inferno = { ground = 416, border = { 730, 2144 }, light = 2110, details = { 3114 } },
+		natal = { ground = 799, border = { 2986, 7173 }, light = 2110, details = { 6505, 6510 } },
 	},
 	-- Decoração de época (14/12): entre from e to (MMDD, pode virar o ano) as salas criadas
 	-- ganham estes itens nos cantos no lugar dos detalhes do tema, e uma parte da borda.
@@ -502,17 +513,38 @@ Gerivia.PrivateHuntConfig = {
 		draken = "deserto", demonios = "inferno", asuras = "grama", torturadores = "inferno", roshamuul = "cripta",
 		juggernauts = "inferno", cobras = "deserto", usurpadores = "grama", demonios_feru = "inferno",
 		falcoes = "cripta", girtablilus = "deserto", bulltaurs = "caverna", true_asuras = "grama",
-		almas_perdidas = "cripta", inferniarcas = "inferno",
+		almas_perdidas = "cripta", inferniarcas = "inferno", natal_yetis = "natal",
 	},
 }
 
 -- UI order is independent of arena allocation order. Never sort .hunts in place:
 -- its indexes determine the physical rows of existing private rooms.
 -- party = true: só as hunts de party; sem isso, só as solo.
+-- Época ativa (natal etc.) na data now (os.time(); padrão agora), ou nil.
+function Gerivia.privateHuntSeason(now)
+    local t = os.date("*t", now or os.time())
+    local md = t.month * 100 + t.day
+    for _, s in ipairs(Gerivia.PrivateHuntConfig.seasons or {}) do
+        local on
+        if s.from <= s.to then on = md >= s.from and md <= s.to else on = md >= s.from or md <= s.to end
+        if on then return s end
+    end
+    return nil
+end
+
+-- Hunt de época fora da época não aparece nem deixa entrar.
+function Gerivia.privateHuntAvailable(hunt, now)
+    if not hunt.season then return true end
+    local s = Gerivia.privateHuntSeason(now)
+    return s ~= nil and s.id == hunt.season
+end
+
 function Gerivia.privateHuntsForMenu(party)
     local ordered = {}
     for _, hunt in ipairs(Gerivia.PrivateHuntConfig.hunts) do
-        if (hunt.partyOnly == true) == (party == true) then ordered[#ordered + 1] = hunt end
+        if (hunt.partyOnly == true) == (party == true) and Gerivia.privateHuntAvailable(hunt, Gerivia.privateHuntNow) then
+            ordered[#ordered + 1] = hunt
+        end
     end
     table.sort(ordered, function(a, b)
         if a.minLevel ~= b.minLevel then return a.minLevel < b.minLevel end
