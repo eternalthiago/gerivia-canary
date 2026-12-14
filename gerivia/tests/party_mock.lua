@@ -251,7 +251,7 @@ local stDruid = Bot.active[druid:getId()]
 local o = P.overlay(druid, stDruid, s)
 check(o.warEnabled == 1 and o.enemyMode == "off" and o.followLeader == 1 and o.combo == 0 and o.targetMode == "lowest", "membro segue o líder, sem PvP, alvo de menor vida")
 check(o.leader == "Kina" and o.healFriendAt == 75 and o.healFriendSpell == "exura sio", "druid cura a party com exura sio")
-check(o.healSpellAt == s.healSpellAt and o.manaAt == s.manaAt, "cura própria igual à da hunt individual")
+check(o.healSpellAt == s.healSpellAt and o.manaAt == 70, "cura própria igual à da hunt individual; mana acima de 70% na party")
 check(o.healFriendAtFor(knight) == 75 and o.healFriendAtFor(druid) == 35, "druid foca o tanque; os outros só em emergência")
 check(o.attackEnabled == 1 and s.warEnabled == 0, "não muda a configuração salva do jogador")
 local oL = P.overlay(knight, Bot.active[knight:getId()], s)
@@ -569,6 +569,7 @@ do
 	spectators = { strong }
 	check(P.focusTarget(sr, st) == nil, "nenhum com pouca vida: cada um no seu alvo")
 	spectators = {}
+	check(P.overlay(sr, st, { manaAt = 30 }).manaAt == 70 and P.overlay(sr, st, { manaAt = 80 }).manaAt == 80, "party: mana acima de 70%")
 	P.groups[9201] = nil
 end
 

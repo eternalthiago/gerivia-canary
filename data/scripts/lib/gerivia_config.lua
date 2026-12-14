@@ -54,6 +54,7 @@ Gerivia.Config = {
 		lureIdleMs = 2000, -- parado sem monstro por esse tempo: vai buscar
 		lureSeek = 8, -- busca monstro até essa distância do ponto da party; sem nenhum, a party anda
 		focusAt = 40, -- monstro abaixo disso de vida: todos atacam ele
+		partyManaAt = 70, -- todos bebem poção de mana abaixo de 70%
 		slotLeash = 2, -- cada um anda livre até 2 quadrados do seu lugar na formação
 		lureMin = 2, -- com menos que isso de monstros no tanque, ele vai buscar mais
 		fleeChaseMax = 8, -- vai atrás do monstro que foge até essa distância do ponto da party
