@@ -99,6 +99,8 @@ Gerivia.Config = {
 		ueApproachMs = 4000, ueSpotBack = 2, -- quem recolhe (monge/paladino) pega o corpo até 7 quadrados dele
 		healerOthersAt = 60, -- druida: os que não ficam na frente (magos) recebem cura abaixo disso
 		healerSpell = "exura sio",
+		-- party sem druida: o monge cura o tanque com a magia dele a partir de noHealerTankAt; os outros com runa a partir de noHealerHelpAt
+		monkFriendSpell = "exura tio sio", noHealerTankAt = 70, noHealerHelpAt = 50,
 		-- divisão: só entra quem atacou ou curou nos últimos N segundos antes do fim
 		activeSeconds = 300,
 		-- Barreira de field (14/12): na hunt em que nenhum monstro atravessa um tipo de field, a party

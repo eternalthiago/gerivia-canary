@@ -545,6 +545,29 @@ function P.overlay(player, state, s)
 		if (s.healFriendSpell or "") == "" and (s.healFriendRune or "") == "" then
 			o.healFriendRune = P.friendRune(player)
 		end
+		-- party sem druida (14/12, Thiago: "o cavaleiro está ficando com a vida muito baixa"): o monge
+		-- cura o tanque com exura tio sio a partir de noHealerTankAt; os outros ajudam com runa antes
+		-- da emergência
+		local hasHealer = false
+		for _, m in pairs(group and group.members or {}) do
+			hasHealer = hasHealer or m.role == "healer"
+		end
+		if group and not hasHealer then
+			local monkSpell = cfg().monkFriendSpell or "exura tio sio"
+			local B = bot()
+			if baseVoc(player) == 9 and B and B.canUseSpell and B.canUseSpell(player, monkSpell) then
+				o.healFriendSpell, o.healFriendRune = monkSpell, nil
+			end
+			local tankAt = baseVoc(player) == 9 and (cfg().noHealerTankAt or 70) or (cfg().noHealerHelpAt or 50)
+			o.healFriendAt = math.max(o.healFriendAt, tankAt)
+			o.healFriendAtFor = function(f)
+				local m = group.members[f:getGuid()]
+				if m and m.role == "tank" then
+					return tankAt
+				end
+				return emergency
+			end
+		end
 	end
 	return o
 end
