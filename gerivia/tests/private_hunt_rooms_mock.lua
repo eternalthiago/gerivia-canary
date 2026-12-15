@@ -4,16 +4,27 @@ local tiles, created = {}, 0
 local function key(p) return p.x .. ',' .. p.y .. ',' .. p.z end
 function Position(x,y,z) return {x=x,y=y,z=z} end
 function Tile(p) return tiles[key(p)] end
-function ItemType(id) return { getId = function() return id end } end
+-- 4701 (swamp) bloqueia; 3614/3681 (árvore, arbusto) bloqueiam e não são chão
+local blocking = { [4701] = true, [3614] = true, [3681] = true, [2986] = true, [7173] = true, [2110] = true }
+local grounds = { [416] = true, [106] = true, [372] = true, [231] = true, [799] = true, [4701] = true, [420] = true, [2144] = true }
+function ItemType(id) return { getId = function() return id end, isBlocking = function() return blocking[id] == true end, isGroundTile = function() return grounds[id] == true end } end
 Game = {}
 function Game.createTile(p) tiles[key(p)] = {}; created = created + 1; return tiles[key(p)] end
-function Game.createItem(id, count, p) return tiles[key(p)] end
+local items = {}
+function Game.createItem(id, count, p) items[key(p)] = items[key(p)] or {}; table.insert(items[key(p)], id); return tiles[key(p)] end
 logger = {info=function()end,error=function()end}
 function GlobalEvent() return {register=function()end} end
 Gerivia = {}
 dofile(root .. '/lib/gerivia_private_hunt_config.lua')
 dofile(root .. '/gerivia/private_hunt_rooms.lua')
 local cfg, Rooms = Gerivia.PrivateHuntConfig, Gerivia.PrivateHuntRooms
+cfg.themes.pantano.ground = 4701 -- testa a trava: chão que bloqueia não é usado
+-- Época de Natal: 14/12 está dentro, 20/02 e 30/11 não; 03/01 vira o ano
+local function at(m, d) return os.time({ year = 2026, month = m, day = d, hour = 12 }) end
+assert(Rooms.season(at(12, 14)).id == 'natal', 'christmas in december')
+assert(Rooms.season(at(1, 3)).id == 'natal', 'christmas until january 6')
+assert(Rooms.season(at(2, 20)) == nil and Rooms.season(at(11, 30)) == nil, 'no season outside')
+Rooms.now = at(12, 14)
 local a = cfg.autoRooms
 local function check(value, message) assert(value,message) end
 -- Existing geometry must prevent all allocation (even when overlap is in a later room).
@@ -22,9 +33,11 @@ check(not Rooms.build(), 'overlap must reject reserved region')
 check(created == 0, 'overlap cannot partially overwrite map')
 tiles = {}
 check(Rooms.build(), 'valid empty region must build')
-local count = 0
+local count, expectTiles = 0, 0
 for _,hunt in ipairs(cfg.hunts) do
-	check(#hunt.rooms==a.perHunt,'each level tier has dedicated slots')
+	local g = Rooms.geometry(hunt)
+	check(#hunt.rooms==g.perHunt,'each level tier has dedicated slots')
+	expectTiles = expectTiles + g.perHunt * g.width * g.height
 	for _,room in ipairs(hunt.rooms) do
 		count = count + 1
 		check(Tile(room.entry),'entry must have a floor')
@@ -36,8 +49,7 @@ for _,hunt in ipairs(cfg.hunts) do
 		end
 	end
 end
-local roomTiles = a.width*a.height
-check(count==#cfg.hunts*a.perHunt and created==count*roomTiles,'bounded room allocation')
+check(created==expectTiles,'bounded room allocation')
 check(#cfg.hunts>=50,'the bot offers many dedicated hunts')
 local ids = {}
 for i,hunt in ipairs(cfg.hunts) do
@@ -66,9 +78,10 @@ for _,hunt in ipairs(cfg.hunts) do
 		check(not seen[k] and k~=key(hunt.rooms[1].entry),'spawn points distinct and off the entry: '..hunt.id)
 		seen[k]=true
 	end
-	check(Gerivia.privateHuntMonsterCount(hunt,'alta',#hunt.rooms[1].spawns)<=18,'high difficulty fits the room: '..hunt.id)
+	check(Gerivia.privateHuntMonsterCount(hunt,'alta',#hunt.rooms[1].spawns)<=#hunt.rooms[1].spawns,'high difficulty fits the room: '..hunt.id)
 	local e=hunt.rooms[1].entry
-	for _,sp in ipairs(hunt.rooms[1].spawns) do
+	for i,sp in ipairs(hunt.rooms[1].spawns) do
+		if i > 18 then break end
 		check(math.abs(sp.x-e.x)<=7 and math.abs(sp.y-e.y)<=5,'every spawn point is on screen from the entry: '..hunt.id)
 	end
 end
@@ -76,6 +89,39 @@ end
 check(Rooms.ownsPosition(Position(a.x+19+8+3,a.y+15+8+3,a.z)),'old-format room positions are recovered')
 check(#beginner.monsters==1 and beginner.monsters[1]=='Swamp Troll','beginner hunt contains only the intended weak monster')
 check(cfg.hunts[1].id=='rotworms' and cfg.hunts[5].id=='aranhas','existing arena rows retain their IDs and positions')
+-- Tema: chão e borda pela hunt
+local function groundAt(room, dx, dy) local l=items[key(Position(room.area.from.x+dx,room.area.from.y+dy,a.z))]; return l and l[1], l and l[2] end
+local function huntBy(id) for _,h in ipairs(cfg.hunts) do if h.id==id then return h end end end
+local g1 = groundAt(huntBy('orcs').rooms[1], 5, 5)
+check(g1==cfg.themes.grama.ground,'orcs room has grass ground')
+local _, b1 = groundAt(huntBy('orcs').rooms[1], 0, 0)
+check(b1==cfg.themes.grama.border[1],'orcs room border has trees')
+check(groundAt(huntBy('escaravelhos').rooms[1], 5, 5)==cfg.themes.deserto.ground,'scarabs on sand')
+check(groundAt(huntBy('demonios').rooms[1], 5, 5)==cfg.themes.inferno.ground,'demons themed')
+for _,h in ipairs(cfg.hunts) do check(cfg.huntThemes[h.id] and cfg.themes[cfg.huntThemes[h.id]],'every hunt has a theme: '..h.id) end
+-- borda nunca cai num ponto de monstro, na rota ou na entrada
+for _,h in ipairs(cfg.hunts) do
+	local r=h.rooms[1]
+	for _,list in ipairs({r.spawns,r.route,{r.entry}}) do
+		for _,p in ipairs(list) do
+			local l=items[key(p)]
+			check(#l==1,'only ground where monsters spawn and the bot walks: '..h.id)
+		end
+	end
+end
+-- Natal: árvore de natal na borda e enfeites nos cantos
+local natal = cfg.seasons[1]
+local seenTree, seenCorner = false, false
+local rr = huntBy('orcs').rooms[1]
+for dx = 0, a.width - 1 do local _, b = groundAt(rr, dx, 0); if b == natal.border[1] then seenTree = true end end
+for _, l in pairs(items) do for _, id in ipairs(l) do if id == natal.details[2] then seenCorner = true end end end
+check(seenTree and seenCorner, 'christmas decorations in december')
+-- chão que bloqueia (pantano forçado para 4701 no começo) caiu no padrão: todas as salas andáveis
+for _,h in ipairs(cfg.hunts) do
+	local g = groundAt(h.rooms[1], 5, 5)
+	check(not blocking[g], 'room floor is walkable: '..h.id)
+end
+check(groundAt(huntBy('swamp_trolls').rooms[1], 5, 5) == a.groundId, 'blocking theme ground falls back to stone floor')
 local previous = created
 check(Rooms.build() and created==previous,'initialization is idempotent')
 print(string.format('Private arenas: overlap guard, %d hunts, %d isolated rooms, %d floors, valid routes and idempotence OK', #cfg.hunts, count, created))

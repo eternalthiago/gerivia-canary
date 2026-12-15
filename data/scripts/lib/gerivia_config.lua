@@ -4,6 +4,17 @@
 Gerivia = Gerivia or {}
 
 Gerivia.Config = {
+	-- Natal (14/12): enquanto a época "natal" das hunts dedicadas está ativa (01/12 a 06/01),
+	-- todo monstro morto por jogador (bot ou na mão; não invocação) pode deixar um embrulho de
+	-- Natal no corpo. Parte dos presentes vem com um boost guardado na conta.
+	natal = {
+		enabled = true,
+		season = "natal",
+		presentChance = 0.006, -- por abate (~1 a cada 170)
+		bundles = { 6506, 6507, 6508 }, -- red, blue e green christmas bundle (abrem com itens de Natal)
+		boostShare = 0.15, -- dos presentes, quantos também dão o boost
+		boostProduct = "xp_30",
+	},
 	-- Loot automático: liga para todo jogador novo (exige autoLoot = true no config.lua)
 	autoLootDefaultOn = true,
 
