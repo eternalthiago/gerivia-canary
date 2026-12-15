@@ -327,6 +327,16 @@ Gerivia.BotConfig = {
 	},
 
 	-- Benefícios VIP: vender loot escolhido e repor supplies sem sair da hunt
+	-- espaço na mochila (15/12): VIP compra backpack pelo banco antes de lotar; sem VIP recebe aviso
+	bag = {
+		enabled = true,
+		minFreeSlots = 3, -- com 3 ou menos espaços livres
+		itemId = 2854, -- backpack (20 espaços)
+		price = 20,
+		maxPerSession = 3,
+		capMargin = 50, -- oz livres além do mínimo; abaixo disso o problema é peso
+		checkMs = 10000,
+	},
 	vip = {
 		autoSell = true,
 		autoRefill = true,

@@ -2933,6 +2933,68 @@ function Bot.refill(player, s, state)
 	return spent
 end
 
+-- Espaço na mochila (15/12, Thiago): o loot cai no chão quando acaba o espaço. Conta os espaços livres
+-- da mochila e das bolsas dentro dela. Só trata falta de ESPAÇO: com pouca capacidade (oz) uma
+-- backpack a mais só piora, e o aviso de capacidade já existe.
+function Bot.freeSlots(player)
+	local bp = player:getSlotItem(CONST_SLOT_BACKPACK)
+	if not bp or not bp:isContainer() then
+		return 0
+	end
+	if not bp.getEmptySlots then
+		return math.huge -- não dá para contar: não age
+	end
+	local function slots(c)
+		local n = tonumber(c:getEmptySlots()) or 0
+		return (n < 0 or n > 1000) and 0 or n -- valor fora do normal (bolsa acima do limite): 0
+	end
+	local free = slots(bp)
+	for _, item in ipairs(bp:getItems(true)) do
+		if item.isContainer and item:isContainer() and item.getEmptySlots then
+			free = free + slots(item)
+		end
+	end
+	return free
+end
+
+-- VIP compra uma backpack pelo banco antes de lotar (no máximo bagMaxPerSession por sessão);
+-- sem VIP recebe o aviso (no jogo e no app). Devolve "bought", "warned" ou nil.
+function Bot.bagCheck(player, state)
+	local c = cfg().bag or {}
+	if c.enabled == false then
+		return nil
+	end
+	local t = nowMs()
+	if t < (state.nextBagCheck or 0) then
+		return nil
+	end
+	state.nextBagCheck = t + (c.checkMs or 10000)
+	local free = Bot.freeSlots(player)
+	if free > (c.minFreeSlots or 3) then
+		return nil
+	end
+	local itemType = ItemType(c.itemId or 2854)
+	local weight = itemType and itemType:getWeight() / 100 or 18
+	if player:getFreeCapacity() / 100 < cfg().stop.minCapacity + weight + (c.capMargin or 50) then
+		return nil -- o problema é peso, não espaço
+	end
+	if player:isVip() and (state.bagsBought or 0) < (c.maxPerSession or 3) then
+		local price = c.price or 20
+		if player:getBankBalance() >= price and giveSupply(player, itemType, 1) == 1 then
+			player:setBankBalance(player:getBankBalance() - price)
+			state.bagsBought = (state.bagsBought or 0) + 1
+			state.suppliesSpent = (state.suppliesSpent or 0) + price
+			player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] A mochila estava quase sem espaço: comprou uma backpack por %d gp (banco).", price))
+			return "bought"
+		end
+	end
+	if not player:isVip() then
+		Bot.alert(player, "bag-full", string.format("A mochila está quase sem espaço (%d livres). Leve uma backpack vazia: o loot que não couber fica no chão.", free), state)
+		return "warned"
+	end
+	return nil
+end
+
 -- Algum item da reposiÃ§Ã£o abaixo de refillLowPercent do alvo? (para repor antes do ciclo normal)
 function Bot.refillRunningLow(player, s)
 	local pct = (cfg().vip.refillLowPercent or 0) / 100
@@ -3325,6 +3387,9 @@ function Bot.tick(playerId, session)
 		if c.vip.autoRefill then
 			state.suppliesSpent = (state.suppliesSpent or 0) + Bot.refill(player, s, state)
 		end
+	end
+	if not state.defense and Bot.bagCheck then
+		Bot.bagCheck(player, state)
 	end
 	-- Full capacity is an inventory warning, never a reason to abandon combat
 	-- or healing. Native loot/capacity checks still reject items that do not fit.

@@ -3218,5 +3218,40 @@ do
 	check(PH.respawnSeconds({ party = 1 }) == 5 and PH.respawnSeconds({}) == Gerivia.PrivateHuntConfig.respawnSeconds, "sala da party renasce em 5 s; solo no tempo normal")
 	Gerivia.Config.party = saved
 end
+-- mochila sem espaço (15/12): VIP compra backpack pelo banco; sem VIP recebe aviso; peso não conta
+do
+	local B = Gerivia.Bot
+	local savedIT, savedCreate = ItemType, Game.createItem
+	ItemType = function() return { getId = function() return 2854 end, getWeight = function() return 1800 end, getStackSize = function() return 1 end } end
+	Game.createItem = nil -- giveSupply cai no addItem simples
+	local empty = 2
+	local inner = { isContainer = function() return true end, getEmptySlots = function() return 1 end }
+	local bp = { isContainer = function() return true end, getEmptySlots = function() return empty end, getItems = function() return { inner, { isContainer = function() return false end } } end }
+	local msgs, added = {}, 0
+	local pl = {
+		vip = true, bank = 1000, cap = 50000,
+		getSlotItem = function() return bp end,
+		isVip = function(self) return self.vip end,
+		getBankBalance = function(self) return self.bank end,
+		setBankBalance = function(self, v) self.bank = v end,
+		getFreeCapacity = function(self) return self.cap end,
+		addItem = function() added = added + 1; empty = empty + 20 end,
+		sendTextMessage = function(_, _, t) msgs[#msgs + 1] = t end,
+		getId = function() return 424242 end, getGuid = function() return 424242 end,
+	}
+	check(B.freeSlots(pl) == 3, "espaços livres somam a mochila e as bolsas dentro")
+	local st = { lastAlert = {} }
+	check(B.bagCheck(pl, st) == "bought" and added == 1 and pl.bank == 980, "VIP quase sem espaço: compra uma backpack pelo banco")
+	check(B.bagCheck(pl, st) == nil, "não confere de novo antes do intervalo")
+	st.nextBagCheck = 0
+	check(B.bagCheck(pl, st) == nil and added == 1, "com espaço: não compra mais")
+	empty = 0; st.nextBagCheck = 0; pl.cap = 100
+	check(B.bagCheck(pl, st) == nil and added == 1, "sem capacidade (peso): não compra backpack")
+	pl.cap = 50000; st.nextBagCheck = 0; st.bagsBought = 3
+	check(B.bagCheck(pl, st) == nil and added == 1, "no máximo 3 backpacks por sessão")
+	pl.vip = false; st.nextBagCheck = 0
+	check(B.bagCheck(pl, st) == "warned" and added == 1 and msgs[#msgs]:find("backpack vazia"), "sem VIP: só avisa")
+	ItemType, Game.createItem = savedIT, savedCreate
+end
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

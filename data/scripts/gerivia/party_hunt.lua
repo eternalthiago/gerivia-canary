@@ -138,6 +138,12 @@ function P.canCall(leader, huntId)
 			end
 		end
 	end
+	-- todos VIP (15/12, Thiago): cada um repõe pelo banco para manter a hunt
+	for _, m in ipairs(members) do
+		if m:getGuid() ~= leader:getGuid() and not m:isVip() then
+			return false, string.format("Na hunt em party todos precisam ser VIP (a reposição automática mantém a hunt). %s não é VIP.", m:getName())
+		end
+	end
 	if #members < cfg().minMembers then
 		return false, "Chame pelo menos mais um jogador para a party."
 	end
@@ -193,6 +199,10 @@ function P.answer(player, leaderGuid, yes)
 	local inv = P.invites[leaderGuid]
 	if not inv then
 		return msg(player, "Esse convite já terminou.")
+	end
+	if yes and not player:isVip() then
+		msg(player, "Na hunt em party todos precisam ser VIP: a reposição automática mantém a hunt.")
+		yes = false
 	end
 	inv.answers[player:getGuid()] = yes and true or false
 	local leader = Player(leaderGuid)

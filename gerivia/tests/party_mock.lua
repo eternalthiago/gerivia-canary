@@ -883,4 +883,19 @@ do
 	db, Result, Gerivia.isTestAccount = savedDb, savedResult, savedIsTest
 end
 
+-- todos precisam ser VIP (15/12)
+do
+	local lk = newPlayer(9601, "Lider V", 4, { level = 100 })
+	local dr = newPlayer(9602, "Druida V", 2, { level = 100, vip = false })
+	local pt = newParty(lk); pt.members = { dr }
+	lk.party, dr.party = pt, pt
+	lk.getParty = function() return pt end; dr.getParty = function() return pt end
+	local ok, err = P.canCall(lk, "dragoes")
+	check(not ok and err and err:find("Druida V") and err:find("VIP"), "membro sem VIP: não chama e diz quem")
+	P.invites[9601] = { answers = {}, members = { 9602 } }
+	P.answer(dr, 9601, true)
+	check(P.invites[9601] == nil or P.invites[9601].answers[9602] == false, "sem VIP: o aceite vira recusa")
+	P.invites[9601] = nil
+end
+
 print(checks .. " verificações da hunt em party passaram")
