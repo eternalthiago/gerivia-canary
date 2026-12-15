@@ -314,12 +314,13 @@ end
 -- reserva = healCasts magias principais + 1 de emergência, ou cura + o ataque mais caro, o maior.
 -- 11/12 (Thiago, knight 125 com strong mana em 87%): o "não encher" vence a reserva. O bot só bebe
 -- quando falta a média da poção (Bot.manaPotionNeed), então um % acima disso não adianta nada.
-function Bot.presetManaAt(player, manaPotion, base, plan, atkCost)
+-- minPct: mínimo da sugestão (hunt em party: 70%, Gerivia.Config.party.partyManaAt)
+function Bot.presetManaAt(player, manaPotion, base, plan, atkCost, minPct)
 	local mm = P().manaMath or {}
 	local maxMana = math.max(1, player:getMaxMana())
 	local pot = (botCfg().manaPotions or {})[manaPotion or ""]
 	local potAvg = pot and ((pot[1] + pot[2]) / 2) or 0
-	local want = math.max(mm.min or 50, (base and base.mana) or 0)
+	local want = math.max(minPct or mm.min or 50, (base and base.mana) or 0)
 	local at = math.min(want, 100 - 100 * potAvg / maxMana)
 	local noWaste = pot and Bot.manaNoWastePct(player, manaPotion) or 100
 	local main, emergency = plan and plan.main, plan and plan.emergency
@@ -712,7 +713,8 @@ function Bot.preset(player, huntId)
 		for _, w in ipairs(attackSpells) do
 			atkCost = math.max(atkCost, (spellMana(w)))
 		end
-		local manaAt = Bot.presetManaAt(player, manaPotion, base, plan, atkCost)
+		local partyMin = hunt.partyOnly and Gerivia.Config.party and Gerivia.Config.party.partyManaAt or nil
+		local manaAt = Bot.presetManaAt(player, manaPotion, base, plan, atkCost, partyMin)
 		manaRule.pct, heal.manaAt, manaCard.v = manaAt, manaAt, manaAt .. "%"
 		healLines[manaLine] = string.format("%s com mana abaixo de %d%%", manaPotion, manaAt)
 	end

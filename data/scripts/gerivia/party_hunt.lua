@@ -560,12 +560,6 @@ function P.overlay(player, state, s)
 	-- mana: na party todos bebem poção para ficar acima de partyManaAt (14/12, Thiago)
 	if (cfg().partyManaAt or 0) > 0 then
 		o.manaAt = math.max(tonumber(s.manaAt) or 0, cfg().partyManaAt)
-		-- salvo se a poção passaria de 100% da mana (14/12, Thiago)
-		local Bot = bot()
-		local noWaste = Bot and Bot.manaNoWastePct and (s.manaPotion or "") ~= "" and Bot.manaNoWastePct(player, s.manaPotion)
-		if noWaste and noWaste < o.manaAt then
-			o.manaAt = math.max(tonumber(s.manaAt) or 0, noWaste)
-		end
 		o.manaEnabled = 1
 	end
 	-- cura: cada um com as próprias curas (iguais às da hunt individual); além disso apoia a party.

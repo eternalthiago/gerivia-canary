@@ -744,6 +744,13 @@ check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.
 dru.items[268] = 0
 check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "great mana potion", "sem menor, usa a maior que tiver")
 Gerivia.Bot.active[dru:getId()] = nil
+do
+	local savedFight = Gerivia.Bot.inFight
+	Gerivia.Bot.inFight = function() return true end
+	check(Gerivia.Bot.manaLimit(dru, { party = { role = "healer" } }, 50) == 70, "party: regra de mana salva em 50% sobe para 70%")
+	check(Gerivia.Bot.manaLimit(dru, {}, 50) == 50, "hunt sozinho: a regra salva fica como está")
+	Gerivia.Bot.inFight = savedFight
+end
 
 -- ---------- menus ----------
 creatures = {}

@@ -367,6 +367,11 @@ check(reserveAt == 57, "reserva (2 principais + 1 emergência = 170 de 300) venc
 km.maxmana = 1000
 local high = Bot.presetManaAt(km, "mana potion", { mana = 50 }, { main = { mana = 60 }, emergency = { mana = 50 } }, 0)
 check(high == 50, "hunt sozinho: poção de mana a partir de 50% (os 70% são só da party): " .. high)
+local highParty = Bot.presetManaAt(km, "mana potion", { mana = 50 }, { main = { mana = 60 }, emergency = { mana = 50 } }, 0, 70)
+check(highParty == 70, "hunt em party: poção de mana a partir de 70%: " .. highParty)
+km.maxmana = 300
+local lowParty = Bot.presetManaAt(km, "mana potion", { mana = 50 }, { main = { mana = 60 }, emergency = { mana = 50 } }, 0, 70)
+check(lowParty == 66, "party: 70% limitado pela poção que passaria de 100% (100 de 300): " .. lowParty)
 -- 11/12 (Thiago, knight 125 com strong mana em 87%): a sugestão nunca deixa a poção encher a mana
 local k125 = realChar(4, 125, 12)
 for _, hunt in ipairs({ Bot.presetDefaultHunt(k125) or "orcs", "minotauros" }) do

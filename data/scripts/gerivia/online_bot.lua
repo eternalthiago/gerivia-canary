@@ -821,6 +821,13 @@ end
 
 -- PoÃ§Ã£o de mana fora de luta: sem monstro por perto a mana volta sozinha; sÃ³ bebe bem mais baixo.
 local function manaLimit(player, state, pct)
+	-- hunt em party: mínimo de 70% também nas regras salvas do assistente (a poção só entra quando
+	-- falta a média dela, então não passa de 100%) (14/12, Thiago)
+	local partyCfg = state and state.party and Gerivia.Config and Gerivia.Config.party
+	local partyMin = partyCfg and (partyCfg.partyManaAt or 70) or (state and state.party and 70)
+	if partyMin and (tonumber(pct) or 0) < partyMin then
+		pct = partyMin
+	end
 	if Bot.inFight and not Bot.inFight(player, state) then
 		return math.max(5, pct - (economyCfg().idleManaDrop or 20))
 	end
