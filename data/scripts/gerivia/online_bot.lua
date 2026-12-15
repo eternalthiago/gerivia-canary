@@ -3702,6 +3702,9 @@ function Bot.start(player, options)
 			Mercs.summon(player, { [Gerivia.PartyHunt.role(player)] = true })
 		end
 	end
+	if Bot.dropEquipStart then
+		Bot.dropEquipStart(player, state) -- itens da hunt que valem trocar (online_bot_loot.lua)
+	end
 	Bot.dbStart(player, state)
 	addEvent(Bot.tick, cfg().tickMs, player:getId(), Bot.sessionCounter)
 	if Bot.onChange then

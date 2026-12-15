@@ -3253,5 +3253,205 @@ do
 	check(B.bagCheck(pl, st) == "warned" and added == 1 and msgs[#msgs]:find("backpack vazia"), "sem VIP: só avisa")
 	ItemType, Game.createItem = savedIT, savedCreate
 end
+-- Equipa o que cai na hunt (14/12, Thiago): lista montada ao ligar, no drop só uma busca ------
+;(function() -- função própria: o arquivo passa do limite de locais
+	-- constantes só deste bloco (o preset_mock carrega este arquivo e define as dele depois)
+	local GLOBALS = { "CONST_SLOT_HEAD", "CONST_SLOT_ARMOR", "CONST_SLOT_RIGHT", "CONST_SLOT_LEFT", "CONST_SLOT_LEGS",
+		"CONST_SLOT_FEET", "WEAPON_SHIELD", "SKILL_CLUB", "SKILL_SWORD", "SKILL_AXE" }
+	local saved = {}
+	for _, g in ipairs(GLOBALS) do saved[g] = _G[g] end
+	CONST_SLOT_HEAD, CONST_SLOT_ARMOR, CONST_SLOT_RIGHT, CONST_SLOT_LEFT = 1, 4, 5, 6
+	CONST_SLOT_LEGS, CONST_SLOT_FEET = 7, 8
+	WEAPON_SHIELD = WEAPON_SHIELD or 4
+	SKILL_CLUB, SKILL_SWORD, SKILL_AXE = SKILL_CLUB or 1, SKILL_SWORD or 2, SKILL_AXE or 3
+	dofile(root .. "/lib/gerivia_bot_presets.lua")
+	dofile(root .. "/lib/gerivia_gear_items.lua")
+	dofile(root .. "/gerivia/online_bot_presets.lua")
+	dofile(root .. "/gerivia/online_bot_loot.lua")
+	local GI = Gerivia.GearItems
+	local BYNAME = {}
+	for id, e in pairs(GI) do
+		BYNAME[e.name] = BYNAME[e.name] or id
+	end
+	local id = function(name) return assert(BYNAME[name], name) end
+	local prevItemType, prevMonsterType = ItemType, MonsterType
+	function ItemType(x)
+		local i = type(x) == "number" and x or BYNAME[x]
+		local e = i and GI[i]
+		if e then
+			return { getId = function() return i end, getName = function() return e.name end,
+				getWeight = function() return e.weight end,
+				getWeaponType = function() return e.kind == "shield" and WEAPON_SHIELD or 1 end }
+		end
+		return prevItemType(x)
+	end
+	-- hunt de teste: um monstro com armaduras, armas, wand de sorcerer e um elmo dentro de uma bag
+	local lootOf = function(n) return { itemId = id(n), chance = 1000 } end
+	local mtCalls = 0
+	function MonsterType(name)
+		if name ~= "Dropper" then return nil end
+		return { getLoot = function()
+			mtCalls = mtCalls + 1
+			return { lootOf("chain armor"), lootOf("plate armor"), lootOf("magic plate armor"), lootOf("plate legs"),
+				lootOf("wand of vortex"), lootOf("sword"), lootOf("fire sword"), lootOf("crimson sword"), lootOf("relic sword"),
+				lootOf("two handed sword"), { itemId = 2853, chance = 1000, childLoot = { lootOf("steel helmet") } } }
+		end }
+	end
+	local hunts = Gerivia.PrivateHuntConfig.hunts
+	hunts[#hunts + 1] = { id = "teste_drop", name = "Teste", minLevel = 1, monsters = { "Dropper" } }
+
+	local bag = {}
+	local function mk(name)
+		local it = { id = id(name) }
+		function it:getId() return self.id end
+		function it:getName() return GI[self.id].name end
+		function it:getWeight() return GI[self.id].weight end
+		function it:clone() return mk(GI[self.id].name) end
+		function it:remove() self.removed = true return true end
+		return it
+	end
+	local function knight(pid, wear, opts)
+		opts = opts or {}
+		local p = newPlayer({ id = pid, level = 30, vocationBase = 4, cap = opts.cap })
+		p.slots, p.bag = {}, {}
+		for slot, name in pairs(wear) do p.slots[slot] = mk(name) end
+		local pl = p
+		for _, it in pairs(p.slots) do
+			function it:moveTo()
+				for sl, x in pairs(pl.slots) do if x == self then pl.slots[sl] = nil end end
+				pl.bag[#pl.bag + 1] = self
+				return true
+			end
+		end
+		function p:getSkillLevel(sk) return sk == SKILL_SWORD and 60 or 10 end
+		function p:getSlotItem(slot)
+			if slot == CONST_SLOT_BACKPACK then
+				return { getEmptySlots = function() return opts.bagFull and 0 or 20 end }
+			end
+			return self.slots[slot]
+		end
+		function p:addItemEx(item, _, slot)
+			if self.slots[slot] then return 1 end
+			self.slots[slot] = item
+			function item:moveTo()
+				for sl, x in pairs(pl.slots) do if x == self then pl.slots[sl] = nil end end
+				pl.bag[#pl.bag + 1] = self
+				return true
+			end
+			return 0
+		end
+		players[pid] = p
+		return p
+	end
+	local function startOn(p)
+		local state = { privateRoom = { huntId = "teste_drop" } }
+		B.active[p:getId()] = state
+		B.dropEquipStart(p, state)
+		return state
+	end
+	local function slotName(p, slot) return p.slots[slot] and p.slots[slot]:getName() end
+
+	-- montagem na entrada
+	local k = knight(5101, { [CONST_SLOT_ARMOR] = "brass armor", [CONST_SLOT_HEAD] = "steel helmet",
+		[CONST_SLOT_LEFT] = "sword", [CONST_SLOT_RIGHT] = "dwarven shield" })
+	B.set(k, "lootSkip", "crimson sword")
+	local st = startOn(k)
+	local set = st.dropUpgrades or {}
+	local function has(n) return set[id(n)] ~= nil end
+	check(has("plate armor") and has("magic plate armor") and has("plate legs") and has("fire sword"),
+		"drop: lista tem armaduras melhores, calça (slot vazio) e espada melhor")
+	check(not has("chain armor") and not has("steel helmet") and not has("sword"), "drop: pior ou igual ao equipado fica fora")
+	check(not has("wand of vortex"), "drop: item de outra vocação fica fora")
+	check(not has("relic sword"), "drop: nível acima do personagem fica fora")
+	check(not has("two handed sword"), "drop: duas mãos fica fora com escudo")
+	check(not has("crimson sword"), "drop: item marcado não lootear fica fora")
+	check(set[id("plate armor")].part == "body" and set[id("fire sword")].part == "melee", "drop: lista guarda a parte do item")
+	local calls = mtCalls
+	st = startOn(k)
+	check(mtCalls == calls, "drop: loot da hunt lido uma vez só (cache)")
+
+	-- drop pior / de outra vocação: nada muda
+	check(not B.equipDropUpgrade(k, mk("chain armor")), "drop: armadura pior não troca")
+	check(not B.equipDropUpgrade(k, mk("wand of vortex")), "drop: wand de sorcerer não troca")
+	check(slotName(k, CONST_SLOT_ARMOR) == "brass armor" and #k.bag == 0, "drop: equipamento igual depois dos ignorados")
+
+	-- drop melhor equipa e o antigo vai para a mochila
+	k.msgs = {}
+	local drop = mk("plate armor")
+	check(B.equipDropUpgrade(k, drop), "drop: plate armor melhor é equipada")
+	check(slotName(k, CONST_SLOT_ARMOR) == "plate armor" and drop.removed, "drop: plate armor no corpo, saiu do corpo do monstro")
+	check(k.bag[1] and k.bag[1]:getName() == "brass armor", "drop: brass armor foi para a mochila")
+	check(k.msgs[#k.msgs] == "[Bot] Equipou plate armor que caiu na hunt.", "drop: avisa o jogador: " .. tostring(k.msgs[#k.msgs]))
+	set = st.dropUpgrades
+	check(not has("plate armor") and has("magic plate armor"), "drop: lista do slot atualizada (só fica o melhor) ")
+
+	-- segundo drop igual do mesmo slot não troca
+	check(not B.equipDropUpgrade(k, mk("plate armor")), "drop: segunda plate armor não troca")
+	check(#k.bag == 1, "drop: nada a mais na mochila")
+	-- um melhor ainda troca, e depois um pior não volta
+	check(B.equipDropUpgrade(k, mk("magic plate armor")) and slotName(k, CONST_SLOT_ARMOR) == "magic plate armor", "drop: magic plate (melhor) troca")
+	check(not B.equipDropUpgrade(k, mk("plate armor")) and slotName(k, CONST_SLOT_ARMOR) == "magic plate armor", "drop: depois não troca por pior")
+
+	-- slot vazio: calça entra sem mandar nada para a mochila
+	local before = #k.bag
+	check(B.equipDropUpgrade(k, mk("plate legs")) and slotName(k, CONST_SLOT_LEGS) == "plate legs" and #k.bag == before, "drop: calça no slot vazio")
+
+	-- capacidade e mochila cheia
+	local heavy = knight(5102, { [CONST_SLOT_LEFT] = "sword", [CONST_SLOT_RIGHT] = "dwarven shield" }, { cap = 100 })
+	startOn(heavy)
+	check(not B.equipDropUpgrade(heavy, mk("plate armor")) and not heavy.slots[CONST_SLOT_ARMOR], "drop: sem cap não pega")
+	local full = knight(5103, { [CONST_SLOT_LEFT] = "sword", [CONST_SLOT_RIGHT] = "dwarven shield" }, { bagFull = true })
+	startOn(full)
+	check(not B.equipDropUpgrade(full, mk("fire sword")) and slotName(full, CONST_SLOT_LEFT) == "sword", "drop: mochila cheia não troca arma")
+
+	-- pelo callback do corpo (dono do corpo = bot)
+	local cb = handlers.ev["GeriviaBotDropEquip"]
+	local kc = knight(5104, { [CONST_SLOT_LEFT] = "sword", [CONST_SLOT_RIGHT] = "dwarven shield" })
+	startOn(kc)
+	local fs = mk("fire sword")
+	local corpse = { getCorpseOwner = function() return 5104 end, getPosition = function() return Position(101, 100, 7) end,
+		getItems = function() return { mk("chain armor"), fs } end }
+	cb.monsterPostDropLoot(nil, corpse)
+	check(slotName(kc, CONST_SLOT_LEFT) == "fire sword" and fs.removed and kc.bag[1]:getName() == "sword", "drop: corpo perto, fire sword equipada")
+	local far = knight(5105, { [CONST_SLOT_LEFT] = "sword", [CONST_SLOT_RIGHT] = "dwarven shield" })
+	startOn(far)
+	cb.monsterPostDropLoot(nil, { getCorpseOwner = function() return 5105 end, getPosition = function() return Position(120, 100, 7) end,
+		getItems = function() return { mk("fire sword") } end })
+	check(slotName(far, CONST_SLOT_LEFT) == "sword", "drop: corpo longe não pega")
+
+	-- conjunto vazio: o drop nem abre o corpo
+	local best = knight(5106, { [CONST_SLOT_ARMOR] = "magic plate armor", [CONST_SLOT_HEAD] = "steel helmet", [CONST_SLOT_LEGS] = "plate legs",
+		[CONST_SLOT_LEFT] = "fire sword", [CONST_SLOT_RIGHT] = "dwarven shield" })
+	local sb = startOn(best)
+	check(sb.dropUpgrades == nil, "drop: nada melhor na hunt = sem lista")
+	local opened = false
+	cb.monsterPostDropLoot(nil, { getCorpseOwner = function() return 5106 end, getPosition = function() opened = true return Position(100, 100, 7) end,
+		getItems = function() opened = true return {} end })
+	check(not opened, "drop: sem lista, custo zero (corpo não é lido)")
+	check(not B.equipDropUpgrade(best, mk("plate armor")), "drop: sem lista não troca")
+
+	-- desligado na config
+	Gerivia.BotConfig.dropEquip.enabled = false
+	local off = knight(5107, { [CONST_SLOT_ARMOR] = "brass armor" })
+	check(startOn(off).dropUpgrades == nil, "drop: desligado na config, sem lista")
+	Gerivia.BotConfig.dropEquip.enabled = true
+
+	-- Bot.start monta a lista
+	local called
+	local prevStart = B.dropEquipStart
+	B.dropEquipStart = function(p, state) called = state end
+	local sp = newPlayer({ id = 5108 })
+	B.set(sp, "healPotion", "great health potion")
+	B.set(sp, "healAt", 60)
+	B.start(sp)
+	check(called ~= nil and called == B.active[5108], "drop: ligar o bot monta a lista")
+	B.stop(sp, "teste")
+	B.dropEquipStart = prevStart
+
+	for _, pid in ipairs({ 5101, 5102, 5103, 5104, 5105, 5106, 5107 }) do B.active[pid] = nil end
+	hunts[#hunts] = nil
+	ItemType, MonsterType = prevItemType, prevMonsterType
+	for _, g in ipairs(GLOBALS) do _G[g] = saved[g] end
+end)()
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

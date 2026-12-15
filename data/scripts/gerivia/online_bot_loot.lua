@@ -355,6 +355,183 @@ function Bot.lootTick(player, state, s)
 	end
 end
 
+-- Equipa o que cai na hunt (14/12, Thiago) ---------------------------------------------------
+-- Caiu item da vocação melhor que o equipado: o primeiro é pego e equipado, o antigo vai para a
+-- mochila. Para não pesar no servidor, a análise é feita UMA vez, ao ligar o bot (Bot.start):
+-- state.dropUpgrades = { [itemId] = { part, score } }. No drop só há uma busca nessa tabela;
+-- tabela vazia = nada a fazer. Ao equipar, sai da tabela o que não é melhor que o novo.
+-- Party (party_hunt.lua): chame Bot.equipDropUpgrade(membro, item) para cada item do corpo.
+
+local function dropCfg()
+	return (Gerivia.BotConfig or {}).dropEquip or {}
+end
+
+-- ids do loot da hunt que estão na tabela de equipamento (por hunt, montado uma vez)
+local gearIdsCache = {}
+local function collectGearIds(list, out, seen)
+	for _, l in ipairs(list or {}) do
+		local id = tonumber(l.itemId) or 0
+		if id > 0 and not seen[id] and (Gerivia.GearItems or {})[id] then
+			seen[id] = true
+			out[#out + 1] = id
+		end
+		if l.childLoot then
+			collectGearIds(l.childLoot, out, seen)
+		end
+	end
+end
+
+function Bot.huntGearIds(huntId)
+	if gearIdsCache[huntId] then
+		return gearIdsCache[huntId]
+	end
+	local h = findHunt(huntId)
+	if not h then
+		return nil
+	end
+	local out, seen = {}, {}
+	for _, m in ipairs(h.monsters or {}) do
+		local mt = MonsterType(m)
+		if mt and mt.getLoot then
+			collectGearIds(mt:getLoot(), out, seen)
+		end
+	end
+	gearIdsCache[huntId] = out
+	return out
+end
+
+-- monta a lista na entrada da hunt (chamado por Bot.start)
+function Bot.dropEquipStart(player, state)
+	state.dropUpgrades, state.dropMonsters = nil, nil
+	if not dropCfg().enabled or not Bot.gearDropUpgrades then
+		return
+	end
+	local huntId = state.privateRoom and state.privateRoom.huntId
+	if not findHunt(huntId or "") then
+		huntId = Bot.presetDefaultHunt and Bot.presetDefaultHunt(player) or nil
+	end
+	local h = huntId and findHunt(huntId)
+	local ids = h and Bot.huntGearIds(huntId)
+	if not ids or #ids == 0 then
+		return
+	end
+	local s = Bot.getSettings(player)
+	local skip = toSet(Bot.split(s.lootSkip or ""))
+	local list = {}
+	for _, id in ipairs(ids) do
+		if not skip[(Gerivia.GearItems[id].name or ""):lower()] then
+			list[#list + 1] = id
+		end
+	end
+	local set = Bot.gearDropUpgrades(player, h.monsters, list)
+	if next(set) then
+		state.dropUpgrades, state.dropMonsters = set, h.monsters
+	end
+end
+
+-- tira da lista os itens da parte que não são melhores que score
+local function prunePart(set, part, score)
+	for id, u in pairs(set) do
+		if u.part == part and u.score <= score then
+			set[id] = nil
+		end
+	end
+end
+
+local DROP_TEXT = {
+	pt = "[Bot] Equipou %s que caiu na hunt.",
+	en = "[Bot] Equipped %s that dropped in the hunt.",
+	es = "[Bot] Equipó %s que cayó en la caza.",
+}
+
+-- Confere um item que caiu (do corpo) e, se está na lista, equipa. true se equipou.
+function Bot.equipDropUpgrade(player, item)
+	local state = player and Bot.active[player:getId()]
+	local set = state and state.dropUpgrades
+	if not set or not item then
+		return false
+	end
+	local id = item:getId()
+	local u = set[id]
+	if not u then
+		return false
+	end
+	local name = (item:getName() or ""):lower()
+	if Bot.lootStatus(Bot.getSettings(player), name) == "skip" then
+		set[id] = nil -- marcado "não lootear" depois de ligar
+		return false
+	end
+	local t = Bot.gearDropTarget(player, u.part, state.dropMonsters)
+	if not t then
+		return false -- agora não dá (mãos ocupadas, arma de duas mãos): fica para o próximo
+	end
+	if t.score >= u.score then
+		prunePart(set, u.part, t.score) -- já tem igual ou melhor (trocou à mão)
+		return false
+	end
+	local weight = item.getWeight and item:getWeight() or 0
+	if player:getFreeCapacity() < weight then
+		return false
+	end
+	local backpack = player:getSlotItem(CONST_SLOT_BACKPACK)
+	if t.cur and not (backpack and backpack.getEmptySlots and backpack:getEmptySlots(true) > 0) then
+		return false
+	end
+	if t.cur and not t.cur:moveTo(backpack) then
+		return false
+	end
+	local ok = RETURNVALUE_NOERROR or 0
+	if player:addItemEx(item:clone(), false, t.slot) ~= ok then
+		-- volta o antigo para o lugar
+		if t.cur then
+			local back = t.cur:clone()
+			if back and player:addItemEx(back, false, t.slot) == ok then
+				t.cur:remove()
+			end
+		end
+		return false
+	end
+	item:remove()
+	prunePart(set, u.part, u.score)
+	if not next(set) then
+		state.dropUpgrades = nil
+	end
+	local itemName = Gerivia.GearItems[id].name
+	local lang = Gerivia.playerLang and Gerivia.playerLang(player) or "pt"
+	player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format(DROP_TEXT[lang] or DROP_TEXT.pt, itemName))
+	logger.info("[Gerivia] Bot: {} equipou {} do drop{}", player:getName(), itemName, t.cur and (" no lugar de " .. t.cur:getName()) or "")
+	return true
+end
+
+local dropEquip = EventCallback("GeriviaBotDropEquip")
+function dropEquip.monsterPostDropLoot(monster, corpse)
+	if not corpse then
+		return
+	end
+	local owner = corpse:getCorpseOwner()
+	local state = owner and owner ~= 0 and Bot.active[owner]
+	if not state or not state.dropUpgrades then
+		return -- sem lista (ou vazia): custo zero
+	end
+	local player = Player(owner)
+	if not player or not corpse.getItems then
+		return
+	end
+	local pp, cp = player:getPosition(), corpse:getPosition()
+	if pp.z ~= cp.z or math.max(math.abs(pp.x - cp.x), math.abs(pp.y - cp.y)) > (dropCfg().maxDistance or 7) then
+		return
+	end
+	for _, item in ipairs(corpse:getItems(true) or {}) do
+		if not state.dropUpgrades then
+			return
+		end
+		if state.dropUpgrades[item:getId()] then
+			Bot.equipDropUpgrade(player, item)
+		end
+	end
+end
+dropEquip:register()
+
 -- Painel (opcode 201) ------------------------------------------------------------------------
 
 function Bot.lootMessage(player, huntId)
