@@ -329,6 +329,8 @@ check(#knight.casts == before, "monstro no tanque não precisa de exeta res")
 
 -- divisão: knight lucrou 9000, druid gastou 1000 -> 4000 para cada
 knight.bank, druid.bank = 19000, 4000
+Bot.active[knight:getId()].partyGold = 9000 -- o knight recolheu 9000 de ouro
+stDruid.suppliesSpent = 1000 -- o druid gastou 1000 na reposição
 knight.target, druid.target = dragon, dragon
 P.tick(knight, Bot.active[knight:getId()], s)
 P.tick(druid, stDruid, s)
@@ -380,6 +382,7 @@ check(resumo and resumo:find("morreu") and resumo:find("600") and resumo:find("c
 check(P.takeSummary(druid:getGuid()) == nil, "o resumo abre uma vez só")
 Bot.stop(sorc, "desligado pelo jogador")
 check(not P.takeSummary(sorc:getGuid()), "quem desliga por vontade própria não ganha resumo")
+check(P.droppedOut(sorc, "desligado pelo jogador") == false and P.droppedOut(sorc, "logout") and P.droppedOut(sorc, "morte"), "caiu/morreu pelo motivo, não pelo cliente aberto")
 Bot.stop(knight, "fim")
 check(not M.byOwner[knight:getId()] and not Creature(me.ids.healer), "fim da hunt: o substituto sai junto")
 
@@ -449,6 +452,10 @@ check(M.xpFactor(sorc) == 1, "XP volta a 100%")
 M.summon(sorc, { damage = true })
 sorc.bank = 12000
 check(M.dismiss(sorc, true) == 0 and sorc.bank == 12000, "sem ganho, sem cobrança")
+-- 15/12: com o estado do bot, cobra só do ouro da hunt (mercado fora)
+M.summon(sorc, { damage = true })
+sorc.bank = 1000000 -- venda de 1 kk no mercado durante a hunt
+check(M.dismiss(sorc, true, { partyGold = 5000, lootValue = 5000, suppliesSpent = 0 }) == 2000 and sorc.bank == 998000, "cobra 20% só do ouro da hunt, não da venda no mercado")
 
 -- party de 2 (sorcerer líder + druid): mercenário tanque completa, ouro dividido já sem a parte deles
 local party2 = newParty(sorc)
@@ -467,6 +474,8 @@ sorc.target, druid.target = orc, orc
 P.tick(sorc, Bot.active[sorc:getId()], {})
 P.tick(druid, Bot.active[druid:getId()], {})
 sorc.bank, druid.bank = sorc.bank + 8000, druid.bank + 2000
+Bot.active[sorc:getId()].partyGold = (Bot.active[sorc:getId()].partyGold or 0) + 8000
+Bot.active[druid:getId()].partyGold = (Bot.active[druid:getId()].partyGold or 0) + 2000
 local total0 = sorc.bank + druid.bank
 Bot.stop(sorc, "desligado pelo jogador")
 check(sorc.bank + druid.bank == total0 - 2000, "mercenários levam 20% dos 10.000 do grupo")
@@ -774,15 +783,38 @@ do
 	local a = newPlayer(9401, "Druida C", 2, { level = 100 })
 	local b = newPlayer(9402, "Monge C", 5, { level = 100 })
 	a.bank, b.bank = 2000, 150000
-	local grp = { members = { [9401] = { startBank = 12000 }, [9402] = { startBank = 50000 } } }
-	local netA, netB = a.bank - 12000, b.bank - 50000
+	local grp = { members = { [9401] = { s0 = { gold = 0, sold = 0, spent = 0 } }, [9402] = { s0 = { gold = 0, sold = 0, spent = 0 } } } }
+	local savedA, savedB = Bot.active[a:getId()], Bot.active[b:getId()]
+	Bot.active[a:getId()] = { suppliesSpent = 10000 }
+	Bot.active[b:getId()] = { partyGold = 100000 }
+	local netA = P.huntNet(grp.members[9401], Bot.active[a:getId()])
+	local netB = P.huntNet(grp.members[9402], Bot.active[b:getId()])
 	local moved = P.fundTopUp(grp, a, grp.members[9401])
 	check(moved == 28000 and a.bank == 30000 and b.bank == 122000, "caixa: druida recebe até 30 mil do ganho do monge")
-	check((a.bank - 12000) + (b.bank - 50000) == netA + netB, "caixa: a soma dos resultados (o que a divisão iguala) não muda")
-	b.bank = 60000
-	grp.members[9402].startBank = 59000
+	check(P.huntNet(grp.members[9401], Bot.active[a:getId()]) + P.huntNet(grp.members[9402], Bot.active[b:getId()]) == netA + netB, "caixa: a soma dos resultados (o que a divisão iguala) não muda")
+	-- ouro que não é da hunt (mercado, equipe) não conta como ganho
+	b.bank = 500000
+	Bot.active[b:getId()] = { partyGold = 1000 }
+	grp.members[9402].fund = 0
 	a.bank = 0
-	check(P.fundTopUp(grp, a, grp.members[9401]) == 1000, "caixa: nunca tira do dinheiro de antes da hunt")
+	check(P.fundTopUp(grp, a, grp.members[9401]) == 1000, "caixa: só tira do ganho da hunt, nunca do banco de antes nem do mercado")
+	Bot.active[a:getId()], Bot.active[b:getId()] = savedA, savedB
+end
+
+-- divisão pelo ouro da hunt (15/12, code review): mercado não entra; a soma não muda
+do
+	local a = newPlayer(9411, "Cav D", 4, { level = 100 })
+	local b = newPlayer(9412, "Dru D", 2, { level = 100 })
+	local grp = { members = { [9411] = { name = "Cav D", lastActive = os.time() }, [9412] = { name = "Dru D", lastActive = os.time() } } }
+	a.bank, b.bank = 100000, 1000000
+	grp.members[9411].net, grp.members[9412].net = 6000, 2000 -- b deu um lance de 1 kk no mercado: não conta
+	local list, total, share = P.split(grp, { a, b })
+	check(total == 8000 and share == 4000 and a.bank == 98000 and b.bank == 1002000, "divisão: só o ouro da hunt, o mercado fica fora")
+	a.bank, b.bank = 1000, 50000
+	grp.members[9411].net, grp.members[9412].net = 10000, -20000 -- a já gastou: só tem 1000 para pagar 15000
+	local t0 = a.bank + b.bank
+	P.split(grp, { a, b })
+	check(a.bank == 0 and a.bank + b.bank == t0, "divisão: quem não tem como pagar tudo paga o que tem, sem criar ouro")
 end
 
 -- beams: quem fica atrás sai da linha/coluna do serpent spawn

@@ -167,6 +167,20 @@ local function useRune(player, name, creature)
 end
 
 -- Cura o amigo com menos vida abaixo de healFriendAt: runa (ex.: UH) ou magia (exura sio "nome").
+-- Vida em que o próprio bot se cura (maior limite de cura por vida: magia, poção ou regra).
+function War.selfHealAt(s)
+	local at = math.max(tonumber(s.healSpellAt) or 0, tonumber(s.healAt) or 0)
+	local B = Gerivia.Bot
+	if B and B.parseHealRules then
+		for _, rule in ipairs(B.parseHealRules(s.healRules) or {}) do
+			if rule.enabled ~= false and rule.kind ~= "mana" then
+				at = math.max(at, tonumber(rule.pct) or 0)
+			end
+		end
+	end
+	return at
+end
+
 function War.healFriends(player, state, s, friends)
 	local at = tonumber(s.healFriendAt) or 0
 	if at <= 0 or nowMs() < (state.nextFriendHeal or 0) then
@@ -187,7 +201,9 @@ function War.healFriends(player, state, s, friends)
 		return false
 	end
 	-- 14/12: quem cura a party se cura primeiro (antes gastava a mana nos outros e morria)
-	if hpPercent(player) < worstHp then
+	-- (15/12, code review: só quando ele mesmo está abaixo do próprio limite de cura; acima disso ele
+	-- não se cura, e pular o amigo deixava os dois sem cura)
+	if hpPercent(player) < worstHp and hpPercent(player) < War.selfHealAt(s) then
 		return false
 	end
 	state.nextFriendHeal = nowMs() + (warCfg().friendHealMs or 1000)

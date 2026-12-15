@@ -134,6 +134,8 @@ function M.summon(owner, roles, members)
 		return nil
 	end
 	local entry = { ownerGuid = owner:getGuid(), ids = {}, roles = {}, startBank = owner:getBankBalance(), members = members or { owner:getGuid() }, startedAt = os.time() }
+	local Bot = Gerivia.Bot
+	entry.gold0 = M.huntGold(Bot and Bot.active and Bot.active[owner:getId()])
 	local level = owner:getLevel()
 	local names = {}
 	for _, role in ipairs(missing) do
@@ -177,9 +179,18 @@ function M.xpFactor(player)
 	return 1
 end
 
+-- Ouro da hunt pelo estado do bot (loot recolhido, venda e reposição), não pela variação do banco:
+-- lance ou venda no mercado durante a hunt não entra na conta (15/12, code review).
+function M.huntGold(st)
+	if not st then
+		return 0
+	end
+	return (st.partyGold or 0) + (st.lootValue or 0) - (st.suppliesSpent or 0)
+end
+
 -- Some com os mercenários. chargeGold: cobra a parte deles do ouro ganho (hunt solo; na party
--- a cobrança entra na divisão).
-function M.dismiss(owner, chargeGold)
+-- a cobrança entra na divisão). state: estado do bot (para medir o ouro da hunt).
+function M.dismiss(owner, chargeGold, state)
 	local entry = owner and M.byOwner[owner:getId()]
 	if not entry then
 		return 0
@@ -193,7 +204,8 @@ function M.dismiss(owner, chargeGold)
 	end
 	local fee = 0
 	if chargeGold then
-		local gain = owner:getBankBalance() - entry.startBank
+		local gain = state and (M.huntGold(state) - (entry.gold0 or 0)) or (owner:getBankBalance() - entry.startBank)
+		gain = math.min(gain, owner:getBankBalance())
 		if gain > 0 then
 			fee = math.floor(gain * cfg().goldCutPct / 100)
 			owner:setBankBalance(owner:getBankBalance() - fee)

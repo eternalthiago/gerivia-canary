@@ -645,6 +645,7 @@ function P.tick(player, state, s)
 	if not me then
 		return
 	end
+	P.markStart(me, state)
 	P.fundTopUp(group, player, me)
 	if P.checkSupplies(player, state, group, me) then
 		return
@@ -752,6 +753,24 @@ end
 -- Caixa da party (14/12): o ouro do loot cai no banco de quem recolhe, mas cada um paga a própria
 -- reposição. Quem fica com pouco no banco recebe do GANHO de outro membro (nunca do dinheiro que ele
 -- tinha antes). A soma dos resultados não muda (um -x, outro +x) e a divisão no fim iguala todos.
+-- Resultado de cada um na hunt (15/12, code review): só o ouro da hunt (loot recolhido, venda do
+-- bot, reposição e o caixa da party), e não a variação do banco. Antes, lance ou venda no mercado e
+-- ouro dado pela equipe durante a hunt entravam na divisão.
+local function counters(st)
+	return { gold = st and st.partyGold or 0, sold = st and st.lootValue or 0, spent = st and st.suppliesSpent or 0 }
+end
+
+function P.markStart(me, st)
+	if not me.s0 then
+		me.s0 = counters(st)
+	end
+end
+
+function P.huntNet(me, st)
+	local c, s0 = counters(st), me.s0 or counters(nil)
+	return (c.gold - s0.gold) + (c.sold - s0.sold) - (c.spent - s0.spent) + (me.fund or 0)
+end
+
 function P.fundTopUp(group, player, me)
 	local c = cfg()
 	local min, want = c.fundMin or 10000, c.fundTopUp or 30000
@@ -762,7 +781,7 @@ function P.fundTopUp(group, player, me)
 	local donor, donorM, best = nil, nil, 0
 	for guid, m in pairs(group.members) do
 		local pl = guid ~= player:getGuid() and Player(guid)
-		local gain = pl and (pl:getBankBalance() - m.startBank) or 0
+		local gain = pl and P.huntNet(m, bot().active[pl:getId()]) or 0
 		if gain > best then
 			donor, donorM, best = pl, m, gain
 		end
@@ -771,8 +790,14 @@ function P.fundTopUp(group, player, me)
 	if not donor or amount <= 0 then
 		return 0
 	end
+	amount = math.min(amount, donor:getBankBalance())
+	if amount <= 0 then
+		return 0
+	end
 	donor:setBankBalance(donor:getBankBalance() - amount)
 	player:setBankBalance(bank + amount)
+	donorM.fund = (donorM.fund or 0) - amount
+	me.fund = (me.fund or 0) + amount
 	return amount
 end
 
@@ -783,7 +808,7 @@ function P.split(group, players, feePct)
 	for _, pl in ipairs(players) do
 		local m = group.members[pl:getGuid()]
 		if m and os.time() - (m.lastActive or 0) <= cfg().activeSeconds then
-			local net = pl:getBankBalance() - m.startBank
+			local net = m.net or P.huntNet(m, bot() and bot().active[pl:getId()])
 			list[#list + 1] = { player = pl, name = m.name, net = net }
 			total = total + net
 		end
@@ -793,10 +818,27 @@ function P.split(group, players, feePct)
 	end
 	local fee = (feePct and total > 0) and math.floor(total * feePct / 100) or 0
 	local share = math.floor((total - fee) / #list)
+	-- quem não tem como pagar o acerto inteiro paga o que tem; o que faltou sai de quem recebe,
+	-- na proporção (a soma do grupo não muda)
+	local short, receive = 0, 0
+	for _, e in ipairs(list) do
+		local delta = share - e.net
+		if delta < 0 and e.player:getBankBalance() + delta < 0 then
+			short = short + (-delta - e.player:getBankBalance())
+			e.delta = -e.player:getBankBalance()
+		else
+			e.delta = delta
+		end
+		if e.delta > 0 then
+			receive = receive + e.delta
+		end
+	end
 	for _, e in ipairs(list) do
 		e.share = share
-		local target = math.max(0, e.player:getBankBalance() + (share - e.net))
-		e.player:setBankBalance(target)
+		if short > 0 and e.delta > 0 and receive > 0 then
+			e.delta = e.delta - math.ceil(short * e.delta / receive)
+		end
+		e.player:setBankBalance(math.max(0, e.player:getBankBalance() + e.delta))
 	end
 	return list, total, share, fee
 end
@@ -808,13 +850,18 @@ local function fmtGold(n)
 end
 
 -- Fim da hunt (o bot do líder parou): para os outros, divide e manda o resumo para todos.
-function P.finish(leaderGuid, reason)
+function P.finish(leaderGuid, reason, leaderState)
 	local group = P.groups[leaderGuid]
 	if not group then
 		return
 	end
 	P.groups[leaderGuid] = nil
 	local Bot = bot()
+	for guid, m in pairs(group.members) do -- antes de desligar os bots (o estado some no stop)
+		local pl = Player(guid)
+		local st = guid == leaderGuid and leaderState or (pl and Bot.active[pl:getId()])
+		m.net = P.huntNet(m, st)
+	end
 	local players = {}
 	for _, guid in ipairs(group.order) do
 		local pl = Player(guid)
@@ -946,10 +993,10 @@ function P.takeSummary(guid)
 	return nil
 end
 
--- Caiu (conexão/logout) ou morreu; quem desliga o bot por vontade própria não conta.
+-- Caiu (conexão/logout) ou morreu; quem desliga o bot por vontade própria não conta, nem pelo app
+-- (sem cliente aberto: por isso decide só pelo motivo, 15/12 code review).
 function P.droppedOut(player, reason)
-	local Bot = bot()
-	return reason == "morte" or reason == "logout" or (Bot and Bot.hasClient and not Bot.hasClient(player)) or false
+	return reason == "morte" or reason == "logout"
 end
 
 local REASONS = { morte = "seu personagem morreu", logout = "a conexão caiu" }
@@ -1026,7 +1073,7 @@ function P.onBotStop(player, state, reason)
 		return false
 	end
 	if player:getGuid() == p.leaderGuid then
-		P.finish(p.leaderGuid, reason)
+		P.finish(p.leaderGuid, reason, state)
 		return false
 	end
 	P.memberLeft(player, reason)

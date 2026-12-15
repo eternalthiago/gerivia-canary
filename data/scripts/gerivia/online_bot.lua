@@ -3142,7 +3142,7 @@ function Bot.stop(player, reason)
 	end
 	-- mercen√°rios somem; na hunt solo cobram a parte do ouro (na party, entra na divis√£o)
 	if Gerivia.Mercs and not state.party then
-		Gerivia.Mercs.dismiss(player, true)
+		Gerivia.Mercs.dismiss(player, true, state)
 	end
 	-- membro da hunt em party (n√£o o l√≠der): s√≥ sai, a sala continua com a party
 	local partyMember = state.party and Gerivia.PartyHunt and Gerivia.PartyHunt.onBotStop(player, state, reason)
@@ -3286,7 +3286,8 @@ function Bot.tick(playerId, session)
 		Bot.active[playerId] = nil
 		return
 	end
-	if state.privateRoom and not state.party and not player:isVip() then
+	-- hunt em party tambÈm: todos precisam ser VIP (a reposiÁ„o autom·tica È VIP) (15/12)
+	if state.privateRoom and not player:isVip() then
 		Bot.stop(player, "VIP encerrado")
 		return
 	end
@@ -3472,6 +3473,9 @@ function Bot.tick(playerId, session)
 	local war = Bot.War and Bot.War.tick(player, state, s)
 	if partyHunt then
 		partyHunt.tick(player, state, s)
+		if Bot.active[playerId] ~= state then
+			return -- a party terminou neste ciclo (ex.: druida sem poÁ„o): o bot j· desligou
+		end
 	end
 	if Gerivia.Mercs and Gerivia.Mercs.byOwner[player:getId()] then
 		Gerivia.Mercs.tick(player, state)
