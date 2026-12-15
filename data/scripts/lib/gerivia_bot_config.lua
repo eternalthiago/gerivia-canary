@@ -263,6 +263,12 @@ Gerivia.BotConfig = {
 		capSellEveryMs = 15000, -- VIP com a cap baixa: vende na hora, no máximo a cada 15 s
 		foodCarryMaxSeconds = 1200, -- com 20 min de comida na mochila (~7 meat), para de pegar comida dos corpos (0 = sempre pega); 11/12: era 1 h, enchia a mochila
 	},
+	-- equipa o que cai na hunt (online_bot_loot.lua, 14/12): a lista de itens melhores que o
+	-- equipado é montada uma vez ao ligar o bot; no drop só confere essa lista
+	dropEquip = {
+		enabled = true,
+		maxDistance = 7, -- só pega do corpo a até esta distância (sqm, mesmo andar)
+	},
 	-- cavebot (online_bot_cavebot.lua): hunts salvas com trajeto, troca de andar e ida à cidade
 	cavebot = {
 		maxScripts = 10, -- hunts salvas por personagem

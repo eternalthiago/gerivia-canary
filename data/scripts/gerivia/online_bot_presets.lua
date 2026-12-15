@@ -1424,6 +1424,18 @@ local function meleeKind(player, cur)
 	return best
 end
 
+-- Tipos de item que servem numa parte e se ela fica só em arma de uma mão.
+local function partKinds(player, part, curEntry)
+	local kinds = {}
+	if part == "melee" then
+		kinds[meleeKind(player, curEntry)] = true
+	else
+		kinds[part] = true
+	end
+	-- knight com escudo (ou que vai usar um) fica na arma de uma mão, menos se já usa de duas
+	return kinds, part == "melee" and not (curEntry and curEntry.two)
+end
+
 -- Melhor troca para uma parte, ou nil. ctx guarda o que as partes anteriores decidiram.
 local function gearPart(player, part, hunt, ctx)
 	local base, level, items = vocationBase(player), player:getLevel(), gearItems()
@@ -1446,18 +1458,7 @@ local function gearPart(player, part, hunt, ctx)
 	if cur and not curEntry then
 		return nil -- equipado fora da tabela: o bot não sabe se é melhor
 	end
-	local kinds = {}
-	if part == "melee" then
-		kinds[meleeKind(player, curEntry)] = true
-	elseif part == "fist" or part == "wand" then
-		kinds[part] = true
-	elseif part == "shield" then
-		kinds.shield = true
-	else
-		kinds[part] = true
-	end
-	-- knight com escudo (ou que vai usar um) fica na arma de uma mão, menos se já usa de duas
-	local oneHandOnly = part == "melee" and not (curEntry and curEntry.two)
+	local kinds, oneHandOnly = partKinds(player, part, curEntry)
 	local drops = gearCfg().drops ~= false
 	local minGain = gearCfg().minGainPct or 10
 	local cands, top = {}, 0
@@ -1685,4 +1686,80 @@ function Bot.presetGearFix(player, huntId)
 		msg[#msg + 1] = "Não deu: " .. table.concat(fails, "; ") .. "."
 	end
 	return true, table.concat(msg, " ")
+end
+
+-- Equipamento que cai na hunt (14/12, Thiago) ---------------------------------------------
+-- Usado pelo bot (online_bot_loot.lua): na entrada da hunt monta a lista de itens do loot que
+-- valem a troca e, no drop, só confere essa lista. Mesmas regras do assistente acima.
+
+-- Onde entra um item da parte e o que está lá: { cur, slot, entry, score } ou nil quando não dá
+-- para trocar (equipado fora da tabela, escudo com arma de duas mãos, mãos ocupadas).
+function Bot.gearDropTarget(player, part, monsters)
+	local items = gearItems()
+	local cur, slot
+	if ARMOR_SLOT[part] then
+		slot = _G[ARMOR_SLOT[part]]
+		cur = slot and player:getSlotItem(slot)
+	elseif WEAPON_PART[part] or part == "shield" then
+		local h = hands(player)
+		if part == "shield" then
+			if twoHanded(player, h.weapon) then
+				return nil
+			end
+			cur, slot = h.shield, h.shieldSlot or emptyHand(player, h.weaponSlot)
+		else
+			cur, slot = h.weapon, h.weaponSlot or emptyHand(player, h.shieldSlot)
+		end
+	end
+	if not slot then
+		return nil
+	end
+	local entry = cur and items[cur:getId()]
+	if cur and not entry then
+		return nil
+	end
+	return { cur = cur, slot = slot, entry = entry, score = gearScore(entry, part, monsters or {}) }
+end
+
+-- Pontos de um item numa parte para este personagem (0 = não serve: tipo, nível, vocação).
+function Bot.gearDropScore(player, part, id, target, monsters)
+	local e = gearItems()[id]
+	if not e or e.level > player:getLevel() or not fitsVocation(e, vocationBase(player)) then
+		return 0
+	end
+	local kinds, oneHandOnly = partKinds(player, part, target and target.entry)
+	if not kinds[e.kind] or (oneHandOnly and e.two) then
+		return 0
+	end
+	return gearScore(e, part, monsters or {})
+end
+
+-- { [itemId] = { part, score } }: itens de lootIds melhores que o equipado na parte.
+function Bot.gearDropUpgrades(player, monsters, lootIds)
+	local out = {}
+	local parts = (gearCfg().parts or {})[vocationBase(player)]
+	local items = gearItems()
+	local cands = {}
+	for _, id in ipairs(lootIds or {}) do
+		if items[id] then
+			cands[#cands + 1] = id
+		end
+	end
+	if type(parts) ~= "table" or #cands == 0 then
+		return out
+	end
+	for _, part in ipairs(parts) do
+		local t = Bot.gearDropTarget(player, part, monsters)
+		if t then
+			for _, id in ipairs(cands) do
+				if not (t.cur and t.cur:getId() == id) then
+					local sc = Bot.gearDropScore(player, part, id, t, monsters)
+					if sc > 0 and sc > t.score and (not out[id] or out[id].score < sc) then
+						out[id] = { part = part, score = sc }
+					end
+				end
+			end
+		end
+	end
+	return out
 end

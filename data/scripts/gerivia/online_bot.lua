@@ -3449,6 +3449,9 @@ function Bot.start(player, options)
 	if state.privateRoom then
 		state.home = player:getPosition() -- explora dentro da sala
 	end
+	if Bot.dropEquipStart then
+		Bot.dropEquipStart(player, state) -- itens da hunt que valem trocar (online_bot_loot.lua)
+	end
 	Bot.dbStart(player, state)
 	addEvent(Bot.tick, cfg().tickMs, player:getId(), Bot.sessionCounter)
 	if Bot.onChange then
