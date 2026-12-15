@@ -187,7 +187,7 @@ function War.healFriends(player, state, s, friends)
 		return false
 	end
 	-- 14/12: quem cura a party se cura primeiro (antes gastava a mana nos outros e morria)
-	if atFor and hpPercent(player) < worstHp then -- só na hunt em party (atFor vem dela)
+	if hpPercent(player) < worstHp then
 		return false
 	end
 	state.nextFriendHeal = nowMs() + (warCfg().friendHealMs or 1000)

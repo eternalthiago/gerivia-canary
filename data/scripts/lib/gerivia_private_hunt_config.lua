@@ -484,7 +484,7 @@ Gerivia.PrivateHuntConfig = {
         {
             id = "party_cripta",
             name = "Cripta dos Lordes (party)",
-            minLevel = 130,
+            minLevel = 180, -- 15/12: no 140 o Undead Dragon matava em menos de 5 s
             partyOnly = true,
             monsters = { "Lich", "Grim Reaper", "Undead Dragon" },
             spawnPoints = 8,

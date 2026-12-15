@@ -656,16 +656,13 @@ local function potionAvg(amount)
 	return type(amount) == "table" and ((amount[1] or 0) + (amount[2] or 0)) / 2 or (tonumber(amount) or 0)
 end
 
--- só na hunt em party (15/12, Thiago: as mudanças da party não mexem na hunt sozinho)
+-- está numa hunt em party (as regras só da party: mana mínima de 70%, voltar ao lugar...)
 function Bot.inPartyHunt(player)
 	local st = Bot.active and player and player.getId and Bot.active[player:getId()]
 	return st and st.party ~= nil or false
 end
 
 function Bot.potionOrFallback(player, name, list)
-	if not Bot.inPartyHunt(player) then
-		return name
-	end
 	local it = name ~= "" and ItemType(name)
 	if it and it:getId() > 0 and player:getItemCount(it:getId()) > 0 and not Bot.potionProblem(player, name) then
 		return name
@@ -875,7 +872,7 @@ local function heal(player, state, s)
             -- 14/12 (druida da party morreu com 0% de mana): sem mana para a magia de cura e com a vida
             -- fora do crÃ­tico, a poÃ§Ã£o de mana vem antes da de vida; senÃ£o a vez da poÃ§Ã£o sempre ia para
             -- a de vida e a mana nunca voltava
-            if state.party and not skipHealthPotion and #words > 0 and s.manaEnabled ~= 0 and hp >= (cfg().manaFirstAboveHp or 30) then
+            if not skipHealthPotion and #words > 0 and s.manaEnabled ~= 0 and hp >= (cfg().manaFirstAboveHp or 30) then
                 for _, rule in ipairs(rules) do
                     if rule.enabled and rule.kind == 'mana' and manaPercent(player) < manaLimit(player, state, rule.pct) then
                         if usePotion(player, state, Bot.potionOrFallback(player, rule.name, cfg().manaPotions), true) then return end
@@ -916,7 +913,7 @@ local function heal(player, state, s)
 		end
 	end
 	local noSpellMana = spellHealVocation(player) and s.healSpell ~= "" and not Bot.hasManaForHealSpell(player, s.healSpell)
-	if state.party and noSpellMana and s.manaEnabled ~= 0 and hp >= (cfg().manaFirstAboveHp or 30) and manaPercent(player) < manaLimit(player, state, s.manaAt)
+	if noSpellMana and s.manaEnabled ~= 0 and hp >= (cfg().manaFirstAboveHp or 30) and manaPercent(player) < manaLimit(player, state, s.manaAt)
 		and usePotion(player, state, Bot.potionOrFallback(player, s.manaPotion, cfg().manaPotions), true) then
 		return -- 14/12: sem mana para curar, a mana vem antes (ver acima)
 	end
@@ -1347,7 +1344,7 @@ function Bot.keepDistanceNow(player, s)
 	end
 	-- nÃ£o se afasta alÃ©m do alcance das magias de alvo (exori vis: 3); senÃ£o fica turnos sem
 	-- atacar (14/12, Thiago)
-	local reach = Bot.inPartyHunt(player) and Bot.targetSpellReach(s) or nil
+	local reach = Bot.targetSpellReach(s)
 	if reach and d > reach then
 		d = reach
 	end
