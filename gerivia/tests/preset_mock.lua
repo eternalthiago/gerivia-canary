@@ -252,6 +252,22 @@ local druid = newChar(2, 120, 70, true)
 local pr = Bot.preset(druid, "dragoes")
 check(pr and pr.hunt == "dragoes", "preset da hunt pedida")
 check(pr.attack.fightMode == "defensive", "druid: modo defesa (magia não perde dano)")
+-- 15/12: hunt de party: druida com mana acima de 85% na sugestão (antes partyOnly não chegava ao preset)
+do
+	local hunts = Gerivia.PrivateHuntConfig.hunts
+	local src
+	for _, h in ipairs(hunts) do if h.id == "dragoes" then src = h end end
+	local ph = { id = "party_teste", name = "Party", minLevel = src.minLevel, monsters = src.monsters, partyOnly = true }
+	hunts[#hunts + 1] = ph
+	Gerivia.Config.party = Gerivia.Config.party or { partyManaAt = 70, partyMageManaAt = 85 }
+	local listed
+	for _, h in ipairs(Bot.presetHunts()) do if h.id == "party_teste" then listed = h end end
+	local pp = Bot.preset(druid, "party_teste")
+	hunts[#hunts] = nil
+	check(listed and listed.partyOnly, "hunt de party chega ao assistente como de party")
+	-- 85% limitado pela poção que passaria de 100% (o mesmo teto da hunt sozinho)
+	check(pp and pp.heal.manaAt >= pr.heal.manaAt, "hunt de party: druida nunca bebe mana mais tarde que sozinho: " .. tostring(pp and pp.heal.manaAt))
+end
 local function ruleOf(rules, name) for _, r in ipairs(rules) do if r.name == name then return r end end end
 local rv, rg = ruleOf(pr.heal.healRules, "exura vita"), ruleOf(pr.heal.healRules, "exura gran")
 check(rv and rg and rg.pct > rv.pct, "druid 120 cura em camadas: exura gran mais alto, exura vita mais baixo")

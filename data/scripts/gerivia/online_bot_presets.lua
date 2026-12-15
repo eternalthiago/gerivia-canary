@@ -51,7 +51,7 @@ function Bot.presetHunts()
 	local out = {}
 	for _, h in ipairs(((Gerivia.PrivateHuntConfig or {}).hunts) or {}) do
 		if type(h.id) == "string" and type(h.monsters) == "table" and #h.monsters > 0 then
-			out[#out + 1] = { id = h.id, name = h.name or h.id, minLevel = tonumber(h.minLevel) or 1, monsters = h.monsters, spawnPoints = h.spawnPoints }
+			out[#out + 1] = { id = h.id, name = h.name or h.id, minLevel = tonumber(h.minLevel) or 1, monsters = h.monsters, spawnPoints = h.spawnPoints, partyOnly = h.partyOnly }
 		end
 	end
 	table.sort(out, function(a, b)
@@ -714,7 +714,7 @@ function Bot.preset(player, huntId)
 			atkCost = math.max(atkCost, (spellMana(w)))
 		end
 		local partyMin = hunt.partyOnly and Gerivia.Config.party
-			and (Gerivia.partyManaAt and Gerivia.partyManaAt(base) or Gerivia.Config.party.partyManaAt) or nil
+			and (Gerivia.partyManaAt and Gerivia.partyManaAt(voc) or Gerivia.Config.party.partyManaAt) or nil
 		local manaAt = Bot.presetManaAt(player, manaPotion, base, plan, atkCost, partyMin)
 		manaRule.pct, heal.manaAt, manaCard.v = manaAt, manaAt, manaAt .. "%"
 		healLines[manaLine] = string.format("%s com mana abaixo de %d%%", manaPotion, manaAt)
