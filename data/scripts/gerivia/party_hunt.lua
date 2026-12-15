@@ -636,6 +636,9 @@ function P.tick(player, state, s)
 		return
 	end
 	P.fundTopUp(group, player, me)
+	if P.checkSupplies(player, state, group, me) then
+		return
+	end
 	if player:getTarget() or (state.friendHeals or 0) ~= (me.heals or 0) then
 		me.lastActive = os.time()
 		me.heals = state.friendHeals or 0
@@ -875,6 +878,49 @@ function P.memberLeft(player, reason)
 			end
 		end
 	end
+end
+
+-- Poções da mochila (as que o personagem pode beber) de uma lista do bot (manaPotions/healthPotions).
+function P.potionCount(player, list)
+	local Bot = bot()
+	local n = 0
+	for name in pairs(list or {}) do
+		local it = ItemType(name)
+		local id = it and it:getId() or 0
+		if id > 0 and not (Bot and Bot.potionProblem and Bot.potionProblem(player, name)) then
+			n = n + player:getItemCount(id)
+		end
+	end
+	return n
+end
+
+-- Druida sem poção de mana (a reposição do VIP não deu, ex.: sem ouro no banco) ou alguém sem
+-- nenhuma poção: a party inteira sai, como numa morte (15/12, Thiago: "o druid não pode ficar sem poção")
+function P.checkSupplies(player, state, group, me)
+	if nowMs() < (state.nextSupplyCheck or 0) then
+		return false
+	end
+	state.nextSupplyCheck = nowMs() + (cfg().supplyCheckMs or 3000)
+	local bc = Gerivia.BotConfig
+	if not bc or not bc.manaPotions then
+		return false
+	end
+	local mana = P.potionCount(player, bc.manaPotions)
+	local why
+	if me.role == "healer" and mana == 0 then
+		why = string.format("%s ficou sem poção de mana", player:getName())
+	elseif mana == 0 and P.potionCount(player, bc.healthPotions) == 0 then
+		why = string.format("%s ficou sem poções", player:getName())
+	end
+	if not why then
+		return false
+	end
+	local leader = Player(group.leaderGuid)
+	if leader and bot().active[leader:getId()] then
+		bot().stop(leader, why)
+		return true
+	end
+	return false
 end
 
 -- Chamado pelo Bot.stop. Devolve true se a sala NÃO deve ser liberada (membro que não é o líder).

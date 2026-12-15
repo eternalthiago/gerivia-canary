@@ -787,6 +787,33 @@ do
 	Gerivia.Bot.walkTowards, Gerivia.Bot.fieldPath = savedWalk, savedField
 end
 
+-- druida sem poção de mana: a party inteira sai (15/12)
+do
+	local tk = newPlayer(9701, "Tanque P", 4, { level = 100 })
+	local dr = newPlayer(9702, "Druida P", 2, { level = 100 })
+	local grp = { leaderGuid = 9701, members = { [9701] = { role = "tank" }, [9702] = { role = "healer" } } }
+	local savedBC, savedIT, savedStop, savedProblem = Gerivia.BotConfig, ItemType, Bot.stop, Bot.potionProblem
+	Gerivia.BotConfig = { manaPotions = { ["mana potion"] = { 75, 125 } }, healthPotions = { ["health potion"] = { 125, 175 } } }
+	ItemType = function(name) return { getId = function() return name == "mana potion" and 268 or 266 end } end
+	Bot.potionProblem = function() return nil end
+	local stopped
+	Bot.stop = function(pl, why) stopped = { pl = pl, why = why } end
+	local savedActive = Bot.active[tk:getId()]
+	Bot.active[tk:getId()] = Bot.active[tk:getId()] or {}
+	local counts = { [268] = 5, [266] = 20 }
+	dr.getItemCount = function(_, id) return counts[id] or 0 end
+	check(P.checkSupplies(dr, {}, grp, grp.members[9702]) == false and not stopped, "druida com poção de mana: segue")
+	counts[268] = 0
+	check(P.checkSupplies(dr, {}, grp, grp.members[9702]) == true and stopped and stopped.pl == tk and stopped.why:find("sem poção de mana"), "druida sem poção de mana: a party sai")
+	stopped = nil
+	tk.getItemCount = function(_, id) return id == 266 and 3 or 0 end
+	check(P.checkSupplies(tk, {}, grp, grp.members[9701]) == false and not stopped, "tanque sem mana mas com poção de vida: segue")
+	tk.getItemCount = function() return 0 end
+	check(P.checkSupplies(tk, {}, grp, grp.members[9701]) == true and stopped.why:find("sem poções"), "sem nenhuma poção: a party sai")
+	Gerivia.BotConfig, ItemType, Bot.stop, Bot.potionProblem = savedBC, savedIT, savedStop, savedProblem
+	Bot.active[tk:getId()] = savedActive
+end
+
 -- fase de teste: só equipe, contas de teste e convidados (15/12)
 do
 	local invitedIds, testIds = { [77] = true }, { [55] = true }
