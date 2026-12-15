@@ -282,6 +282,19 @@ check(o.warEnabled == 1 and o.enemyMode == "off" and o.followLeader == 1 and o.c
 check(o.leader == "Kina" and o.healFriendAt == 80 and o.healFriendSpell == "exura sio", "druid cura a party com exura sio")
 check(o.healSpellAt == s.healSpellAt and o.manaAt == 70, "cura própria igual à da hunt individual; mana acima de 70% na party")
 check(o.healFriendAtFor(knight) == 80 and o.healFriendAtFor(druid) == 70, "druid foca o tanque (80%); os outros abaixo de 70%")
+-- 15/12: com druida, o monge cura o druida com exura tio sio abaixo de 50%
+do
+	local g = P.groups[stDruid.party.leaderGuid]
+	local mk = newPlayer(9901, "Monge T", 9, { level = 200 })
+	mk.pos = knight.pos
+	g.members[9901] = { name = "Monge T", role = "melee" }
+	local savedCan = Bot.canUseSpell
+	Bot.canUseSpell = function() return true end
+	local om = P.overlay(mk, { party = { role = "melee", leaderGuid = stDruid.party.leaderGuid, leaderName = "Kina" } }, s)
+	check(om.healFriendSpell == "exura tio sio" and om.healFriendAtFor(druid) == 50 and om.healFriendAtFor(knight) == 35, "monge cura o druida abaixo de 50% (os outros só em emergência)")
+	Bot.canUseSpell = savedCan
+	g.members[9901] = nil
+end
 do
 	local g = P.groups[stDruid.party.leaderGuid]
 	local m = g.members[druid:getGuid()]
@@ -320,6 +333,53 @@ druid.hp = 50
 P.tick(druid, stDruid, s)
 check(druid.casts[1] == "utamo vita", "druid apanhando com vida baixa liga utamo vita")
 druid.hp = 100
+-- 15/12: monstro mirando o druid com a vida cheia: já liga o utamo vita
+do
+	stDruid.nextShield = 0
+	local tgt = dragon.getTarget
+	dragon.getTarget = function() return druid end
+	local n0 = #druid.casts
+	P.tick(druid, stDruid, s)
+	local on = 0
+	for i = n0 + 1, #druid.casts do on = on + (druid.casts[i] == "utamo vita" and 1 or 0) end
+	check(on == 1, "monstro virou para o druid (vida cheia): liga o utamo vita na hora")
+	dragon.getTarget = tgt
+end
+-- 15/12: hunt pesada (shieldHunts): utamo vita sem apanhar só no primeiro minuto
+do
+	local g = P.groups[1]
+	local hunt0, start0 = g.huntId, g.startedAt
+	g.huntId = "party_cripta"
+	spectators = {}
+	g.startedAt = now - 120
+	now = now + 20
+	local n0 = #druid.casts
+	P.tick(druid, stDruid, s)
+	local late = 0
+	for i = n0 + 1, #druid.casts do late = late + (druid.casts[i] == "utamo vita" and 1 or 0) end
+	check(late == 0, "hunt pesada: depois do primeiro minuto, sem apanhar não liga utamo vita")
+	g.startedAt = now - 10
+	now = now + 20
+	g.startedAt = now - 10
+	n0 = #druid.casts
+	P.tick(druid, stDruid, s)
+	local early = 0
+	for i = n0 + 1, #druid.casts do early = early + (druid.casts[i] == "utamo vita" and 1 or 0) end
+	check(early == 1, "hunt pesada: na entrada o utamo vita fica ligado")
+	-- magia falhou (cooldown): tenta de novo no ciclo seguinte, sem esperar 10 s
+	stDruid.nextShield = 0
+	local realCast = Bot.cast
+	Bot.cast = function(p, w) if w == "utamo vita" then return false end return realCast(p, w) end
+	P.tick(druid, stDruid, s)
+	Bot.cast = realCast
+	n0 = #druid.casts
+	P.tick(druid, stDruid, s)
+	local retry = 0
+	for i = n0 + 1, #druid.casts do retry = retry + (druid.casts[i] == "utamo vita" and 1 or 0) end
+	check(retry == 1, "utamo vita que falhou é tentado de novo no ciclo seguinte")
+	g.huntId, g.startedAt = hunt0, start0
+	spectators = { dragon }
+end
 -- monstro no knight: ninguém faz nada
 dragon.getTarget = function() return knight end
 local before = #knight.casts
@@ -739,6 +799,26 @@ do
 	local stb = { party = { role = "tank", leaderGuid = 9201 }, lure = "back", backSince = -1e12 }
 	P.lure(tk, stb, grp, {}, false, nil, 99)
 	check(grp.anchor.x == 806, "tanque preso voltando: o ponto da party vem até ele")
+	-- 15/12: monstro preso no mago: depois de 2,5 s o tanque vai buscar, mesmo segurando outros
+	do
+		grp.anchor = Position(800, 800, 7); tk.pos = Position(800, 800, 7)
+		local dt = { getPosition = function() return Position(796, 802, 7) end }
+		local held = { {}, {}, {} }
+		local str = { party = { role = "tank", leaderGuid = 9201 }, lure = "hold" }
+		walked = nil
+		P.lure(tk, str, grp, held, true, dt, 4)
+		check(not (walked and walked.to.x == 796), "monstro no mago: o tanque ainda segura nos primeiros segundos")
+		str.looseSince = str.looseSince - 3000
+		P.lure(tk, str, grp, held, true, dt, 4)
+		check(walked and walked.to.x == 796 and str.tankRescues == 1, "monstro preso no mago há 3 s: o tanque vai buscar")
+		local weak = tk.hp
+		tk.hp = 30
+		walked = nil
+		str.looseSince = -1e12
+		P.lure(tk, str, grp, held, true, dt, 4)
+		check(not (walked and walked.to.x == 796), "tanque com pouca vida não sai para buscar")
+		tk.hp = weak
+	end
 	grp.anchor = Position(800, 800, 7); tk.pos = Position(800, 800, 7)
 	check(P.overlay(sr, st, {}).followLeader == 0, "formação: não segue o líder, vai para o seu lugar")
 	grp.members[9202].diag = 2

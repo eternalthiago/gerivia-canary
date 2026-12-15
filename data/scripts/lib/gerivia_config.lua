@@ -34,6 +34,8 @@ Gerivia.Config = {
 		-- monstros na sala: base da dificuldade x (1 + extraPerMember x (membros - 1)), até o total de pontos
 		extraPerMember = 0.6,
 		maxMonsters = 8, -- teto na sala da party, em qualquer dificuldade (o tanque segura até isso)
+		-- 15/12: teto menor por hunt (no Portão do Inferno, com 8, o tanque nível 260 morria em 3 min)
+		maxMonstersHunt = { party_inferno = 5 },
 		respawnSeconds = 5, -- na sala da party o monstro morto volta em 5 s (solo: 30 s)
 		-- knight: exeta res quando um monstro à vista ataca outro membro
 		challengeSpell = "exeta res",
@@ -47,8 +49,11 @@ Gerivia.Config = {
 		dodgeMaxDistancePaladin = 7, -- paladino: até 7
 		dodgeMs = 3000,
 		friendEmergencyAt = 35, -- emergência: qualquer membro cura o outro abaixo disso (runa de cura)
+		monkHelpHealerAt = 50, -- 15/12: com druida, o monge cura o druida com exura tio sio abaixo disso
 		friendRunes = { "ultimate healing rune", "intense healing rune" },
 		pullMaxDistance = 2, -- segurando: o tanque dá um passo até o monstro que está num membro
+		-- 15/12: monstro preso num mago por 2,5 s: o tanque vai buscar (até 7 quadrados, com 40%+ de vida)
+		tankRescueMs = 2500, tankRescueDistance = 7, tankRescueMinHp = 40,
 		-- formação na sala de party (sem barreira): caça de party "manual" (14/12, Thiago)
 		frontMinDx = 4, -- monstros nascem a partir de 4 quadrados à direita da entrada (longe dos magos)
 		tankFront = 3, -- ponto onde o tanque segura: 3 quadrados à frente da entrada
@@ -94,7 +99,9 @@ Gerivia.Config = {
 		shieldAtHp = 60,
 		shieldMs = 10000,
 		-- hunts em que os magos mantêm o utamo vita sempre ligado (dano alto demais para curar só com vida)
-		shieldHunts = { party_cripta = true, party_vale = true, party_inferno = true }, -- utamo vita sempre ligado nessas hunts (magos com pouca vida morrem na entrada)
+		shieldHunts = { party_cripta = true, party_vale = true, party_inferno = true }, -- utamo vita ligado na entrada dessas hunts (magos com pouca vida morrem na entrada)
+		shieldWhenTargeted = true, -- 15/12: monstro mirando o mago liga o utamo vita na hora
+		shieldEntrySeconds = 60, -- 15/12: depois disso, só quando o mago apanha com a vida abaixo de shieldAtHp
 		-- curandeiro
 		healerHealAt = 80, -- 14/12 (Thiago): exura sio sempre acima de 70%; quem fica na frente a partir de 80%
 		requireDruid = true, -- toda party precisa de druida (é ele que cura)

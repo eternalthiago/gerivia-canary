@@ -3214,6 +3214,8 @@ do
 	local saved = Gerivia.Config.party
 	Gerivia.Config.party = { maxMonsters = 8 }
 	check(PH.partyCap(22) == 8 and PH.partyCap(5) == 5, "sala da party: teto de 8 monstros")
+	Gerivia.Config.party.maxMonstersHunt = { party_inferno = 5 }
+	check(PH.partyCap(22, "party_inferno") == 5 and PH.partyCap(22, "party_vale") == 8, "Portão do Inferno: teto de 5; as outras ficam em 8")
 	Gerivia.Config.party.frontMinDx = 2
 	local fr = PH.frontSpawns({ entry = { x = 10, y = 10 }, spawns = { { x = 5, y = 10 }, { x = 12, y = 9 }, { x = 11, y = 10 }, { x = 20, y = 12 } } })
 	check(fr and #fr == 2 and fr[1] == 2 and fr[2] == 4, "sala da party: monstros só nascem do lado da frente (o do tanque)")

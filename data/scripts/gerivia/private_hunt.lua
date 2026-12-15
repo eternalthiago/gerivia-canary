@@ -147,9 +147,10 @@ end
 
 -- Hunt em party: no máximo party.maxMonsters na sala (14/12, Thiago: com mais o tanque não segura
 -- e os monstros vão nos magos).
-local function partyCap(count)
+local function partyCap(count, huntId)
 	local c = Gerivia.Config.party
-	return math.min(count, c and c.maxMonsters or count)
+	local max = c and ((c.maxMonstersHunt or {})[huntId or ""] or c.maxMonsters) or count
+	return math.min(count, max)
 end
 PH.partyCap = partyCap
 
@@ -303,7 +304,7 @@ function PH.setDifficulty(player, id, quiet)
 		local old = entryCount(entry)
 		entry.count = Gerivia.privateHuntMonsterCount(entry.hunt, d.id, #entry.room.spawns)
 		if entry.party then
-			entry.count = partyCap(entry.count)
+			entry.count = partyCap(entry.count, entry.hunt and entry.hunt.id)
 		end
 		entry.difficulty = d.id
 		for index = entry.count + 1, old do
@@ -446,7 +447,7 @@ function PH.enter(player, huntId, trusted, party)
 			local entry = { playerId = player:getId(), playerGuid = player:getGuid(), hunt = h, room = room, monsters = {}, session = PH.sessionCounter, key = key,
 				count = Gerivia.privateHuntMonsterCount(h, d.id, #room.spawns), difficulty = d.id }
 			if party then
-				entry.count = partyCap(entry.count)
+				entry.count = partyCap(entry.count, entry.hunt and entry.hunt.id)
 				entry.spawnMap = PH.frontSpawns(room)
 			end
 			PH.rooms[key] = entry

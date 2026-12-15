@@ -273,7 +273,8 @@ function P.launch(leaderGuid, session)
 	local entry = PH.rooms[room.key]
 	if entry then
 		local spawns = PH.spawnTotal and PH.spawnTotal(entry) or #entry.room.spawns
-		entry.count = math.min(spawns, cfg().maxMonsters or spawns, math.ceil((entry.count or spawns) * (1 + cfg().extraPerMember * (#going - 1))))
+		local cap = (cfg().maxMonstersHunt or {})[inv.huntId or ""] or cfg().maxMonsters or spawns
+		entry.count = math.min(spawns, cap, math.ceil((entry.count or spawns) * (1 + cfg().extraPerMember * (#going - 1))))
 		entry.party = leaderGuid
 	end
 	local group = { leaderGuid = leaderGuid, huntId = inv.huntId, huntName = inv.huntName, room = room, members = {}, order = {}, startedAt = os.time() }
@@ -606,6 +607,22 @@ function P.overlay(player, state, s)
 		for _, m in pairs(group and group.members or {}) do
 			hasHealer = hasHealer or m.role == "healer"
 		end
+		-- 15/12 (Thiago: "o monge e o sorcerer curam o druid também?"): com druida, o monge cura o
+		-- druida com exura tio sio abaixo de monkHelpHealerAt (no Inferno o druida apanhava e ninguém
+		-- curava: runa de cura ninguém carrega); os outros, em emergência
+		if group and hasHealer and baseVoc(player) == 9 then
+			local monkSpell = cfg().monkFriendSpell or "exura tio sio"
+			local B = bot()
+			if (s.healFriendSpell or "") == "" and B and B.canUseSpell and B.canUseSpell(player, monkSpell) then
+				o.healFriendSpell, o.healFriendRune = monkSpell, nil
+				local healerAt = cfg().monkHelpHealerAt or 50
+				o.healFriendAt = math.max(o.healFriendAt, healerAt)
+				o.healFriendAtFor = function(f)
+					local m = group.members[f:getGuid()]
+					return (m and m.role == "healer") and healerAt or emergency
+				end
+			end
+		end
 		if group and not hasHealer then
 			local monkSpell = cfg().monkFriendSpell or "exura tio sio"
 			local B = bot()
@@ -701,15 +718,24 @@ function P.tick(player, state, s)
 		end
 	end
 	-- mago apanhando com a vida caindo: escudo de mana; nas hunts de shieldHunts fica sempre
-	-- ligado (14/12, Thiago: "dependendo da hunt, eles terão que usar utamo vita")
+	-- ligado na entrada (14/12, Thiago: "dependendo da hunt, eles terão que usar utamo vita").
+	-- 15/12: só no começo (shieldEntrySeconds): ligado a hunt toda, todo dano saía da mana e a
+	-- Cripta dava prejuízo (557 ultimate mana potions em 30 min)
 	local alwaysShield = (cfg().shieldHunts or {})[group.huntId or ""]
+		and os.time() - (group.startedAt or 0) < (cfg().shieldEntrySeconds or 60)
 	if (hitMe or alwaysShield) and (p.role == "healer" or p.role == "damage") and nowMs() >= (state.nextShield or 0) then
 		local hp = player:getHealth() * 100 / math.max(1, player:getMaxHealth())
 		local voc = player:getVocation()
 		local base = voc and voc.getBaseId and voc:getBaseId() or 0
-		if (alwaysShield or hp < cfg().shieldAtHp) and (base == 1 or base == 2) and not (CONDITION_MANASHIELD and player:getCondition(CONDITION_MANASHIELD)) then
-			state.nextShield = nowMs() + cfg().shieldMs
-			Bot.cast(player, cfg().shieldSpell)
+		-- 15/12 (Thiago: "quando o monstro virar pra ele, não é melhor usar o utamo vita?"): monstro
+		-- mirando o mago já liga, sem esperar a vida cair (shieldWhenTargeted)
+		local targeted = hitMe and cfg().shieldWhenTargeted ~= false
+		if (alwaysShield or targeted or hp < cfg().shieldAtHp) and (base == 1 or base == 2) and not (CONDITION_MANASHIELD and player:getCondition(CONDITION_MANASHIELD)) then
+			-- 15/12: só espera shieldMs se a magia saiu; falhou (cooldown de ataque), tenta no próximo ciclo.
+			-- Antes marcava sempre e o mago ficava 10 s sem escudo: no Inferno o druida morria na entrada
+			if Bot.cast(player, cfg().shieldSpell) then
+				state.nextShield = nowMs() + cfg().shieldMs
+			end
 		end
 	end
 	-- monstro em mim: não recua para longe da party (levaria o monstro para onde os outros não
@@ -1249,6 +1275,21 @@ function P.lure(player, state, group, onMe, hitOther, loose, looseDist)
 			Bot.walkTowards(player, state, a)
 			return
 		end
+	end
+	-- 15/12 (Thiago: "o Knight precisa vir puxar o monstro se precisar"): monstro preso num mago há
+	-- tankRescueMs: o tanque vai até ele mesmo segurando outros; do lado, o exeta res puxa. No Inferno
+	-- o Dark Torturer ficou no druida e o tanque, segurando os Demons a 3 quadrados, não foi.
+	if hitOther and loose then
+		state.looseSince = state.looseSince or nowMs()
+		if nowMs() - state.looseSince >= (cfg().tankRescueMs or 2500) and looseDist <= (cfg().tankRescueDistance or 7)
+			and hp >= (cfg().tankRescueMinHp or 40) then
+			state.partyPulling = true
+			state.tankRescues = (state.tankRescues or 0) + 1
+			Bot.walkTowards(player, state, loose:getPosition())
+			return
+		end
+	else
+		state.looseSince = nil
 	end
 	-- hold: segura no ponto. Longe do ponto (perseguiu o alvo): volta, para os magos alcançarem
 	-- (14/12, Thiago: "o knight foi pra muito longe e não voltou")
