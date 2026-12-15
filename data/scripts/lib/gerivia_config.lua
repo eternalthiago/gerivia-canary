@@ -24,6 +24,8 @@ Gerivia.Config = {
 		-- quem usa (hunt em party e mercenários): "convidados" = equipe, contas de teste e
 		-- gerivia_party_convidados (fase de teste, 15/12); "todos" libera para todo mundo
 		access = "convidados",
+		-- quem cai (conexão) ou morre vira um mercenário do mesmo papel e a party continua (15/12)
+		replaceWithMerc = true,
 		inviteSeconds = 30,
 		minMembers = 2,
 		escapeHealthPercent = 20, -- saída de emergência ao entrar na sala (solo: bot.stop.escapeHealthPercent)

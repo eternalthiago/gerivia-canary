@@ -24,6 +24,17 @@ dofile(root .. "/lib/gerivia_config.lua")
 local byGuid, byId, spectators = {}, {}, {}
 function Player(x) return byGuid[x] or byId[x] end
 Game = { getSpectators = function() return spectators end }
+-- KV global imitado (kv.scoped("player"):scoped(guid):scoped(...))
+local kvData = {}
+local function kvScope(path)
+	return {
+		scoped = function(_, name) return kvScope(path .. "/" .. name) end,
+		get = function(_, k) return kvData[path .. ":" .. k] end,
+		set = function(_, k, v) kvData[path .. ":" .. k] = v end,
+		remove = function(_, k) kvData[path .. ":" .. k] = nil end,
+	}
+end
+kv = { scoped = function(name) return kvScope(name) end }
 
 local function newParty(leader)
 	local party = { leader = leader, members = {}, shared = false }
@@ -41,6 +52,7 @@ local function newPlayer(guid, name, voc, opts)
 	function p:getId() return self.id end
 	function p:getName() return self.name end
 	function p:getLevel() return self.level end
+	function p:getExperience() return self.exp or 0 end
 	function p:isVip() return self.vip end
 	function p:isPlayer() return true end
 	function p:isMonster() return false end
@@ -345,9 +357,31 @@ P.call(knight, "dragoes")
 P.answer(druid, 1, true)
 P.answer(sorc, 1, true)
 sorc.pos = { x = 600, y = 600, z = 7 }
+Gerivia.Config.party.replaceWithMerc = false
 Bot.stop(druid, "morte")
-check(not P.groups[1] and not Bot.active[knight:getId()] and not Bot.active[sorc:getId()], "um morreu: a party inteira sai")
+Gerivia.Config.party.replaceWithMerc = true
+check(not P.groups[1] and not Bot.active[knight:getId()] and not Bot.active[sorc:getId()], "sem substituto: um morreu, a party inteira sai")
 check(sorc.pos.x == 1, "quem está vivo volta ao templo")
+
+-- caiu ou morreu: um mercenário do mesmo papel entra no lugar e a party segue (15/12)
+P.call(knight, "dragoes")
+P.answer(druid, 1, true)
+P.answer(sorc, 1, true)
+druid.exp = 1000
+P.groups[1].members[2].startExp = 400
+Bot.stop(druid, "morte")
+check(P.groups[1] and Bot.active[knight:getId()] and Bot.active[sorc:getId()], "morreu com substituto: a party continua")
+local me = M.byOwner[knight:getId()]
+check(me and me.free and me.ids.healer and Creature(me.ids.healer), "curandeira entrou no lugar do druida")
+check(M.xpFactor(knight) == 1, "substituto não fica com parte da XP")
+check(lastMsg(sorc):find("Um mercenário"), "a party é avisada do substituto")
+local resumo = P.takeSummary(druid:getGuid())
+check(resumo and resumo:find("morreu") and resumo:find("600") and resumo:find("continuou"), "resumo guardado para o próximo login")
+check(P.takeSummary(druid:getGuid()) == nil, "o resumo abre uma vez só")
+Bot.stop(sorc, "desligado pelo jogador")
+check(not P.takeSummary(sorc:getGuid()), "quem desliga por vontade própria não ganha resumo")
+Bot.stop(knight, "fim")
+check(not M.byOwner[knight:getId()] and not Creature(me.ids.healer), "fim da hunt: o substituto sai junto")
 
 -- quem ficou parado não entra na divisão
 P.call(knight, "dragoes")

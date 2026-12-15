@@ -306,7 +306,7 @@ function P.launch(leaderGuid, session)
 				m:teleportTo(entryPos)
 			end
 		end
-		group.members[m:getGuid()] = { name = m:getName(), role = role, startBank = m:getBankBalance(), lastActive = os.time() }
+		group.members[m:getGuid()] = { name = m:getName(), role = role, startBank = m:getBankBalance(), startExp = m:getExperience(), joinedAt = os.time(), lastActive = os.time() }
 		if (role == "damage" or role == "healer") and baseVoc(m) ~= 3 then
 			group.mageCount = (group.mageCount or 0) + 1
 			group.members[m:getGuid()].diag = group.mageCount -- 1 = mais perto, 2 = um atrás na diagonal
@@ -826,6 +826,8 @@ function P.finish(leaderGuid, reason)
 	if group.mercs and Gerivia.Mercs then
 		Gerivia.Mercs.dismiss(leader, false)
 		feePct = Gerivia.Config.mercs.goldCutPct
+	elseif leader and Gerivia.Mercs and Gerivia.Mercs.byOwner[leader:getId()] then
+		Gerivia.Mercs.dismiss(leader, false) -- substituto de quem caiu: sai junto e não cobra
 	end
 	local list, total, share, fee = P.split(group, players, feePct)
 	local lines = { string.format("Hunt em party em %s terminou (%s).", group.huntName, reason or "fim") }
@@ -840,6 +842,10 @@ function P.finish(leaderGuid, reason)
 	local text = table.concat(lines, "\n")
 	for _, pl in ipairs(players) do
 		msg(pl, text)
+		-- sem o jogo aberto: o resumo abre no próximo login
+		if Bot and Bot.hasClient and not Bot.hasClient(pl) then
+			P.saveSummary(pl:getGuid(), text)
+		end
 	end
 	for guid in pairs(group.members) do
 		P.byMember[guid] = nil
@@ -855,14 +861,22 @@ function P.memberLeft(player, reason)
 	end
 	local gone = settleOne(group, player:getGuid())
 	local leader = Player(leaderGuid)
-	if leader then
-		msg(leader, string.format("%s saiu da hunt em party (%s).", player:getName(), reason or "saiu"))
-	end
 	local count = 0
 	for _ in pairs(group.members) do
 		count = count + 1
 	end
-	if leader and bot().active[leader:getId()] then
+	-- quem caiu ou morreu vira um mercenário do mesmo papel e a party continua (15/12, Thiago)
+	local replaced = gone and leader and P.droppedOut(player, reason) and bot().active[leader:getId()] and P.replaceWithMerc(leader, group, gone)
+	P.saveLeftSummary(player, group, gone, reason, replaced)
+	if replaced then
+		for guid in pairs(group.members) do
+			local pl = Player(guid)
+			if pl then
+				msg(pl, string.format("%s saiu da hunt (%s). Um mercenário (%s) entrou no lugar.", player:getName(), reason or "saiu", replaced))
+			end
+		end
+	elseif leader and bot().active[leader:getId()] then
+		msg(leader, string.format("%s saiu da hunt em party (%s).", player:getName(), reason or "saiu"))
 		if reason == "morte" then
 			-- alguém morreu: a party inteira sai (14/12, Thiago)
 			bot().stop(leader, string.format("%s morreu", player:getName()))
@@ -878,6 +892,78 @@ function P.memberLeft(player, reason)
 			end
 		end
 	end
+end
+
+-- Mercenário no lugar de quem saiu (Gerivia.Mercs.replace). Devolve o nome do papel ou nil.
+function P.replaceWithMerc(leader, group, gone)
+	local Mercs = Gerivia.Mercs
+	if cfg().replaceWithMerc == false or not Mercs or not Mercs.replace or not gone then
+		return nil
+	end
+	local guids = {}
+	for _, guid in ipairs(group.order) do
+		if group.members[guid] then
+			guids[#guids + 1] = guid
+		end
+	end
+	local label = Mercs.replace(leader, gone.role, guids)
+	if label and gone.role == "healer" then
+		group.mercHealer = true -- a curandeira cobre a exigência de druida
+	end
+	return label
+end
+
+-- Resumo para quem caiu ou morreu: abre no próximo login (15/12, Thiago: "caso alguém caia da
+-- hunt, deve abrir um resumo ao logar avisando o que aconteceu").
+local function summaryStore(guid)
+	return kv and kv.scoped and kv.scoped("player"):scoped(tostring(guid)):scoped("gerivia-party") or nil
+end
+
+function P.saveSummary(guid, text)
+	local store = summaryStore(guid)
+	if store then
+		store:set("resumo", text)
+	end
+end
+
+function P.takeSummary(guid)
+	local store = summaryStore(guid)
+	local text = store and store:get("resumo")
+	if type(text) == "string" and text ~= "" then
+		store:remove("resumo")
+		return text
+	end
+	return nil
+end
+
+-- Caiu (conexão/logout) ou morreu; quem desliga o bot por vontade própria não conta.
+function P.droppedOut(player, reason)
+	local Bot = bot()
+	return reason == "morte" or reason == "logout" or (Bot and Bot.hasClient and not Bot.hasClient(player)) or false
+end
+
+local REASONS = { morte = "seu personagem morreu", logout = "a conexão caiu" }
+
+function P.saveLeftSummary(player, group, gone, reason, replaced)
+	if not P.droppedOut(player, reason) or not gone then
+		return
+	end
+	local mins = math.max(1, math.floor((os.time() - (gone.joinedAt or group.startedAt or os.time())) / 60))
+	local xp = math.max(0, player:getExperience() - (gone.startExp or player:getExperience()))
+	local gold = player:getBankBalance() - (gone.startBank or player:getBankBalance())
+	local lines = {
+		string.format("Hunt em party em %s", group.huntName or "?"),
+		"",
+		string.format("Você saiu da hunt: %s.", REASONS[reason] or reason or "saiu"),
+		string.format("Tempo na hunt: %d min. XP ganha: %s.", mins, fmtGold(xp)),
+		string.format("Ouro: %s%s gp (fica com você).", gold >= 0 and "+" or "", fmtGold(gold)),
+	}
+	if replaced then
+		lines[#lines + 1] = string.format("Um mercenário (%s) entrou no seu lugar e a party continuou caçando.", replaced)
+	else
+		lines[#lines + 1] = "Nenhum mercenário entrou no seu lugar."
+	end
+	P.saveSummary(player:getGuid(), table.concat(lines, "\n"))
 end
 
 -- Poções da mochila (as que o personagem pode beber) de uma lista do bot (manaPotions/healthPotions).
@@ -1872,6 +1958,20 @@ logout:register()
 local login = CreatureEvent("GeriviaPartyHuntLogin")
 function login.onLogin(player)
 	player:registerEvent("GeriviaPartyHuntLogout")
+	local text = not P.byMember[player:getGuid()] and P.takeSummary(player:getGuid())
+	if text then
+		local guid = player:getGuid()
+		addEvent(function()
+			local p = Player(guid)
+			if p then
+				if Gerivia.Text and Gerivia.Text.show then
+					Gerivia.Text.show(p, 2160, text)
+				else
+					p:showTextDialog(2160, text)
+				end
+			end
+		end, 2000)
+	end
 	return true
 end
 login:register()

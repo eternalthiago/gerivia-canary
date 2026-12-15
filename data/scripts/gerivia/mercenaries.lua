@@ -170,7 +170,8 @@ end
 
 -- Multiplicador da XP (data/events/scripts/player.lua): 0,7 com mercenários, 1 sem.
 function M.xpFactor(player)
-	if M.activeFor(player) then
+	local entry = M.activeFor(player)
+	if entry and not entry.free then
 		return 1 - cfg().xpCutPct / 100
 	end
 	return 1
@@ -292,3 +293,37 @@ function login.onLogin(player)
 	return true
 end
 login:register()
+
+-- Substituto (15/12, Thiago: "caso alguém caia ou morra, substituir por um bot nosso"): na hunt em
+-- party, quem cai ou morre vira um mercenário do mesmo papel (monge e paladino viram arqueiro).
+-- O substituto não cobra parte da XP nem do ouro: a party só não fica desfalcada.
+M.ROLE_FOR = { tank = "tank", healer = "healer", damage = "damage", melee = "damage" }
+
+function M.replace(owner, role, members)
+	if not cfg().enabled then
+		return nil
+	end
+	local r = M.ROLE_FOR[role] or "damage"
+	local entry = M.byOwner[owner:getId()]
+	if entry and alive(entry.ids[r]) then
+		return nil -- já tem um desse papel
+	end
+	if not entry then
+		entry = { ownerGuid = owner:getGuid(), ids = {}, roles = {}, startBank = owner:getBankBalance(), members = members or { owner:getGuid() }, startedAt = os.time(), free = true }
+	elseif members then
+		entry.members = members
+	end
+	local m = Game.createMonster(M.NAMES[r], owner:getPosition(), true, true)
+	if not m then
+		return nil
+	end
+	m:setMaster(owner)
+	local hp = scaled(r, "hp", owner:getLevel())
+	m:setMaxHealth(hp)
+	m:addHealth(hp)
+	entry.ids[r] = m:getId()
+	entry.roles[#entry.roles + 1] = r
+	entry.replaced = (entry.replaced or 0) + 1
+	M.byOwner[owner:getId()] = entry
+	return M.LABELS[r]
+end
