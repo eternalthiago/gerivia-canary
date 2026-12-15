@@ -356,9 +356,13 @@ bool IOLoginDataSave::savePlayerFirst(const std::shared_ptr<Player> &player) {
 	appendColumn("`quickloot_fallback` = {}", player->quickLootFallbackToMainContainer ? 1 : 0);
 
 	if (!player->isOffline()) {
-		auto now = std::chrono::system_clock::now();
-		auto lastLoginSaved = std::chrono::system_clock::from_time_t(player->lastLoginSaved);
-		appendColumn("`onlinetime` = `onlinetime` + {}", std::chrono::duration_cast<std::chrono::seconds>(now - lastLoginSaved).count());
+		// Gerivia: soma só o tempo desde a última gravação (ou desde o login, se foi depois dela).
+		const time_t now = time(nullptr);
+		const time_t from = std::max<time_t>(player->lastLoginSaved, player->onlineTimeSavedAt);
+		if (from > 0 && now > from) {
+			appendColumn("`onlinetime` = `onlinetime` + {}", static_cast<int64_t>(now - from));
+		}
+		player->onlineTimeSavedAt = now;
 	}
 
 	for (int i = 1; i <= 8; i++) {

@@ -1738,6 +1738,9 @@ private:
 	Position lastWalkthroughPosition;
 
 	time_t lastLoginSaved = 0;
+	// Gerivia: até onde o `onlinetime` já foi somado nesta sessão (o Canary somava de novo todo o tempo
+	// desde o login a cada gravação, e o número crescia muito mais rápido que o tempo real).
+	time_t onlineTimeSavedAt = 0;
 	time_t lastLogout = 0;
 
 	BaseCritical baseCritical;
