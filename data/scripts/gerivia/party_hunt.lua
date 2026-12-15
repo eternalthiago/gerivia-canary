@@ -459,6 +459,50 @@ function P.friendRune(player)
 	return ""
 end
 
+-- 15/12 (Thiago: "use UH também caso tenha pouca mana"): druida ou feiticeiro com mana abaixo de
+-- runeHealManaAt cura com a runa de cura (nele e nos outros) e a mana tem tempo de voltar. "" = não.
+function P.lowManaRune(player)
+	local base = baseVoc(player)
+	if base ~= 1 and base ~= 2 or not player.getMaxMana then
+		return ""
+	end
+	local mp = player:getMana() * 100 / math.max(1, player:getMaxMana())
+	if mp >= (cfg().runeHealManaAt or 40) then
+		return ""
+	end
+	return P.friendRune(player)
+end
+
+-- Regras de cura com a runa na frente e sem as magias de cura (healSpellFirst lançaria a magia antes).
+-- Sem regras (cura simples): monta com a poção de vida e a de mana do jogador.
+function P.runeFirstRules(s, rune)
+	local B = bot()
+	local rules = B and B.parseHealRules and B.parseHealRules(s.healRules) or {}
+	local at = math.max(tonumber(s.healSpellAt) or 0, 50)
+	local out = {}
+	if #rules == 0 then
+		if (s.healPotion or "") ~= "" then
+			rules[#rules + 1] = { kind = "health", name = s.healPotion, pct = tonumber(s.healAt) or 50, enabled = true }
+		end
+		if (s.manaPotion or "") ~= "" then
+			rules[#rules + 1] = { kind = "mana", name = s.manaPotion, pct = tonumber(s.manaAt) or 50, enabled = true }
+		end
+	else
+		for _, r in ipairs(rules) do
+			if r.kind == "spell" and r.enabled then
+				at = math.max(at, r.pct)
+			end
+		end
+	end
+	out[1] = string.format("rune=%s:%d:1", rune, math.min(95, at))
+	for _, r in ipairs(rules) do
+		if r.kind ~= "spell" and r.name ~= rune and #out < 8 then
+			out[#out + 1] = string.format("%s=%s:%d:%d", r.kind, r.name, r.pct, r.enabled and 1 or 0)
+		end
+	end
+	return table.concat(out, ";")
+end
+
 -- Primeira runa de área (partyAreaRunes) que o personagem carrega e pode usar.
 -- Runa de área: primeiro as da hunt (elemento que pega nos monstros dela: nunca fogo em dragão,
 -- fogo em morto-vivo), depois a lista geral.
@@ -573,6 +617,15 @@ function P.overlay(player, state, s)
 		o.manaAt = math.max(tonumber(s.manaAt) or 0, Gerivia.partyManaAt and Gerivia.partyManaAt(baseVoc(player)) or cfg().partyManaAt)
 		o.manaEnabled = 1
 	end
+	-- 15/12: druida e feiticeiro levam runa de cura (mageFriendRune) na reposição só durante a party
+	local base = baseVoc(player)
+	local uh, uhQty = cfg().mageFriendRune, tonumber(cfg().mageFriendRuneQty) or 0
+	if (base == 1 or base == 2) and uh and uhQty > 0 then
+		local list = s.refillList or ""
+		if not list:find(uh .. "=", 1, true) then
+			o.refillList = (list ~= "" and list .. ";" or "") .. uh .. "=" .. uhQty
+		end
+	end
 	-- cura: cada um com as próprias curas (iguais às da hunt individual); além disso apoia a party.
 	-- Druida: foca tanque e paladino (healerHealAt); os outros só em emergência. Os demais
 	-- membros ajudam só em emergência, com runa de cura (14/12, Thiago).
@@ -610,6 +663,16 @@ function P.overlay(player, state, s)
 		-- 15/12 (Thiago: "o monge e o sorcerer curam o druid também?"): com druida, o monge cura o
 		-- druida com exura tio sio abaixo de monkHelpHealerAt (no Inferno o druida apanhava e ninguém
 		-- curava: runa de cura ninguém carrega); os outros, em emergência
+		-- feiticeiro: runa de cura no druida abaixo de monkHelpHealerAt (15/12, Thiago: "sorcerer e druid
+		-- curam um ao outro"); o feiticeiro não tem magia de cura em outro
+		if group and hasHealer and baseVoc(player) == 1 and (o.healFriendRune or "") ~= "" then
+			local healerAt = cfg().monkHelpHealerAt or 50
+			o.healFriendAt = math.max(o.healFriendAt, healerAt)
+			o.healFriendAtFor = function(f)
+				local m = group.members[f:getGuid()]
+				return (m and m.role == "healer") and healerAt or emergency
+			end
+		end
 		if group and hasHealer and baseVoc(player) == 9 then
 			local monkSpell = cfg().monkFriendSpell or "exura tio sio"
 			local B = bot()
@@ -639,6 +702,13 @@ function P.overlay(player, state, s)
 				return emergency
 			end
 		end
+	end
+	-- mana baixa: runa de cura antes da magia, nele e nos outros (a mana volta)
+	local lowRune = P.lowManaRune(player)
+	if lowRune ~= "" then
+		o.healFriendRune = lowRune
+		o.healRules = P.runeFirstRules(o, lowRune)
+		o.runeHealing = true
 	end
 	return o
 end

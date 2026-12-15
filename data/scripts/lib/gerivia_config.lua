@@ -49,7 +49,9 @@ Gerivia.Config = {
 		dodgeMaxDistancePaladin = 7, -- paladino: até 7
 		dodgeMs = 3000,
 		friendEmergencyAt = 35, -- emergência: qualquer membro cura o outro abaixo disso (runa de cura)
-		monkHelpHealerAt = 50, -- 15/12: com druida, o monge cura o druida com exura tio sio abaixo disso
+		monkHelpHealerAt = 50,
+		-- 15/12 (Thiago): druida e feiticeiro levam UH; com mana abaixo de runeHealManaAt curam com ela
+		mageFriendRune = "ultimate healing rune", mageFriendRuneQty = 30, runeHealManaAt = 40, -- 15/12: com druida, o monge cura o druida com exura tio sio abaixo disso
 		friendRunes = { "ultimate healing rune", "intense healing rune" },
 		pullMaxDistance = 2, -- segurando: o tanque dá um passo até o monstro que está num membro
 		-- 15/12: monstro preso num mago por 2,5 s: o tanque vai buscar (até 7 quadrados, com 40%+ de vida)

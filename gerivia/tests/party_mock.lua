@@ -283,6 +283,33 @@ check(o.leader == "Kina" and o.healFriendAt == 80 and o.healFriendSpell == "exur
 check(o.healSpellAt == s.healSpellAt and o.manaAt == 85, "cura própria igual à da hunt individual; druida com mana acima de 85% na party")
 check(P.overlay(knight, Bot.active[knight:getId()], s).manaAt == 70, "cavaleiro: mana acima de 70% na party")
 check(o.healFriendAtFor(knight) == 80 and o.healFriendAtFor(druid) == 70, "druid foca o tanque (80%); os outros abaixo de 70%")
+-- 15/12: druida e feiticeiro levam UH; com pouca mana curam com ela (nele e nos outros)
+do
+	local savedIT, savedParse = ItemType, Bot.parseHealRules
+	ItemType = function(n) return { getId = function() return n == "ultimate healing rune" and 3160 or 0 end } end
+	Bot.parseHealRules = function(enc)
+		local out = {}
+		for kind, name, pct, en in (enc or ""):gmatch("([%a]+)=([^=;:]+):(%d+):([01])") do
+			out[#out + 1] = { kind = kind, name = name, pct = tonumber(pct), enabled = en == "1" }
+		end
+		return out
+	end
+	local oR = P.overlay(druid, stDruid, s)
+	check((oR.refillList or ""):find("ultimate healing rune=30", 1, true), "druida na party: UH na reposição")
+	check(not oR.runeHealing, "druida com mana cheia: cura com magia")
+	local savedCount = druid.getItemCount
+	druid.getItemCount = function(_, id) return id == 3160 and 20 or 0 end
+	druid.getMana = function() return 300 end
+	druid.getMaxMana = function() return 1000 end
+	local sR = setmetatable({ healRules = "spell=exura vita:70:1;mana=ultimate mana potion:85:1" }, { __index = s })
+	oR = P.overlay(druid, stDruid, sR)
+	check(oR.runeHealing and oR.healFriendRune == "ultimate healing rune" and oR.healFriendSpell == "exura sio",
+		"druida com 30% de mana: UH no cavaleiro primeiro (exura sio se faltar runa)")
+	check(oR.healRules == "rune=ultimate healing rune:70:1;mana=ultimate mana potion:85:1", "druida com pouca mana: UH nele antes da magia")
+	check(P.overlay(knight, Bot.active[knight:getId()], s).refillList == s.refillList, "cavaleiro não leva UH")
+	druid.getItemCount, druid.getMana, druid.getMaxMana = savedCount, nil, nil
+	ItemType, Bot.parseHealRules = savedIT, savedParse
+end
 -- 15/12: com druida, o monge cura o druida com exura tio sio abaixo de 50%
 do
 	local g = P.groups[stDruid.party.leaderGuid]
