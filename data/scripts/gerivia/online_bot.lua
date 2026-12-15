@@ -1112,6 +1112,10 @@ function Bot.selectCombatTarget(player, state, settings, others)
 			end
 			return pos:getDistance(mp) <= 1 or player:getPathTo(mp, 0, 1, true, true, 12)
 		end
+		local rescue = PHunt.mageRescueTarget and PHunt.mageRescueTarget(player, state)
+		if rescue then
+			return rescue -- monstro num mago: paladino e monge vão até ele (14/12, Thiago)
+		end
 		local peel = PHunt.peelTarget(player, state)
 		if peel and canHit(peel) then
 			return peel

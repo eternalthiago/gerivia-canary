@@ -558,13 +558,22 @@ do
 	local grp = { leaderGuid = 9101, formation = true, members = { [9101] = { role = "tank" }, [9102] = { role = "damage" }, [9103] = { role = "damage" } } }
 	local sp = P.formationSlot(pa, { party = { role = "damage", leaderGuid = 9101 } }, grp)
 	local ss = P.formationSlot(sr, { party = { role = "damage", leaderGuid = 9101 } }, grp)
-	check(sp.x == 698 and sp.y == 702, "paladino na diagonal perto do tanque (2 atrás, 2 abaixo)")
+	check(sp.x == 698 and sp.y == 698, "paladino na diagonal perto do tanque, do lado oposto aos magos (2 atrás, 2 acima)")
 	check(ss.x == 696 and ss.y == 702, "mago na mesma linha, mais à esquerda (4 atrás, 2 abaixo)")
 	local mo = newPlayer(9104, "Monge F", 9, { level = 100 })
 	grp.members[9104] = { role = "melee" }
 	local sm = P.formationSlot(mo, { party = { role = "melee", leaderGuid = 9101 } }, grp)
-	check(sm.x == 700 and sm.y == 701, "monge colado no tanque, 1 abaixo, nunca à frente dele")
+	check(sm.x == 700 and sm.y == 699, "monge colado no tanque, do lado oposto aos magos, nunca à frente dele")
 	grp.members[9104] = nil
+	-- party na metade de cima da sala: magos acima da linha do tanque, paladino e monge abaixo
+	grp.room = { area = { from = Position(680, 690, 7), to = Position(716, 718, 7) } }
+	local su = P.formationSlot(sr, { party = { role = "damage", leaderGuid = 9101 } }, grp)
+	local pu = P.formationSlot(pa, { party = { role = "damage", leaderGuid = 9101 } }, grp)
+	check(su.y == 698 and pu.y == 702, "metade de cima: magos acima do tanque, paladino abaixo")
+	grp.room = { area = { from = Position(680, 682, 7), to = Position(716, 710, 7) } }
+	su = P.formationSlot(sr, { party = { role = "damage", leaderGuid = 9101 } }, grp)
+	check(su.y == 702, "metade de baixo: magos abaixo do tanque")
+	grp.room = nil
 	grp.anchor = Position(700, 700, 7)
 	grp.route = { Position(710, 700, 7), Position(710, 690, 7) }
 	P.advance(grp)

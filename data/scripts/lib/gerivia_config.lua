@@ -55,6 +55,7 @@ Gerivia.Config = {
 		-- tanque. Avançando atrás dos monstros ele morria no Inferno (14/12, Thiago)
 		monkBack = 0,
 		monkSide = 1,
+		rescueMax = 8, -- monstro num mago a até 8 quadrados: paladino e monge vão até ele
 		mageBack = 2, -- druida e feiticeiro 2 atrás e 2 ao lado do tanque (diagonal), um de cada lado
 		lureCount = 4, -- o tanque busca monstros e volta quando tem esses atrás dele
 		lureMaxDistance = 14, -- vai buscar até 14 do ponto e volta (14/12, Thiago: "ir pra frente puxar mais bixos")

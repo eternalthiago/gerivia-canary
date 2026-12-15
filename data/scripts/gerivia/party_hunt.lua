@@ -502,10 +502,22 @@ function P.overlay(player, state, s)
 	if wasChasing and not state.partyChasing then
 		state.backToSlot = true -- matou (ou desistiu): volta para o lugar dele na formação
 	end
+	local wasRescuing = state.partyRescue
+	local rescue = not fleeing and P.mageRescueTarget(player, state)
+	state.partyRescue = rescue and true or nil
+	if rescue then
+		o.chaseMode = "chase" -- monstro num mago: vai até ele
+		if player:getTarget() ~= rescue then
+			player:setTarget(rescue)
+		end
+	end
+	if wasRescuing and not state.partyRescue then
+		state.backToSlot = true
+	end
 	-- a party anda junta: o líder espera quem ficou longe e quem está longe volta para perto dele
 	-- formação: cada um luta do seu jeito (paladino e magos mantêm distância e andam), mas sem sair
 	-- de perto do seu lugar (P.toSlot puxa de volta quem passou de slotLeash) (14/12, Thiago)
-	if state.partyChasing then
+	if state.partyChasing or state.partyRescue then
 		o.chaseMode = "chase"
 	elseif not isLeader and p.role ~= "melee" and group and not group.barrier and nowMs() - (state.partyHitAt or 0) < (cfg().hitHoldMs or 2000) then
 		o.chaseMode = "stand" -- com monstro em mim: não recua para longe da party
@@ -694,7 +706,7 @@ function P.tick(player, state, s)
 	end
 	-- formação: cada um volta para o seu lugar atrás do tanque
 	if group.formation then
-		if not state.partyChasing then
+		if not state.partyChasing and not state.partyRescue then
 			P.toSlot(player, state, group)
 		end
 		return
@@ -1214,17 +1226,31 @@ function P.formationSlot(player, state, group)
 	local me = group.members[player:getGuid()]
 	local c = cfg()
 	local wide = c.formationRow or 2
+	-- magos do lado da sala com menos espaço (party na metade de cima = magos acima da linha do
+	-- tanque); paladino e monge do outro lado, entre os magos e os monstros que vêm de lá (14/12, Thiago)
+	local vs = P.mageSide(group, kp)
 	if baseVoc(player) == 3 then
-		back = c.paladinBack or 2
+		back, wide = c.paladinBack or 2, -vs * wide
 	elseif p.role == "melee" then
-		back, wide = c.monkBack or 0, c.monkSide or 1
+		back, wide = c.monkBack or 0, -vs * (c.monkSide or 1)
 	elseif p.role == "damage" or p.role == "healer" then
 		local k = (me and me.diag or 1) - 1
-		back = (c.mageSlotBack or 4) + (c.mageGap or 2) * k
+		back, wide = (c.mageSlotBack or 4) + (c.mageGap or 2) * k, vs * wide
 	else
 		wide = 0
 	end
 	return Position(kp.x - f[1] * back - f[2] * wide, kp.y - f[2] * back + f[1] * wide, kp.z)
+end
+
+-- Lado dos magos (-1 acima, 1 abaixo da linha do tanque): o lado da sala mais perto da parede,
+-- onde nascem menos monstros. Sem sala conhecida: abaixo (como antes).
+function P.mageSide(group, kp)
+	local area = group.room and group.room.area
+	if not area or not kp then
+		return 1
+	end
+	local cy = (area.from.y + area.to.y) / 2
+	return kp.y < cy and -1 or 1
 end
 
 -- Fora do lugar da formação (mais de 1 quadrado): anda até ele.
@@ -1528,6 +1554,39 @@ function P.peelTarget(player, state)
 				local hp = spec:getHealth() * 100 / math.max(1, spec:getMaxHealth())
 				if not bestHp or hp < bestHp then
 					best, bestHp = spec, hp
+				end
+			end
+		end
+	end
+	return best
+end
+
+-- Monstro num mago (druida/feiticeiro): o paladino e o monge vão até ele, para o mago não
+-- ficar apanhando sozinho; matou, voltam para o lugar (14/12, Thiago). Só o mais perto do
+-- rescuer, até rescueMax quadrados.
+function P.isRescuer(player, group)
+	local m = group and group.members[player:getGuid()]
+	return m ~= nil and (m.role == "melee" or baseVoc(player) == 3)
+end
+
+function P.mageRescueTarget(player, state)
+	local p = state.party
+	local group = p and P.groups[p.leaderGuid]
+	if not group or not group.formation or group.barrier or not P.isRescuer(player, group) then
+		return nil
+	end
+	local pos = player:getPosition()
+	local maxD = cfg().rescueMax or 8
+	local best, bestD
+	for _, spec in ipairs(Game.getSpectators(pos, false, false, maxD, maxD, maxD, maxD)) do
+		if spec:isMonster() and not (spec.getMaster and spec:getMaster()) and spec:getHealth() > 0 then
+			local t = spec:getTarget()
+			local m = t and t:isPlayer() and group.members[t:getGuid()]
+			local sp = spec:getPosition()
+			if m and (m.role == "damage" or m.role == "healer") and baseVoc(t) ~= 3 and sp.z == pos.z then
+				local d = pos:getDistance(sp)
+				if d <= maxD and (not bestD or d < bestD) then
+					best, bestD = spec, d
 				end
 			end
 		end
