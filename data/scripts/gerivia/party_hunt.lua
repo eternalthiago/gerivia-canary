@@ -128,6 +128,16 @@ function P.canCall(leader, huntId)
 		return false, "Hunt desconhecida."
 	end
 	local members = P.partyMembers(leader)
+	-- fase de teste: só contas liberadas (Gerivia.PartyAccess)
+	local Access = Gerivia.PartyAccess
+	if Access then
+		for _, m in ipairs(members) do
+			if not Access.allowed(m) then
+				return false, m:getGuid() == leader:getGuid() and "A hunt em party ainda está em teste e não está liberada para a sua conta."
+					or string.format("A hunt em party ainda está em teste e não está liberada para %s.", m:getName())
+			end
+		end
+	end
 	if #members < cfg().minMembers then
 		return false, "Chame pelo menos mais um jogador para a party."
 	end
@@ -550,6 +560,12 @@ function P.overlay(player, state, s)
 	-- mana: na party todos bebem poção para ficar acima de partyManaAt (14/12, Thiago)
 	if (cfg().partyManaAt or 0) > 0 then
 		o.manaAt = math.max(tonumber(s.manaAt) or 0, cfg().partyManaAt)
+		-- salvo se a poção passaria de 100% da mana (14/12, Thiago)
+		local Bot = bot()
+		local noWaste = Bot and Bot.manaNoWastePct and (s.manaPotion or "") ~= "" and Bot.manaNoWastePct(player, s.manaPotion)
+		if noWaste and noWaste < o.manaAt then
+			o.manaAt = math.max(tonumber(s.manaAt) or 0, noWaste)
+		end
 		o.manaEnabled = 1
 	end
 	-- cura: cada um com as próprias curas (iguais às da hunt individual); além disso apoia a party.
@@ -1437,7 +1453,13 @@ function P.toSlot(player, state, group)
 		return false
 	end
 	local Bot = bot()
-	return Bot and Bot.walkTowards and Bot.walkTowards(player, state, slot) or false
+	local walking = Bot and Bot.walkTowards and Bot.walkTowards(player, state, slot) or false
+	if walking then
+		-- voltando para o lugar: trocar de alvo no caminho não corta os passos (o monge batia no
+		-- que encostava e nunca voltava para o lado do tanque, 15/12)
+		state.slotWalkAt = nowMs()
+	end
+	return walking
 end
 
 -- Monstro virou para o mago/paladino/druida: se o tanque tem espaço em volta e não há risco de
@@ -1588,6 +1610,12 @@ function P.mageRescueTarget(player, state)
 	end
 	local pos = player:getPosition()
 	local maxD = cfg().rescueMax or 8
+	-- só monstro perto do lugar dele na formação: socorrendo um atrás do outro o monge ia parar a
+	-- 20 quadrados do grupo (15/12)
+	local slot = P.formationSlot(player, state, group)
+	if slot and (slot.z ~= pos.z or pos:getDistance(slot) > maxD) then
+		return nil
+	end
 	local best, bestD
 	for _, spec in ipairs(Game.getSpectators(pos, false, false, maxD, maxD, maxD, maxD)) do
 		if spec:isMonster() and not (spec.getMaster and spec:getMaster()) and spec:getHealth() > 0 then
@@ -1596,7 +1624,7 @@ function P.mageRescueTarget(player, state)
 			local sp = spec:getPosition()
 			if m and (m.role == "damage" or m.role == "healer") and baseVoc(t) ~= 3 and sp.z == pos.z then
 				local d = pos:getDistance(sp)
-				if d <= maxD and (not bestD or d < bestD) then
+				if d <= maxD and (not slot or sp:getDistance(slot) <= maxD) and (not bestD or d < bestD) then
 					best, bestD = spec, d
 				end
 			end

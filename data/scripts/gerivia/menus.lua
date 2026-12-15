@@ -258,7 +258,7 @@ end
 
 function Menu.partyHunt(player)
 	local P = Gerivia.PartyHunt
-	if not P then
+	if not P or (Gerivia.PartyAccess and not Gerivia.PartyAccess.allowed(player)) then
 		return Menu.bot(player)
 	end
 	local party = player:getParty()
@@ -309,6 +309,9 @@ end
 
 -- Party de mercenários (VIP): liga e desliga, com a explicação.
 function Menu.botMercs(player)
+	if Gerivia.PartyAccess and not Gerivia.PartyAccess.allowed(player) then
+		return Menu.bot(player)
+	end
 	local B = Gerivia.Bot
 	local c = Gerivia.Config.mercs
 	local on = (tonumber(B.getSettings(player).mercs) or 0) ~= 0
@@ -495,10 +498,11 @@ function Menu.bot(player)
 		local chosen, d = PHd.chosen(player), PHd.difficulty(player)
 		items[#items + 1] = { "Dificuldade da sala: " .. d.name .. (chosen and string.format(" (%d monstros)", Gerivia.privateHuntMonsterCount(chosen, d.id, chosen.rooms[1] and #chosen.rooms[1].spawns or nil)) or ""), "difficulty" }
 	end
-	if vip and Gerivia.Mercs then
+	local partyOk = not Gerivia.PartyAccess or Gerivia.PartyAccess.allowed(player)
+	if vip and Gerivia.Mercs and partyOk then
 		items[#items + 1] = { "Mercenários na hunt dedicada (VIP): " .. ((tonumber(s.mercs) or 0) ~= 0 and "ligados" or "desligados"), "mercs" }
 	end
-	if Gerivia.PartyHunt and player:getParty() then
+	if Gerivia.PartyHunt and player:getParty() and partyOk then
 		items[#items + 1] = { "Hunt em party: chamar a party para uma hunt", "party" }
 	end
 	items[#items + 1] = { "Rota: " .. #B.parseRoute(s.route) .. " pontos", "route" }

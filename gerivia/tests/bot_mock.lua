@@ -734,6 +734,8 @@ check(Gerivia.Bot.potionProblem(monk, "strong health potion") == nil, "monk nív
 
 -- poção configurada acabou: usa outra do mesmo tipo que está na mochila (14/12)
 local dru = newPlayer({ id = 63, items = { [268] = 10 }, level = 150, vocationBase = 2, vocationName = "Druid" })
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "strong mana potion", "hunt sozinho: não troca a poção (só na party)")
+Gerivia.Bot.active[dru:getId()] = { party = { role = "healer" } }
 check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "mana potion", "sem strong mana potion, bebe a mana potion da mochila")
 dru.items[237] = 5
 check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "strong mana potion", "com a configurada na mochila, usa ela")
@@ -741,6 +743,7 @@ dru.items[237], dru.items[238] = 0, 5
 check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "mana potion", "acabou: usa a menor, não a maior")
 dru.items[268] = 0
 check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "great mana potion", "sem menor, usa a maior que tiver")
+Gerivia.Bot.active[dru:getId()] = nil
 
 -- ---------- menus ----------
 creatures = {}
@@ -1936,7 +1939,7 @@ check(healed, "cura o amigo com exura sio")
 do
 	local me = { getHealth = function() return 30 end, getMaxHealth = function() return 100 end, castSpellByWords = function() return true end }
 	local fr = { getHealth = function() return 40 end, getMaxHealth = function() return 100 end, getName = function() return "F" end }
-	check(BW.War.healFriends(me, {}, { healFriendAt = 75, healFriendSpell = "exura sio" }, { fr }) == false, "curandeiro com menos vida que o amigo se cura primeiro")
+	check(BW.War.healFriends(me, {}, { healFriendAt = 75, healFriendSpell = "exura sio", healFriendAtFor = function() return 75 end }, { fr }) == false, "party: curandeiro com menos vida que o amigo se cura primeiro")
 end
 check(warrior.target == enemy and BW.active[100].mode == "war", "ataca o inimigo da lista")
 check(warrior.usedRunes[1] and warrior.usedRunes[1].id == 3165 and warrior.usedRunes[1].target == enemy, "usa paralyze no inimigo")
@@ -3172,7 +3175,9 @@ do
 	-- exori vis e cia. usam needCasterTargetOrDirection, não needTarget
 	B.spell = function() return { needTarget = function() return false end, needCasterTargetOrDirection = function() return true end, range = function() return 3 end } end
 	local mon = { getId = function() return 77 end, getHealth = function() return 100 end, getPosition = function() return Position(15, 10, 7) end }
-	local me = { getPosition = function() return Position(10, 10, 7) end, getTarget = function() return mon end }
+	local me = { getId = function() return 9977 end, getPosition = function() return Position(10, 10, 7) end, getTarget = function() return mon end }
+	check(B.keepDistanceNow(me, { keepDistance = 5, attackSpells = "exori vis teste" }) == 5, "hunt sozinho: distância escolhida, sem o limite da party")
+	B.active[9977] = { party = { role = "damage" } }
 	check(B.aimAttackSpell(me, "exori vis teste", mon, {}) == false, "exori vis: alvo a 5 quadrados não lança")
 	mon.getPosition = function() return Position(12, 10, 7) end
 	me.getTarget = function() return nil end
@@ -3182,6 +3187,7 @@ do
 	check(B.keepDistanceNow(me, { keepDistance = 5, attackSpells = "exori vis teste" }) == 3, "mago com exori vis: não se afasta além de 3")
 	B.spell = savedSpell
 	check(B.keepDistanceNow(me, { keepDistance = 5, attackSpells = "" }) == 5, "sem magia de alvo: distância escolhida")
+	B.active[9977] = nil
 end
 
 -- hunt em party: o monstro que o tanque segura não é "de outro jogador"

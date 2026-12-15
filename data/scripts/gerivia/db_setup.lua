@@ -248,6 +248,13 @@ CREATE TABLE IF NOT EXISTS `gerivia_contas_teste` (
     `created_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
     CONSTRAINT `gerivia_contas_teste_pk` PRIMARY KEY (`account_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
+	-- Convidados da hunt em party na fase de teste (lib/gerivia_party_access.lua)
+	db.query([[CREATE TABLE IF NOT EXISTS `gerivia_party_convidados` (
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `note` varchar(100) NOT NULL DEFAULT '',
+    `created_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_party_convidados_pk` PRIMARY KEY (`account_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci]])
 	-- Corridas de nível: os primeiros depois da abertura (lib/gerivia_level_race.lua)
 	db.query([[
 CREATE TABLE IF NOT EXISTS `gerivia_level_race` (

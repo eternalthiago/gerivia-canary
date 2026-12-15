@@ -356,6 +356,14 @@ CREATE TABLE IF NOT EXISTS `gerivia_contas_teste` (
     CONSTRAINT `gerivia_contas_teste_pk` PRIMARY KEY (`account_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- Convidados da hunt em party na fase de teste (data/scripts/lib/gerivia_party_access.lua)
+CREATE TABLE IF NOT EXISTS `gerivia_party_convidados` (
+    `account_id` int(11) UNSIGNED NOT NULL,
+    `note` varchar(100) NOT NULL DEFAULT '',
+    `created_at` int(11) UNSIGNED NOT NULL DEFAULT 0,
+    CONSTRAINT `gerivia_party_convidados_pk` PRIMARY KEY (`account_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE IF NOT EXISTS `gerivia_milestones` (
     `player_id` int(11) NOT NULL,
     `level` int(11) UNSIGNED NOT NULL,

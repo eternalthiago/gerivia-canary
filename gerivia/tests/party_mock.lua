@@ -593,6 +593,32 @@ do
 	check(P.formationOffset(tk, "tank", 1) == 3 and P.formationOffset(sr, "damage", 3) == 1, "na entrada: tanque à frente, mago atrás")
 end
 
+-- socorro ao mago: só monstro perto do lugar do monge na formação (15/12)
+do
+	local tk = newPlayer(9151, "Tanque S", 4, { level = 100 })
+	local mg = newPlayer(9152, "Mago S", 1, { level = 100 })
+	local mo = newPlayer(9153, "Monge S", 9, { level = 100 })
+	tk.pos = Position(900, 900, 7); mg.pos = Position(896, 902, 7); mo.pos = Position(900, 899, 7)
+	local grp = { leaderGuid = 9151, formation = true, members = { [9151] = { role = "tank" }, [9152] = { role = "damage" }, [9153] = { role = "melee" } } }
+	P.groups[9151] = grp
+	local st = { party = { role = "melee", leaderGuid = 9151 } }
+	local function mon(x, y, target)
+		return { isMonster = function() return true end, isPlayer = function() return false end, getMaster = function() return nil end,
+			getHealth = function() return 100 end, getTarget = function() return target end, getPosition = function() return Position(x, y, 7) end }
+	end
+	local near = mon(897, 903, mg)
+	local saved = spectators
+	spectators = { near }
+	check(P.mageRescueTarget(mo, st) == near, "monstro no mago perto do lugar do monge: ele vai socorrer")
+	mo.pos = Position(900, 915, 7)
+	check(P.mageRescueTarget(mo, st) == nil, "monge longe do lugar dele: volta antes de socorrer outro")
+	mo.pos = Position(900, 904, 7)
+	spectators = { mon(900, 912, mg) }
+	check(P.mageRescueTarget(mo, st) == nil, "monstro perto do monge mas longe do lugar dele: não vai atrás")
+	spectators = saved
+	P.groups[9151] = nil
+end
+
 -- monstro fugindo: todos vão atrás
 do
 	local tk = newPlayer(9201, "Tanque R", 4, { level = 100 })
@@ -739,6 +765,41 @@ do
 	check(safe.y ~= 700 and safe.x <= 700 and math.abs(safe.y - 700) == 1, "lugar seguro: 1 quadrado fora da linha, sem ir para a direita")
 	spectators = {}
 	check(P.beamSafeSlot(mage, grp, Position(700, 700, 7)).y == 700, "sem monstro de beam, fica no lugar")
+end
+
+-- fase de teste: só equipe, contas de teste e convidados (15/12)
+do
+	local invitedIds, testIds = { [77] = true }, { [55] = true }
+	local savedDb, savedResult, savedIsTest = db, Result, Gerivia.isTestAccount
+	db = { storeQuery = function(q) local id = tonumber(q:match("= (%d+)")); return invitedIds[id] and 1 or false end }
+	Result = { free = function() end }
+	Gerivia.isTestAccount = function(id) return testIds[id] == true end
+	dofile(root .. "/lib/gerivia_party_access.lua")
+	local A = Gerivia.PartyAccess
+	local function acc(id, group)
+		return { getAccountId = function() return id end, getGroup = function() return { getId = function() return group or 1 end } end }
+	end
+	check(A.allowed(acc(77)), "conta convidada entra")
+	check(A.allowed(acc(55)), "conta de teste entra")
+	check(A.allowed(acc(99, 3)), "equipe entra")
+	check(not A.allowed(acc(99)), "conta comum não entra na fase de teste")
+	Gerivia.Config.party.access = "todos"
+	check(A.allowed(acc(99)), "liberado para todos: conta comum entra")
+	Gerivia.Config.party.access = "desligado"
+	check(not A.allowed(acc(77)) and A.allowed(acc(99, 3)), "desligado: só a equipe")
+	Gerivia.Config.party.access = "convidados"
+	-- chamar a party: todos os membros precisam estar liberados
+	local lk = newPlayer(9501, "Lider A", 4, { level = 100 })
+	local dr = newPlayer(9502, "Druida A", 2, { level = 100 })
+	lk.getAccountId = function() return 77 end; dr.getAccountId = function() return 99 end
+	lk.getGroup = acc(77).getGroup; dr.getGroup = acc(99).getGroup
+	local pt = newParty(lk); pt.members = { dr }
+	lk.party, dr.party = pt, pt
+	lk.getParty = function() return pt end; dr.getParty = function() return pt end
+	local okA, errA = P.canCall(lk, "dragoes")
+	check(not okA and errA and errA:find("Druida A"), "membro sem acesso: não chama e diz quem")
+	Gerivia.PartyAccess = nil
+	db, Result, Gerivia.isTestAccount = savedDb, savedResult, savedIsTest
 end
 
 print(checks .. " verificações da hunt em party passaram")

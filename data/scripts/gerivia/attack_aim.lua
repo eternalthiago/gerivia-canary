@@ -148,7 +148,8 @@ function Bot.aimAttackSpell(player, words, target, others, minimum, avoidPlayers
 		if spell and spell.needDirection and spell:needDirection() then return false, 0 end
 		-- magia de alvo (exori vis...): só com o alvo selecionado, no alcance e à vista. Antes ia
 		-- para a magia nativa e o personagem falava as palavras sem acertar nada (14/12, Thiago)
-		if spell and ((spell.needTarget and spell:needTarget()) or (spell.needCasterTargetOrDirection and spell:needCasterTargetOrDirection())) then
+		local inParty = Gerivia.Bot and Gerivia.Bot.inPartyHunt and Gerivia.Bot.inPartyHunt(player)
+		if inParty and spell and ((spell.needTarget and spell:needTarget()) or (spell.needCasterTargetOrDirection and spell:needCasterTargetOrDirection())) then
 			if not target or target:getHealth() <= 0 then return false, 0 end
 			local cur = player:getTarget()
 			if not cur or cur:getId() ~= target:getId() then return false, 0 end

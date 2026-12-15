@@ -90,6 +90,9 @@ function M.wants(player)
 	if not cfg().enabled or not player:isVip() then
 		return false
 	end
+	if Gerivia.PartyAccess and not Gerivia.PartyAccess.allowed(player) then
+		return false -- fase de teste: só contas liberadas
+	end
 	local Bot = Gerivia.Bot
 	return Bot and Bot.getSettings and (tonumber(Bot.getSettings(player).mercs) or 0) ~= 0 or false
 end

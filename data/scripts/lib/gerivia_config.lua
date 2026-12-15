@@ -21,6 +21,9 @@ Gerivia.Config = {
 	-- Hunt em party com o bot online (party_hunt.lua, 14/12)
 	party = {
 		enabled = true,
+		-- quem usa (hunt em party e mercenários): "convidados" = equipe, contas de teste e
+		-- gerivia_party_convidados (fase de teste, 15/12); "todos" libera para todo mundo
+		access = "convidados",
 		inviteSeconds = 30,
 		minMembers = 2,
 		escapeHealthPercent = 20, -- saída de emergência ao entrar na sala (solo: bot.stop.escapeHealthPercent)
