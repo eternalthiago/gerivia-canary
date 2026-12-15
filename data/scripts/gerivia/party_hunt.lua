@@ -1448,6 +1448,17 @@ function P.dodgeToTank(player, state, group, onMe)
 	if not (p.role == "damage" or p.role == "healer") or #onMe == 0 or nowMs() < (state.nextDodge or 0) then
 		return false
 	end
+	-- com paladino ou monge na party, o mago fica no lugar: quem vem tirar o monstro é ele
+	-- (P.mageRescueTarget). Atravessando o tanque o druida ia parar à direita, no meio dos
+	-- monstros (14/12, Thiago)
+	if group.formation and baseVoc(player) ~= 3 then
+		for guid in pairs(group.members) do
+			local o = Player(guid)
+			if o and o:getHealth() > 0 and P.isRescuer(o, group) then
+				return false
+			end
+		end
+	end
 	local tank
 	for guid, m in pairs(group.members) do
 		if m.role == "tank" then

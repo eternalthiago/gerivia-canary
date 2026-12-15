@@ -542,6 +542,12 @@ do
 	check(P.dodgeToTank(mg, st, grp, { mon, mon, mon }) == false, "muitos monstros nele: não passa")
 	local near = { getPosition = function() return Position(601, 600, 7) end }
 	check(P.dodgeToTank(mg, st, grp, { near }) == false, "monstro já colado no tanque: o exeta res resolve")
+	local mk2 = newPlayer(9003, "Monge D", 9, { level = 100 })
+	grp.members[9003] = { role = "melee" }
+	grp.formation = true
+	st.nextDodge = 0
+	check(P.dodgeToTank(mg, st, grp, { mon }) == false, "com monge na party o mago fica no lugar (o monge vem)")
+	grp.members[9003], grp.formation = nil, nil
 	for _, d in ipairs({ { -1, -1 }, { 0, -1 }, { 1, -1 }, { -1, 0 }, { 1, 0 }, { -1, 1 }, { 0, 1 }, { 1, 1 } }) do
 		BLOCKED[(600 + d[1]) .. "," .. (600 + d[2])] = true
 	end
