@@ -470,6 +470,44 @@ Gerivia.PrivateHuntConfig = {
             spawnPoints = 4,
             rooms = {},
         },
+        -- 14/12: hunts só de party (salas maiores, partyRooms). Não aparecem na hunt dedicada solo.
+        -- Sempre no FIM da lista: o índice define a linha física das salas.
+        {
+            id = "party_dragoes",
+            name = "Ninho dos Dragões (party)",
+            minLevel = 70,
+            partyOnly = true,
+            monsters = { "Dragon Lord", "Dragon", "Dragon Hatchling" },
+            spawnPoints = 8,
+            rooms = {},
+        },
+        {
+            id = "party_cripta",
+            name = "Cripta dos Lordes (party)",
+            minLevel = 180, -- 15/12: no 140 o Undead Dragon matava em menos de 5 s
+            partyOnly = true,
+            monsters = { "Lich", "Grim Reaper", "Undead Dragon" },
+            spawnPoints = 8,
+            rooms = {},
+        },
+        {
+            id = "party_vale",
+            name = "Vale dos Behemoths (party)",
+            minLevel = 150,
+            partyOnly = true,
+            monsters = { "Behemoth", "Hydra", "Serpent Spawn" },
+            spawnPoints = 8,
+            rooms = {},
+        },
+        {
+            id = "party_inferno",
+            name = "Portão do Inferno (party)",
+            minLevel = 250,
+            partyOnly = true,
+            monsters = { "Demon", "Hellfire Fighter", "Dark Torturer" },
+            spawnPoints = 8,
+            rooms = {},
+        },
         -- 14/12: hunt de época. Só aparece e só deixa entrar enquanto a época (seasons) está ativa.
         -- Sempre no FIM da lista: o índice define a linha física das salas.
         {
@@ -481,6 +519,9 @@ Gerivia.PrivateHuntConfig = {
             rooms = {},
         },
 	},
+	-- Salas das hunts de party: maiores que as solo, numa faixa própria da região reservada
+	-- (abaixo de todas as linhas das salas solo). Ganham 6 pontos de monstros na volta (24).
+	partyRooms = { width = 37, height = 29, y = 61000, perHunt = 2 },
 	-- Tema de cada sala (14/12): chão, decoração na borda (a cada 2 quadrados, fora da área de
 	-- caça), luz e detalhes nos cantos. Id que não existe no items.xml é ignorado.
 	themes = {
@@ -514,6 +555,7 @@ Gerivia.PrivateHuntConfig = {
 		juggernauts = "inferno", cobras = "deserto", usurpadores = "grama", demonios_feru = "inferno",
 		falcoes = "cripta", girtablilus = "deserto", bulltaurs = "caverna", true_asuras = "grama",
 		almas_perdidas = "cripta", inferniarcas = "inferno", natal_yetis = "natal",
+		party_dragoes = "caverna", party_cripta = "cripta", party_vale = "grama", party_inferno = "inferno",
 	},
 }
 

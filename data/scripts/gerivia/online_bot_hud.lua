@@ -626,6 +626,28 @@ end
 -- salas privadas com os cartões (monstros e loot), fora do state por causa do tamanho.
 -- Só manda de novo quando mudou (vagas, sala escolhida, dificuldade).
 Hud.lastRooms = Hud.lastRooms or {}
+Hud.caps = Hud.caps or {}
+
+-- O cliente avisou no hello que sabe fazer isso (lista de strings em msg.caps)?
+function Hud.hasCap(player, cap)
+	for _, c in ipairs(Hud.caps[player:getId()] or {}) do
+		if c == cap then
+			return true
+		end
+	end
+	return false
+end
+
+-- Hunt em party (14/12): antes de entrar, cada um passa pelo assistente da hunt (loot, cura e ataque)
+-- igual à hunt sozinho. mode "call" = o líder vai chamar; "invite" = convite de um membro.
+-- Devolve false se o cliente não tem o assistente de party (o chamador usa a janela antiga).
+function Hud.partyWizard(player, info)
+	if not Hud.clients[player:getId()] or not Hud.hasCap(player, "partyWizard") then
+		return false
+	end
+	return Hud.send(player, { t = "party_wizard", mode = info.mode, hunt = info.hunt, name = info.name, minLevel = info.minLevel,
+		leader = info.leader, leaderName = info.leaderName, role = info.role, seconds = info.seconds }) ~= false
+end
 function Hud.sendRooms(player, options)
 	local msg = {
 		t = "rooms",
@@ -1079,6 +1101,7 @@ function Hud.handle(player, buffer)
 		Hud.clients[player:getId()] = true
 		if a == "hello" then
 			Hud.lastRooms[player:getId()] = nil
+			Hud.caps[player:getId()] = type(msg.caps) == "table" and msg.caps or nil
 		end
 		local r = Hud.sendState(player)
 		-- resumo da volta guardado até o HUD existir (lib/gerivia_text.lua)
@@ -1088,6 +1111,7 @@ function Hud.handle(player, buffer)
 		return r
 	elseif a == "bye" then
 		Hud.clients[player:getId()] = nil
+		Hud.caps[player:getId()] = nil
 		return
 	elseif a == "manual" then
 		return Bot.manualInput(player)
@@ -1271,6 +1295,22 @@ function Hud.handle(player, buffer)
 			else
 				ok, err = PH.choose(player, msg.id)
 			end
+		end
+	elseif a == "party_ready" or a == "party_decline" then
+		-- fim do assistente da hunt em party: o líder chama; o membro responde ao convite
+		local P = Gerivia.PartyHunt
+		local leader = math.floor(tonumber(msg.leader) or 0)
+		if not P or leader <= 0 then
+			ok, err = false, "Convite desconhecido."
+		elseif leader == player:getGuid() then
+			if a == "party_ready" then
+				ok, err = P.call(player, type(msg.hunt) == "string" and msg.hunt:sub(1, 40) or "")
+			else
+				ok = true
+			end
+		else
+			ok = true
+			P.answer(player, leader, a == "party_ready")
 		end
 	elseif a == "private_difficulty" then
 		if type(msg.id) ~= "string" or #msg.id > 10 or not Gerivia.PrivateHunt or not Gerivia.PrivateHunt.setDifficulty then

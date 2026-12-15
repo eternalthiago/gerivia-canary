@@ -127,6 +127,8 @@ Gerivia.BotConfig = {
 		checkEveryMs = 1000,
 	},
 	spellAttemptMs = 1000,
+	manaFirstAboveHp = 30, -- quem cura com magia e está sem mana para ela bebe poção de mana antes da de vida, se a vida estiver acima disso (%)
+	potionWithSpellMana = 50, -- poção de vida junto com a magia só com mana acima disso (%)
 	-- Economia de poções (05/12: o bot gastava ~82 gp de poção por ciclope).
 	economy = {
 		potionEmergencyPct = 35, -- abaixo disso a poção de vida vem antes da magia de cura
@@ -331,6 +333,16 @@ Gerivia.BotConfig = {
 	},
 
 	-- Benefícios VIP: vender loot escolhido e repor supplies sem sair da hunt
+	-- espaço na mochila (15/12): VIP compra backpack pelo banco antes de lotar; sem VIP recebe aviso
+	bag = {
+		enabled = true,
+		minFreeSlots = 3, -- com 3 ou menos espaços livres
+		itemId = 2854, -- backpack (20 espaços)
+		price = 20,
+		maxPerSession = 3,
+		capMargin = 50, -- oz livres além do mínimo; abaixo disso o problema é peso
+		checkMs = 10000,
+	},
 	vip = {
 		autoSell = true,
 		autoRefill = true,

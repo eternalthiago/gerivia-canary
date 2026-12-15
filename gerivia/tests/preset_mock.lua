@@ -252,6 +252,22 @@ local druid = newChar(2, 120, 70, true)
 local pr = Bot.preset(druid, "dragoes")
 check(pr and pr.hunt == "dragoes", "preset da hunt pedida")
 check(pr.attack.fightMode == "defensive", "druid: modo defesa (magia não perde dano)")
+-- 15/12: hunt de party: druida com mana acima de 85% na sugestão (antes partyOnly não chegava ao preset)
+do
+	local hunts = Gerivia.PrivateHuntConfig.hunts
+	local src
+	for _, h in ipairs(hunts) do if h.id == "dragoes" then src = h end end
+	local ph = { id = "party_teste", name = "Party", minLevel = src.minLevel, monsters = src.monsters, partyOnly = true }
+	hunts[#hunts + 1] = ph
+	Gerivia.Config.party = Gerivia.Config.party or { partyManaAt = 70, partyMageManaAt = 85 }
+	local listed
+	for _, h in ipairs(Bot.presetHunts()) do if h.id == "party_teste" then listed = h end end
+	local pp = Bot.preset(druid, "party_teste")
+	hunts[#hunts] = nil
+	check(listed and listed.partyOnly, "hunt de party chega ao assistente como de party")
+	-- 85% limitado pela poção que passaria de 100% (o mesmo teto da hunt sozinho)
+	check(pp and pp.heal.manaAt >= pr.heal.manaAt, "hunt de party: druida nunca bebe mana mais tarde que sozinho: " .. tostring(pp and pp.heal.manaAt))
+end
 local function ruleOf(rules, name) for _, r in ipairs(rules) do if r.name == name then return r end end end
 local rv, rg = ruleOf(pr.heal.healRules, "exura vita"), ruleOf(pr.heal.healRules, "exura gran")
 check(rv and rg and rg.pct > rv.pct, "druid 120 cura em camadas: exura gran mais alto, exura vita mais baixo")
@@ -364,6 +380,14 @@ local km = realChar(4, 20, 4)
 km.maxmana = 300
 local reserveAt = Bot.presetManaAt(km, "mana potion", { mana = 50 }, { main = { mana = 60 }, emergency = { mana = 50 } }, 0)
 check(reserveAt == 57, "reserva (2 principais + 1 emergência = 170 de 300) vence os 50%: " .. reserveAt)
+km.maxmana = 1000
+local high = Bot.presetManaAt(km, "mana potion", { mana = 50 }, { main = { mana = 60 }, emergency = { mana = 50 } }, 0)
+check(high == 50, "hunt sozinho: poção de mana a partir de 50% (os 70% são só da party): " .. high)
+local highParty = Bot.presetManaAt(km, "mana potion", { mana = 50 }, { main = { mana = 60 }, emergency = { mana = 50 } }, 0, 70)
+check(highParty == 70, "hunt em party: poção de mana a partir de 70%: " .. highParty)
+km.maxmana = 300
+local lowParty = Bot.presetManaAt(km, "mana potion", { mana = 50 }, { main = { mana = 60 }, emergency = { mana = 50 } }, 0, 70)
+check(lowParty == 66, "party: 70% limitado pela poção que passaria de 100% (100 de 300): " .. lowParty)
 -- 11/12 (Thiago, knight 125 com strong mana em 87%): a sugestão nunca deixa a poção encher a mana
 local k125 = realChar(4, 125, 12)
 for _, hunt in ipairs({ Bot.presetDefaultHunt(k125) or "orcs", "minotauros" }) do
@@ -683,6 +707,12 @@ do
 		end
 		local before = Bot.getSettings(so).refillList
 		check(Bot.applyPresetRefill(so, "dragoes") and Bot.getSettings(so).refillList == before, "troca de poção: de novo não muda nada")
+		-- 15/12: 5 de reposição (assistente usado sem ouro) sobe para a recomendada; 60 fica
+		refillOf(so, { ["health potion"] = 60, ["ultimate mana potion"] = 5, ["sudden death rune"] = 30 })
+		check(Bot.applyPresetRefill(so, "dragoes"), "reposição baixa: aplica")
+		local tl = Bot.refillTargets(Bot.getSettings(so))
+		check((tl["ultimate mana potion"] or 0) > 20, "reposição baixa: 5 poções de mana sobem para a recomendada: " .. tostring(tl["ultimate mana potion"]))
+		check(tl["health potion"] == 60, "reposição baixa: a escolha do jogador perto da recomendada fica")
 
 		-- paladino 100: great spirit (vida) + great mana
 		local pa = newChar(3, 100, 20, true)

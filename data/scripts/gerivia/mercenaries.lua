@@ -1,0 +1,341 @@
+-- Gerivia: party de mercenários do bot (14/12, Thiago). Incluída no VIP, sem aumentar o preço.
+-- Na hunt dedicada (sala privada) com o bot ligado, o VIP pode levar mercenários que completam os
+-- papéis que faltam: tanque, curandeira e arqueiro. São companheiros (summons) com nome claro: não
+-- entram na lista de online, no ranking nem nas contas, e somem quando o bot desliga.
+-- O servidor controla tudo por script (sem magia nem mana):
+--   tanque     puxa para ele os monstros que atacam o dono ou a party
+--   curandeira cura quem da party estiver com menos vida
+--   arqueiro   ataca o alvo do dono
+-- Força pelo nível do dono. Pagamento: ficam com 30% da XP (data/events/scripts/player.lua) e 20%
+-- do resultado em ouro da hunt. Com eles a hunt aceita até 15 níveis abaixo do mínimo.
+-- Números em gerivia_config.lua (Gerivia.Config.mercs).
+
+Gerivia = Gerivia or {}
+Gerivia.Mercs = Gerivia.Mercs or { byOwner = {} }
+local M = Gerivia.Mercs
+
+local function cfg()
+	return Gerivia.Config.mercs
+end
+
+local function nowMs()
+	return systemTime and systemTime() or os.time() * 1000
+end
+
+M.ROLES = { "tank", "healer", "damage" }
+M.NAMES = { tank = "Mercenario Tanque", healer = "Mercenaria Curandeira", damage = "Mercenario Arqueiro" }
+M.LABELS = { tank = "tanque", healer = "curandeira", damage = "arqueiro" }
+
+-- Tipos de monstro dos mercenários (sem ataques próprios: o script faz tudo).
+local OUTFITS = {
+	tank = { lookType = 131, lookHead = 95, lookBody = 113, lookLegs = 113, lookFeet = 115, lookAddons = 3 },
+	healer = { lookType = 138, lookHead = 95, lookBody = 86, lookLegs = 86, lookFeet = 115, lookAddons = 3 },
+	damage = { lookType = 129, lookHead = 95, lookBody = 116, lookLegs = 120, lookFeet = 115, lookAddons = 3 },
+}
+
+function M.registerTypes()
+	if not Game.createMonsterType then
+		return
+	end
+	for role, name in pairs(M.NAMES) do
+		local mType = Game.createMonsterType(name)
+		if mType then
+			local m = {}
+			m.description = "um mercenario"
+			m.experience = 0
+			m.outfit = OUTFITS[role]
+			m.health = 500
+			m.maxHealth = 500
+			m.race = "blood"
+			m.corpse = 0
+			m.speed = 230
+			m.manaCost = 0
+			m.changeTarget = { interval = 4000, chance = 0 }
+			m.strategiesTarget = { nearest = 100 }
+			m.flags = {
+				summonable = false,
+				attackable = true,
+				hostile = false,
+				convinceable = false,
+				pushable = false,
+				rewardBoss = false,
+				illusionable = false,
+				canPushItems = true,
+				canPushCreatures = true,
+				staticAttackChance = 90,
+				targetDistance = role == "tank" and 1 or 3,
+				runHealth = 0,
+				healthHidden = false,
+				isBlockable = false,
+				canWalkOnEnergy = true,
+				canWalkOnFire = true,
+				canWalkOnPoison = true,
+			}
+			m.light = { level = 0, color = 0 }
+			m.voices = { interval = 5000, chance = 0 }
+			m.loot = {}
+			m.attacks = {}
+			m.defenses = { defense = 20, armor = 20, mitigation = role == "tank" and 1.2 or 0.6 }
+			m.elements = {}
+			m.immunities = { { type = "paralyze", condition = true }, { type = "invisible", condition = true } }
+			mType:register(m)
+		end
+	end
+end
+M.registerTypes()
+
+-- Quem pode e quer levar mercenários -------------------------------------------------------
+
+function M.wants(player)
+	if not cfg().enabled or not player:isVip() then
+		return false
+	end
+	if Gerivia.PartyAccess and not Gerivia.PartyAccess.allowed(player) then
+		return false -- fase de teste: só contas liberadas
+	end
+	local Bot = Gerivia.Bot
+	return Bot and Bot.getSettings and (tonumber(Bot.getSettings(player).mercs) or 0) ~= 0 or false
+end
+
+-- Quantos níveis abaixo do mínimo da hunt o jogador pode entrar.
+function M.levelAllowance(player)
+	return M.wants(player) and cfg().levelBelow or 0
+end
+
+-- Papéis que faltam: roles = { tank = true, ... } dos jogadores presentes.
+function M.missingRoles(roles)
+	local out = {}
+	local covered = {
+		tank = roles.tank,
+		healer = roles.healer,
+		damage = roles.damage or roles.melee,
+	}
+	for _, r in ipairs(M.ROLES) do
+		if not covered[r] then
+			out[#out + 1] = r
+		end
+	end
+	return out
+end
+
+local function scaled(role, key, level)
+	local c = cfg()[role]
+	local v = c[key]
+	return math.floor(v[1] + v[2] * level)
+end
+
+-- Chama os mercenários dos papéis que faltam. members: lista de guids da party (ou só o dono).
+function M.summon(owner, roles, members)
+	if M.byOwner[owner:getId()] then
+		return M.byOwner[owner:getId()]
+	end
+	local missing = M.missingRoles(roles or {})
+	if #missing == 0 then
+		return nil
+	end
+	local entry = { ownerGuid = owner:getGuid(), ids = {}, roles = {}, startBank = owner:getBankBalance(), members = members or { owner:getGuid() }, startedAt = os.time() }
+	local Bot = Gerivia.Bot
+	entry.gold0 = M.huntGold(Bot and Bot.active and Bot.active[owner:getId()])
+	local level = owner:getLevel()
+	local names = {}
+	for _, role in ipairs(missing) do
+		local m = Game.createMonster(M.NAMES[role], owner:getPosition(), true, true)
+		if m then
+			m:setMaster(owner)
+			local hp = scaled(role, "hp", level)
+			m:setMaxHealth(hp)
+			m:addHealth(hp)
+			entry.ids[role] = m:getId()
+			entry.roles[#entry.roles + 1] = role
+			names[#names + 1] = M.LABELS[role]
+		end
+	end
+	if #entry.roles == 0 then
+		return nil
+	end
+	M.byOwner[owner:getId()] = entry
+	owner:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Mercenários com você: %s. Eles ficam com %d%% da XP e %d%% do ouro da hunt.", table.concat(names, ", "), cfg().xpCutPct, cfg().goldCutPct))
+	return entry
+end
+
+function M.activeFor(player)
+	local entry = M.byOwner[player:getId()]
+	if entry then
+		return entry
+	end
+	-- membro de party cujo líder levou mercenários
+	local P = Gerivia.PartyHunt
+	local leaderGuid = P and P.byMember[player:getGuid()]
+	local leader = leaderGuid and Player(leaderGuid)
+	return leader and M.byOwner[leader:getId()] or nil
+end
+
+-- Multiplicador da XP (data/events/scripts/player.lua): 0,7 com mercenários, 1 sem.
+function M.xpFactor(player)
+	local entry = M.activeFor(player)
+	if entry and not entry.free then
+		return 1 - cfg().xpCutPct / 100
+	end
+	return 1
+end
+
+-- Ouro da hunt pelo estado do bot (loot recolhido, venda e reposição), não pela variação do banco:
+-- lance ou venda no mercado durante a hunt não entra na conta (15/12, code review).
+function M.huntGold(st)
+	if not st then
+		return 0
+	end
+	return (st.partyGold or 0) + (st.lootValue or 0) - (st.suppliesSpent or 0)
+end
+
+-- Some com os mercenários. chargeGold: cobra a parte deles do ouro ganho (hunt solo; na party
+-- a cobrança entra na divisão). state: estado do bot (para medir o ouro da hunt).
+function M.dismiss(owner, chargeGold, state)
+	local entry = owner and M.byOwner[owner:getId()]
+	if not entry then
+		return 0
+	end
+	M.byOwner[owner:getId()] = nil
+	for _, id in pairs(entry.ids) do
+		local c = Creature(id)
+		if c then
+			c:remove()
+		end
+	end
+	local fee = 0
+	if chargeGold then
+		local gain = state and (M.huntGold(state) - (entry.gold0 or 0)) or (owner:getBankBalance() - entry.startBank)
+		gain = math.min(gain, owner:getBankBalance())
+		if gain > 0 then
+			fee = math.floor(gain * cfg().goldCutPct / 100)
+			owner:setBankBalance(owner:getBankBalance() - fee)
+			owner:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Os mercenários ficaram com %d gp (%d%% do ouro da hunt).", fee, cfg().goldCutPct))
+		end
+	end
+	return fee
+end
+
+-- Uma vez por ciclo do bot do dono ------------------------------------------------------------
+
+local function alive(id)
+	local c = id and Creature(id)
+	return c and c:getHealth() > 0 and c or nil
+end
+
+local function hpPct(c)
+	return c:getHealth() * 100 / math.max(1, c:getMaxHealth())
+end
+
+function M.tick(owner, state)
+	local entry = M.byOwner[owner:getId()]
+	if not entry then
+		return
+	end
+	local c = cfg()
+	local level = owner:getLevel()
+	local now = nowMs()
+	local allies = {}
+	for _, guid in ipairs(entry.members) do
+		local p = Player(guid)
+		if p and p:getPosition().z == owner:getPosition().z and p:getPosition():getDistance(owner:getPosition()) <= 10 then
+			allies[#allies + 1] = p
+		end
+	end
+	local allySet = {}
+	for _, p in ipairs(allies) do
+		allySet[p:getId()] = true
+	end
+
+	local tank = alive(entry.ids.tank)
+	if tank and now >= (entry.nextTaunt or 0) then
+		entry.nextTaunt = now + c.tauntMs
+		for _, spec in ipairs(Game.getSpectators(tank:getPosition(), false, false, 7, 7, 5, 5)) do
+			if spec:isMonster() and not spec:getMaster() then
+				local t = spec:getTarget()
+				if t and allySet[t:getId()] and spec.selectTarget then
+					spec:selectTarget(tank)
+					entry.taunts = (entry.taunts or 0) + 1
+				end
+			end
+		end
+	end
+
+	local target = owner:getTarget()
+	if target and target:getHealth() > 0 and target:isMonster() and now >= (entry.nextHit or 0) then
+		entry.nextHit = now + c.hitMs
+		for _, role in ipairs({ "tank", "damage" }) do
+			local m = alive(entry.ids[role])
+			if m and m:getPosition():getDistance(target:getPosition()) <= (role == "tank" and 1 or 6) then
+				local lo, hi = scaled(role, "dmgMin", level), scaled(role, "dmgMax", level)
+				doTargetCombatHealth(m, target, COMBAT_PHYSICALDAMAGE, -lo, -hi, role == "tank" and CONST_ME_DRAWBLOOD or CONST_ME_HITAREA)
+			end
+		end
+	end
+
+	local healer = alive(entry.ids.healer)
+	if healer and now >= (entry.nextHeal or 0) then
+		local worst, worstHp
+		for _, p in ipairs(allies) do
+			local hp = hpPct(p)
+			if hp < c.healAt and (not worstHp or hp < worstHp) then
+				worst, worstHp = p, hp
+			end
+		end
+		if tank and hpPct(tank) < c.healAt and (not worstHp or hpPct(tank) < worstHp - 20) then
+			worst = tank
+		end
+		if worst then
+			entry.nextHeal = now + c.healMs
+			doTargetCombatHealth(healer, worst, COMBAT_HEALING, scaled("healer", "healMin", level), scaled("healer", "healMax", level), CONST_ME_MAGIC_BLUE)
+		end
+	end
+end
+
+-- Saiu do jogo: mercenários somem (sem cobrar: o bot já parou e cobrou).
+local logout = CreatureEvent("GeriviaMercsLogout")
+function logout.onLogout(player)
+	M.dismiss(player, false)
+	return true
+end
+logout:register()
+
+local login = CreatureEvent("GeriviaMercsLogin")
+function login.onLogin(player)
+	player:registerEvent("GeriviaMercsLogout")
+	return true
+end
+login:register()
+
+-- Substituto (15/12, Thiago: "caso alguém caia ou morra, substituir por um bot nosso"): na hunt em
+-- party, quem cai ou morre vira um mercenário do mesmo papel (monge e paladino viram arqueiro).
+-- O substituto não cobra parte da XP nem do ouro: a party só não fica desfalcada.
+M.ROLE_FOR = { tank = "tank", healer = "healer", damage = "damage", melee = "damage" }
+
+function M.replace(owner, role, members)
+	if not cfg().enabled then
+		return nil
+	end
+	local r = M.ROLE_FOR[role] or "damage"
+	local entry = M.byOwner[owner:getId()]
+	if entry and alive(entry.ids[r]) then
+		return nil -- já tem um desse papel
+	end
+	if not entry then
+		entry = { ownerGuid = owner:getGuid(), ids = {}, roles = {}, startBank = owner:getBankBalance(), members = members or { owner:getGuid() }, startedAt = os.time(), free = true }
+	elseif members then
+		entry.members = members
+	end
+	local m = Game.createMonster(M.NAMES[r], owner:getPosition(), true, true)
+	if not m then
+		return nil
+	end
+	m:setMaster(owner)
+	local hp = scaled(r, "hp", owner:getLevel())
+	m:setMaxHealth(hp)
+	m:addHealth(hp)
+	entry.ids[r] = m:getId()
+	entry.roles[#entry.roles + 1] = r
+	entry.replaced = (entry.replaced or 0) + 1
+	M.byOwner[owner:getId()] = entry
+	return M.LABELS[r]
+end

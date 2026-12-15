@@ -4,6 +4,141 @@
 Gerivia = Gerivia or {}
 
 Gerivia.Config = {
+	-- Party de mercenários do bot, incluída no VIP (mercenaries.lua, 14/12). Força = { base, por nível }.
+	mercs = {
+		enabled = true,
+		levelBelow = 15, -- com mercenários a hunt dedicada aceita até 15 níveis abaixo do mínimo
+		xpCutPct = 30, -- parte da XP que fica com os mercenários
+		goldCutPct = 20, -- parte do ouro ganho na hunt (some do jogo)
+		tauntMs = 1000,
+		hitMs = 2000,
+		healMs = 2000,
+		healAt = 70, -- cura quem estiver abaixo de 70% da vida
+		tank = { hp = { 800, 30 }, dmgMin = { 10, 0.6 }, dmgMax = { 20, 1.2 } },
+		healer = { hp = { 400, 12 }, healMin = { 40, 2.5 }, healMax = { 60, 4 } },
+		damage = { hp = { 400, 12 }, dmgMin = { 20, 1.2 }, dmgMax = { 40, 2.4 } },
+	},
+	-- Hunt em party com o bot online (party_hunt.lua, 14/12)
+	party = {
+		enabled = true,
+		-- quem usa (hunt em party e mercenários): "convidados" = equipe, contas de teste e
+		-- gerivia_party_convidados (fase de teste, 15/12); "todos" libera para todo mundo
+		access = "convidados",
+		-- quem cai (conexão) ou morre vira um mercenário do mesmo papel e a party continua (15/12)
+		replaceWithMerc = true,
+		inviteSeconds = 30,
+		minMembers = 2,
+		escapeHealthPercent = 20, -- saída de emergência ao entrar na sala (solo: bot.stop.escapeHealthPercent)
+		regroupMaxDistance = 40, -- membro sem o líder na tela anda até ele (até essa distância)
+		maxMembers = 4,
+		-- monstros na sala: base da dificuldade x (1 + extraPerMember x (membros - 1)), até o total de pontos
+		extraPerMember = 0.6,
+		maxMonsters = 8, -- teto na sala da party, em qualquer dificuldade (o tanque segura até isso)
+		-- 15/12: teto menor por hunt (no Portão do Inferno, com 8, o tanque nível 260 morria em 3 min)
+		maxMonstersHunt = { party_inferno = 5 },
+		respawnSeconds = 5, -- na sala da party o monstro morto volta em 5 s (solo: 30 s)
+		-- knight: exeta res quando um monstro à vista ataca outro membro
+		challengeSpell = "exeta res",
+		challengeVocations = { [8] = true }, -- exeta res é só do Elite Knight
+		maxSpread = 3, -- o líder para de andar a rota se alguém ficou a mais que isso
+		stackSpread = 3, -- 14/12: cada um caça do jeito da vocação (kite, distância), sem colar no tanque
+		challengeMs = 2000,
+		dodgeMinHp = 50, -- mago passa por dentro do tanque só com vida acima disso
+		dodgeMaxAttackers = 2, -- ... e com no máximo esses monstros nele (senão é risco de combo)
+		dodgeMaxDistance = 7, -- mago: até 7 do tanque vai para o lado esquerdo dele com o monstro
+		dodgeMaxDistancePaladin = 7, -- paladino: até 7
+		dodgeMs = 3000,
+		friendEmergencyAt = 35, -- emergência: qualquer membro cura o outro abaixo disso (runa de cura)
+		monkHelpHealerAt = 50,
+		-- 15/12 (Thiago): druida e feiticeiro levam UH; com mana abaixo de runeHealManaAt curam com ela
+		mageFriendRune = "ultimate healing rune", mageFriendRuneQty = 30, runeHealManaAt = 40, -- 15/12: com druida, o monge cura o druida com exura tio sio abaixo disso
+		friendRunes = { "ultimate healing rune", "intense healing rune" },
+		pullMaxDistance = 2, -- segurando: o tanque dá um passo até o monstro que está num membro
+		-- 15/12: monstro preso num mago por 2,5 s: o tanque vai buscar (até 7 quadrados, com 40%+ de vida)
+		tankRescueMs = 2500, tankRescueDistance = 7, tankRescueMinHp = 40,
+		-- formação na sala de party (sem barreira): caça de party "manual" (14/12, Thiago)
+		frontMinDx = 4, -- monstros nascem a partir de 4 quadrados à direita da entrada (longe dos magos)
+		tankFront = 3, -- ponto onde o tanque segura: 3 quadrados à frente da entrada
+		formationRow = 2, -- paladino e magos 2 linhas abaixo do tanque (fora da onda/sopro)
+		mageSlotBack = 4, -- primeiro mago 4 à esquerda do tanque
+		mageGap = 2, -- segundo mago mais 2 à esquerda
+		paladinBack = 2, -- paladino 2 atrás do ponto do tanque (pega o monstro que passar)
+		-- monge: colado no tanque, 1 abaixo dele, parado no lugar; só bate no que encosta nele ou no
+		-- tanque. Avançando atrás dos monstros ele morria no Inferno (14/12, Thiago)
+		monkBack = 0,
+		monkSide = 1,
+		rescueMax = 8, -- monstro num mago a até 8 quadrados: paladino e monge vão até ele
+		mageBack = 2, -- druida e feiticeiro 2 atrás e 2 ao lado do tanque (diagonal), um de cada lado
+		lureCount = 4, -- o tanque busca monstros e volta quando tem esses atrás dele
+		lureMaxDistance = 14, -- vai buscar até 14 do ponto e volta (14/12, Thiago: "ir pra frente puxar mais bixos")
+		lureReturnHp = 60, -- ... ou quando a vida cai abaixo disso
+		lureIdleMs = 1000, -- parado sem monstro por esse tempo: vai buscar
+		lureSeek = 14, -- busca monstro até 14 do ponto (a sala de party tem 37x29); sem nenhum, a party anda
+		threatRadius = 2, -- monstro a até 2 de paladino/magos vem antes do de pouca vida
+		focusAt = 40, -- monstro abaixo disso de vida: todos atacam ele
+		-- ordem: avalanche primeiro (dragões são imunes a fogo); great fireball por último
+		-- runa de área por hunt de party (só estas; sem nenhuma na mochila, usa a lista geral)
+		partyHuntRunes = {
+			party_dragoes = { "avalanche rune", "thunderstorm rune", "stone shower rune" }, -- dragão: imune a fogo
+			party_cripta = { "great fireball rune", "thunderstorm rune" }, -- mortos-vivos: fogo
+			party_vale = { "thunderstorm rune", "great fireball rune", "avalanche rune" },
+			party_inferno = { "avalanche rune", "thunderstorm rune" }, -- demônios: gelo, nunca fogo
+		},
+		partyAreaRunes = { "avalanche rune", "thunderstorm rune", "stone shower rune", "great fireball rune" },
+		partyHaste = "utani hur",
+		mageKeepDistance = 3, -- magos a 3 dos monstros (alcance do exori vis/tera)
+		partyManaAt = 70, -- todos bebem poção de mana abaixo de 70%
+		partyMageManaAt = 85, -- 15/12 (Thiago): druida e feiticeiro acima de 85% (a mana segura o utamo vita)
+		hitHoldMs = 2000, -- com monstro em mim: 2 s sem recuar para longe da party
+		regroupAtTankMs = 4000, -- tanque longe do ponto por 4 s: o ponto vai até ele e a party acompanha
+		anchorSlack = 1, -- o ponto da party não passa de 1 quadrado à direita do ponto inicial (lado dos spawns)
+		tankLeash = 2, -- o tanque segura até 2 do ponto da party; mais longe, para de perseguir e volta
+		slotLeash = 1, -- sempre que puder volta para o lugar na formação (folga de 1)
+		lureMin = 3, -- com menos que isso de monstros no tanque, ele vai buscar mais
+		fleeChaseMax = 8, -- paladino persegue monstro fugindo até 8 do ponto da party
+		advanceStep = 6, -- a party anda até 6 quadrados por vez pela rota
+		-- druid/sorcerer atacado com a vida caindo: utamo vita
+		shieldSpell = "utamo vita",
+		shieldAtHp = 60,
+		shieldMs = 10000,
+		-- hunts em que os magos mantêm o utamo vita sempre ligado (dano alto demais para curar só com vida)
+		shieldHunts = { party_cripta = true, party_vale = true, party_inferno = true }, -- utamo vita ligado na entrada dessas hunts (magos com pouca vida morrem na entrada)
+		shieldWhenTargeted = true, -- 15/12: monstro mirando o mago liga o utamo vita na hora
+		shieldEntrySeconds = 60, -- 15/12: depois disso, só quando o mago apanha com a vida abaixo de shieldAtHp
+		-- curandeiro
+		healerHealAt = 80, -- 14/12 (Thiago): exura sio sempre acima de 70%; quem fica na frente a partir de 80%
+		requireDruid = true, -- toda party precisa de druida (é ele que cura)
+		fundMin = 10000, -- caixa da party: banco abaixo disso recebe do ganho de outro membro...
+		fundTopUp = 30000, -- ...até ficar com isso (o resultado de cada um não muda)
+		lootRange = 7,
+		-- monstros de beam (0 = só a linha) e de onda (1 = cone): quem fica atrás sai da linha deles
+		beamMonsters = { ["serpent spawn"] = 0, ["grim reaper"] = 0, ["undead dragon"] = 1, ["dragon"] = 1, ["dragon lord"] = 1,
+			["frost dragon"] = 1, ["hydra"] = 1, ["ghastly dragon"] = 1 },
+		beamRange = 8, beamDodge = 2,
+		-- UE: druida/feiticeiro chega perto do tanque e solta a magia de área forte do assistente
+		ueMin = 4, ueRadius = 4, uePartyHp = 70, ueManaPct = 30, ueHealerManaPct = 50, ueEveryMs = 4000,
+		ueApproachMs = 4000, ueSpotBack = 2, -- quem recolhe (monge/paladino) pega o corpo até 7 quadrados dele
+		healerOthersAt = 70, -- os outros (magos) a partir de 70%
+		healerSpell = "exura sio",
+		-- party sem druida: o monge cura o tanque com a magia dele a partir de noHealerTankAt; os outros com runa a partir de noHealerHelpAt
+		monkFriendSpell = "exura tio sio", noHealerTankAt = 70, noHealerHelpAt = 50,
+		-- divisão: só entra quem atacou ou curou nos últimos N segundos antes do fim
+		activeSeconds = 300,
+		-- Barreira de field (14/12): na hunt em que nenhum monstro atravessa um tipo de field, a party
+		-- fica parada em volta do líder e os magos jogam bombas desse field a barrierDistance quadrados
+		-- do líder, no caminho de quem vem. Os monstros de perto não passam e apanham de dentro.
+		barrier = {
+			enabled = true,
+			distance = 4,
+			bombMs = 2000,
+			-- ordem de preferência: runa e o field que ela cria (o MonsterType diz quem atravessa)
+			runes = {
+				{ id = 3192, name = "fire bomb rune", field = "fire" },
+				{ id = 3149, name = "energy bomb rune", field = "energy" },
+				{ id = 3173, name = "poison bomb rune", field = "poison" },
+			},
+		},
+	},
 	-- Natal (14/12): enquanto a época "natal" das hunts dedicadas está ativa (01/12 a 06/01),
 	-- todo monstro morto por jogador (bot ou na mão; não invocação) pode deixar um embrulho de
 	-- Natal no corpo. Parte dos presentes vem com um boost guardado na conta.
@@ -52,7 +187,7 @@ Gerivia.Config = {
 			xpPerExtraMember = 10, -- +10% de XP por membro além do líder (4 pessoas = +30%)
 			lootPerExtraMember = 5, -- +5% na chance de loot por membro além do líder
 			sameGuildXp = 5, -- +5% de XP a mais se todos forem da mesma guilda
-			inviteSeconds = 60, -- tempo para os membros aceitarem
+			inviteSeconds = 120, -- tempo para os membros passarem pelo assistente da hunt e aceitarem
 		},
 	},
 
@@ -263,3 +398,12 @@ Gerivia.Config = {
 		},
 	},
 }
+
+-- Mana mínima na hunt em party pela vocação base (1 sorcerer, 2 druid: partyMageManaAt; outros: partyManaAt).
+function Gerivia.partyManaAt(base)
+	local c = Gerivia.Config and Gerivia.Config.party or {}
+	if (base == 1 or base == 2) and c.partyMageManaAt then
+		return c.partyMageManaAt
+	end
+	return c.partyManaAt or 70
+end

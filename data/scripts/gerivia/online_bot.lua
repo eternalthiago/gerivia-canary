@@ -45,6 +45,7 @@ end
 -- ConfiguraÃ§Ã£o do jogador --------------------------------------------------
 
 local defaults = {
+	mercs = 0, -- VIP: leva a party de mercenÃ¡rios na hunt dedicada (mercenaries.lua)
 	walkEnabled = 1,
 	attackEnabled = 1,
 	healEnabled = 1,
@@ -648,6 +649,41 @@ function Bot.potionProblem(player, name)
 	return nil
 end
 
+-- A poÃ§Ã£o configurada acabou: usa a prÃ³xima MENOR do mesmo tipo que esteja na mochila e sirva para a
+-- vocaÃ§Ã£o; sem nenhuma menor, a maior que tiver. Antes o druida da party ficava sem mana com 100 mana
+-- potions na mochila porque sÃ³ bebia a strong (14/12, Thiago: "se acabar a poÃ§Ã£o, use outra menor").
+local function potionAvg(amount)
+	return type(amount) == "table" and ((amount[1] or 0) + (amount[2] or 0)) / 2 or (tonumber(amount) or 0)
+end
+
+-- está numa hunt em party (as regras só da party: mana mínima de 70%, voltar ao lugar...)
+function Bot.inPartyHunt(player)
+	local st = Bot.active and player and player.getId and Bot.active[player:getId()]
+	return st and st.party ~= nil or false
+end
+
+function Bot.potionOrFallback(player, name, list)
+	local it = name ~= "" and ItemType(name)
+	if it and it:getId() > 0 and player:getItemCount(it:getId()) > 0 and not Bot.potionProblem(player, name) then
+		return name
+	end
+	local ref = list and list[name] and potionAvg(list[name])
+	local below, belowAvg, above, aboveAvg
+	for other, amount in pairs(list or {}) do
+		local ot = ItemType(other)
+		local id = ot and ot:getId() or 0
+		local avg = potionAvg(amount)
+		if id > 0 and other ~= name and player:getItemCount(id) > 0 and not Bot.potionProblem(player, other) then
+			if not ref or avg <= ref then
+				if not belowAvg or avg > belowAvg then below, belowAvg = other, avg end
+			elseif not aboveAvg or avg > aboveAvg then
+				above, aboveAvg = other, avg
+			end
+		end
+	end
+	return below or above or name
+end
+
 local function usePotion(player, state, name, isMana)
 	if name == "" or nowMs() < state.nextPotion then
 		return false
@@ -782,6 +818,18 @@ end
 
 -- PoÃ§Ã£o de mana fora de luta: sem monstro por perto a mana volta sozinha; sÃ³ bebe bem mais baixo.
 local function manaLimit(player, state, pct)
+	-- hunt em party: mínimo de 70% também nas regras salvas do assistente (a poção só entra quando
+	-- falta a média dela, então não passa de 100%) (14/12, Thiago)
+	local partyCfg = state and state.party and Gerivia.Config and Gerivia.Config.party
+	local partyMin = partyCfg and (partyCfg.partyManaAt or 70) or (state and state.party and 70)
+	if partyMin and Gerivia.partyManaAt and player and player.getVocation then
+		local voc = player:getVocation()
+		local base = voc and voc.getBaseId and voc:getBaseId() or 0
+		partyMin = Gerivia.partyManaAt(base) -- 15/12: druida e feiticeiro 85%
+	end
+	if partyMin and (tonumber(pct) or 0) < partyMin then
+		pct = partyMin
+	end
 	if Bot.inFight and not Bot.inFight(player, state) then
 		return math.max(5, pct - (economyCfg().idleManaDrop or 20))
 	end
@@ -826,6 +874,17 @@ local function heal(player, state, s)
                 if rule.kind == 'spell' and rule.enabled then words[#words + 1] = rule.name end
             end
             skipHealthPotion = Bot.hasManaForHealSpell(player, words)
+            -- 14/12 (druida da party morreu com 0% de mana): sem mana para a magia de cura e com a vida
+            -- fora do crÃ­tico, a poÃ§Ã£o de mana vem antes da de vida; senÃ£o a vez da poÃ§Ã£o sempre ia para
+            -- a de vida e a mana nunca voltava
+            if not skipHealthPotion and #words > 0 and s.manaEnabled ~= 0 and hp >= (cfg().manaFirstAboveHp or 30) then
+                for _, rule in ipairs(rules) do
+                    if rule.enabled and rule.kind == 'mana' and manaPercent(player) < manaLimit(player, state, rule.pct) then
+                        if usePotion(player, state, Bot.potionOrFallback(player, rule.name, cfg().manaPotions), true) then return end
+                        break
+                    end
+                end
+            end
         end
         for _, rule in ipairs(rules) do
             local mana = rule.kind == 'mana'
@@ -841,22 +900,33 @@ local function heal(player, state, s)
                     end
                 elseif rule.kind == 'rune' then
                     if Bot.useHealRune(player, state, rule.name) then return end
-                elseif not Bot.potionProblem(player,rule.name) and usePotion(player,state,rule.name,mana) then return end
+                else
+                    -- acabou ou nÃ£o serve: a prÃ³xima menor da mochila (Bot.potionOrFallback)
+                    local pot = Bot.potionOrFallback(player, rule.name, mana and cfg().manaPotions or cfg().healthPotions)
+                    if not Bot.potionProblem(player, pot) and usePotion(player, state, pot, mana) then return end
+                end
             end
         end
         return
     end
 	if s.healEnabled ~= 0 and s.healSpell ~= "" and hp < s.healSpellAt and nowMs() >= state.nextHealSpell and player.castSpellByWords and Bot.canUseSpell(player,s.healSpell) then
 		state.nextHealSpell = nowMs() + cfg().spellAttemptMs
-		if Bot.cast(player, s.healSpell) then
-			return
+		-- poÃ§Ã£o de vida junto sÃ³ com mana sobrando: senÃ£o gasta a vez da poÃ§Ã£o de mana e a mana acaba
+		local withPotion = (tonumber(s.potionWithSpell) or 0) ~= 0 and manaPercent(player) >= (cfg().potionWithSpellMana or 50)
+		if Bot.cast(player, s.healSpell) and not (withPotion and hp < s.healAt) then
+			return -- com potionWithSpell e vida abaixo do healAt, a poÃ§Ã£o vai no mesmo ciclo
 		end
 	end
+	local noSpellMana = spellHealVocation(player) and s.healSpell ~= "" and not Bot.hasManaForHealSpell(player, s.healSpell)
+	if noSpellMana and s.manaEnabled ~= 0 and hp >= (cfg().manaFirstAboveHp or 30) and manaPercent(player) < manaLimit(player, state, s.manaAt)
+		and usePotion(player, state, Bot.potionOrFallback(player, s.manaPotion, cfg().manaPotions), true) then
+		return -- 14/12: sem mana para curar, a mana vem antes (ver acima)
+	end
 	if s.healEnabled ~= 0 and hp < s.healAt
-		and not (spellHealVocation(player) and Bot.hasManaForHealSpell(player, s.healSpell)) then
-		usePotion(player, state, s.healPotion, false)
+		and (((tonumber(s.potionWithSpell) or 0) ~= 0 and manaPercent(player) >= (cfg().potionWithSpellMana or 50)) or not (spellHealVocation(player) and Bot.hasManaForHealSpell(player, s.healSpell))) then
+		usePotion(player, state, Bot.potionOrFallback(player, s.healPotion, cfg().healthPotions), false)
 	elseif s.manaEnabled ~= 0 and manaPercent(player) < manaLimit(player, state, s.manaAt) then
-		usePotion(player, state, s.manaPotion, true)
+		usePotion(player, state, Bot.potionOrFallback(player, s.manaPotion, cfg().manaPotions), true)
 	end
 end
 
@@ -900,18 +970,27 @@ function Bot.isTakenByOther(player, monster, others)
 	if mTarget and mTarget:getId() == player:getId() then
 		return false -- a criatura estÃ¡ atacando o bot: ele revida
 	end
+	-- hunt em party: o monstro no companheiro (o tanque segurando) Ã© de todos
+	local PHunt = Gerivia.PartyHunt
+	local function mate(c)
+		return PHunt and PHunt.sameHunt and PHunt.sameHunt(player, c) or false
+	end
 	if mTarget and mTarget:isPlayer() then
-		return true
+		return not mate(mTarget)
 	end
 	local mPos = monster:getPosition()
 	local myDist = player:getPosition():getDistance(mPos)
 	for _, other in ipairs(others) do
+		if mate(other) then
+			goto continue
+		end
 		if other:getTarget() and other:getTarget():getId() == monster:getId() then
 			return true
 		end
 		if other:getPosition():getDistance(mPos) < myDist then
 			return true
 		end
+		::continue::
 	end
 	return false
 end
@@ -1027,6 +1106,59 @@ function Bot.selectCombatTarget(player, state, settings, others)
 	end
 	local current = player:getTarget()
 	local pos, wanted = player:getPosition(), splitCached(settings.targets)
+	-- hunt em party: primeiro o monstro que estÃ¡ num companheiro (fora o tanque), depois o mais
+	-- perto de paladino/magos (o que mais pode virar), depois o de pouca vida (todos focam); o alvo fugindo termina antes (14/12, Thiago: "tem q matar primeiro esse
+	-- monstro no paladin doq do kina")
+	if state.party and Gerivia.PartyHunt and Gerivia.PartyHunt.peelTarget
+		and not (current and current:isMonster() and current:getHealth() > 0 and Bot.isFleeing(current, settings)) then
+		local PHunt = Gerivia.PartyHunt
+		local ranged = state.party.role ~= "tank" and state.party.role ~= "melee"
+		local grp = PHunt.groups and PHunt.groups[state.party.leaderGuid]
+		-- monge na formação: fica no lugar dele ao lado do tanque e só bate no que está colado nele;
+		-- correndo atrás dos monstros ele saía do bloco e morria (14/12, Thiago)
+		local holdMelee = state.party.role == "melee" and grp and grp.formation and not grp.barrier
+		local function canHit(m)
+			local mp = m and m:getPosition()
+			if not mp or mp.z ~= pos.z then
+				return false
+			end
+			if holdMelee then
+				return pos:getDistance(mp) <= 1
+			end
+			if ranged then -- distÃ¢ncia: basta ver e alcanÃ§ar (runa/flecha), sem caminho a pÃ©
+				return pos:getDistance(mp) <= (cfg().combat and cfg().combat.rangedReach or 7) and pos:isSightClear(mp)
+			end
+			return pos:getDistance(mp) <= 1 or player:getPathTo(mp, 0, 1, true, true, 12)
+		end
+		local rescue = PHunt.mageRescueTarget and PHunt.mageRescueTarget(player, state)
+		if rescue then
+			return rescue -- monstro num mago: paladino e monge vão até ele (14/12, Thiago)
+		end
+		local peel = PHunt.peelTarget(player, state)
+		if peel and canHit(peel) then
+			return peel
+		end
+		local threat = PHunt.threatTarget and PHunt.threatTarget(player, state)
+		if threat and canHit(threat) then
+			return threat
+		end
+		local focus = PHunt.focusTarget and PHunt.focusTarget(player, state)
+		if focus and canHit(focus) then
+			return focus
+		end
+		if holdMelee then
+			local best, bestHp
+			for _, spec in ipairs(Game.getSpectators(pos, false, false, 1, 1, 1, 1)) do
+				if spec:isMonster() and not (spec.getMaster and spec:getMaster()) and spec:getHealth() > 0 and canHit(spec) then
+					local hp = spec:getHealth() * 100 / math.max(1, spec:getMaxHealth())
+					if not bestHp or hp < bestHp then
+						best, bestHp = spec, hp
+					end
+				end
+			end
+			return best -- nada colado: fica sem alvo, parado no lugar
+		end
+	end
 	local fleeing = current and Bot.isFleeing(current, settings)
 	if current then
 		local cp = current:getPosition()
@@ -1215,7 +1347,29 @@ function Bot.keepDistanceNow(player, s)
 	if d <= 0 then
 		d = (c.defaultDistance or {})[vocationBase(player)] or 3
 	end
+	-- nÃ£o se afasta alÃ©m do alcance das magias de alvo (exori vis: 3); senÃ£o fica turnos sem
+	-- atacar (14/12, Thiago)
+	local reach = Bot.targetSpellReach(s)
+	if reach and d > reach then
+		d = reach
+	end
 	return math.max(c.minDistance or 2, math.min(c.maxDistance or 5, math.floor(d)))
+end
+
+-- Maior alcance das magias de ataque de alvo configuradas (nil = nenhuma).
+function Bot.targetSpellReach(s)
+	local reach
+	for _, words in ipairs(splitCached(s.attackSpells or "")) do
+		local spell = Bot.spell and Bot.spell(words)
+		local ok, need, range = pcall(function()
+			return spell and ((spell.needTarget and spell:needTarget()) or (spell.needCasterTargetOrDirection and spell:needCasterTargetOrDirection())), spell and spell.range and spell:range()
+		end)
+		range = ok and need and tonumber(range) or nil
+		if range and range > 0 and (not reach or range > reach) then
+			reach = range
+		end
+	end
+	return reach
 end
 
 -- PÃµe o modo de ataque (ofensivo/balanceado/defensivo) escolhido; "" deixa o do jogador.
@@ -1823,7 +1977,11 @@ function Bot.combatMove(player, state, s, target)
 		state.followId = nil
 	end
 	if mode == "stand" then
-		Bot.stopWalking(player)
+		-- hunt em party: parado = nÃ£o persegue nem recua do alvo, mas nÃ£o corta o passo de volta
+		-- para o lugar na formaÃ§Ã£o nem a passagem pelo tanque (o paladino ficava fora do lugar)
+		if not state.party then
+			Bot.stopWalking(player)
+		end
 		return mode
 	end
 	local want = Bot.keepDistanceNow(player, s)
@@ -2780,6 +2938,68 @@ function Bot.refill(player, s, state)
 	return spent
 end
 
+-- Espaço na mochila (15/12, Thiago): o loot cai no chão quando acaba o espaço. Conta os espaços livres
+-- da mochila e das bolsas dentro dela. Só trata falta de ESPAÇO: com pouca capacidade (oz) uma
+-- backpack a mais só piora, e o aviso de capacidade já existe.
+function Bot.freeSlots(player)
+	local bp = player:getSlotItem(CONST_SLOT_BACKPACK)
+	if not bp or not bp:isContainer() then
+		return 0
+	end
+	if not bp.getEmptySlots then
+		return math.huge -- não dá para contar: não age
+	end
+	local function slots(c)
+		local n = tonumber(c:getEmptySlots()) or 0
+		return (n < 0 or n > 1000) and 0 or n -- valor fora do normal (bolsa acima do limite): 0
+	end
+	local free = slots(bp)
+	for _, item in ipairs(bp:getItems(true)) do
+		if item.isContainer and item:isContainer() and item.getEmptySlots then
+			free = free + slots(item)
+		end
+	end
+	return free
+end
+
+-- VIP compra uma backpack pelo banco antes de lotar (no máximo bagMaxPerSession por sessão);
+-- sem VIP recebe o aviso (no jogo e no app). Devolve "bought", "warned" ou nil.
+function Bot.bagCheck(player, state)
+	local c = cfg().bag or {}
+	if c.enabled == false then
+		return nil
+	end
+	local t = nowMs()
+	if t < (state.nextBagCheck or 0) then
+		return nil
+	end
+	state.nextBagCheck = t + (c.checkMs or 10000)
+	local free = Bot.freeSlots(player)
+	if free > (c.minFreeSlots or 3) then
+		return nil
+	end
+	local itemType = ItemType(c.itemId or 2854)
+	local weight = itemType and itemType:getWeight() / 100 or 18
+	if player:getFreeCapacity() / 100 < cfg().stop.minCapacity + weight + (c.capMargin or 50) then
+		return nil -- o problema é peso, não espaço
+	end
+	if player:isVip() and (state.bagsBought or 0) < (c.maxPerSession or 3) then
+		local price = c.price or 20
+		if player:getBankBalance() >= price and giveSupply(player, itemType, 1) == 1 then
+			player:setBankBalance(player:getBankBalance() - price)
+			state.bagsBought = (state.bagsBought or 0) + 1
+			state.suppliesSpent = (state.suppliesSpent or 0) + price
+			player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] A mochila estava quase sem espaço: comprou uma backpack por %d gp (banco).", price))
+			return "bought"
+		end
+	end
+	if not player:isVip() then
+		Bot.alert(player, "bag-full", string.format("A mochila está quase sem espaço (%d livres). Leve uma backpack vazia: o loot que não couber fica no chão.", free), state)
+		return "warned"
+	end
+	return nil
+end
+
 -- Algum item da reposiÃ§Ã£o abaixo de refillLowPercent do alvo? (para repor antes do ciclo normal)
 function Bot.refillRunningLow(player, s)
 	local pct = (cfg().vip.refillLowPercent or 0) / 100
@@ -2925,7 +3145,13 @@ function Bot.stop(player, reason)
 	if Bot.recordSession then
 		Bot.recordSession(player, state, reason)
 	end
-	if state.privateRoom and Gerivia.PrivateHunt then
+	-- mercenÃ¡rios somem; na hunt solo cobram a parte do ouro (na party, entra na divisÃ£o)
+	if Gerivia.Mercs and not state.party then
+		Gerivia.Mercs.dismiss(player, true, state)
+	end
+	-- membro da hunt em party (nÃ£o o lÃ­der): sÃ³ sai, a sala continua com a party
+	local partyMember = state.party and Gerivia.PartyHunt and Gerivia.PartyHunt.onBotStop(player, state, reason)
+	if state.privateRoom and Gerivia.PrivateHunt and not partyMember then
 		if reason == "morte" and Gerivia.PrivateHunt.noteDanger then
 			Gerivia.PrivateHunt.noteDanger(player, state.privateRoom.huntId, "death")
 		end
@@ -3040,7 +3266,12 @@ function Bot.escapeRoom(player, state, hp, c)
 	if state.defense or not room or not room.enteredAt then
 		return false
 	end
-	if os.time() - room.enteredAt > (stop.escapeWindowSeconds or 60) or hp >= (stop.escapeHealthPercent or 40) then
+	-- na hunt em party o tanque apanha ao entrar e o curandeiro segura: sÃ³ sai com a vida bem mais baixa
+	local limit = stop.escapeHealthPercent or 40
+	if state.party then
+		limit = (Gerivia.Config.party or {}).escapeHealthPercent or 20
+	end
+	if os.time() - room.enteredAt > (stop.escapeWindowSeconds or 60) or hp >= limit then
 		return false
 	end
 	if Gerivia.PrivateHunt and Gerivia.PrivateHunt.noteDanger then
@@ -3060,6 +3291,7 @@ function Bot.tick(playerId, session)
 		Bot.active[playerId] = nil
 		return
 	end
+	-- hunt em party também: todos precisam ser VIP (a reposição automática é VIP) (15/12)
 	if state.privateRoom and not player:isVip() then
 		Bot.stop(player, "VIP encerrado")
 		return
@@ -3072,6 +3304,11 @@ function Bot.tick(playerId, session)
 	local s = Bot.getSettings(player)
 	if state.defense then
 		s = Bot.defenseSettings(player, s)
+	end
+	-- hunt em party (party_hunt.lua): funÃ§Ãµes de grupo por cima da configuraÃ§Ã£o do jogador
+	local partyHunt = state.party and Gerivia.PartyHunt
+	if partyHunt then
+		s = partyHunt.overlay(player, state, s)
 	end
 	local previousPhase = state.phase
 	state.phase = "waiting"
@@ -3157,6 +3394,9 @@ function Bot.tick(playerId, session)
 			state.suppliesSpent = (state.suppliesSpent or 0) + Bot.refill(player, s, state)
 		end
 	end
+	if not state.defense and Bot.bagCheck then
+		Bot.bagCheck(player, state)
+	end
 	-- Full capacity is an inventory warning, never a reason to abandon combat
 	-- or healing. Native loot/capacity checks still reject items that do not fit.
 
@@ -3236,6 +3476,15 @@ function Bot.tick(playerId, session)
 	end
 
 	local war = Bot.War and Bot.War.tick(player, state, s)
+	if partyHunt then
+		partyHunt.tick(player, state, s)
+		if Bot.active[playerId] ~= state then
+			return -- a party terminou neste ciclo (ex.: druida sem poção): o bot já desligou
+		end
+	end
+	if Gerivia.Mercs and Gerivia.Mercs.byOwner[player:getId()] then
+		Gerivia.Mercs.tick(player, state)
+	end
 	if war and war.flee and s.walkEnabled ~= 0 then
 		if state.followId then
 			player:setFollowCreature(nil)
@@ -3276,7 +3525,9 @@ function Bot.tick(playerId, session)
 		local previousTarget = player:getTarget()
 		target = Bot.selectCombatTarget(player, state, s, others)
 		if target ~= previousTarget then
-			if s.walkEnabled ~= 0 then Bot.stopWalking(player) end
+			-- party: voltando para o lugar na formação, trocar de alvo não corta o passo
+			local slotWalk = state.party and nowMs() - (state.slotWalkAt or 0) < 1500
+			if s.walkEnabled ~= 0 and not slotWalk then Bot.stopWalking(player) end
 			player:setFollowCreature(nil)
 			state.followId = nil
 			player:setTarget(target)
@@ -3299,6 +3550,8 @@ function Bot.tick(playerId, session)
 		castAttack(player, state, s, target, others)
 	elseif s.walkEnabled ~= 0 and war and Bot.War.followLeader(player, state, s, war.leader) then
 		state.mode = "follow"
+	elseif s.walkEnabled ~= 0 and state.party and Gerivia.PartyHunt and Gerivia.PartyHunt.regroup(player, state) then
+		state.mode = "follow" -- hunt em party: o lÃ­der saiu da tela, anda atÃ© ele
 	elseif war and Bot.War.antiPush and (s.walkEnabled == 0 or Bot.walkModeNow(s, #(state.privateRoom and state.privateRoom.route or parseRoute(s.route))) == "stay")
 		and Bot.War.antiPush(player, state, s) then
 		state.mode = "anti-push"
@@ -3432,7 +3685,11 @@ function Bot.start(player, options)
 		Bot.active[player:getId()] = nil
 		return false, "A hunt escolhida exige VIP ativo."
 	end
-	if player:isVip() and Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player) then
+	if options and options.party then
+		-- hunt em party: a sala jÃ¡ foi aberta pelo lÃ­der (party_hunt.lua)
+		state.party = options.party
+		state.privateRoom = options.party.room
+	elseif player:isVip() and Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player) then
 		local room, err, why = Gerivia.PrivateHunt.enter(player, nil, state.rotation ~= nil)
 		if room then
 			state.privateRoom = room
@@ -3448,6 +3705,11 @@ function Bot.start(player, options)
 	state.kills, state.lootValue, state.suppliesSpent = 0, 0, 0
 	if state.privateRoom then
 		state.home = player:getPosition() -- explora dentro da sala
+		-- mercenÃ¡rios na hunt solo (na party quem chama Ã© party_hunt.lua, com os papÃ©is de todos)
+		local Mercs = Gerivia.Mercs
+		if not state.party and Mercs and Mercs.wants(player) and Gerivia.PartyHunt then
+			Mercs.summon(player, { [Gerivia.PartyHunt.role(player)] = true })
+		end
 	end
 	if Bot.dropEquipStart then
 		Bot.dropEquipStart(player, state) -- itens da hunt que valem trocar (online_bot_loot.lua)

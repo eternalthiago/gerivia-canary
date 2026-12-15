@@ -25,6 +25,11 @@ local function huntById(id)
 	end
 end
 
+-- Com mercenários (mercenaries.lua) a hunt aceita alguns níveis abaixo do mínimo.
+function PH.levelAllowance(player)
+	return Gerivia.Mercs and Gerivia.Mercs.levelAllowance(player) or 0
+end
+
 local function roomKey(huntId, index)
 	return huntId .. "#" .. index
 end
@@ -76,8 +81,8 @@ function PH.choose(player, huntId)
 	if not cfg().enabled or not player:isVip() then return false, "Hunt dedicada exige VIP ativo." end
 	local public = huntId == "public"
 	local h = not public and huntById(huntId) or nil
-	if not public and (not h or not Gerivia.privateHuntAvailable(h)) then return false, "Hunt desconhecida." end
-	if h and player:getLevel() < h.minLevel then
+	if not public and (not h or h.partyOnly or not Gerivia.privateHuntAvailable(h)) then return false, "Hunt desconhecida." end
+	if h and player:getLevel() < h.minLevel - PH.levelAllowance(player) then
 		return false, "Voce precisa de nivel " .. h.minLevel .. " para esta hunt."
 	end
 	local Bot = Gerivia.Bot
@@ -140,14 +145,49 @@ function PH.availableFor(player)
 	return out
 end
 
+-- Hunt em party: no máximo party.maxMonsters na sala (14/12, Thiago: com mais o tanque não segura
+-- e os monstros vão nos magos).
+local function partyCap(count, huntId)
+	local c = Gerivia.Config.party
+	local max = c and ((c.maxMonstersHunt or {})[huntId or ""] or c.maxMonsters) or count
+	return math.min(count, max)
+end
+PH.partyCap = partyCap
+
+-- Sala de party: os monstros nascem só no lado da frente (o do tanque); o outro lado fica livre
+-- para os magos (14/12, Thiago). spawnMap lista os pontos permitidos.
+local function spawnPos(entry, index)
+	local map = entry.spawnMap
+	return entry.room.spawns[map and map[index] or index]
+end
+
+local function spawnTotal(entry)
+	return entry.spawnMap and #entry.spawnMap or #entry.room.spawns
+end
+PH.spawnTotal = spawnTotal
+
+-- Pontos do lado da frente da sala (x à direita da entrada).
+function PH.frontSpawns(room)
+	local c = Gerivia.Config.party
+	local minDx = c and c.frontMinDx or 2
+	local out = {}
+	for i, sp in ipairs(room.spawns) do
+		if sp.x >= room.entry.x + minDx then
+			out[#out + 1] = i
+		end
+	end
+	return #out > 0 and out or nil
+end
+
 local function entryCount(entry)
-	return math.min(entry.count or #entry.room.spawns, #entry.room.spawns)
+	local total = spawnTotal(entry)
+	return math.min(entry.count or total, total)
 end
 
 local function spawnAt(entry, index)
 	local h = entry.hunt
 	local name = h.monsters[(index - 1) % #h.monsters + 1]
-	local monster = Game.createMonster(name, entry.room.spawns[index], false, true)
+	local monster = Game.createMonster(name, spawnPos(entry, index), false, true)
 	entry.monsters[index] = { id = monster and monster:getId() or 0, diedAt = monster and 0 or os.time() }
 end
 
@@ -166,7 +206,7 @@ local function queueEntrySpawns(entry)
 	end
 	local e = entry.room.entry
 	local function dist(i)
-		local p = entry.room.spawns[i]
+		local p = spawnPos(entry, i)
 		return math.max(math.abs(p.x - e.x), math.abs(p.y - e.y))
 	end
 	table.sort(order, function(a, b)
@@ -216,6 +256,13 @@ local function clearMonsters(entry)
 	entry.monsters = {}
 end
 
+-- Hunt em party: com no máximo 8 na sala, o morto volta logo (party.respawnSeconds) para o
+-- tanque não ficar sem monstro nem ter de ir buscar.
+function PH.respawnSeconds(entry)
+	local party = entry.party and Gerivia.Config.party
+	return party and party.respawnSeconds or cfg().respawnSeconds
+end
+
 -- Renascimento: criatura morta volta depois de respawnSeconds.
 function PH.check(key, session)
 	local entry = PH.rooms[key]
@@ -235,7 +282,7 @@ function PH.check(key, session)
 		if not alive and not (entry.queued and entry.queued[index]) then
 			if not m or m.diedAt == 0 then
 				entry.monsters[index] = { id = 0, diedAt = os.time() }
-			elseif os.time() - m.diedAt >= cfg().respawnSeconds then
+			elseif os.time() - m.diedAt >= PH.respawnSeconds(entry) then
 				spawnAt(entry, index)
 			end
 		end
@@ -256,6 +303,9 @@ function PH.setDifficulty(player, id, quiet)
 	if entry and entry.playerGuid == player:getGuid() then
 		local old = entryCount(entry)
 		entry.count = Gerivia.privateHuntMonsterCount(entry.hunt, d.id, #entry.room.spawns)
+		if entry.party then
+			entry.count = partyCap(entry.count, entry.hunt and entry.hunt.id)
+		end
 		entry.difficulty = d.id
 		for index = entry.count + 1, old do
 			local m = entry.monsters[index]
@@ -287,8 +337,8 @@ function PH.chooseWith(player, huntId, difficultyId)
 	if huntId ~= "public" and difficultyId and difficultyId ~= "" then
 		if not player:isVip() then return false, "Hunt dedicada exige VIP ativo." end
 		local h = huntById(huntId)
-		if not h or not Gerivia.privateHuntAvailable(h) then return false, "Hunt desconhecida." end
-		if player:getLevel() < h.minLevel then return false, "Voce precisa de nivel " .. h.minLevel .. " para esta hunt." end
+		if not h or h.partyOnly or not Gerivia.privateHuntAvailable(h) then return false, "Hunt desconhecida." end
+		if player:getLevel() < h.minLevel - PH.levelAllowance(player) then return false, "Voce precisa de nivel " .. h.minLevel .. " para esta hunt." end
 		local ok, err = PH.setDifficulty(player, difficultyId, true)
 		if not ok then return false, err end
 	end
@@ -357,7 +407,8 @@ function PH.blockedMessage(h, blocked, kind)
 	return string.format("Seu personagem morreu há pouco em %s. O bot só volta para lá em %d min, ou agora se você baixar a dificuldade.", h.name, mins)
 end
 
-function PH.enter(player, huntId, trusted)
+-- party = true só pela hunt em party (party_hunt.lua): as hunts partyOnly exigem isso.
+function PH.enter(player, huntId, trusted, party)
 	if not cfg().enabled or not player:isVip() then return nil, "Hunt dedicada exige VIP ativo." end
 	if not trusted and not PH.safeSpot(player) then
 		return nil, "Vá ao templo ou ao depot (zona protegida) para entrar na hunt privada."
@@ -366,10 +417,13 @@ function PH.enter(player, huntId, trusted)
 	if not h then
 		return nil, "Nenhum respawn privado escolhido."
 	end
+	if h.partyOnly and not party then
+		return nil, "Essa hunt é só para party: o líder chama pelo menu do bot."
+	end
 	if not Gerivia.privateHuntAvailable(h) then
 		return nil, h.name .. " só abre na época dela."
 	end
-	if player:getLevel() < h.minLevel then
+	if player:getLevel() < h.minLevel - PH.levelAllowance(player) then
 		return nil, "Você precisa de nível " .. h.minLevel .. " para " .. h.name .. "."
 	end
 	local blocked, kind = PH.blockedSeconds(player, h.id)
@@ -392,6 +446,10 @@ function PH.enter(player, huntId, trusted)
 			local d = PH.difficulty(player)
 			local entry = { playerId = player:getId(), playerGuid = player:getGuid(), hunt = h, room = room, monsters = {}, session = PH.sessionCounter, key = key,
 				count = Gerivia.privateHuntMonsterCount(h, d.id, #room.spawns), difficulty = d.id }
+			if party then
+				entry.count = partyCap(entry.count, entry.hunt and entry.hunt.id)
+				entry.spawnMap = PH.frontSpawns(room)
+			end
 			PH.rooms[key] = entry
 			if not player:teleportTo(room.entry) then
 				PH.rooms[key] = nil

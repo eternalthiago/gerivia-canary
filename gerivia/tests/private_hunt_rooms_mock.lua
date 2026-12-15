@@ -89,6 +89,19 @@ end
 check(Rooms.ownsPosition(Position(a.x+19+8+3,a.y+15+8+3,a.z)),'old-format room positions are recovered')
 check(#beginner.monsters==1 and beginner.monsters[1]=='Swamp Troll','beginner hunt contains only the intended weak monster')
 check(cfg.hunts[1].id=='rotworms' and cfg.hunts[5].id=='aranhas','existing arena rows retain their IDs and positions')
+-- Salas de party (14/12): maiores, numa faixa abaixo das solo, 24 pontos, fora do menu solo
+local party = {}
+for _,h in ipairs(cfg.hunts) do if h.partyOnly then party[#party+1]=h end end
+check(#party>=4,'four party-only hunts')
+local pr = Rooms.geometry(party[1])
+local r1 = party[1].rooms[1]
+check(r1.area.to.x-r1.area.from.x+1==pr.width and pr.width>a.width and pr.height>a.height,'party rooms are bigger')
+check(#r1.spawns==24,'party rooms have 24 spawn points')
+local maxSoloY=0
+for _,h in ipairs(cfg.hunts) do if not h.partyOnly then for _,r in ipairs(h.rooms) do maxSoloY=math.max(maxSoloY,r.area.to.y) end end end
+for _,h in ipairs(party) do for _,r in ipairs(h.rooms) do check(r.area.from.y>maxSoloY,'party rooms below the solo rows') end end
+for _,h in ipairs(Gerivia.privateHuntsForMenu()) do check(not h.partyOnly,'solo menu hides party hunts') end
+check(#Gerivia.privateHuntsForMenu(true)==#party,'party menu lists only party hunts')
 -- Tema: chão e borda pela hunt
 local function groundAt(room, dx, dy) local l=items[key(Position(room.area.from.x+dx,room.area.from.y+dy,a.z))]; return l and l[1], l and l[2] end
 local function huntBy(id) for _,h in ipairs(cfg.hunts) do if h.id==id then return h end end end

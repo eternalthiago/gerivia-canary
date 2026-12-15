@@ -108,7 +108,7 @@ Result = {
 	free = function() end,
 }
 
-local ITEMS = { ["health potion"] = { id=266, w=270 }, ["ham"] = { id = 3582, w = 300 }, ["meat"] = { id = 3577, w = 1300 }, ["sudden death rune"] = { id = 3155, w = 70 }, ["paralyse rune"] = { id = 3165, w = 70 }, ["power bolt"] = { id = 3450, w = 90 }, ["arrow"] = { id = 3447, w = 70 }, ["great spirit potion"] = { id = 7642, w = 310 }, ["great health potion"] = { id = 239, w = 310 }, ["great mana potion"] = { id = 238, w = 310 }, ["strong mana potion"] = { id = 237, w = 290 }, ["wolf paw"] = { id = 5897, w = 80 }, ["ultimate healing rune"] = { id = 3160, w = 70 } }
+local ITEMS = { ["health potion"] = { id=266, w=270 }, ["ham"] = { id = 3582, w = 300 }, ["meat"] = { id = 3577, w = 1300 }, ["sudden death rune"] = { id = 3155, w = 70 }, ["paralyse rune"] = { id = 3165, w = 70 }, ["power bolt"] = { id = 3450, w = 90 }, ["arrow"] = { id = 3447, w = 70 }, ["great spirit potion"] = { id = 7642, w = 310 }, ["great health potion"] = { id = 239, w = 310 }, ["great mana potion"] = { id = 238, w = 310 }, ["strong mana potion"] = { id = 237, w = 290 }, ["mana potion"] = { id = 268, w = 270 }, ["wolf paw"] = { id = 5897, w = 80 }, ["ultimate healing rune"] = { id = 3160, w = 70 } }
 function ItemType(name)
 	local d = ITEMS[name]
 	return {
@@ -731,6 +731,23 @@ check(Gerivia.Bot.potionProblem(sorc, "health potion") == nil, "health potion va
 check(Gerivia.Bot.potionProblem(sorc, "great mana potion") == nil, "sorcerer nível 200 bebe great mana potion")
 local monk = newPlayer({ id = 62, level = 50, vocationBase = 9, vocationName = "Monk" })
 check(Gerivia.Bot.potionProblem(monk, "strong health potion") == nil, "monk nível 50 bebe strong health potion")
+
+-- poção configurada acabou: usa outra do mesmo tipo que está na mochila (14/12)
+local dru = newPlayer({ id = 63, items = { [268] = 10 }, level = 150, vocationBase = 2, vocationName = "Druid" })
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "mana potion", "sem strong mana potion, bebe a mana potion da mochila")
+dru.items[237] = 5
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "strong mana potion", "com a configurada na mochila, usa ela")
+dru.items[237], dru.items[238] = 0, 5
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "mana potion", "acabou: usa a menor, não a maior")
+dru.items[268] = 0
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "great mana potion", "sem menor, usa a maior que tiver")
+do
+	local savedFight = Gerivia.Bot.inFight
+	Gerivia.Bot.inFight = function() return true end
+	check(Gerivia.Bot.manaLimit(dru, { party = { role = "healer" } }, 50) == 70, "party: regra de mana salva em 50% sobe para 70%")
+	check(Gerivia.Bot.manaLimit(dru, {}, 50) == 50, "hunt sozinho: a regra salva fica como está")
+	Gerivia.Bot.inFight = savedFight
+end
 
 -- ---------- menus ----------
 creatures = {}
@@ -1923,6 +1940,15 @@ for _, w in ipairs(warrior.cast) do
 	healed = healed or w == 'exura sio "P101"'
 end
 check(healed, "cura o amigo com exura sio")
+do
+	local me = { getHealth = function() return 30 end, getMaxHealth = function() return 100 end, castSpellByWords = function() return true end }
+	local fr = { getHealth = function() return 40 end, getMaxHealth = function() return 100 end, getName = function() return "F" end }
+	check(BW.War.healFriends(me, {}, { healFriendAt = 75, healFriendSpell = "exura sio", healSpellAt = 60 }, { fr }) == false, "curandeiro com menos vida que o amigo se cura primeiro")
+	-- 15/12: acima do próprio limite (ele não se cura), cura o amigo mesmo com menos vida
+	local me2 = { getHealth = function() return 72 end, getMaxHealth = function() return 100 end, castSpellByWords = function() return true end }
+	local fr2 = { getHealth = function() return 74 end, getMaxHealth = function() return 100 end, getName = function() return "F" end }
+	check(BW.War.healFriends(me2, {}, { healFriendAt = 80, healFriendSpell = "exura sio", healSpellAt = 60 }, { fr2 }) ~= false, "curandeiro acima do próprio limite cura o amigo")
+end
 check(warrior.target == enemy and BW.active[100].mode == "war", "ataca o inimigo da lista")
 check(warrior.usedRunes[1] and warrior.usedRunes[1].id == 3165 and warrior.usedRunes[1].target == enemy, "usa paralyze no inimigo")
 local alerted = false
@@ -3149,6 +3175,89 @@ do
 	check(long:sub(1, #r) == r, "motivo cortado no começo, sem quebrar acento")
 	check(B.shortReason("morte") == "morte", "motivo curto fica igual")
 	check(B.shortReason(nil) == "", "motivo nil vira vazio")
+end
+-- magia de alvo (exori vis): só com o alvo selecionado e no alcance
+do
+	local B = Gerivia.Bot
+	local savedSpell = B.spell
+	-- exori vis e cia. usam needCasterTargetOrDirection, não needTarget
+	B.spell = function() return { needTarget = function() return false end, needCasterTargetOrDirection = function() return true end, range = function() return 3 end } end
+	local mon = { getId = function() return 77 end, getHealth = function() return 100 end, getPosition = function() return Position(15, 10, 7) end }
+	local me = { getId = function() return 9977 end, getPosition = function() return Position(10, 10, 7) end, getTarget = function() return mon end }
+	check(B.aimAttackSpell(me, "exori vis teste", mon, {}) == false, "exori vis: alvo a 5 quadrados não lança")
+	mon.getPosition = function() return Position(12, 10, 7) end
+	me.getTarget = function() return nil end
+	check(B.aimAttackSpell(me, "exori vis teste", mon, {}) == false, "exori vis: sem alvo selecionado não lança")
+	me.getTarget = function() return mon end
+	check(B.aimAttackSpell(me, "exori vis teste", mon, {}) == true, "exori vis: alvo selecionado a 2 quadrados lança")
+	check(B.keepDistanceNow(me, { keepDistance = 5, attackSpells = "exori vis teste" }) == 3, "mago com exori vis: não se afasta além de 3")
+	B.spell = savedSpell
+	check(B.keepDistanceNow(me, { keepDistance = 5, attackSpells = "" }) == 5, "sem magia de alvo: distância escolhida")
+end
+
+-- hunt em party: o monstro que o tanque segura não é "de outro jogador"
+do
+	local savedPH = Gerivia.PartyHunt
+	local me = { getId = function() return 1 end, getPosition = function() return Position(10, 10, 7) end }
+	local tank = { getId = function() return 2 end, isPlayer = function() return true end }
+	local mon = { getTarget = function() return tank end, getPosition = function() return Position(12, 10, 7) end }
+	Gerivia.PartyHunt = { sameHunt = function() return false end }
+	check(Gerivia.Bot.isTakenByOther(me, mon, {}) == true, "fora da party: monstro em outro jogador é dele")
+	Gerivia.PartyHunt = { sameHunt = function(a, b) return b == tank end }
+	check(Gerivia.Bot.isTakenByOther(me, mon, {}) == false, "na party: o monstro no tanque é de todos")
+	Gerivia.PartyHunt = savedPH
+end
+
+-- hunt em party: no máximo 8 monstros na sala, em qualquer dificuldade
+do
+	local PH = Gerivia.PrivateHunt
+	local saved = Gerivia.Config.party
+	Gerivia.Config.party = { maxMonsters = 8 }
+	check(PH.partyCap(22) == 8 and PH.partyCap(5) == 5, "sala da party: teto de 8 monstros")
+	Gerivia.Config.party.maxMonstersHunt = { party_inferno = 5 }
+	check(PH.partyCap(22, "party_inferno") == 5 and PH.partyCap(22, "party_vale") == 8, "Portão do Inferno: teto de 5; as outras ficam em 8")
+	Gerivia.Config.party.frontMinDx = 2
+	local fr = PH.frontSpawns({ entry = { x = 10, y = 10 }, spawns = { { x = 5, y = 10 }, { x = 12, y = 9 }, { x = 11, y = 10 }, { x = 20, y = 12 } } })
+	check(fr and #fr == 2 and fr[1] == 2 and fr[2] == 4, "sala da party: monstros só nascem do lado da frente (o do tanque)")
+	check(PH.spawnTotal({ room = { spawns = { 1, 2, 3 } }, spawnMap = { 2 } }) == 1, "conta só os pontos da frente")
+	Gerivia.Config.party.respawnSeconds = 5
+	check(PH.respawnSeconds({ party = 1 }) == 5 and PH.respawnSeconds({}) == Gerivia.PrivateHuntConfig.respawnSeconds, "sala da party renasce em 5 s; solo no tempo normal")
+	Gerivia.Config.party = saved
+end
+-- mochila sem espaço (15/12): VIP compra backpack pelo banco; sem VIP recebe aviso; peso não conta
+do
+	local B = Gerivia.Bot
+	local savedIT, savedCreate = ItemType, Game.createItem
+	ItemType = function() return { getId = function() return 2854 end, getWeight = function() return 1800 end, getStackSize = function() return 1 end } end
+	Game.createItem = nil -- giveSupply cai no addItem simples
+	local empty = 2
+	local inner = { isContainer = function() return true end, getEmptySlots = function() return 1 end }
+	local bp = { isContainer = function() return true end, getEmptySlots = function() return empty end, getItems = function() return { inner, { isContainer = function() return false end } } end }
+	local msgs, added = {}, 0
+	local pl = {
+		vip = true, bank = 1000, cap = 50000,
+		getSlotItem = function() return bp end,
+		isVip = function(self) return self.vip end,
+		getBankBalance = function(self) return self.bank end,
+		setBankBalance = function(self, v) self.bank = v end,
+		getFreeCapacity = function(self) return self.cap end,
+		addItem = function() added = added + 1; empty = empty + 20 end,
+		sendTextMessage = function(_, _, t) msgs[#msgs + 1] = t end,
+		getId = function() return 424242 end, getGuid = function() return 424242 end,
+	}
+	check(B.freeSlots(pl) == 3, "espaços livres somam a mochila e as bolsas dentro")
+	local st = { lastAlert = {} }
+	check(B.bagCheck(pl, st) == "bought" and added == 1 and pl.bank == 980, "VIP quase sem espaço: compra uma backpack pelo banco")
+	check(B.bagCheck(pl, st) == nil, "não confere de novo antes do intervalo")
+	st.nextBagCheck = 0
+	check(B.bagCheck(pl, st) == nil and added == 1, "com espaço: não compra mais")
+	empty = 0; st.nextBagCheck = 0; pl.cap = 100
+	check(B.bagCheck(pl, st) == nil and added == 1, "sem capacidade (peso): não compra backpack")
+	pl.cap = 50000; st.nextBagCheck = 0; st.bagsBought = 3
+	check(B.bagCheck(pl, st) == nil and added == 1, "no máximo 3 backpacks por sessão")
+	pl.vip = false; st.nextBagCheck = 0
+	check(B.bagCheck(pl, st) == "warned" and added == 1 and msgs[#msgs]:find("backpack vazia"), "sem VIP: só avisa")
+	ItemType, Game.createItem = savedIT, savedCreate
 end
 -- Equipa o que cai na hunt (14/12, Thiago): lista montada ao ligar, no drop só uma busca ------
 ;(function() -- função própria: o arquivo passa do limite de locais

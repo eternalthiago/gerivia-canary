@@ -167,19 +167,43 @@ local function useRune(player, name, creature)
 end
 
 -- Cura o amigo com menos vida abaixo de healFriendAt: runa (ex.: UH) ou magia (exura sio "nome").
+-- Vida em que o próprio bot se cura (maior limite de cura por vida: magia, poção ou regra).
+function War.selfHealAt(s)
+	local at = math.max(tonumber(s.healSpellAt) or 0, tonumber(s.healAt) or 0)
+	local B = Gerivia.Bot
+	if B and B.parseHealRules then
+		for _, rule in ipairs(B.parseHealRules(s.healRules) or {}) do
+			if rule.enabled ~= false and rule.kind ~= "mana" then
+				at = math.max(at, tonumber(rule.pct) or 0)
+			end
+		end
+	end
+	return at
+end
+
 function War.healFriends(player, state, s, friends)
 	local at = tonumber(s.healFriendAt) or 0
 	if at <= 0 or nowMs() < (state.nextFriendHeal or 0) then
 		return false
 	end
-	local worst, worstHp
+	-- limite por amigo (hunt em party: o druida foca tanque e paladino, os outros sÃ³ em emergÃªncia)
+	local atFor = type(s.healFriendAtFor) == "function" and s.healFriendAtFor or nil
+	local worst, worstHp, worstGap
 	for _, f in ipairs(friends) do
 		local hp = hpPercent(f)
-		if hp < at and f:getHealth() > 0 and (not worstHp or hp < worstHp) then
-			worst, worstHp = f, hp
+		local limit = atFor and atFor(f) or at
+		local gap = hp - limit
+		if hp < limit and f:getHealth() > 0 and (not worstGap or gap < worstGap) then
+			worst, worstHp, worstGap = f, hp, gap
 		end
 	end
 	if not worst then
+		return false
+	end
+	-- 14/12: quem cura a party se cura primeiro (antes gastava a mana nos outros e morria)
+	-- (15/12, code review: só quando ele mesmo está abaixo do próprio limite de cura; acima disso ele
+	-- não se cura, e pular o amigo deixava os dois sem cura)
+	if hpPercent(player) < worstHp and hpPercent(player) < War.selfHealAt(s) then
 		return false
 	end
 	state.nextFriendHeal = nowMs() + (warCfg().friendHealMs or 1000)
@@ -262,7 +286,7 @@ function War.tick(player, state, s)
 		end
 		Bot.alert(player, "enemy", string.format("Inimigo na tela: %s%s.", table.concat(names, ", "), #enemies > 3 and (" e mais " .. (#enemies - 3)) or ""), state)
 	end
-	if (s.leader or "") ~= "" and not leader and (tonumber(s.followLeader) or 0) ~= 0 then
+	if (s.leader or "") ~= "" and not leader and (tonumber(s.followLeader) or 0) ~= 0 and (tonumber(s.partyRegroup) or 0) == 0 then
 		Bot.alert(player, "leader-lost", "LÃ­der " .. s.leader .. " fora da tela.", state)
 	end
 

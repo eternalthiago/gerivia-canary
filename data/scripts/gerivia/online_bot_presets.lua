@@ -51,7 +51,7 @@ function Bot.presetHunts()
 	local out = {}
 	for _, h in ipairs(((Gerivia.PrivateHuntConfig or {}).hunts) or {}) do
 		if type(h.id) == "string" and type(h.monsters) == "table" and #h.monsters > 0 then
-			out[#out + 1] = { id = h.id, name = h.name or h.id, minLevel = tonumber(h.minLevel) or 1, monsters = h.monsters, spawnPoints = h.spawnPoints }
+			out[#out + 1] = { id = h.id, name = h.name or h.id, minLevel = tonumber(h.minLevel) or 1, monsters = h.monsters, spawnPoints = h.spawnPoints, partyOnly = h.partyOnly }
 		end
 	end
 	table.sort(out, function(a, b)
@@ -314,12 +314,13 @@ end
 -- reserva = healCasts magias principais + 1 de emergência, ou cura + o ataque mais caro, o maior.
 -- 11/12 (Thiago, knight 125 com strong mana em 87%): o "não encher" vence a reserva. O bot só bebe
 -- quando falta a média da poção (Bot.manaPotionNeed), então um % acima disso não adianta nada.
-function Bot.presetManaAt(player, manaPotion, base, plan, atkCost)
+-- minPct: mínimo da sugestão (hunt em party: 70%, Gerivia.Config.party.partyManaAt)
+function Bot.presetManaAt(player, manaPotion, base, plan, atkCost, minPct)
 	local mm = P().manaMath or {}
 	local maxMana = math.max(1, player:getMaxMana())
 	local pot = (botCfg().manaPotions or {})[manaPotion or ""]
 	local potAvg = pot and ((pot[1] + pot[2]) / 2) or 0
-	local want = math.max(mm.min or 50, (base and base.mana) or 0)
+	local want = math.max(minPct or mm.min or 50, (base and base.mana) or 0)
 	local at = math.min(want, 100 - 100 * potAvg / maxMana)
 	local noWaste = pot and Bot.manaNoWastePct(player, manaPotion) or 100
 	local main, emergency = plan and plan.main, plan and plan.emergency
@@ -712,7 +713,9 @@ function Bot.preset(player, huntId)
 		for _, w in ipairs(attackSpells) do
 			atkCost = math.max(atkCost, (spellMana(w)))
 		end
-		local manaAt = Bot.presetManaAt(player, manaPotion, base, plan, atkCost)
+		local partyMin = hunt.partyOnly and Gerivia.Config.party
+			and (Gerivia.partyManaAt and Gerivia.partyManaAt(voc) or Gerivia.Config.party.partyManaAt) or nil
+		local manaAt = Bot.presetManaAt(player, manaPotion, base, plan, atkCost, partyMin)
 		manaRule.pct, heal.manaAt, manaCard.v = manaAt, manaAt, manaAt .. "%"
 		healLines[manaLine] = string.format("%s com mana abaixo de %d%%", manaPotion, manaAt)
 	end
@@ -1222,9 +1225,31 @@ function Bot.applyPresetRefill(player, huntId)
 			fresh[#fresh + 1] = name
 		end
 	end
+	-- quantidade muito abaixo da recomendada (menos de 1/4; ex.: assistente usado com pouco ouro, que
+	-- deu o mínimo de 5) sobe até a recomendada; a escolha do jogador perto disso fica (15/12: o druida da party ficava sem
+	-- poção de mana com 5 de reposição e 1 kk no banco)
+	local raised = false
+	local now = {}
+	for _, name in ipairs({ heal.healPotion or "", heal.manaPotion or "", attack.attackRune or "" }) do
+		if name ~= "" and prices[name] and not seen[name] and not now[name] then
+			now[#now + 1] = name
+			now[name] = true
+		end
+	end
+	if #now > 0 then
+		local all = {}
+		for _, n in ipairs(fresh) do all[#all + 1] = n end
+		for _, n in ipairs(now) do all[#all + 1] = n end
+		for name, q in pairs(refillQty(player, all)) do
+			if now[name] and (targets[name] or 0) * 4 < q then -- menos de 1/4 do recomendado
+				targets[name] = q
+				raised = true
+			end
+		end
+	end
 	local food, foodQty = Bot.presetFood(preset)
 	local addFood = food and (targets[food] or 0) <= 0
-	if #fresh > 0 or addFood or swapped then
+	if #fresh > 0 or addFood or swapped or raised then
 		-- mesma divisão do orçamento do botão de corrigir (refillQty com todos juntos)
 		if #fresh > 0 then
 			for name, q in pairs(refillQty(player, fresh)) do

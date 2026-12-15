@@ -254,6 +254,101 @@ function Menu.groupInvite(player, leaderName, leaderGuid, area, hours)
 	})
 end
 
+-- Hunt em party com o bot online (party_hunt.lua) -----------------------------------------
+
+function Menu.partyHunt(player)
+	local P = Gerivia.PartyHunt
+	if not P or (Gerivia.PartyAccess and not Gerivia.PartyAccess.allowed(player)) then
+		return Menu.bot(player)
+	end
+	local party = player:getParty()
+	if not party or party:getLeader():getGuid() ~= player:getGuid() then
+		window(player, "Hunt em party", "Só o líder da party chama a hunt em party. Peça ao líder para abrir este menu.", {}, { { "Voltar", Menu.bot } })
+		return
+	end
+	local hunts, minLevel = P.huntsFor(player)
+	local choices = {}
+	for i, h in ipairs(hunts) do
+		choices[i] = string.format("%s (nível %d+)", h.name, h.minLevel)
+	end
+	local c = Gerivia.Config.party
+	local lines = {
+		"Escolha a hunt. A party entra junto numa sala só de vocês, com mais monstros conforme o tamanho do grupo.",
+		"O bot de cada um faz o papel da vocação: knight segura os monstros, druid cura a party, os outros atacam o alvo do líder.",
+		"Party ideal para hunt de nível alto: knight, druid e sorcerer, mais um paladin ou monk.",
+		"A XP é compartilhada. No fim, o loot e os gastos são divididos igual entre quem terminou junto.",
+		string.format("O líder precisa ser VIP e a party precisa de um druida. Todos precisam estar no templo ou no depot. Até %d jogadores.", c.maxMembers),
+	}
+	if #hunts == 0 then
+		lines[#lines + 1] = string.format("Nenhuma hunt cabe no menor nível da party (%d).", minLevel)
+	end
+	window(player, "Hunt em party", table.concat(lines, "\n"), choices, {
+		{
+			"Chamar",
+			function(p, idx)
+				local h = hunts[idx or 0]
+				if not h then return Menu.bot(p) end
+				-- cliente com o assistente: o líder configura loot, cura e ataque da hunt antes de chamar
+				local okCall, errCall = P.canCall(p, h.id)
+				local Hud = Gerivia.BotHud
+				if okCall and Hud and Hud.partyWizard and Hud.partyWizard(p, { mode = "call", hunt = h.id, name = h.name, minLevel = h.minLevel,
+					leader = p:getGuid(), leaderName = p:getName(), role = P.ROLE_NAMES[P.role(p)] }) then
+					return
+				elseif not okCall then
+					return p:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Party] " .. errCall)
+				end
+				local ok, err = P.call(p, h.id)
+				if not ok then
+					p:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Party] " .. err)
+				end
+			end,
+		},
+		{ "Voltar", Menu.bot },
+	})
+end
+
+-- Party de mercenários (VIP): liga e desliga, com a explicação.
+function Menu.botMercs(player)
+	if Gerivia.PartyAccess and not Gerivia.PartyAccess.allowed(player) then
+		return Menu.bot(player)
+	end
+	local B = Gerivia.Bot
+	local c = Gerivia.Config.mercs
+	local on = (tonumber(B.getSettings(player).mercs) or 0) ~= 0
+	local lines = {
+		"Na hunt dedicada, o bot leva mercenários que completam o que falta no seu grupo:",
+		"- tanque: puxa para ele os monstros que atacam você ou a party",
+		"- curandeira: cura quem estiver com menos vida",
+		"- arqueiro: ataca o seu alvo",
+		string.format("Com eles você entra em hunts até %d níveis abaixo do mínimo. Eles ficam com %d%% da XP e %d%% do ouro da hunt.", c.levelBelow, c.xpCutPct, c.goldCutPct),
+		"A força deles acompanha o seu nível. Se caírem, voltam na próxima vez que você ligar o bot.",
+		"Agora: " .. (on and "ligados." or "desligados."),
+	}
+	window(player, "Mercenários (VIP)", table.concat(lines, "\n"), {}, {
+		{ on and "Desligar" or "Ligar", function(p)
+			B.set(p, "mercs", on and 0 or 1)
+			Menu.bot(p)
+		end },
+		{ "Voltar", Menu.bot },
+	})
+end
+
+-- Convite para a hunt em party (aparece para cada membro).
+function Menu.partyInvite(player, leaderName, leaderGuid, hunt, role)
+	local P = Gerivia.PartyHunt
+	local lines = {
+		string.format("%s chamou a party para caçar com o bot em %s (nível %d+).", leaderName, hunt.name, hunt.minLevel),
+		"Seu papel: " .. (P.ROLE_NAMES[role] or "ataca o alvo do líder") .. ".",
+		"Seu bot liga sozinho e segue o líder. A XP é compartilhada e, no fim, o loot e os gastos são divididos igual.",
+		"Fique no templo ou no depot até a hunt começar.",
+		string.format("Responda em até %d segundos.", Gerivia.Config.party.inviteSeconds),
+	}
+	window(player, "Hunt em party", table.concat(lines, "\n"), {}, {
+		{ "Aceitar", function(p) P.answer(p, leaderGuid, true) end },
+		{ "Recusar", function(p) P.answer(p, leaderGuid, false) end },
+	})
+end
+
 -- Eventos de hunt ------------------------------------------------------------------------
 
 function Menu.events(player)
@@ -403,6 +498,13 @@ function Menu.bot(player)
 		local chosen, d = PHd.chosen(player), PHd.difficulty(player)
 		items[#items + 1] = { "Dificuldade da sala: " .. d.name .. (chosen and string.format(" (%d monstros)", Gerivia.privateHuntMonsterCount(chosen, d.id, chosen.rooms[1] and #chosen.rooms[1].spawns or nil)) or ""), "difficulty" }
 	end
+	local partyOk = not Gerivia.PartyAccess or Gerivia.PartyAccess.allowed(player)
+	if vip and Gerivia.Mercs and partyOk then
+		items[#items + 1] = { "Mercenários na hunt dedicada (VIP): " .. ((tonumber(s.mercs) or 0) ~= 0 and "ligados" or "desligados"), "mercs" }
+	end
+	if Gerivia.PartyHunt and player:getParty() and partyOk then
+		items[#items + 1] = { "Hunt em party: chamar a party para uma hunt", "party" }
+	end
 	items[#items + 1] = { "Rota: " .. #B.parseRoute(s.route) .. " pontos", "route" }
 	items[#items + 1] = { "Andar: " .. (WALK_LABELS[s.walkMode] or WALK_LABELS.auto), "walk" }
 	if vip then
@@ -468,6 +570,12 @@ function Menu.bot(player)
 		end,
 		private = function(p)
 			Menu.botPrivate(p)
+		end,
+		party = function(p)
+			Menu.partyHunt(p)
+		end,
+		mercs = function(p)
+			Menu.botMercs(p)
 		end,
 		difficulty = function(p)
 			Menu.botDifficulty(p)

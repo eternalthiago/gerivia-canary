@@ -262,6 +262,17 @@ local function skipIds(player, s, lowCap, foodFull)
 	return ids
 end
 
+-- ids que o jogador não quer pegar agora (lista do loot + comida cheia + cap baixa); a party usa
+-- para recolher os corpos com a mesma escolha do assistente (14/12)
+function Bot.lootSkipIds(player, state)
+	local s = Bot.getSettings(player)
+	local set = {}
+	for _, id in ipairs(skipIds(player, s, state and state.capLow, Bot.foodFull(player))) do
+		set[id] = true
+	end
+	return set
+end
+
 function Bot.applyLootSkip(player, lowCap)
 	if not player.setQuickLootSkipList then
 		return false
