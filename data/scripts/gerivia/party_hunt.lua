@@ -570,7 +570,7 @@ function P.overlay(player, state, s)
 	o.potionWithSpell = 1
 	-- mana: na party todos bebem poção para ficar acima de partyManaAt (14/12, Thiago)
 	if (cfg().partyManaAt or 0) > 0 then
-		o.manaAt = math.max(tonumber(s.manaAt) or 0, cfg().partyManaAt)
+		o.manaAt = math.max(tonumber(s.manaAt) or 0, Gerivia.partyManaAt and Gerivia.partyManaAt(baseVoc(player)) or cfg().partyManaAt)
 		o.manaEnabled = 1
 	end
 	-- cura: cada um com as próprias curas (iguais às da hunt individual); além disso apoia a party.

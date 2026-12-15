@@ -713,7 +713,8 @@ function Bot.preset(player, huntId)
 		for _, w in ipairs(attackSpells) do
 			atkCost = math.max(atkCost, (spellMana(w)))
 		end
-		local partyMin = hunt.partyOnly and Gerivia.Config.party and Gerivia.Config.party.partyManaAt or nil
+		local partyMin = hunt.partyOnly and Gerivia.Config.party
+			and (Gerivia.partyManaAt and Gerivia.partyManaAt(base) or Gerivia.Config.party.partyManaAt) or nil
 		local manaAt = Bot.presetManaAt(player, manaPotion, base, plan, atkCost, partyMin)
 		manaRule.pct, heal.manaAt, manaCard.v = manaAt, manaAt, manaAt .. "%"
 		healLines[manaLine] = string.format("%s com mana abaixo de %d%%", manaPotion, manaAt)

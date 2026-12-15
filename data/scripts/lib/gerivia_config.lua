@@ -86,6 +86,7 @@ Gerivia.Config = {
 		partyHaste = "utani hur",
 		mageKeepDistance = 3, -- magos a 3 dos monstros (alcance do exori vis/tera)
 		partyManaAt = 70, -- todos bebem poção de mana abaixo de 70%
+		partyMageManaAt = 85, -- 15/12 (Thiago): druida e feiticeiro acima de 85% (a mana segura o utamo vita)
 		hitHoldMs = 2000, -- com monstro em mim: 2 s sem recuar para longe da party
 		regroupAtTankMs = 4000, -- tanque longe do ponto por 4 s: o ponto vai até ele e a party acompanha
 		anchorSlack = 1, -- o ponto da party não passa de 1 quadrado à direita do ponto inicial (lado dos spawns)
@@ -395,3 +396,12 @@ Gerivia.Config = {
 		},
 	},
 }
+
+-- Mana mínima na hunt em party pela vocação base (1 sorcerer, 2 druid: partyMageManaAt; outros: partyManaAt).
+function Gerivia.partyManaAt(base)
+	local c = Gerivia.Config and Gerivia.Config.party or {}
+	if (base == 1 or base == 2) and c.partyMageManaAt then
+		return c.partyMageManaAt
+	end
+	return c.partyManaAt or 70
+end

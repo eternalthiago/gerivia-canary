@@ -822,6 +822,11 @@ local function manaLimit(player, state, pct)
 	-- falta a média dela, então não passa de 100%) (14/12, Thiago)
 	local partyCfg = state and state.party and Gerivia.Config and Gerivia.Config.party
 	local partyMin = partyCfg and (partyCfg.partyManaAt or 70) or (state and state.party and 70)
+	if partyMin and Gerivia.partyManaAt and player and player.getVocation then
+		local voc = player:getVocation()
+		local base = voc and voc.getBaseId and voc:getBaseId() or 0
+		partyMin = Gerivia.partyManaAt(base) -- 15/12: druida e feiticeiro 85%
+	end
 	if partyMin and (tonumber(pct) or 0) < partyMin then
 		pct = partyMin
 	end

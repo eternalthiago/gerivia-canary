@@ -280,7 +280,8 @@ local stDruid = Bot.active[druid:getId()]
 local o = P.overlay(druid, stDruid, s)
 check(o.warEnabled == 1 and o.enemyMode == "off" and o.followLeader == 1 and o.combo == 0 and o.targetMode == "lowest", "membro segue o líder, sem PvP, alvo de menor vida")
 check(o.leader == "Kina" and o.healFriendAt == 80 and o.healFriendSpell == "exura sio", "druid cura a party com exura sio")
-check(o.healSpellAt == s.healSpellAt and o.manaAt == 70, "cura própria igual à da hunt individual; mana acima de 70% na party")
+check(o.healSpellAt == s.healSpellAt and o.manaAt == 85, "cura própria igual à da hunt individual; druida com mana acima de 85% na party")
+check(P.overlay(knight, Bot.active[knight:getId()], s).manaAt == 70, "cavaleiro: mana acima de 70% na party")
 check(o.healFriendAtFor(knight) == 80 and o.healFriendAtFor(druid) == 70, "druid foca o tanque (80%); os outros abaixo de 70%")
 -- 15/12: com druida, o monge cura o druida com exura tio sio abaixo de 50%
 do
@@ -826,7 +827,7 @@ do
 	check(s2.x == 794 and s2.y == 802, "segundo mago: mesma linha do primeiro, 2 mais à esquerda")
 	grp.members[9202].diag = nil
 	check(P.overlay(sr, st, {}).potionWithSpell == 1, "party: poção de vida junto com a magia de cura")
-	check(P.overlay(sr, st, { manaAt = 30 }).manaAt == 70 and P.overlay(sr, st, { manaAt = 80 }).manaAt == 80, "party: mana acima de 70%")
+	check(P.overlay(sr, st, { manaAt = 30 }).manaAt == 85 and P.overlay(sr, st, { manaAt = 90 }).manaAt == 90, "party: feiticeiro com mana acima de 85%")
 	P.groups[9201] = nil
 end
 
