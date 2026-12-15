@@ -1095,10 +1095,17 @@ function Bot.selectCombatTarget(player, state, settings, others)
 		and not (current and current:isMonster() and current:getHealth() > 0 and Bot.isFleeing(current, settings)) then
 		local PHunt = Gerivia.PartyHunt
 		local ranged = state.party.role ~= "tank" and state.party.role ~= "melee"
+		local grp = PHunt.groups and PHunt.groups[state.party.leaderGuid]
+		-- monge na formação: fica no lugar dele ao lado do tanque e só bate no que está colado nele;
+		-- correndo atrás dos monstros ele saía do bloco e morria (14/12, Thiago)
+		local holdMelee = state.party.role == "melee" and grp and grp.formation and not grp.barrier
 		local function canHit(m)
 			local mp = m and m:getPosition()
 			if not mp or mp.z ~= pos.z then
 				return false
+			end
+			if holdMelee then
+				return pos:getDistance(mp) <= 1
 			end
 			if ranged then -- distÃ¢ncia: basta ver e alcanÃ§ar (runa/flecha), sem caminho a pÃ©
 				return pos:getDistance(mp) <= (cfg().combat and cfg().combat.rangedReach or 7) and pos:isSightClear(mp)
@@ -1116,6 +1123,18 @@ function Bot.selectCombatTarget(player, state, settings, others)
 		local focus = PHunt.focusTarget and PHunt.focusTarget(player, state)
 		if focus and canHit(focus) then
 			return focus
+		end
+		if holdMelee then
+			local best, bestHp
+			for _, spec in ipairs(Game.getSpectators(pos, false, false, 1, 1, 1, 1)) do
+				if spec:isMonster() and not (spec.getMaster and spec:getMaster()) and spec:getHealth() > 0 and canHit(spec) then
+					local hp = spec:getHealth() * 100 / math.max(1, spec:getMaxHealth())
+					if not bestHp or hp < bestHp then
+						best, bestHp = spec, hp
+					end
+				end
+			end
+			return best -- nada colado: fica sem alvo, parado no lugar
 		end
 	end
 	local fleeing = current and Bot.isFleeing(current, settings)

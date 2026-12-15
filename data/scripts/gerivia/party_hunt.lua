@@ -514,7 +514,7 @@ function P.overlay(player, state, s)
 			and player:getPosition():getDistance(group.anchor) > (cfg().tankLeash or 2)
 		if isLeader and (state.partyPulling or farFromSpot or P.someoneFar(group, player)) then
 			o.walkEnabled = 0 -- puxando (anda pelo P.tick) ou esperando quem ficou longe
-		elseif not isLeader and (P.farFromLeader(player, p) or (group.formation and baseVoc(player) == 3)) then
+		elseif not isLeader and (P.farFromLeader(player, p) or (group.formation and (baseVoc(player) == 3 or p.role == "melee"))) then
 			-- formação: o paladino fica no lugar (não recua do alvo; os magos ainda mantêm distância
 			-- perto do lugar); monstro em cima dele = passa pelo tanque (14/12, Thiago: "sempre q puder, voltar pra formação")
 			o.chaseMode = "stand"
@@ -1216,6 +1216,8 @@ function P.formationSlot(player, state, group)
 	local wide = c.formationRow or 2
 	if baseVoc(player) == 3 then
 		back = c.paladinBack or 2
+	elseif p.role == "melee" then
+		back, wide = c.monkBack or 0, c.monkSide or 1
 	elseif p.role == "damage" or p.role == "healer" then
 		local k = (me and me.diag or 1) - 1
 		back = (c.mageSlotBack or 4) + (c.mageGap or 2) * k
@@ -1395,6 +1397,9 @@ function P.toSlot(player, state, group)
 		leash = 0 -- colado em outro da party: volta para o seu lugar
 	end
 	local p = state.party
+	if p and p.role == "melee" then
+		leash = 0 -- monge: sempre no lugar ao lado do tanque, nunca à frente dele
+	end
 	if p and (p.role == "damage" or p.role == "healer") then
 		local safe = P.beamSafeSlot(player, group, slot)
 		if safe ~= slot then

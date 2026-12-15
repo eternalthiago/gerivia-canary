@@ -560,6 +560,11 @@ do
 	local ss = P.formationSlot(sr, { party = { role = "damage", leaderGuid = 9101 } }, grp)
 	check(sp.x == 698 and sp.y == 702, "paladino na diagonal perto do tanque (2 atrás, 2 abaixo)")
 	check(ss.x == 696 and ss.y == 702, "mago na mesma linha, mais à esquerda (4 atrás, 2 abaixo)")
+	local mo = newPlayer(9104, "Monge F", 9, { level = 100 })
+	grp.members[9104] = { role = "melee" }
+	local sm = P.formationSlot(mo, { party = { role = "melee", leaderGuid = 9101 } }, grp)
+	check(sm.x == 700 and sm.y == 701, "monge colado no tanque, 1 abaixo, nunca à frente dele")
+	grp.members[9104] = nil
 	grp.anchor = Position(700, 700, 7)
 	grp.route = { Position(710, 700, 7), Position(710, 690, 7) }
 	P.advance(grp)

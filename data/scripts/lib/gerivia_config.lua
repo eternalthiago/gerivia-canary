@@ -51,6 +51,10 @@ Gerivia.Config = {
 		mageSlotBack = 4, -- primeiro mago 4 à esquerda do tanque
 		mageGap = 2, -- segundo mago mais 2 à esquerda
 		paladinBack = 2, -- paladino 2 atrás do ponto do tanque (pega o monstro que passar)
+		-- monge: colado no tanque, 1 abaixo dele, parado no lugar; só bate no que encosta nele ou no
+		-- tanque. Avançando atrás dos monstros ele morria no Inferno (14/12, Thiago)
+		monkBack = 0,
+		monkSide = 1,
 		mageBack = 2, -- druida e feiticeiro 2 atrás e 2 ao lado do tanque (diagonal), um de cada lado
 		lureCount = 4, -- o tanque busca monstros e volta quando tem esses atrás dele
 		lureMaxDistance = 14, -- vai buscar até 14 do ponto e volta (14/12, Thiago: "ir pra frente puxar mais bixos")
