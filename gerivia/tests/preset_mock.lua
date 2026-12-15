@@ -691,6 +691,12 @@ do
 		end
 		local before = Bot.getSettings(so).refillList
 		check(Bot.applyPresetRefill(so, "dragoes") and Bot.getSettings(so).refillList == before, "troca de poção: de novo não muda nada")
+		-- 15/12: 5 de reposição (assistente usado sem ouro) sobe para a recomendada; 60 fica
+		refillOf(so, { ["health potion"] = 60, ["ultimate mana potion"] = 5, ["sudden death rune"] = 30 })
+		check(Bot.applyPresetRefill(so, "dragoes"), "reposição baixa: aplica")
+		local tl = Bot.refillTargets(Bot.getSettings(so))
+		check((tl["ultimate mana potion"] or 0) > 20, "reposição baixa: 5 poções de mana sobem para a recomendada: " .. tostring(tl["ultimate mana potion"]))
+		check(tl["health potion"] == 60, "reposição baixa: a escolha do jogador perto da recomendada fica")
 
 		-- paladino 100: great spirit (vida) + great mana
 		local pa = newChar(3, 100, 20, true)

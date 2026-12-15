@@ -1223,9 +1223,31 @@ function Bot.applyPresetRefill(player, huntId)
 			fresh[#fresh + 1] = name
 		end
 	end
+	-- quantidade muito abaixo da recomendada (menos de 1/4; ex.: assistente usado com pouco ouro, que
+	-- deu o mínimo de 5) sobe até a recomendada; a escolha do jogador perto disso fica (15/12: o druida da party ficava sem
+	-- poção de mana com 5 de reposição e 1 kk no banco)
+	local raised = false
+	local now = {}
+	for _, name in ipairs({ heal.healPotion or "", heal.manaPotion or "", attack.attackRune or "" }) do
+		if name ~= "" and prices[name] and not seen[name] and not now[name] then
+			now[#now + 1] = name
+			now[name] = true
+		end
+	end
+	if #now > 0 then
+		local all = {}
+		for _, n in ipairs(fresh) do all[#all + 1] = n end
+		for _, n in ipairs(now) do all[#all + 1] = n end
+		for name, q in pairs(refillQty(player, all)) do
+			if now[name] and (targets[name] or 0) * 4 < q then -- menos de 1/4 do recomendado
+				targets[name] = q
+				raised = true
+			end
+		end
+	end
 	local food, foodQty = Bot.presetFood(preset)
 	local addFood = food and (targets[food] or 0) <= 0
-	if #fresh > 0 or addFood or swapped then
+	if #fresh > 0 or addFood or swapped or raised then
 		-- mesma divisão do orçamento do botão de corrigir (refillQty com todos juntos)
 		if #fresh > 0 then
 			for name, q in pairs(refillQty(player, fresh)) do
