@@ -1454,6 +1454,20 @@ function P.toSlot(player, state, group)
 	end
 	local Bot = bot()
 	local walking = Bot and Bot.walkTowards and Bot.walkTowards(player, state, slot) or false
+	if not walking and Bot and Bot.fieldPath and player.autoWalk
+		and player:getHealth() * 100 >= (cfg().fieldBackMinHp or 50) * math.max(1, player:getMaxHealth()) then
+		-- sem caminho limpo (o chão do Inferno fica cheio de fogo e a busca normal não pisa em
+		-- campo): volta pelo fogo, poucos passos por vez (15/12, o monge ficava parado a 9 do lugar)
+		local path = Bot.fieldPath(player, pos, slot, 12)
+		if path and path[1] then
+			local steps = {}
+			for i = 1, math.min(#path, 3) do
+				steps[i] = path[i]
+			end
+			player:autoWalk(steps)
+			walking = true
+		end
+	end
 	if walking then
 		-- voltando para o lugar: trocar de alvo no caminho não corta os passos (o monge batia no
 		-- que encostava e nunca voltava para o lado do tanque, 15/12)

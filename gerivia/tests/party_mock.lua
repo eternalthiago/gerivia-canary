@@ -767,6 +767,26 @@ do
 	check(P.beamSafeSlot(mage, grp, Position(700, 700, 7)).y == 700, "sem monstro de beam, fica no lugar")
 end
 
+-- volta para o lugar pelo fogo quando não há caminho limpo (15/12)
+do
+	local tk = newPlayer(9601, "Tanque V", 4, { level = 100 })
+	local mo = newPlayer(9602, "Monge V", 9, { level = 100 })
+	tk.pos = Position(1000, 1000, 7); mo.pos = Position(996, 1009, 7)
+	local grp = { leaderGuid = 9601, formation = true, members = { [9601] = { role = "tank" }, [9602] = { role = "melee" } } }
+	local st = { party = { role = "melee", leaderGuid = 9601 } }
+	local savedWalk, savedField = Gerivia.Bot.walkTowards, Gerivia.Bot.fieldPath
+	local walkedDirs
+	Gerivia.Bot.walkTowards = function() return false end
+	Gerivia.Bot.fieldPath = function() return { DIRECTION_NORTH, DIRECTION_NORTH, DIRECTION_NORTH, DIRECTION_NORTH } end
+	mo.autoWalk = function(_, dirs) walkedDirs = dirs end
+	check(P.toSlot(mo, st, grp) == true and walkedDirs and #walkedDirs == 3, "sem caminho limpo: volta pelo fogo, 3 passos por vez")
+	walkedDirs = nil
+	mo.hp = 30
+	check(P.toSlot(mo, st, grp) == false and not walkedDirs, "vida baixa: não atravessa o fogo")
+	mo.hp = 100
+	Gerivia.Bot.walkTowards, Gerivia.Bot.fieldPath = savedWalk, savedField
+end
+
 -- fase de teste: só equipe, contas de teste e convidados (15/12)
 do
 	local invitedIds, testIds = { [77] = true }, { [55] = true }
