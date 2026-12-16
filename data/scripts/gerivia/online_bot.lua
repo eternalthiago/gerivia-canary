@@ -2338,6 +2338,26 @@ function Bot.safeSteps(from, path, max)
 	return out
 end
 
+-- 16/12: chão em chamas sem monstro por perto travava a rota ("Rota bloqueada"): o getPathTo
+-- trata campo como bloqueio. Com a vida acima do modo seguro, anda pelo caminho que aceita campo.
+function Bot.fieldRoutePath(player, from, to)
+	local s = Bot.getSettings(player)
+	local minHp = math.max(tonumber(s.safeHp) or 0, combatCfg().fieldWalkMinHp or 50)
+	if Bot.healthPercent(player) <= minHp then
+		return nil
+	end
+	return Bot.fieldPath(player, from, to, combatCfg().fieldRouteDist or 20)
+end
+
+-- Dá para chegar perto de pos (caminho normal ou, se não, pisando em campo)?
+function Bot.canReach(player, pos, maxDist)
+	if player:getPathTo(pos, 0, 1, true, false, maxDist) then
+		return true
+	end
+	local path = Bot.fieldRoutePath(player, player:getPosition(), pos)
+	return path ~= nil and path[1] ~= nil
+end
+
 local function walkTowards(player, state, pos)
 	if player.getAutoWalkSize and player:getAutoWalkSize() > 0 then
 		return true -- ainda andando o trecho anterior
@@ -2346,10 +2366,15 @@ local function walkTowards(player, state, pos)
 		return false -- o bot não troca de andar
 	end
 	local path = player:getPathTo(pos, 0, 1, true, false, cfg().walk.maxSearchDist)
-	if not path or not path[1] then
-		return false
+	if path and path[1] then
+		path = Bot.forwardPath(path)
+	else
+		path = Bot.fieldRoutePath(player, player:getPosition(), pos)
+		if not path or not path[1] then
+			return false
+		end
 	end
-	path = Bot.safeSteps(player:getPosition(), Bot.forwardPath(path), cfg().walk.stepsPerOrder)
+	path = Bot.safeSteps(player:getPosition(), path, cfg().walk.stepsPerOrder)
 	if not path[1] then
 		return false -- o caminho começa num buraco/escada: escolhe outro destino
 	end
@@ -2398,7 +2423,7 @@ local function walkRoute(player, state, route)
 		for i, point in ipairs(route) do
 			local d = pos:getDistance(point)
 			if point.z == pos.z and d <= 40 and (not distance or d < distance)
-				and player:getPathTo(point, 0, 1, true, false, 40) then
+				and Bot.canReach(player, point, 40) then
 				best, distance = i, d
 			end
 		end
@@ -2426,14 +2451,14 @@ local function walkRoute(player, state, route)
 		state.stuckTicks = 0
 	end
 	state.lastWalkPos = { x = pos.x, y = pos.y, z = pos.z }
-	local path = player:getPathTo(point, 0, 1, true, false, 40)
-	if not path or not path[1] then
+	local path = Bot.canReach(player, point, 40)
+	if not path then
 		state.stuckTicks = (state.stuckTicks or 0) + 1
 	end
 	if state.stuckTicks >= 12 then
 		state.routeBlocked, state.phase = true, "blocked"
 		Bot.alert(player, "route-blocked", "Rota bloqueada. Desobstrua o caminho e retome pelo HUD.", state)
-	elseif path and path[1] then
+	elseif path then
 		state.phase = "walking"
 		walkTowards(player, state, point)
 	end

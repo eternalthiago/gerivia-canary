@@ -2642,6 +2642,17 @@ local function lowHpTests()
 		pl.hp, st = 900, {}
 		pl.getPathTo = function() return { 1 } end
 		check(not B.fieldChaseStep(pl, st, { safeHp = 50 }, tgt) and not walked, "fogo: com caminho normal deixa o seguir nativo")
+		-- 16/12: rota/explorar sem monstro, chão em chamas: não trava em "Rota bloqueada"
+		local oldGet = B.getSettings
+		B.getSettings = function() return { safeHp = 50 } end
+		pl.getPathTo, walked = function() return nil end, nil
+		pl.getAutoWalkSize = function() return 0 end
+		check(B.canReach(pl, Position(108, 100, 7), 40), "fogo: rota com campo no caminho continua alcançável")
+		check(B.walkTowards(pl, {}, Position(108, 100, 7)) and walked and #walked >= 1, "fogo: a rota anda pelo fogo sem monstro por perto")
+		pl.hp, walked = 400, nil
+		check(not B.canReach(pl, Position(108, 100, 7), 40) and not B.walkTowards(pl, {}, Position(108, 100, 7)) and not walked,
+			"fogo: com a vida baixa a rota não pisa no fogo")
+		B.getSettings = oldGet
 		Tile = oldTile
 	end
 
