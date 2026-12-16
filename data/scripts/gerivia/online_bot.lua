@@ -1115,7 +1115,10 @@ function Bot.isFleeing(target, s)
 	if run <= 0 then
 		return false
 	end
-	return target:getHealth() <= run or Bot.healthPercent(target) <= lowHp
+	-- 15/12 (Thiago, frost dragons: "o paladin e magos estão se aproximando antes deles correrem;
+	-- com muitos monstros apanha de todos"): só conta quando o monstro já foge de verdade (vida no
+	-- ponto de fuga dele). Antes valia também abaixo de chaseLowHp % e o bot ia para cima antes.
+	return target:getHealth() <= run
 end
 
 -- Revalida perseguiÃ§Ãµes; manter um alvo vivo nÃ£o garante que continue acessÃ­vel.

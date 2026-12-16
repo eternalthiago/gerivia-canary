@@ -2535,6 +2535,9 @@ local function lowHpTests()
 	function runner:getType() return { runHealth = function() return 10 end } end -- dragon foge com a vida baixa
 	local near = mon("Dragon", 101, 100, 90)
 	f.target = runner
+	-- 15/12: abaixo de chaseLowHp mas ainda acima do ponto de fuga: não foge, o bot não vai para cima
+	check(not B.isFleeing(runner, B.getSettings(f)), "fuga: com 25% e ponto de fuga em 10 ainda não fugiu")
+	function runner:getType() return { runHealth = function() return 30 end } end
 	check(B.isFleeing(runner, B.getSettings(f)), "fuga: dragon com 25% está fugindo")
 	local cyclops = mon("Cyclops", 103, 100, 20) -- 20%, mas cyclops não foge (runHealth 0)
 	function cyclops:getType() return { runHealth = function() return 0 end } end
