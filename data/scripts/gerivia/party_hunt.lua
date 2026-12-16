@@ -244,7 +244,17 @@ function P.answer(player, leaderGuid, yes)
 end
 
 -- Começa a hunt com quem aceitou e está em zona protegida.
+-- chamada que terminou (começou, faltou gente, tempo acabou): a sala de espera de todos sai do
+-- "chamando" (party_lobby.lua)
 function P.launch(leaderGuid, session)
+	local r = { P.launchCall(leaderGuid, session) }
+	if Gerivia.PartyLobby then
+		Gerivia.PartyLobby.push(leaderGuid)
+	end
+	return unpack(r)
+end
+
+function P.launchCall(leaderGuid, session)
 	local inv = P.invites[leaderGuid]
 	if not inv or inv.session ~= session then
 		return

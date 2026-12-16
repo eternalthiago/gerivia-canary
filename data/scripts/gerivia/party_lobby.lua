@@ -3,8 +3,10 @@
 -- pronto), os amigos da lista VIP online para convidar e os mercenários. Cada membro confere o bot
 -- dele no assistente e dá "Pronto" (party_ready); o líder vê tudo ao vivo ({"t":"party_lobby"}).
 -- Quem decide é o servidor: convite só para amigo da lista VIP da conta do líder, online e fora da party.
+-- o Canary não carrega os scripts em ordem: a tabela pode nascer aqui (party_hunt.lua usa a mesma)
+Gerivia.PartyHunt = Gerivia.PartyHunt or { groups = {}, invites = {}, byMember = {} }
 local P = Gerivia.PartyHunt
-local Lobby = {}
+local Lobby = Gerivia.PartyLobby or { invitedAt = {} }
 Gerivia.PartyLobby = Lobby
 
 local VOC = { [1] = "Sorcerer", [2] = "Druid", [3] = "Paladin", [4] = "Knight", [9] = "Monk" }
@@ -108,11 +110,24 @@ function Lobby.push(leaderGuid)
 end
 
 -- Líder convida um amigo da lista VIP: entra na party pelo convite (janela no jogo do amigo).
+Lobby.INVITE_COOLDOWN = 30
+
 function Lobby.invite(leader, guid)
 	guid = tonumber(guid)
 	local friend = guid and Player(guid)
 	if not friend or not Lobby.isFriend(leader, guid) then
 		return false, "Esse amigo não está online."
+	end
+	if not allowed(leader) or not allowed(friend) then
+		return false, friend:getName() .. " ainda não pode entrar em hunt em party."
+	end
+	if P.invites[leader:getGuid()] or P.groups[leader:getGuid()] then
+		return false, "A party já foi chamada para a hunt."
+	end
+	local key = leader:getGuid() .. ":" .. guid
+	local last = Lobby.invitedAt[key]
+	if last and os.time() - last < Lobby.INVITE_COOLDOWN then
+		return false, "Convite já enviado para " .. friend:getName() .. ". Espere a resposta."
 	end
 	local party = leader:getParty()
 	if party and party:getLeader():getGuid() ~= leader:getGuid() then
@@ -128,7 +143,8 @@ function Lobby.invite(leader, guid)
 		end
 	end
 	party:addInvite(friend)
-	local leaderGuid, friendGuid = leader:getGuid(), friend:getGuid()
+	Lobby.invitedAt[key] = os.time()
+	local leaderGuid = leader:getGuid()
 	local w = ModalWindow({ title = "Hunt em party", message = string.format("%s chamou você para a party de uma hunt em party.\nEntrar na party?", leader:getName()) })
 	w:addButton("Entrar", function(p)
 		local l = Player(leaderGuid)
@@ -141,7 +157,12 @@ function Lobby.invite(leader, guid)
 		Lobby.push(leaderGuid)
 	end)
 	w:addButton("Agora não", function(p)
+		Lobby.invitedAt[key] = nil
 		local l = Player(leaderGuid)
+		local pt = l and l:getParty()
+		if pt and pt.removeInvite then
+			pcall(function() pt:removeInvite(p) end)
+		end
 		if l then
 			l:sendTextMessage(MESSAGE_EVENT_ADVANCE, p:getName() .. " não entrou na party agora.")
 		end
@@ -161,6 +182,9 @@ function Lobby.handle(player, msg)
 		Lobby.send(player)
 		return ok, err
 	elseif a == "lobby_mercs" then
+		if not player:isVip() then
+			return false, "Mercenários são VIP."
+		end
 		local B = Gerivia.Bot
 		local on = msg.v == true or msg.v == 1
 		B.set(player, "mercs", on and 1 or 0)
@@ -170,3 +194,4 @@ function Lobby.handle(player, msg)
 	Lobby.send(player)
 	return true
 end
+

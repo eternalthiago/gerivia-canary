@@ -2741,7 +2741,11 @@ end
 -- 16/12 (Thiago): etapa "Vender" do assistente de entrar na hunt. O que dá para vender na mochila,
 -- menos os supplies do personagem: { {item, id, count, price} }, mais valiosos primeiro.
 function Bot.wizardSellable(player)
-	local keep = suppliesOf(Bot.getSettings(player))
+	local s = Bot.getSettings(player)
+	local keep = suppliesOf(s)
+	for _, name in ipairs(split(s.sellExcept or "")) do
+		keep[name:lower()] = true
+	end
 	local out = {}
 	for _, e in ipairs(Bot.sellableInBackpack(player)) do
 		if not keep[e.item] and #out < 60 then
@@ -2751,9 +2755,18 @@ function Bot.wizardSellable(player)
 	return out
 end
 
--- Vende tudo da lista do assistente menos o que o jogador desmarcou (skip = { [nome] = true }).
-function Bot.sellNow(player, skip)
-	local keep = suppliesOf(Bot.getSettings(player))
+-- Vende só o que o jogador deixou marcado (chosen = { [nome] = true }) e que está na lista do
+-- assistente (sem supplies, sem os "nunca vender" da configuração, até 60 itens).
+function Bot.sellNow(player, chosen)
+	local s = Bot.getSettings(player)
+	local keep = suppliesOf(s)
+	for _, name in ipairs(split(s.sellExcept or "")) do
+		keep[name:lower()] = true
+	end
+	local shown = {}
+	for _, e in ipairs(Bot.wizardSellable(player)) do
+		shown[e.item] = true
+	end
 	local backpack = player:getSlotItem(CONST_SLOT_BACKPACK)
 	if not backpack or not backpack:isContainer() then
 		return 0, 0
@@ -2761,7 +2774,7 @@ function Bot.sellNow(player, skip)
 	local earned, sold = 0, 0
 	for _, item in ipairs(backpack:getItems(true)) do
 		local name = item:getName():lower()
-		local price = not keep[name] and not skip[name] and not keepItem(item) and Bot.sellPriceOf(item)
+		local price = chosen[name] and shown[name] and not keep[name] and not keepItem(item) and Bot.sellPriceOf(item)
 		if price then
 			local count = item:getCount()
 			if item:remove() then

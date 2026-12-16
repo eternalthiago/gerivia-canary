@@ -2061,7 +2061,7 @@ do -- 16/12: etapa "Vender" do assistente: sem os supplies, vende tudo menos o d
 	local names = {}
 	for _, e in ipairs(list) do names[e.item] = e end
 	check(names["dragon shield"] and names["wolf paw"] and not names["great health potion"] and names["dragon shield"].id == 3416, "assistente: lista o loot sem as poções do bot")
-	local got = BS.sellNow(wz, { ["dragon shield"] = true })
+	local got = BS.sellNow(wz, { ["wolf paw"] = true, ["great health potion"] = true })
 	check(got > 0 and wz.bp[1].gone and not wz.bp[2].gone and not wz.bp[3].gone and wz.bank == got, "assistente: vende o marcado, guarda o desmarcado e os supplies")
 end
 

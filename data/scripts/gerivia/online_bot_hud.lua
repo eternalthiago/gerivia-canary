@@ -1318,13 +1318,14 @@ function Hud.handle(player, buffer)
 			if not tradeAllowed(player) then
 				return sendError(player, "Vender pelo bot é VIP.", a)
 			end
-			local skip = {}
-			for i, name in ipairs(type(msg.skip) == "table" and msg.skip or {}) do
+			-- só uma lista (array) de nomes do que vender; qualquer outra coisa não vende nada
+			local chosen = {}
+			for i, name in ipairs(type(msg.sell) == "table" and msg.sell or {}) do
 				if i <= 100 and type(name) == "string" and #name <= 60 then
-					skip[name:lower()] = true
+					chosen[name:lower()] = true
 				end
 			end
-			Bot.sellNow(player, skip)
+			Bot.sellNow(player, chosen)
 		end
 		return Hud.send(player, { t = "sell_list", items = Bot.wizardSellable(player), canSell = tradeAllowed(player) })
 	elseif a == "lobby" or a == "lobby_invite" or a == "lobby_mercs" then
