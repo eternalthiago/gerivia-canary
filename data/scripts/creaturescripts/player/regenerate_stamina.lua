@@ -5,6 +5,12 @@ function regenerateStamina.onLogin(player)
 		return true
 	end
 
+	-- Gerivia: a conta fica em gerivia_stamina.lua (VIP recupera mais rápido)
+	if Gerivia and Gerivia.Stamina and Gerivia.Stamina.regenOffline then
+		Gerivia.Stamina.regenOffline(player, os.time())
+		return true
+	end
+
 	local lastLogout = player:getLastLogout()
 	local offlineTime = lastLogout ~= 0 and math.min(os.time() - lastLogout, 86400 * 21) or 0
 
