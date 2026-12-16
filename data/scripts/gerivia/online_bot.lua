@@ -2718,7 +2718,7 @@ function Bot.sellableInBackpack(player, max)
 			local name = item:getName():lower()
 			local e = byName[name]
 			if not e then
-				e = { item = name, price = price, count = 0 }
+				e = { item = name, price = price, count = 0, id = item:getId() }
 				byName[name] = e
 				order[#order + 1] = e
 			end
@@ -2736,6 +2736,58 @@ function Bot.sellableInBackpack(player, max)
 		order[#order] = nil
 	end
 	return order
+end
+
+-- 16/12 (Thiago): etapa "Vender" do assistente de entrar na hunt. O que dá para vender na mochila,
+-- menos os supplies do personagem: { {item, id, count, price} }, mais valiosos primeiro.
+function Bot.wizardSellable(player)
+	local s = Bot.getSettings(player)
+	local keep = suppliesOf(s)
+	for _, name in ipairs(split(s.sellExcept or "")) do
+		keep[name:lower()] = true
+	end
+	local out = {}
+	for _, e in ipairs(Bot.sellableInBackpack(player)) do
+		if not keep[e.item] and #out < 60 then
+			out[#out + 1] = e
+		end
+	end
+	return out
+end
+
+-- Vende só o que o jogador deixou marcado (chosen = { [nome] = true }) e que está na lista do
+-- assistente (sem supplies, sem os "nunca vender" da configuração, até 60 itens).
+function Bot.sellNow(player, chosen)
+	local s = Bot.getSettings(player)
+	local keep = suppliesOf(s)
+	for _, name in ipairs(split(s.sellExcept or "")) do
+		keep[name:lower()] = true
+	end
+	local shown = {}
+	for _, e in ipairs(Bot.wizardSellable(player)) do
+		shown[e.item] = true
+	end
+	local backpack = player:getSlotItem(CONST_SLOT_BACKPACK)
+	if not backpack or not backpack:isContainer() then
+		return 0, 0
+	end
+	local earned, sold = 0, 0
+	for _, item in ipairs(backpack:getItems(true)) do
+		local name = item:getName():lower()
+		local price = chosen[name] and shown[name] and not keep[name] and not keepItem(item) and Bot.sellPriceOf(item)
+		if price then
+			local count = item:getCount()
+			if item:remove() then
+				earned = earned + price * count
+				sold = sold + count
+			end
+		end
+	end
+	if earned > 0 then
+		player:setBankBalance(player:getBankBalance() + earned)
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Vendeu %d itens por %d gp (banco).", sold, earned))
+	end
+	return earned, sold
 end
 
 function Bot.sellLoot(player, s)
