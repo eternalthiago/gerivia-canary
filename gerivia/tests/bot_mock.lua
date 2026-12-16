@@ -2566,6 +2566,22 @@ local function lowHpTests()
 	runner.hp, near.hp, runType.hp = 0, 0, 0
 	f.target = nil
 
+	-- 16/12 (Thiago: "o bug de atacar o monstro de longe e correr ainda acontece"): sorcerer no modo
+	-- automático (recua) com o alvo longe e outro já perto troca para o de perto
+	do
+		B.set(f, "chaseMode", "auto")
+		B.set(f, "targetMode", "nearest")
+		local farT = mon("Dragon", 106, 100, 90) -- 6 sqm
+		local close = mon("Dragon", 102, 100, 90) -- 2 sqm
+		f.target = farT
+		check(B.chaseModeNow(f, B.getSettings(f)) == "distance", "kite: sorcerer no automático recua")
+		check(B.kiteSwitchTarget(f, B.getSettings(f), f.pos, farT, {}, {}) == close, "kite: automático troca o alvo longe pelo de perto")
+		farT.pos = Position(104, 100, 7) -- 4 sqm: ainda dá para atacar, não fica pulando
+		check(B.kiteSwitchTarget(f, B.getSettings(f), f.pos, farT, {}, {}) == nil, "kite: alvo dentro da distância, não troca")
+		farT.hp, close.hp = 0, 0
+		f.target = nil
+	end
+
 	-- fogo no caminho (13/12): o seguir nativo não pisa em campo; o bot atravessa atrás de quem foge
 	do
 		local oldTile = Tile
