@@ -5928,8 +5928,10 @@ void ProtocolGame::sendBasicData() {
 	}
 	msg.addByte(vocation->getClientId());
 
-	// Prey window
-	if (vocationId == 0 && player->getGroup()->id < GROUP_TYPE_GAMEMASTER) {
+	// Prey window (o cliente 10.98 da Gerivia Captura nao le este byte)
+	if (isCapturaClient()) {
+		// nada
+	} else if (vocationId == 0 && player->getGroup()->id < GROUP_TYPE_GAMEMASTER) {
 		msg.addByte(0);
 	} else {
 		msg.addByte(1); // has reached Main (allow player to open Prey window)
@@ -8347,7 +8349,7 @@ void ProtocolGame::sendRestingStatus(uint8_t protection) {
 }
 
 void ProtocolGame::sendMagicEffect(const Position &pos, uint16_t type, SourceEffect_t source) {
-	const bool useLegacyU16Effect = oldProtocol && hasProtocolFeature(protocolProfile, ProtocolFeature::MagicEffectU16);
+	const bool useLegacyU16Effect = oldProtocol && (hasProtocolFeature(protocolProfile, ProtocolFeature::MagicEffectU16) || isCapturaClient());
 	if (!canSee(pos) || (oldProtocol && !useLegacyU16Effect && type > 0xFF)) {
 		return;
 	}
@@ -8379,7 +8381,7 @@ void ProtocolGame::sendMagicEffect(const Position &pos, uint16_t type) {
 }
 
 void ProtocolGame::removeMagicEffect(const Position &pos, uint16_t type) {
-	const bool useLegacyU16Effect = oldProtocol && hasProtocolFeature(protocolProfile, ProtocolFeature::MagicEffectU16);
+	const bool useLegacyU16Effect = oldProtocol && (hasProtocolFeature(protocolProfile, ProtocolFeature::MagicEffectU16) || isCapturaClient());
 	if (oldProtocol && !useLegacyU16Effect && type > 0xFF) {
 		return;
 	}
