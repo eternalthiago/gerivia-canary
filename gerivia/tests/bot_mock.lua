@@ -3660,6 +3660,16 @@ end
 	st = startOn(k)
 	check(mtCalls == calls, "drop: loot da hunt lido uma vez só (cache)")
 
+	-- 16/12: equipamento Gerivia comprado (Elmo do Guardião VIP, arm 8) não sai por um drop melhor
+	do
+		local prevCatalog = Gerivia.EquipmentCatalog
+		Gerivia.EquipmentCatalog = { products = { { registeredItemId = 60024 } } }
+		local vipK = knight(5110, { [CONST_SLOT_HEAD] = "leather helmet", [CONST_SLOT_LEFT] = "sword", [CONST_SLOT_RIGHT] = "dwarven shield" })
+		vipK.slots[CONST_SLOT_HEAD] = mk("elmo do guardiao vip")
+		check(B.gearDropTarget(vipK, "head", { "Dropper" }) == nil, "drop: parte com elmo VIP não recebe drop")
+		check(B.isPaidGear(60024) and not B.isPaidGear(id("steel helmet")), "drop: elmo VIP é item pago, steel helmet não")
+		Gerivia.EquipmentCatalog = prevCatalog
+	end
 	-- drop pior / de outra vocação: nada muda
 	check(not B.equipDropUpgrade(k, mk("chain armor")), "drop: armadura pior não troca")
 	check(not B.equipDropUpgrade(k, mk("wand of vortex")), "drop: wand de sorcerer não troca")
