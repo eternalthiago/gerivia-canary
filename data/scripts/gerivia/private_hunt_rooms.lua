@@ -53,6 +53,33 @@ function Rooms.geometry(hunt)
 	return a
 end
 
+-- 15/12 (Thiago: "um pouco de gelo, aquela que parece água congelada, no chão"): manchas do chão
+-- patchGround do tema, com formas irregulares em 4 pontos, longe da entrada (centro) e das bordas.
+-- Devolve { [dx * 1000 + dy] = true }.
+local PATCH_SHAPES = {
+	{ ".##..", "####.", "#####", ".###.", "..#.." },
+	{ ".###", "####", "##..", "#..." },
+	{ "..##.", ".####", "####.", ".##.." },
+	{ "##..", "###.", ".###", "..##" },
+}
+function Rooms.patchTiles(w, h)
+	local out = {}
+	for i, c in ipairs({ { 0.2, 0.25 }, { 0.76, 0.22 }, { 0.22, 0.72 }, { 0.74, 0.7 } }) do
+		local cx, cy = math.floor(w * c[1]), math.floor(h * c[2])
+		local shape = PATCH_SHAPES[i]
+		for dy, row in ipairs(shape) do
+			for dx = 1, #row do
+				local tx = cx + (dx - 1) - math.floor(#row / 2)
+				local ty = cy + (dy - 1) - math.floor(#shape / 2)
+				if row:sub(dx, dx) == "#" and tx >= 2 and ty >= 2 and tx <= w - 3 and ty <= h - 3 then
+					out[tx * 1000 + ty] = true
+				end
+			end
+		end
+	end
+	return out
+end
+
 -- Época ativa hoje (natal etc.), ou nil. now = os.time() (os testes passam outro).
 function Rooms.season(now)
 	return Gerivia.privateHuntSeason(now)
@@ -62,10 +89,13 @@ local function makeRoom(plan, a)
 	local x, y = plan.x, plan.y
 	local theme = Rooms.theme(plan.hunt)
 	local ground = validGround(theme.ground) or a.groundId
+	local patch = validGround(theme.patchGround)
+	local inPatch = patch and Rooms.patchTiles(a.width, a.height) or {}
 	for dx = 0, a.width - 1 do
 		for dy = 0, a.height - 1 do
 			local pos = Position(x + dx, y + dy, a.z)
-			if not Game.createTile(pos, true) or not Game.createItem(ground, 1, pos) then
+			local g = inPatch[dx * 1000 + dy] and patch or ground
+			if not Game.createTile(pos, true) or not Game.createItem(g, 1, pos) then
 				logger.error('[Gerivia] Private arena creation failed; incomplete room is unavailable.')
 				return nil
 			end
