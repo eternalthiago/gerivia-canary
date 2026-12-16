@@ -14,9 +14,12 @@ Gerivia.Config = {
 		hitMs = 2000,
 		healMs = 2000,
 		healAt = 70, -- cura quem estiver abaixo de 70% da vida
-		tank = { hp = { 800, 30 }, dmgMin = { 10, 0.6 }, dmgMax = { 20, 1.2 } },
-		healer = { hp = { 400, 12 }, healMin = { 40, 2.5 }, healMax = { 60, 4 } },
-		damage = { hp = { 400, 12 }, dmgMin = { 20, 1.2 }, dmgMax = { 40, 2.4 } },
+		-- 16/12 (Thiago: "melhorar os mercenários como se estivessem com itens Gerivia"): vida +25%,
+		-- dano +20% (arma Gerivia), armadura/defesa do set Gerivia da vocação e regeneração das botas
+		tank = { hp = { 1000, 38 }, dmgMin = { 12, 0.72 }, dmgMax = { 24, 1.44 }, armor = 42, defense = 44 }, -- set de knight
+		healer = { hp = { 500, 15 }, healMin = { 50, 3 }, healMax = { 75, 4.8 }, armor = 26, defense = 20 }, -- manto, chapéu e saia
+		damage = { hp = { 500, 15 }, dmgMin = { 24, 1.44 }, dmgMax = { 48, 2.88 }, armor = 42, defense = 20 }, -- set de paladino
+		regenPct = 2, -- botas: recupera 2% da vida máxima a cada healMs (2 s)
 	},
 	-- Hunt em party com o bot online (party_hunt.lua, 14/12)
 	party = {

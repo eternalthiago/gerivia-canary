@@ -75,7 +75,8 @@ function M.registerTypes()
 			m.voices = { interval = 5000, chance = 0 }
 			m.loot = {}
 			m.attacks = {}
-			m.defenses = { defense = 20, armor = 20, mitigation = role == "tank" and 1.2 or 0.6 }
+			local rc = cfg()[role] or {}
+			m.defenses = { defense = rc.defense or 20, armor = rc.armor or 20, mitigation = role == "tank" and 1.2 or 0.6 }
 			m.elements = {}
 			m.immunities = { { type = "paralyze", condition = true }, { type = "invisible", condition = true } }
 			mType:register(m)
@@ -272,6 +273,17 @@ function M.tick(owner, state)
 		end
 	end
 
+	-- regeneração (botas Gerivia): cada mercenário vivo recupera regenPct da vida máxima
+	if (c.regenPct or 0) > 0 and now >= (entry.nextRegen or 0) then
+		entry.nextRegen = now + c.healMs
+		for _, id in pairs(entry.ids) do
+			local mm = alive(id)
+			if mm and mm:getHealth() < mm:getMaxHealth() then
+				mm:addHealth(math.max(1, math.floor(mm:getMaxHealth() * c.regenPct / 100)))
+			end
+		end
+	end
+
 	local healer = alive(entry.ids.healer)
 	if healer and now >= (entry.nextHeal or 0) then
 		local worst, worstHp
@@ -281,8 +293,12 @@ function M.tick(owner, state)
 				worst, worstHp = p, hp
 			end
 		end
-		if tank and hpPct(tank) < c.healAt and (not worstHp or hpPct(tank) < worstHp - 20) then
-			worst = tank
+		-- os outros mercenários também (antes só o tanque): o arqueiro morria sem cura
+		for _, role in ipairs({ "tank", "damage" }) do
+			local mm = alive(entry.ids[role])
+			if mm and hpPct(mm) < c.healAt and (not worstHp or hpPct(mm) < worstHp - 20) then
+				worst, worstHp = mm, hpPct(mm)
+			end
 		end
 		if worst then
 			entry.nextHeal = now + c.healMs
