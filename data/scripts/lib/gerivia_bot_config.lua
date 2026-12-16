@@ -68,6 +68,8 @@ Gerivia.BotConfig = {
 		-- (a diagonal demora 3x; 20 = um sqm de distância). 10/12/2026: mago andava e parava.
 		kiteFollowMs = 250,
 		kiteDiagonalPenalty = 12,
+		kiteLinePenalty = 30, -- recuo: cada monstro de beam/onda que pega o quadrado (15/12)
+		kiteSwitchExtra = 2, -- manter distância: alvo além da distância + isto e outro perto -> ataca o de perto
 		kiteStayPenalty = 10, -- recuo: quanto ficar parado perde para um passo que não aproxima (encostado na parede)
 		-- Magia de área: só é usada com pelo menos N criaturas neste raio (sqm) em volta do personagem.
 		areaRadius = {

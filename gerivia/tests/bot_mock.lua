@@ -2535,6 +2535,9 @@ local function lowHpTests()
 	function runner:getType() return { runHealth = function() return 10 end } end -- dragon foge com a vida baixa
 	local near = mon("Dragon", 101, 100, 90)
 	f.target = runner
+	-- 15/12: abaixo de chaseLowHp mas ainda acima do ponto de fuga: não foge, o bot não vai para cima
+	check(not B.isFleeing(runner, B.getSettings(f)), "fuga: com 25% e ponto de fuga em 10 ainda não fugiu")
+	function runner:getType() return { runHealth = function() return 30 end } end
 	check(B.isFleeing(runner, B.getSettings(f)), "fuga: dragon com 25% está fugindo")
 	local cyclops = mon("Cyclops", 103, 100, 20) -- 20%, mas cyclops não foge (runHealth 0)
 	function cyclops:getType() return { runHealth = function() return 0 end } end
@@ -2821,6 +2824,31 @@ end
 	check(st6.phase ~= "approaching", "longe: monstro que vem até você não faz andar a want+1")
 	troll.hp = 0
 	check(not B.targetKeepsDistance(troll) and B.targetKeepsDistance(spear), "longe: targetDistance do tipo do monstro")
+	-- 15/12: recuando de dois dragões na mesma linha (um de cada lado): sai da reta dos dois
+	B.set(mage, "lineMode", "beam")
+	mage.pos = P(100, 100)
+	local dl, dr = mon("Dragon", 98, 100), mon("Dragon", 102, 100)
+	local thr = B.lineThreats(mage, B.getSettings(mage), dr)
+	check(B.lineCount(thr, P(100, 100)) == 2, "linha: no meio dos dois dragões, os dois pegam")
+	local rd = B.retreatDirection(mage, dr, { dl, dr }, thr, 3)
+	check(rd == 0 or rd == 2 or (rd and rd >= 4), "linha: recuando de dois dragões, sai da reta: " .. tostring(rd))
+	-- 15/12: alvo longe e outro dragão perto (o bot recua dele): passa a atacar o de perto
+	dl.hp = 0
+	B.set(mage, "lineMode", "off")
+	-- menor vida: o alvo longe é o mais fraco (antes ficava nele e recuava do outro)
+	B.set(mage, "targetMode", "lowest")
+	local farT = mon("Dragon", 107, 100)
+	farT.hp = 10
+	mage.target = farT
+	local stT = {}
+	check(B.selectCombatTarget(mage, stT, B.getSettings(mage), {}) == dr, "alvo: recuando de um monstro perto com o alvo longe, ataca o de perto")
+	farT.pos = P(104, 100)
+	mage.target = farT
+	stT.nextTargetReview = 0
+	check(B.selectCombatTarget(mage, stT, B.getSettings(mage), {}) == farT, "alvo: alvo ainda na distância, não troca")
+	dr.hp, farT.hp = 0, 0
+	mage.target = nil
+	B.set(mage, "targetMode", "nearest")
 	-- HUD
 	check(H.apply(mage, "lineMode", "beam") ~= false and H.apply(mage, "lineMode", "zigzag") == false, "linha: HUD valida a posição")
 end
