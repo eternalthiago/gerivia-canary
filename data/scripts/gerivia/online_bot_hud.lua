@@ -1340,6 +1340,9 @@ function login.onLogin(player)
 	player:registerEvent("GeriviaBotHud")
 	-- avisa o cliente que o servidor tem o bot; o HUD responde com "hello"
 	Hud.send(player, { t = "hello", v = PROTOCOL_VERSION })
+	if Bot.showSavedSummary then
+		Bot.showSavedSummary(player)
+	end
 	return true
 end
 login:register()

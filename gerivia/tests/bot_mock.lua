@@ -732,6 +732,30 @@ check(Gerivia.Bot.potionProblem(sorc, "great mana potion") == nil, "sorcerer ní
 local monk = newPlayer({ id = 62, level = 50, vocationBase = 9, vocationName = "Monk" })
 check(Gerivia.Bot.potionProblem(monk, "strong health potion") == nil, "monk nível 50 bebe strong health potion")
 
+do -- 16/12: sem poção e sem gold para repor, o bot para (Maly morreu caçando sem poção)
+	local B = Gerivia.Bot
+	local pal = newPlayer({ id = 65, items = {}, bank = 0, vip = true, level = 140, vocationBase = 3, vocationName = "Royal Paladin" })
+	B.set(pal, "healRules", "health=health potion:60:1;mana=great mana potion:50:1")
+	B.set(pal, "refillList", "health potion=100;great mana potion=100")
+	local why = B.outOfSupplies(pal, B.getSettings(pal))
+	check(why and why:find("banco"), "sem poção e sem gold: para e diz que o banco não paga")
+	pal.bank = 100000
+	check(B.outOfSupplies(pal, B.getSettings(pal)) == nil, "sem poção mas com gold para repor: segue")
+	pal.bank = 0
+	pal.items[266], pal.items[238] = 3, 3
+	check(B.outOfSupplies(pal, B.getSettings(pal)) == nil, "com poção na mochila: segue")
+	-- resumo: morreu (ou sem o jogo aberto) fica guardado e sai no próximo login
+	local savedSummary = Gerivia.Summary
+	local shown
+	Gerivia.Summary = { show = function(_, data) shown = data end }
+	B.stopSummary(pal, { startedAt = os.time() - 600, kills = 12, lootDropped = 3000 }, "morte", 5000)
+	check(not shown and (pal.kvs:scoped("gerivia-bot"):get("stopSummary") or "") ~= "", "resumo: morte guarda para o login")
+	local oldAdd = addEvent
+	addEvent = function(fn) fn() end
+	check(B.showSavedSummary(pal) and shown and shown.deaths == 1 and shown.creatures == 12, "resumo: sai no login")
+	check(not B.showSavedSummary(pal), "resumo: sai uma vez só")
+	addEvent, Gerivia.Summary = oldAdd, savedSummary
+end
 -- poção configurada acabou: usa outra do mesmo tipo que está na mochila (14/12)
 local dru = newPlayer({ id = 63, items = { [268] = 10 }, level = 150, vocationBase = 2, vocationName = "Druid" })
 check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "mana potion", "sem strong mana potion, bebe a mana potion da mochila")

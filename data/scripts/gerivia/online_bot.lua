@@ -3164,6 +3164,58 @@ end
 
 -- Ciclo principal ------------------------------------------------------------
 
+-- 16/12 (Thiago: "mostrar esse resumo qnd o player logar"): resumo de quando o bot parou sozinho.
+-- Com o jogo aberto sai na hora; morte ou sem cliente (app fechado), fica guardado e sai no login.
+Bot.STOP_SILENT = { ["desligado pelo jogador"] = true, ["logout"] = true }
+function Bot.stopSummary(player, state, reason, xp)
+	if Bot.STOP_SILENT[reason] or not (Gerivia.Summary and Gerivia.Summary.show) then
+		return
+	end
+	local secs = math.max(0, now() - (state.startedAt or now()))
+	local data = {
+		kind = "bot",
+		title = "Resumo do bot",
+		area = state.privateRoom and state.privateRoom.name or nil,
+		seconds = secs,
+		minutes = math.floor(secs / 60),
+		xp = math.max(0, xp or 0),
+		gold = state.lootDropped or 0,
+		creatures = state.kills or 0,
+		deaths = reason == "morte" and 1 or nil,
+		reason = "Bot desligado: " .. reason .. ".",
+	}
+	local text = string.format("Resumo do bot\nBot desligado: %s.\nSessão: %s, +%d XP, %d criaturas.", reason,
+		Gerivia.formatDuration(secs), data.xp, data.creatures)
+	local Hud = Bot.Hud or Gerivia.BotHud
+	local online = Hud and Hud.clients and Hud.clients[player:getId()]
+	if reason ~= "morte" and online then
+		Gerivia.Summary.show(player, data, text)
+	else
+		kv(player):set("stopSummary", Gerivia.toJson({ data = data, text = text, at = os.time() }))
+	end
+end
+
+-- No login: resumo guardado (até 2 dias) sai depois que o HUD conecta.
+function Bot.showSavedSummary(player)
+	local raw = kv(player):get("stopSummary")
+	if not raw or raw == "" then
+		return false
+	end
+	kv(player):set("stopSummary", "")
+	local ok, saved = pcall(Gerivia.fromJson, raw)
+	if not ok or type(saved) ~= "table" or type(saved.data) ~= "table" or os.time() - (tonumber(saved.at) or 0) > 2 * 86400 then
+		return false
+	end
+	local pid = player:getId()
+	addEvent(function()
+		local p = Player(pid)
+		if p then
+			Gerivia.Summary.show(p, saved.data, tostring(saved.text or ""))
+		end
+	end, 2000)
+	return true
+end
+
 function Bot.stop(player, reason)
 	local state = Bot.active[player:getId()]
 	if not state then
@@ -3210,6 +3262,7 @@ function Bot.stop(player, reason)
 	end
 	local xp = player:getExperience() - state.startXp
 	Bot.alert(player, "stop", string.format("Bot desligado: %s. Sessão: %s, +%d XP, %d poções usadas.", reason, Gerivia.formatDuration(now() - state.startedAt), xp, state.potionsUsed), false)
+	Bot.stopSummary(player, state, reason, xp)
 	if Bot.onChange then
 		Bot.onChange(player)
 	end
@@ -3307,6 +3360,60 @@ Bot.supplyCount = supplyCount
 
 -- 10/12: sala privada forte demais. Logo depois de entrar, se a vida despencar, o bot tira o
 -- personagem da sala (templo) e desliga, em vez de deixá-lo morrer em segundos.
+-- Poções que o bot usa por papel: { health = true, mana = true } (cura simples ou regras).
+function Bot.potionRoles(s)
+	local roles = {}
+	if (s.healRules or "") == "" then
+		if (s.healPotion or "") ~= "" and s.healEnabled ~= 0 then roles.health = true end
+		if (s.manaPotion or "") ~= "" and s.manaEnabled ~= 0 then roles.mana = true end
+		return roles
+	end
+	for _, rule in ipairs(Bot.parseHealRules(s.healRules)) do
+		if rule.enabled and (rule.kind == "health" or rule.kind == "mana") then
+			if (rule.kind == "health" and s.healEnabled ~= 0) or (rule.kind == "mana" and s.manaEnabled ~= 0) then
+				roles[rule.kind] = true
+			end
+		end
+	end
+	return roles
+end
+
+-- Motivo para parar por falta de poção, ou nil. Conta todas as poções do papel que o personagem pode
+-- beber (a menor também serve, Bot.potionOrFallback). Zerou: só segue se a reposição VIP pode
+-- comprar ao menos uma (alvo na reposição e gold no banco).
+function Bot.outOfSupplies(player, s)
+	local c = cfg()
+	local targets = Bot.refillTargets(s)
+	local prices = (c.vip and c.vip.supplyPrices) or {}
+	local canRefill = player:isVip() and c.vip and c.vip.autoRefill
+	local labels = { health = "vida", mana = "mana" }
+	-- knight sem mana segue batendo e curando com poção de vida: a mana só para os outros
+	local voc = player:getVocation()
+	local knight = voc and voc.getBaseId and voc:getBaseId() == 4
+	for role in pairs(Bot.potionRoles(s)) do
+		if role == "mana" and knight then
+			goto continue
+		end
+		local list = role == "health" and c.healthPotions or c.manaPotions
+		local have, buyable = 0, false
+		for name in pairs(list or {}) do
+			if not Bot.potionProblem(player, name) then
+				have = have + (supplyCount(player, name) or 0)
+				local price = prices[name]
+				if canRefill and (targets[name] or 0) > 0 and price and player:getBankBalance() >= price then
+					buyable = true
+				end
+			end
+		end
+		if have == 0 and not buyable then
+			local noGold = canRefill and next(targets) ~= nil
+			return string.format("acabaram as poções de %s%s", labels[role], noGold and " e o banco não paga a reposição" or "")
+		end
+		::continue::
+	end
+	return nil
+end
+
 function Bot.escapeRoom(player, state, hp, c)
 	local stop = c.stop or {}
 	local room = state.privateRoom
@@ -3405,8 +3512,14 @@ function Bot.tick(playerId, session)
 	local potions = (s.healRules or "") == "" and supplyCount(player, s.healPotion) or nil
 	if potions and potions < c.alerts.lowSupplyCount then
 		Bot.alert(player, "low-supply", string.format("Restam %d %s.", potions, s.healPotion), state)
-		if not state.defense and potions == 0 and hp < c.stop.noSupplyAndHealthPercent and not (player:isVip() and (Bot.refillTargets(s)[s.healPotion] or 0) > 0) then
-			Bot.stop(player, "acabaram as poções de vida")
+	end
+	-- 16/12 (Maly morreu: o dinheiro acabou, a reposição parou e o bot seguiu caçando sem poção).
+	-- Antes só parava na cura simples e nunca com VIP. Agora para com qualquer cura quando acabam as
+	-- poções do papel (vida ou mana) e a reposição não consegue comprar (sem VIP ou sem gold).
+	if not state.defense and not state.party then
+		local why = Bot.outOfSupplies(player, s)
+		if why then
+			Bot.stop(player, why)
 			return
 		end
 	end
