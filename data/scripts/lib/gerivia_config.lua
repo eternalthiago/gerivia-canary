@@ -23,7 +23,8 @@ Gerivia.Config = {
 		-- 16/12 (Thiago: "precisa sempre ter um druid dando sio"; "não curava o knight e nem ela
 		-- direito"): a curandeira virou druida. Sio forte a cada sioMs em quem tiver a menor vida
 		-- (jogador ou mercenário) abaixo de sioAt, e cura em área quando 2+ estão abaixo de masAt.
-		healer = { hp = { 600, 18 }, healMin = { 100, 5 }, healMax = { 150, 7.5 }, armor = 26, defense = 20 }, -- manto, chapéu e saia
+		-- 16/12 ("analise tambem pq o druid nao ataca"): sem ninguém para curar, solta strike
+		healer = { hp = { 600, 18 }, healMin = { 100, 5 }, healMax = { 150, 7.5 }, dmgMin = { 20, 1.2 }, dmgMax = { 40, 2.4 }, armor = 26, defense = 20 }, -- manto, chapéu e saia
 		damage = { hp = { 500, 15 }, dmgMin = { 40, 2.4 }, dmgMax = { 80, 4.8 }, armor = 42, defense = 20 }, -- set de paladino
 		regenPct = 2, -- botas: recupera 2% da vida máxima a cada healMs (2 s)
 		-- 16/12 (Thiago: "deveria sempre ter um druid também"): mercenário que morre volta depois

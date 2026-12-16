@@ -1223,6 +1223,29 @@ function Bot.selectCombatTarget(player, state, settings, others)
 			return best -- nada colado: fica sem alvo, parado no lugar
 		end
 	end
+	-- hunt com mercenários: defende a druida e o arqueiro, depois o tanque (16/12, Thiago)
+	if not state.party and Gerivia.Mercs and Gerivia.Mercs.protectTarget
+		and not (current and current:isMonster() and current:getHealth() > 0 and Bot.isFleeing(current, settings)) then
+		local reach = cfg().combat and cfg().combat.rangedReach or 7
+		local guard = Gerivia.Mercs.protectTarget(player, function(m)
+			local mp = m:getPosition()
+			if mp.z ~= pos.z then
+				return false
+			end
+			if pos:getDistance(mp) <= 1 then
+				return true
+			end
+			local voc = player:getVocation()
+			local base = voc and voc.getBaseId and voc:getBaseId() or 0
+			if base == 1 or base == 2 or base == 3 then -- sorcerer, druid, paladin: à distância
+				return pos:getDistance(mp) <= reach and pos:isSightClear(mp)
+			end
+			return player:getPathTo(mp, 0, 1, true, true, 12)
+		end)
+		if guard then
+			return guard
+		end
+	end
 	local fleeing = current and Bot.isFleeing(current, settings)
 	if current then
 		local cp = current:getPosition()
