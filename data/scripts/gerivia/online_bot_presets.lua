@@ -321,6 +321,9 @@ function Bot.presetManaAt(player, manaPotion, base, plan, atkCost, minPct)
 	local pot = (botCfg().manaPotions or {})[manaPotion or ""]
 	local potAvg = pot and ((pot[1] + pot[2]) / 2) or 0
 	local want = math.max(minPct or mm.min or 50, (base and base.mana) or 0)
+	if mm.highLevel and player:getLevel() >= mm.highLevel then
+		want = math.max(want, mm.highMin or 70)
+	end
 	local at = math.min(want, 100 - 100 * potAvg / maxMana)
 	local noWaste = pot and Bot.manaNoWastePct(player, manaPotion) or 100
 	local main, emergency = plan and plan.main, plan and plan.emergency
@@ -476,6 +479,19 @@ function Bot.preset(player, huntId)
 
 	-- Cura -------------------------------------------------------------------------------
 	local healthPotion = bestPotion(player, botCfg().healthPotions, "health")
+	-- 16/12 (Thiago: "pra magos, uh não é melhor do que health potion? qnd já for x level e y magic
+	-- level que vá recuperar mais"): druid e sorcerer trocam a poção de vida pela UH quando ela cura
+	-- mais (cura da UH sobe com nível e magic level; a poção do mago é fixa)
+	local healKind = "health"
+	if (voc == 1 or voc == 2) and (p.mageUh ~= false) then
+		local uh = p.mageUhRune or "ultimate healing rune"
+		local pot = (botCfg().healthPotions or {})[healthPotion or ""]
+		local potAvg = pot and ((pot[1] + pot[2]) / 2) or 0
+		local uhAvg = player:getLevel() * 0.2 + player:getMagicLevel() * 9.85 + 66
+		if not (Bot.supplyProblem and Bot.supplyProblem(player, uh)) and uhAvg > potAvg then
+			healthPotion, healKind = uh, "rune"
+		end
+	end
 	local manaPotion = bestPotion(player, botCfg().manaPotions, "mana")
 	local plan = Bot.presetHealPlan(player, hunt, voc, hard)
 	local main, light, emergency = plan.main, plan.light, plan.emergency
@@ -502,7 +518,7 @@ function Bot.preset(player, huntId)
 	-- ordem das regras = prioridade: poção, emergência, principal, leve
 	local rules, healLines = {}, {}
 	if healthPotion then
-		rules[#rules + 1] = { kind = "health", name = healthPotion, pct = potionAt, enabled = true }
+		rules[#rules + 1] = { kind = healKind, name = healthPotion, pct = potionAt, enabled = true }
 	end
 	local byPriority, byLine = {}, {}
 	local tiers = { emergency or false, main or false, light or false }
@@ -520,8 +536,8 @@ function Bot.preset(player, huntId)
 		cards[#cards + 1] = { g = "heal", k = "spell", w = sp.w, name = sp.w, v = sp.pct .. "%", s = "vida", tip = ROLE[sp.role] }
 	end
 	if healthPotion then
-		healLines[#healLines + 1] = string.format("%s com vida abaixo de %d%%%s", healthPotion, potionAt, (mage and main) and " (só sem mana para magia)" or "")
-		cards[#cards + 1] = { g = "heal", k = "item", id = itemIdOf(healthPotion), name = healthPotion, v = potionAt .. "%", s = "vida", tip = (mage and main) and "sem mana" or "poção" }
+		healLines[#healLines + 1] = string.format("%s com vida abaixo de %d%%%s", healthPotion, potionAt, healKind == "rune" and " (cura mais que a poção no seu nível)" or ((mage and main) and " (só sem mana para magia)" or ""))
+		cards[#cards + 1] = { g = "heal", k = "item", id = itemIdOf(healthPotion), name = healthPotion, v = potionAt .. "%", s = "vida", tip = healKind == "rune" and "runa" or ((mage and main) and "sem mana" or "poção") }
 	end
 	-- poção de mana: o % sai depois do ataque (a reserva conta a magia de ataque mais cara)
 	local manaRule, manaCard, manaLine
@@ -537,8 +553,8 @@ function Bot.preset(player, huntId)
 		healRules = rules,
 		healSpell = main and main.w or "",
 		healSpellAt = main and main.pct or 0,
-		healPotion = healthPotion or "",
-		healAt = healthPotion and potionAt or 0,
+		healPotion = healKind == "health" and healthPotion or "",
+		healAt = (healKind == "health" and healthPotion) and potionAt or 0,
 		manaPotion = manaPotion or "",
 		manaAt = 0,
 	}
@@ -719,7 +735,17 @@ function Bot.preset(player, huntId)
 		manaRule.pct, heal.manaAt, manaCard.v = manaAt, manaAt, manaAt .. "%"
 		healLines[manaLine] = string.format("%s com mana abaixo de %d%%", manaPotion, manaAt)
 	end
+	-- 15/12 (Thiago: "para magos e paladins vamos sugerir utani hur nas hunts, facilita bastante"):
+	-- mais velocidade para recuar e manter a distância. Só sugere se ainda não tem haste escolhida.
+	local haste
+	local hasteWords = p.hasteSpell or "utani hur"
+	if (p.hasteVocations or { [1] = true, [2] = true, [3] = true })[voc] and Bot.canUseSpell and Bot.canUseSpell(player, hasteWords) then
+		haste = hasteWords
+		attackLines[#attackLines + 1] = string.format("Velocidade: %s fora da zona protegida (recua e mantém a distância melhor)", haste)
+		cards[#cards + 1] = { g = "attack", k = "spell", w = haste, name = haste, v = "", s = "velocidade", tip = "suporte" }
+	end
 	local attack = {
+		hasteSpell = haste,
 		attackSpells = attackSpells,
 		areaSpell = areaSpell,
 		areaMinMonsters = areaMin,
@@ -796,6 +822,10 @@ function Bot.applyPreset(player, huntId, part)
 		if (preset.attack.ammo or "") ~= "" then
 			Bot.presetAmmoRefill(player, preset.attack.ammo)
 		end
+		-- haste sugerida (15/12): só quando o jogador ainda não escolheu uma
+		if preset.attack.hasteSpell and (Bot.getSettings(player).hasteSpell or "") == "" then
+			Hud.apply(player, "hasteSpell", preset.attack.hasteSpell)
+		end
 	end
 	return true, preset
 end
@@ -824,7 +854,8 @@ local function usedSupplies(s, player)
 	if #rules > 0 then
 		for _, r in ipairs(rules) do
 			if r.enabled and (r.kind == "health" or r.kind == "mana" or r.kind == "rune") then
-				add(r.name, r.kind ~= "rune" and r.kind or nil)
+				-- UH/IH na regra de cura faz o papel da poção de vida (16/12: mago com UH)
+				add(r.name, r.kind ~= "rune" and r.kind or ((Bot.isHealRune and Bot.isHealRune(r.name)) and "health" or nil))
 			end
 		end
 	else
@@ -857,7 +888,8 @@ end
 -- faz o outro papel fica). Devolve true se mudou algo.
 local function swapPotion(targets, name, role, protect)
 	local list = (role == "health" and botCfg().healthPotions or botCfg().manaPotions) or {}
-	if not name or name == "" or not list[name] then
+	local healRune = role == "health" and Bot.isHealRune and Bot.isHealRune(name)
+	if not name or name == "" or not (list[name] or healRune) then
 		return false
 	end
 	local keep, changed = targets[name] or 0, false

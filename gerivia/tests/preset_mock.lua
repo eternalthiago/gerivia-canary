@@ -252,6 +252,20 @@ local druid = newChar(2, 120, 70, true)
 local pr = Bot.preset(druid, "dragoes")
 check(pr and pr.hunt == "dragoes", "preset da hunt pedida")
 check(pr.attack.fightMode == "defensive", "druid: modo defesa (magia não perde dano)")
+-- 16/12: área (magia e runa) a partir de 2 monstros em todas as vocações
+check(pr.attack.areaMinMonsters == 2, "druid: área a partir de 2 monstros: " .. tostring(pr.attack.areaMinMonsters))
+-- 15/12: magos e paladinos ganham a sugestão de utani hur (se já podem usar)
+do
+	local savedCan = Bot.canUseSpell
+	Bot.canUseSpell = function(_, w) return w == "utani hur" or (savedCan and savedCan(_, w)) end
+	local ph = Bot.preset(druid, "dragoes")
+	check(ph.attack.hasteSpell == "utani hur", "druida: sugere utani hur")
+	local kn = newChar(4, 120, 70, true)
+	check(Bot.preset(kn, "dragoes").attack.hasteSpell == nil, "cavaleiro: sem sugestão de utani hur")
+	Bot.canUseSpell = function() return false end
+	check(Bot.preset(druid, "dragoes").attack.hasteSpell == nil, "sem a magia ainda: não sugere")
+	Bot.canUseSpell = savedCan
+end
 -- 15/12: hunt de party: druida com mana acima de 85% na sugestão (antes partyOnly não chegava ao preset)
 do
 	local hunts = Gerivia.PrivateHuntConfig.hunts
@@ -303,6 +317,20 @@ local function realChar(base, lvl, ml)
 	return ch
 end
 local function ruleKind(rules, kind) for _, r in ipairs(rules) do if r.kind == kind then return r end end end
+-- 16/12: mago com UH (nível e magic level) que cura mais que a poção: runa no lugar da poção
+do
+	local savedSP = Bot.supplyProblem
+	Bot.supplyProblem = function(_, n) if n == "ultimate healing rune" then return nil end return savedSP and savedSP(_, n) end
+	local dr = realChar(2, 100, 60)
+	local rr = Bot.preset(dr, Bot.presetDefaultHunt(dr) or "orcs")
+	local uhRule = ruleKind(rr.heal.healRules, "rune")
+	check(uhRule and uhRule.name == "ultimate healing rune" and not ruleKind(rr.heal.healRules, "health") and rr.heal.healPotion == "", "druid 100/ml60: UH no lugar da poção de vida")
+	local kn2 = realChar(4, 100, 10)
+	check(not ruleKind(Bot.preset(kn2, Bot.presetDefaultHunt(kn2) or "orcs").heal.healRules, "rune"), "knight: continua com poção")
+	Bot.supplyProblem = function() return "exige magic level" end
+	check(not ruleKind(Bot.preset(dr, Bot.presetDefaultHunt(dr) or "orcs").heal.healRules, "rune"), "sem poder usar a UH: continua a poção")
+	Bot.supplyProblem = savedSP
+end
 -- caso real: paladin "Gerivia" com health potion em 85% e exura san em 90% (o "não desperdiçar"
 -- da poção era piso: math.max). Agora a poção fica perto de 35% e abaixo da magia.
 local pg = realChar(3, 50, 18)
@@ -365,6 +393,14 @@ for _, ch in ipairs({ { 2, 100, 70 }, { 1, 300, 100 }, { 3, 100, 25 } }) do
 	local c = realChar(ch[1], ch[2], ch[3])
 	local pp = Bot.preset(c, Bot.presetDefaultHunt(c) or "orcs")
 	check(pp.heal.manaAt >= 50 and pp.heal.manaAt <= 95, string.format("voc %d nv %d: poção de mana a partir de 50%%: %d", ch[1], ch[2], pp.heal.manaAt))
+end
+-- 15/12: nível 100+ em todas as vocações: mana a partir de 70% (se a poção não passar de 100%)
+for _, ch in ipairs({ { 4, 150, 10 }, { 3, 150, 30 }, { 1, 300, 100 }, { 9, 200, 20 } }) do
+	local c = realChar(ch[1], ch[2], ch[3])
+	local pp = Bot.preset(c, Bot.presetDefaultHunt(c) or "orcs")
+	local pot = Gerivia.BotConfig.manaPotions[pp.heal.manaPotion or ""]
+	local cap = pot and math.floor(100 - 100 * (pot[1] + pot[2]) / 2 / c:getMaxMana()) or 100
+	check(pp.heal.manaAt >= math.min(70, cap), string.format("voc %d nv %d: mana a partir de 70%% (teto da poção %d): %d", ch[1], ch[2], cap, pp.heal.manaAt))
 end
 local tiny = realChar(4, 8, 1)
 tiny.maxmana = 150
@@ -685,6 +721,7 @@ check(Hud.tradeAllowed(newChar(1, 120, 70, false)) or (not ok4 and tostring(e4):
 -- 6h. troca de poção na reposição sugerida (10/12, bug do "Sorcerer Gerivia": ficavam 2 poções
 -- de vida e 2 de mana). A antiga do mesmo papel sai e a nova herda a quantidade.
 do
+	Gerivia.BotPresets.mageUh = false -- este bloco testa a troca de poções (a UH do mago tem teste próprio)
 	local function refillOf(c, list)
 		local l = {}
 		for name, qty in pairs(list) do l[#l + 1] = { item = name, amount = qty } end
@@ -799,6 +836,7 @@ do
 		t = Bot.refillTargets(Bot.getSettings(p7))
 		check(t["health potion"] == 45 and t["ultimate mana potion"] == 55 and t["strong health potion"] == nil, "troca de poção: reposição depois da cura não volta a antiga")
 	end
+	Gerivia.BotPresets.mageUh = nil
 end
 
 -- 6d. posição (06/12): dragões soltam onda -> mago na diagonal, knight sai da linha
