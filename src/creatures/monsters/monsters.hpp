@@ -142,6 +142,9 @@ class MonsterType {
 		bool isConvinceable = false;
 		bool isAttackable = true;
 		bool isHostile = true;
+		// Gerivia (Captura): pokémon passivo só ataca quem bateu nele; e não mira treinador com pokémon fora.
+		bool isPassive = false;
+		bool skipPlayersWithSummons = false;
 		bool hiddenHealth = false;
 		bool isBlockable = false;
 		bool isFamiliar = false;

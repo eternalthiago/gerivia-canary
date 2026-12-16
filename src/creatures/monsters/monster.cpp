@@ -1488,6 +1488,19 @@ bool Monster::selectTarget(const std::shared_ptr<Creature> &creature, bool monst
 		return false;
 	}
 
+	// Gerivia (Captura): regras do PokeDash. Pokémon passivo só mira quem bateu nele (ou no pokémon do
+	// treinador); e ninguém mira o treinador que está com pokémon fora (mira o pokémon).
+	if (m_monsterType->info.isPassive && !isSummon()) {
+		const auto &master = creature->getMaster();
+		const bool attacked = hasBeenAttacked(creature->getID()) || (master && hasBeenAttacked(master->getID()));
+		if (!attacked) {
+			return false;
+		}
+	}
+	if (m_monsterType->info.skipPlayersWithSummons && player && !player->getSummons().empty()) {
+		return false;
+	}
+
 	if (isHostile() || isSummon()) {
 		if (setAttackedCreature(creature)) {
 			checkCreatureAttack();
