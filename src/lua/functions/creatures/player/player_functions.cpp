@@ -292,6 +292,7 @@ void PlayerFunctions::init(lua_State* L) {
 	Lua::registerMethod(L, "Player", "showTextDialog", PlayerFunctions::luaPlayerShowTextDialog);
 
 	Lua::registerMethod(L, "Player", "sendTextMessage", PlayerFunctions::luaPlayerSendTextMessage);
+	Lua::registerMethod(L, "Player", "sendCreatureShield", PlayerFunctions::luaPlayerSendCreatureShield);
 	Lua::registerMethod(L, "Player", "sendChannelMessage", PlayerFunctions::luaPlayerSendChannelMessage);
 	Lua::registerMethod(L, "Player", "sendPrivateMessage", PlayerFunctions::luaPlayerSendPrivateMessage);
 	Lua::registerMethod(L, "Player", "channelSay", PlayerFunctions::luaPlayerChannelSay);
@@ -2767,6 +2768,19 @@ int PlayerFunctions::luaPlayerShowTextDialog(lua_State* L) {
 	item->setParent(player);
 	player->setWriteItem(item, length);
 	player->sendTextWindow(item, length, canWrite);
+	Lua::pushBoolean(L, true);
+	return 1;
+}
+
+int PlayerFunctions::luaPlayerSendCreatureShield(lua_State* L) {
+	// player:sendCreatureShield(creature) — Gerivia: atualiza o escudo de party de creature na tela do jogador
+	const auto &player = Lua::getUserdataShared<Player>(L, 1, "Player");
+	const auto &creature = Lua::getCreature(L, 2);
+	if (!player || !creature) {
+		lua_pushnil(L);
+		return 1;
+	}
+	player->sendCreatureShield(creature);
 	Lua::pushBoolean(L, true);
 	return 1;
 }

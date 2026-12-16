@@ -437,6 +437,9 @@ public:
 	int32_t getReflectFlat(CombatType_t combat, bool useCharges = false) const override;
 
 	PartyShields_t getPartyShield(const std::shared_ptr<Player> &player);
+	// Gerivia (16/12): escudo de party também nos mercenários (summons "Mercenari*") e no dono deles
+	PartyShields_t getCreatureShield(const std::shared_ptr<Creature> &creature);
+	bool hasGeriviaMercs() const;
 	bool isInviting(const std::shared_ptr<Player> &player) const;
 	bool isPartner(const std::shared_ptr<Player> &player) const;
 	void sendPlayerPartyIcons(const std::shared_ptr<Player> &player) const;

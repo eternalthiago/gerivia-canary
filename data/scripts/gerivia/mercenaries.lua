@@ -126,6 +126,15 @@ local function scaled(role, key, level)
 end
 
 -- Chama os mercenários dos papéis que faltam. members: lista de guids da party (ou só o dono).
+-- 16/12 (Thiago: "ela e os mercenários não ficaram em party"): o C++ mostra o escudo de party
+-- nos mercenários e no dono sozinho com eles (Player::getCreatureShield); aqui só pede ao cliente do
+-- dono para redesenhar o próprio escudo quando eles chegam ou vão embora.
+function M.refreshShield(owner)
+	if owner and owner.sendCreatureShield then
+		owner:sendCreatureShield(owner)
+	end
+end
+
 function M.summon(owner, roles, members)
 	if M.byOwner[owner:getId()] then
 		return M.byOwner[owner:getId()]
@@ -155,6 +164,7 @@ function M.summon(owner, roles, members)
 		return nil
 	end
 	M.byOwner[owner:getId()] = entry
+	M.refreshShield(owner)
 	owner:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Mercenários com você: %s. Eles ficam com %d%% da XP e %d%% do ouro da hunt.", table.concat(names, ", "), cfg().xpCutPct, cfg().goldCutPct))
 	return entry
 end
@@ -203,6 +213,7 @@ function M.dismiss(owner, chargeGold, state)
 			c:remove()
 		end
 	end
+	M.refreshShield(owner)
 	local fee = 0
 	if chargeGold then
 		local gain = state and (M.huntGold(state) - (entry.gold0 or 0)) or (owner:getBankBalance() - entry.startBank)
