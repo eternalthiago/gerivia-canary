@@ -13,11 +13,17 @@ Gerivia.Config = {
 		tauntMs = 1000,
 		hitMs = 2000,
 		healMs = 2000,
-		healAt = 70, -- cura quem estiver abaixo de 70% da vida
+		healAt = 90, -- sio em quem estiver abaixo de 90% da vida (antes 70%)
+		sioMs = 1000, -- um sio por segundo (antes um a cada 2 s, junto com a regeneração)
+		masAt = 60, -- cura em área (metade do sio em todos) com 2+ abaixo disso
+		masMs = 2000,
 		-- 16/12 (Thiago: "melhorar os mercenários como se estivessem com itens Gerivia"): vida +25%,
 		-- dano +20% (arma Gerivia), armadura/defesa do set Gerivia da vocação e regeneração das botas
 		tank = { hp = { 1000, 38 }, dmgMin = { 12, 0.72 }, dmgMax = { 24, 1.44 }, armor = 42, defense = 44 }, -- set de knight
-		healer = { hp = { 500, 15 }, healMin = { 50, 3 }, healMax = { 75, 4.8 }, armor = 26, defense = 20 }, -- manto, chapéu e saia
+		-- 16/12 (Thiago: "precisa sempre ter um druid dando sio"; "não curava o knight e nem ela
+		-- direito"): a curandeira virou druida. Sio forte a cada sioMs em quem tiver a menor vida
+		-- (jogador ou mercenário) abaixo de sioAt, e cura em área quando 2+ estão abaixo de masAt.
+		healer = { hp = { 600, 18 }, healMin = { 100, 5 }, healMax = { 150, 7.5 }, armor = 26, defense = 20 }, -- manto, chapéu e saia
 		damage = { hp = { 500, 15 }, dmgMin = { 24, 1.44 }, dmgMax = { 48, 2.88 }, armor = 42, defense = 20 }, -- set de paladino
 		regenPct = 2, -- botas: recupera 2% da vida máxima a cada healMs (2 s)
 		-- 16/12 (Thiago: "deveria sempre ter um druid também"): mercenário que morre volta depois

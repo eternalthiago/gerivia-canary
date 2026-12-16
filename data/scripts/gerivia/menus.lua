@@ -330,10 +330,10 @@ function Menu.botMercs(player)
 	local lines = {
 		"Na hunt dedicada, o bot leva mercenários que completam o que falta no seu grupo:",
 		"- tanque: puxa para ele os monstros que atacam você ou a party",
-		"- curandeira: cura quem estiver com menos vida",
+		"- druida: dá sio em quem estiver com menos vida, cura em área e tira o paralyze",
 		"- arqueiro: ataca o seu alvo",
 		string.format("Com eles você entra em hunts até %d níveis abaixo do mínimo. Eles ficam com %d%% da XP e %d%% do ouro da hunt.", c.levelBelow, c.xpCutPct, c.goldCutPct),
-		"A força deles acompanha o seu nível. Se caírem, voltam na próxima vez que você ligar o bot.",
+		string.format("A força deles acompanha o seu nível. Se um cair, volta em %d segundos.", c.respawnSeconds or 20),
 		"Agora: " .. (on and "ligados." or "desligados."),
 	}
 	window(player, "Mercenários (VIP)", table.concat(lines, "\n"), {}, {

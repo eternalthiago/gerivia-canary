@@ -23,13 +23,13 @@ local function nowMs()
 end
 
 M.ROLES = { "tank", "healer", "damage" }
-M.NAMES = { tank = "Mercenario Tanque", healer = "Mercenaria Curandeira", damage = "Mercenario Arqueiro" }
-M.LABELS = { tank = "tanque", healer = "curandeira", damage = "arqueiro" }
+M.NAMES = { tank = "Mercenario Tanque", healer = "Mercenaria Druida", damage = "Mercenario Arqueiro" }
+M.LABELS = { tank = "tanque", healer = "druida", damage = "arqueiro" }
 
 -- Tipos de monstro dos mercenários (sem ataques próprios: o script faz tudo).
 local OUTFITS = {
 	tank = { lookType = 131, lookHead = 95, lookBody = 113, lookLegs = 113, lookFeet = 115, lookAddons = 3 },
-	healer = { lookType = 138, lookHead = 95, lookBody = 86, lookLegs = 86, lookFeet = 115, lookAddons = 3 },
+	healer = { lookType = 148, lookHead = 95, lookBody = 86, lookLegs = 86, lookFeet = 115, lookAddons = 3 }, -- druida
 	damage = { lookType = 129, lookHead = 95, lookBody = 116, lookLegs = 120, lookFeet = 115, lookAddons = 3 },
 }
 
@@ -323,19 +323,34 @@ function M.tick(owner, state)
 
 	local healer = alive(entry.ids.healer)
 	if healer and now >= (entry.nextHeal or 0) then
+		-- todos que ela cura: jogadores perto e os mercenários (ela mesma também). Sio em quem tiver
+		-- a menor vida; jogador ganha 10 pontos de vantagem (empate vai para o jogador)
 		local worst, worstHp
+		local pool = {}
 		for _, p in ipairs(allies) do
-			local hp = hpPct(p)
-			if hp < c.healAt and (not worstHp or hp < worstHp) then
-				worst, worstHp = p, hp
-			end
+			pool[#pool + 1] = { c = p, pct = hpPct(p) - 10 }
 		end
-		-- os outros mercenários também (antes só o tanque): o arqueiro morria sem cura. A curandeira
-		-- também se cura (16/12: ela morria e a hunt ficava sem cura)
 		for _, role in ipairs({ "tank", "damage", "healer" }) do
 			local mm = alive(entry.ids[role])
-			if mm and hpPct(mm) < c.healAt and (not worstHp or hpPct(mm) < worstHp - 20) then
-				worst, worstHp = mm, hpPct(mm)
+			if mm then
+				pool[#pool + 1] = { c = mm, pct = hpPct(mm) }
+			end
+		end
+		local low = 0
+		for _, e in ipairs(pool) do
+			if hpPct(e.c) < (c.masAt or 60) then
+				low = low + 1
+			end
+			if hpPct(e.c) < c.healAt and (not worstHp or e.pct < worstHp) then
+				worst, worstHp = e.c, e.pct
+			end
+		end
+		-- cura em área (exura gran mas res): 2+ com pouca vida, metade do sio em todos
+		if low >= 2 and now >= (entry.nextMas or 0) then
+			entry.nextMas = now + (c.masMs or 2000)
+			local lo, hi = scaled("healer", "healMin", level), scaled("healer", "healMax", level)
+			for _, e in ipairs(pool) do
+				doTargetCombatHealth(healer, e.c, COMBAT_HEALING, math.floor(lo / 2), math.floor(hi / 2), CONST_ME_MAGIC_GREEN)
 			end
 		end
 		-- druida de verdade: tira o paralyze de quem está perto (ação à parte da cura)
@@ -346,7 +361,7 @@ function M.tick(owner, state)
 			end
 		end
 		if worst then
-			entry.nextHeal = now + c.healMs
+			entry.nextHeal = now + (c.sioMs or c.healMs)
 			doTargetCombatHealth(healer, worst, COMBAT_HEALING, scaled("healer", "healMin", level), scaled("healer", "healMax", level), CONST_ME_MAGIC_BLUE)
 		end
 	end

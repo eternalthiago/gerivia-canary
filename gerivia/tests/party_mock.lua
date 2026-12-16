@@ -569,6 +569,24 @@ do -- 16/12: a curandeira se cura e quem morre volta depois de respawnSeconds
 	now = now + 21
 	M.tick(sorc, {})
 	check(e.ids.healer ~= oldId and creatures[e.ids.healer], "curandeira volta depois de 20 s")
+	-- druida dá sio no tanque já abaixo de 90% e cura em área com 2+ abaixo de 60%
+	local tk = creatures[e.ids.tank]
+	tk.hp = math.floor(tk.maxHp * 0.85)
+	now = now + 3
+	local b4 = #combats
+	M.tick(sorc, {})
+	local sio = false
+	for i = b4 + 1, #combats do if combats[i].kind == COMBAT_HEALING and combats[i].target == tk then sio = true end end
+	check(sio, "druida dá sio no tanque abaixo de 90%")
+	tk.hp = math.floor(tk.maxHp * 0.4)
+	sorc.hp = 40
+	now = now + 3
+	local b5 = #combats
+	M.tick(sorc, {})
+	local n = 0
+	for i = b5 + 1, #combats do if combats[i].kind == COMBAT_HEALING then n = n + 1 end end
+	check(n >= 3, "druida: cura em área com dois abaixo de 60% (" .. n .. " curas)")
+	tk.hp, sorc.hp = tk.maxHp, 100
 end
 -- fim da hunt solo: cobra 20% do ouro ganho e some com eles
 sorc.bank = 15000
