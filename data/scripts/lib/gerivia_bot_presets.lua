@@ -222,7 +222,9 @@ Gerivia.BotPresets = {
 	-- Poção de mana (08/12, Thiago): "sempre acima de 50%, desde que a poção não deixe a mana em
 	-- 100%" e "sem deixar sem mana para curar". manaAt = min(max(min, base), 100 - cura da poção em %),
 	-- mas nunca abaixo da mana de healCasts magias principais + 1 de emergência (e de cura + ataque).
-	manaMath = { min = 50, healCasts = 2, max = 95 }, -- na hunt em party o mínimo é 70% (Gerivia.Config.party.partyManaAt)
+	-- 15/12 (Thiago: "para os leveis mais altos, mana acima de 70% em todas as profissões"): do nível
+	-- highLevel em diante o mínimo é highMin
+	manaMath = { min = 50, healCasts = 2, max = 95, highLevel = 100, highMin = 70 }, -- na hunt em party o mínimo é 70% (Gerivia.Config.party.partyManaAt)
 
 	-- Mínimo de monstros na área para a magia de área.
 	areaMin = { [1] = 3, [2] = 3, [3] = 3, [4] = 2, [9] = 2 },

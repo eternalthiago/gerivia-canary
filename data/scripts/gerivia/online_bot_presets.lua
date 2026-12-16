@@ -321,6 +321,9 @@ function Bot.presetManaAt(player, manaPotion, base, plan, atkCost, minPct)
 	local pot = (botCfg().manaPotions or {})[manaPotion or ""]
 	local potAvg = pot and ((pot[1] + pot[2]) / 2) or 0
 	local want = math.max(minPct or mm.min or 50, (base and base.mana) or 0)
+	if mm.highLevel and player:getLevel() >= mm.highLevel then
+		want = math.max(want, mm.highMin or 70)
+	end
 	local at = math.min(want, 100 - 100 * potAvg / maxMana)
 	local noWaste = pot and Bot.manaNoWastePct(player, manaPotion) or 100
 	local main, emergency = plan and plan.main, plan and plan.emergency
@@ -719,7 +722,17 @@ function Bot.preset(player, huntId)
 		manaRule.pct, heal.manaAt, manaCard.v = manaAt, manaAt, manaAt .. "%"
 		healLines[manaLine] = string.format("%s com mana abaixo de %d%%", manaPotion, manaAt)
 	end
+	-- 15/12 (Thiago: "para magos e paladins vamos sugerir utani hur nas hunts, facilita bastante"):
+	-- mais velocidade para recuar e manter a distância. Só sugere se ainda não tem haste escolhida.
+	local haste
+	local hasteWords = p.hasteSpell or "utani hur"
+	if (p.hasteVocations or { [1] = true, [2] = true, [3] = true })[voc] and Bot.canUseSpell and Bot.canUseSpell(player, hasteWords) then
+		haste = hasteWords
+		attackLines[#attackLines + 1] = string.format("Velocidade: %s fora da zona protegida (recua e mantém a distância melhor)", haste)
+		cards[#cards + 1] = { g = "attack", k = "spell", w = haste, name = haste, v = "", s = "velocidade", tip = "suporte" }
+	end
 	local attack = {
+		hasteSpell = haste,
 		attackSpells = attackSpells,
 		areaSpell = areaSpell,
 		areaMinMonsters = areaMin,
@@ -795,6 +808,10 @@ function Bot.applyPreset(player, huntId, part)
 		Bot.presetDropOldRunes(player)
 		if (preset.attack.ammo or "") ~= "" then
 			Bot.presetAmmoRefill(player, preset.attack.ammo)
+		end
+		-- haste sugerida (15/12): só quando o jogador ainda não escolheu uma
+		if preset.attack.hasteSpell and (Bot.getSettings(player).hasteSpell or "") == "" then
+			Hud.apply(player, "hasteSpell", preset.attack.hasteSpell)
 		end
 	end
 	return true, preset
