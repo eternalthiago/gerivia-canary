@@ -1197,4 +1197,45 @@ do
 	db, Result, Gerivia.BotHud, ModalWindow, Party = savedDb, savedResult, savedHud, savedMW, savedParty
 end
 
+-- 16/12: Bot.start sozinho com mercenários escolhe o modo party só na hunt dedicada certa
+do
+	local PHs = Gerivia.PrivateHunt
+	local savedChosen, savedPA = PHs.chosen, Gerivia.PartyAccess
+	Gerivia.PartyAccess = nil
+	local lone = newPlayer(9801, "Sozinho", 4, { level = 80 })
+	settings[9801] = 1
+	local chosen = hunt
+	PHs.chosen = function() return chosen end
+	check(P.soloHuntFor(lone) == hunt, "modo party solo: hunt dedicada da lista, VIP, mercenários e zona protegida")
+	chosen = { id = "ninho_party", name = "Ninho dos Dragões (party)", minLevel = 40, partyOnly = true, rooms = { {} } }
+	check(P.soloHuntFor(lone) == nil, "modo party solo: hunt partyOnly continua como está")
+	chosen = { id = "outra", name = "Fora da lista", minLevel = 10, rooms = { {} } }
+	check(P.soloHuntFor(lone) == nil, "modo party solo: só hunts de P.huntsFor")
+	chosen = hunt
+	settings[9801] = 0
+	check(P.soloHuntFor(lone) == nil, "modo party solo: sem mercenários, nada muda")
+	settings[9801] = 1
+	lone.pz = false
+	check(P.soloHuntFor(lone) == nil, "modo party solo: fora da zona protegida, nada muda")
+	lone.pz = true
+	local mate = newPlayer(9802, "Amigo", 2, { level = 80 })
+	lone.party = newParty(lone)
+	lone.party.members = { mate }
+	check(P.soloHuntFor(lone) == nil, "modo party solo: em party com outro jogador, nada muda")
+	lone.party = nil
+	PHs.blockedSeconds = function() return 60 end
+	check(P.soloHuntFor(lone) == nil, "modo party solo: hunt bloqueada (morte/fuga), nada muda")
+	PHs.blockedSeconds = nil
+	Gerivia.Config.party.autoSoloWithMercs = false
+	check(P.soloHuntFor(lone) == nil, "modo party solo: desligado na config")
+	Gerivia.Config.party.autoSoloWithMercs = true
+	-- lançamento que falha (sala não abre): nada fica pendurado
+	local savedEnter = PHs.enter
+	PHs.enter = function() return nil, "Todas as salas estão ocupadas." end
+	check(not P.startSoloWithMercs(lone) and not P.invites[9801] and not P.groups[9801] and not P.byMember[9801], "modo party solo: falhou, sem convite nem grupo")
+	PHs.enter = savedEnter
+	PHs.chosen, Gerivia.PartyAccess = savedChosen, savedPA
+	settings[9801] = 0
+end
+
 print(checks .. " verificações da hunt em party passaram")

@@ -3753,5 +3753,133 @@ end
 	ItemType, MonsterType = prevItemType, prevMonsterType
 	for _, g in ipairs(GLOBALS) do _G[g] = saved[g] end
 end)()
+-- ---------- 16/12: sozinho com os mercenários = modo hunt em party (party_hunt.lua) ----------
+;(function()
+	local B, PHm = Gerivia.Bot, Gerivia.PrivateHunt
+	local savedCfg, savedPH, savedPA, savedMercs = Gerivia.Config, Gerivia.PartyHunt, Gerivia.PartyAccess, Gerivia.Mercs
+	local savedCreate, savedRot, savedDrop = Game.createMonster, Gerivia.BotConfig.rotation, B.dropEquipStart
+	Gerivia.BotConfig.rotation, B.dropEquipStart = nil, nil
+	local appCfg = Gerivia.Config
+	dofile(root .. "/lib/gerivia_config.lua")
+	local full = Gerivia.Config
+	Gerivia.Config = setmetatable({ party = full.party, mercs = full.mercs }, { __index = appCfg })
+	Gerivia.PartyAccess, Gerivia.PartyHunt, Gerivia.Mercs = nil, nil, nil
+	Game.createMonster = function(name, pos)
+		local m = savedCreate(name, pos)
+		function m:setMaster(o) self.master = o end
+		function m:getMaster() return self.master end
+		function m:setMaxHealth(v) self.maxhp = v end
+		function m:addHealth(v) self.hp = math.min(self.maxhp or 100, self.hp + v) end
+		return m
+	end
+	dofile(root .. "/gerivia/mercenaries.lua")
+	dofile(root .. "/gerivia/party_hunt.lua")
+	local P, M = Gerivia.PartyHunt, Gerivia.Mercs
+	for _, pl in pairs(players) do
+		if B.active[pl:getId()] then B.stop(pl, "teste") end
+	end
+	PHm.rooms["minotauros#1"] = nil
+
+	local function solo(id, mercs)
+		local pl = newPlayer({ id = id, vip = true, level = 80, bank = 100000, items = { [239] = 50 } })
+		pl.pz = true
+		function pl:getVocation() return { getName = function() return "Knight" end, getBaseId = function() return 4 end, getId = function() return 4 end } end
+		B.set(pl, "healPotion", "great health potion")
+		B.set(pl, "healAt", 50)
+		B.set(pl, "mercs", mercs and 1 or 0)
+		assert(PHm.chooseWith(pl, "minotauros", "baixa") ~= false)
+		return pl
+	end
+	local function mercCount()
+		local n = 0
+		for _, c in ipairs(creatures) do
+			if c.master and c.hp > 0 and not c.removed then n = n + 1 end
+		end
+		return n
+	end
+
+	-- Bot.start com mercenários e sala privada: grupo de party só com ele
+	local a = solo(7001, true)
+	check(B.start(a), "party solo: o bot liga")
+	local st, g = B.active[7001], P.groups[7001]
+	check(st and st.party and st.party.leaderGuid == 7001 and st.privateRoom and st.privateRoom.huntId == "minotauros", "party solo: bot no modo hunt em party, na sala escolhida")
+	check(g and g.order[1] == 7001 and #g.order == 1 and g.members[7001].role == "tank" and g.mercs, "party solo: grupo de party só com o jogador e os mercenários")
+	check(M.byOwner[7001] and #M.byOwner[7001].roles == 2 and mercCount() == 2, "party solo: mercenários nos papéis que faltam (druida e arqueiro)")
+	check(not P.invites[7001], "party solo: sem convite pendente")
+	check(PHm.rooms["minotauros#1"] and PHm.rooms["minotauros#1"].party == 7001, "party solo: sala aberta como sala de party")
+
+	-- cobrança uma vez só: 20% do ouro da hunt no fim
+	st.lootValue = 10000
+	local bank0 = a.bank
+	B.stop(a, "teste")
+	check(not P.groups[7001] and not M.byOwner[7001] and mercCount() == 0, "party solo: ao desligar o grupo e os mercenários somem")
+	check(bank0 - a.bank == 2000, "party solo: mercenários cobram 20% uma vez só (" .. tostring(bank0 - a.bank) .. ")")
+	check(not PHm.rooms["minotauros#1"] and a.pos.x == 50, "party solo: sala liberada e volta ao templo")
+
+	-- reinício do servidor: volta no modo party solo
+	GAME_STATE_SHUTDOWN = 4
+	local gameState = 0
+	local savedGS = Game.getGameState
+	Game.getGameState = function() return gameState end
+	a.pz = true
+	assert(B.start(a))
+	gameState = GAME_STATE_SHUTDOWN
+	handlers.ev.GeriviaBotLogout.onLogout(a)
+	gameState = 0
+	check(not B.active[7001] and not P.groups[7001] and not M.byOwner[7001], "party solo: reinício encerra o grupo")
+	handlers.ev.GeriviaBotLogin.onLogin(a)
+	tick()
+	st = B.active[7001]
+	check(st and st.party and P.groups[7001] and M.byOwner[7001], "party solo: depois do reinício volta no modo hunt em party")
+	check(last(a):find("voltou a ligar sozinho", 1, true) ~= nil, "party solo: avisa que religou")
+	B.stop(a, "teste")
+	Game.getGameState = savedGS
+
+	-- sem mercenários: hunt solo de sempre
+	local b = solo(7002, false)
+	check(B.start(b) and B.active[7002].privateRoom and not B.active[7002].party and not P.groups[7002], "sem mercenários: hunt solo de sempre")
+	B.stop(b, "teste")
+
+	-- party com outro jogador: não muda (o fluxo de convite é pela Hunt em party)
+	local c = solo(7003, true)
+	local other = newPlayer({ id = 7004, vip = true, level = 80 })
+	local party = { getLeader = function() return c end, getMembers = function() return { other } end }
+	function c:getParty() return party end
+	check(B.start(c) and B.active[7003].privateRoom and not B.active[7003].party and not P.groups[7003], "party com jogadores: hunt solo com mercenários, sem modo party")
+	check(M.byOwner[7003] ~= nil, "party com jogadores: mercenários como antes")
+	local bankC = c.bank
+	B.active[7003].lootValue = 5000
+	B.stop(c, "teste")
+	check(bankC - c.bank == 1000 and not M.byOwner[7003], "party com jogadores: cobrança da hunt solo (uma vez)")
+	function c:getParty() return nil end
+
+	-- fora de zona protegida: não entra no modo party (a hunt solo dá o aviso de sempre)
+	c.pz = false
+	B.start(c)
+	check(not P.groups[7003] and not (B.active[7003] and B.active[7003].party), "fora da zona protegida: sem modo party")
+	if B.active[7003] then B.stop(c, "teste") end
+	c.pz = true
+
+	-- revezamento não usa o modo party
+	check(B.start(c, { rotation = true }) and not B.active[7003].party, "revezamento: hunt solo")
+	B.stop(c, "teste")
+
+	-- lançamento falhou (sala ocupada): cai para a hunt solo e não deixa nada pendurado
+	PHm.rooms["minotauros#1"] = { playerId = 99 }
+	local okF = B.start(c)
+	check(okF and B.active[7003] and not B.active[7003].party and not P.groups[7003] and not P.invites[7003], "falhou: o bot liga mesmo assim, sem grupo pendurado")
+	B.stop(c, "teste")
+	PHm.rooms["minotauros#1"] = nil
+
+	-- desligado na config
+	full.party.autoSoloWithMercs = false
+	check(B.start(c) and not B.active[7003].party, "autoSoloWithMercs = false: hunt solo")
+	B.stop(c, "teste")
+	full.party.autoSoloWithMercs = true
+
+	for _, id in ipairs({ 7001, 7002, 7003, 7004 }) do players[id] = nil end
+	Gerivia.Config, Gerivia.PartyHunt, Gerivia.PartyAccess, Gerivia.Mercs = savedCfg, savedPH, savedPA, savedMercs
+	Game.createMonster, Gerivia.BotConfig.rotation, B.dropEquipStart = savedCreate, savedRot, savedDrop
+end)()
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

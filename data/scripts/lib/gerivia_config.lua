@@ -44,6 +44,9 @@ Gerivia.Config = {
 		inviteSeconds = 30,
 		minMembers = 2,
 		soloWithMercs = true, -- 15/12: VIP com mercenários ligados entra sozinho (eles fazem os outros papéis)
+		-- 16/12: com os mercenários ligados e sem party de jogadores, ligar o bot numa hunt dedicada
+		-- (menu normal) já entra no modo hunt em party (formação, papéis); false = hunt solo com summons
+		autoSoloWithMercs = true,
 		escapeHealthPercent = 20, -- saída de emergência ao entrar na sala (solo: bot.stop.escapeHealthPercent)
 		regroupMaxDistance = 40, -- membro sem o líder na tela anda até ele (até essa distância)
 		maxMembers = 4,

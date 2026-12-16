@@ -4145,6 +4145,13 @@ function Bot.start(player, options)
 		and s.walkMode == "route" and #parseRoute(s.route) < 2 and not (Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player)) then
 		return false, "Grave ao menos dois pontos de rota ou escolha uma hunt VIP."
 	end
+	-- 16/12 (Thiago): sozinho com os mercenários numa hunt dedicada = modo hunt em party de verdade
+	-- (party_hunt.lua chama o Bot.start de novo com options.party). Não deu: segue a hunt solo.
+	local PartyHunt = Gerivia.PartyHunt
+	if not (options and (options.party or options.rotation)) and PartyHunt and PartyHunt.startSoloWithMercs
+		and PartyHunt.startSoloWithMercs(player) then
+		return true
+	end
 	Bot.sessionCounter = (Bot.sessionCounter or 0) + 1
 	Bot.active[player:getId()] = {
 		session = Bot.sessionCounter,
