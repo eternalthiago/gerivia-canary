@@ -1111,7 +1111,7 @@ do
 	check(#m2.members == 2 and #m2.friends == 0, "sala: amiga sai dos amigos e vira membro")
 	P.invites[9701] = { answers = { [9702] = true }, session = 1 }
 	local m3 = L.message(fr)
-	check(not m3.isLeader and m3.calling and m3.members[2].ready and not m3.members[1].ready, "sala: mostra quem já deu pronto")
+	check(not m3.isLeader and m3.calling and m3.members[2].ready and m3.members[1].ready, "sala: mostra quem já deu pronto (o líder chamou: pronto)")
 	P.invites[9701] = nil
 	db, Result, Gerivia.BotHud, ModalWindow, Party = savedDb, savedResult, savedHud, savedMW, savedParty
 end

@@ -72,7 +72,8 @@ function Lobby.message(player)
 	local inv = P.invites[leader:getGuid()]
 	local members = {}
 	for _, m in ipairs(P.partyMembers(player) or { player }) do
-		local ready = inv and inv.answers[m:getGuid()]
+		-- quem chamou já está pronto (o líder deu "Chamar a party" depois de conferir o bot)
+		local ready = inv and (m:getGuid() == leader:getGuid() or inv.answers[m:getGuid()])
 		members[#members + 1] = card(m, {
 			leader = m:getGuid() == leader:getGuid() or nil,
 			ready = ready == true or nil,
