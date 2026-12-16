@@ -173,3 +173,16 @@ local rot=Gerivia.getIdleArea('trigal')
 check(rot.minLevel==20 and rot.recLevel==20,'offline Rotworms have the same corrected level')
 for i=2,#Gerivia.IdleAreas do check(Gerivia.IdleAreas[i-1].minLevel<=Gerivia.IdleAreas[i].minLevel,'offline menu levels ascend') end
 print('Hunt catalog: ascending menus, Carrion Worm tier 20 and stable arena positions OK')
+
+-- 15/12: manchas de gelo no chão do tema gelo: dentro da sala, longe da borda e da entrada
+local patch = Rooms.patchTiles(25, 19)
+local n, nearEntry = 0, false
+for k in pairs(patch) do
+	local x, y = math.floor(k / 1000), k % 1000
+	n = n + 1
+	check(x >= 2 and y >= 2 and x <= 22 and y <= 16, 'mancha de gelo longe da borda')
+	if math.abs(x - 12) <= 2 and math.abs(y - 9) <= 2 then nearEntry = true end
+end
+check(n >= 40 and not nearEntry, 'quatro manchas de gelo, nenhuma na entrada')
+check(cfg.themes.gelo.patchGround == 800 and cfg.themes.gelo.border[1] == 3609, 'tema gelo: água congelada e árvores com neve')
+print('Ice patches OK')
