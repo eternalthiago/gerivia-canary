@@ -738,6 +738,9 @@ check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.
 dru.items[237] = 5
 -- 16/12: sobrou mana potion (menor) na mochila: gasta ela antes, para não carregar peso à toa
 check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "mana potion", "sobra menor na mochila: bebe ela antes da configurada")
+dru.mana = 100 -- 20%: mana muito baixa
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "strong mana potion", "mana muito baixa: bebe a configurada")
+dru.mana = 500
 dru.items[268] = nil
 check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "strong mana potion", "sem sobra menor, usa a configurada")
 dru.items[268] = 10

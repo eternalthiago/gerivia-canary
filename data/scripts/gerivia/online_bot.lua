@@ -674,6 +674,10 @@ function Bot.leftoverPotion(player, name, list)
 	if isHealth and Bot.healthPercent(player) < (cfg().leftoverMinHp or 60) then
 		return nil
 	end
+	-- mana: a menor só com a mana fora do aperto (Thiago: "só se a mana não estiver muito baixa")
+	if not isHealth and player:getMana() * 100 / math.max(1, player:getMaxMana()) < (cfg().leftoverMinMana or 40) then
+		return nil
+	end
 	local best, bestAvg
 	for other, amount in pairs(list) do
 		local avg = potionAvg(amount)
