@@ -263,7 +263,15 @@ function Menu.partyHunt(player)
 	end
 	local party = player:getParty()
 	local solo = P.soloWithMercs and P.soloWithMercs(player)
-	if not solo and (not party or party:getLeader():getGuid() ~= player:getGuid()) then
+	if not solo and not party then
+		-- 16/12: aberto pelo menu do cliente sem party: explica os dois jeitos de ir
+		window(player, "Hunt em party", "Para a hunt em party, convide jogadores para a sua party (você como líder) ou ligue os mercenários para ir sozinho.", {}, {
+			{ "Mercenários", Menu.botMercs },
+			{ "Fechar", function() end },
+		})
+		return
+	end
+	if not solo and party:getLeader():getGuid() ~= player:getGuid() then
 		window(player, "Hunt em party", "Só o líder da party chama a hunt em party. Peça ao líder para abrir este menu.", {}, { { "Voltar", Menu.bot } })
 		return
 	end
@@ -331,7 +339,7 @@ function Menu.botMercs(player)
 	window(player, "Mercenários (VIP)", table.concat(lines, "\n"), {}, {
 		{ on and "Desligar" or "Ligar", function(p)
 			B.set(p, "mercs", on and 0 or 1)
-			Menu.bot(p)
+			Menu.botMercs(p) -- mostra o estado novo (antes voltava ao painel do bot)
 		end },
 		{ "Voltar", Menu.bot },
 	})

@@ -1033,6 +1033,22 @@ check(lastHud("hello") and h.sent[1].op == 201, "login avisa o HUD (opcode 201)"
 say({ a = "hello" })
 local stt = lastHud("state")
 check(stt and stt.on == false and stt.settings and stt.options, "hello devolve estado completo")
+-- 16/12: menu do cliente mostra hunt em party/mercenários só para quem está liberado
+do
+	local savedPH, savedPA, savedM = Gerivia.PartyHunt, Gerivia.PartyAccess, Gerivia.Menu
+	Gerivia.PartyHunt = Gerivia.PartyHunt or {}
+	Gerivia.PartyAccess = { allowed = function() return false end }
+	check(Gerivia.BotHud.status(h).party == nil, "party: conta não liberada não vê o menu")
+	Gerivia.PartyAccess = { allowed = function() return true end }
+	check(Gerivia.BotHud.status(h).party == true, "party: conta liberada vê o menu")
+	local opened
+	Gerivia.Menu = setmetatable({ partyHunt = function() opened = "party" end, botMercs = function() opened = "mercs" end }, { __index = savedM })
+	say({ a = "party_menu" })
+	check(opened == "party", "party: o menu do cliente abre a janela da hunt em party")
+	say({ a = "mercs_menu" })
+	check(opened == "mercs", "party: o menu do cliente abre a janela dos mercenários")
+	Gerivia.PartyHunt, Gerivia.PartyAccess, Gerivia.Menu = savedPH, savedPA, savedM
+end
 check(stt.options.healthPotions[1] and #stt.options.attackSpells >= 1, "opções: poções e magias que o jogador usa")
 local onlyUsable = true
 for _, sp in ipairs(stt.options.attackSpells) do
