@@ -17,6 +17,8 @@ Gerivia.Config = {
 		sioMs = 1000, -- um sio por segundo (antes um a cada 2 s, junto com a regeneração)
 		masAt = 60, -- cura em área (metade do sio em todos) com 2+ abaixo disso
 		masMs = 2000,
+		strikeMs = 2000, -- strike da druida, recarga própria (não disputa com a cura)
+		strikeRange = 6,
 		-- 16/12 (Thiago: "melhorar os mercenários como se estivessem com itens Gerivia"): vida +25%,
 		-- dano +20% (arma Gerivia), armadura/defesa do set Gerivia da vocação e regeneração das botas
 		tank = { hp = { 1000, 38 }, dmgMin = { 20, 1.2 }, dmgMax = { 40, 2.4 }, armor = 42, defense = 44 }, -- set de knight
