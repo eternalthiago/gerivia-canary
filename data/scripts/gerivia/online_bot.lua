@@ -1024,17 +1024,25 @@ local pickTarget
 -- Manter distância: o alvo está longe (além da distância + kiteSwitchExtra) e outro monstro da lista
 -- está perto (até a distância + 1, o que faz o bot recuar): devolve esse outro, senão nil.
 function Bot.kiteSwitchTarget(player, settings, pos, current, wanted, others)
-	if (settings.chaseMode or "") ~= "distance" or not Bot.keepDistanceNow then
+	-- 16/12: vale também no modo automático (mago e paladino recuam por padrão); antes só com
+	-- "manter distância" escolhido à mão e o bug continuava
+	local mode = Bot.chaseModeNow and Bot.chaseModeNow(player, settings) or settings.chaseMode
+	if mode ~= "distance" or not Bot.keepDistanceNow then
 		return nil
 	end
 	local want = Bot.keepDistanceNow(player, settings)
 	local far = pos:getDistance(current:getPosition())
-	if far <= want + ((cfg().combat or {}).kiteSwitchExtra or 2) then
+	-- alvo ainda a 1 sqm da distância de recuo: dá para atacar, não troca; alvo fugindo: fica nele
+	if far <= want + 1 or (Bot.isFleeing and Bot.isFleeing(current, settings)) then
 		return nil
 	end
+	-- outro monstro já perto (dentro da distância de recuo) e o alvo bem mais longe: ataca o de perto
 	local near = pickTarget(player, wanted, others, nil)
-	if near and near ~= current and pos:getDistance(near:getPosition()) <= want + 1 then
-		return near
+	if near and near ~= current then
+		local d = pos:getDistance(near:getPosition())
+		if d <= want + 1 and d + ((cfg().combat or {}).kiteSwitchExtra or 2) <= far then
+			return near
+		end
 	end
 	return nil
 end
