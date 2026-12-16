@@ -227,6 +227,79 @@ local function hpPct(c)
 	return c:getHealth() * 100 / math.max(1, c:getMaxHealth())
 end
 
+-- 16/12 ("ele parece não recuperar a vida do knight"): o Canary descarta a cura de um summon
+-- em quem não é jogador (combat.cpp, COMBAT_HEALING com caster summon). Em mercenário a vida
+-- entra direto; em jogador segue pelo combate (aparece "You were healed").
+function M.nearestMonster(pos, range)
+	local target, best
+	for _, spec in ipairs(Game.getSpectators(pos, false, false, range, range, range, range)) do
+		if spec:isMonster() and not spec:getMaster() and spec:getHealth() > 0 and spec:getPosition().z == pos.z then
+			local d = pos:getDistance(spec:getPosition())
+			if d <= range and (not best or d < best) then
+				target, best = spec, d
+			end
+		end
+	end
+	return target
+end
+
+-- 16/12 (Thiago: "a maly deveria priorizar o ataque dos monstros proximos do druid", "e ela ataca
+-- os monstros proximo do knight", "por ser paladin ela deveria defender os magos"): alvo do dono
+-- com mercenários. 1º quem ataca (ou está colado na) druida ou o arqueiro; 2º quem ataca o tanque
+-- ou está colado nele. Entre iguais, o de menos vida; o alvo atual fica se tiver a mesma prioridade.
+function M.protectTarget(owner, canHit)
+	local entry = M.byOwner[owner:getId()]
+	if not entry then
+		return nil
+	end
+	local guards = {}
+	for role, id in pairs(entry.ids) do
+		local m = alive(id)
+		if m then
+			guards[#guards + 1] = { m = m, prio = role == "tank" and 1 or 2 }
+		end
+	end
+	if #guards == 0 then
+		return nil
+	end
+	local current = owner:getTarget()
+	local best, bestPrio, bestHp, currentPrio
+	for _, spec in ipairs(Game.getSpectators(owner:getPosition(), false, false, 8, 8, 6, 6)) do
+		if spec:isMonster() and not spec:getMaster() and spec:getHealth() > 0 then
+			local t, sp = spec:getTarget(), spec:getPosition()
+			local prio = (t and t:getId() == owner:getId()) and 1 or 0 -- quem bate no dono vale como o do tanque
+			for _, g in ipairs(guards) do
+				if (t and t:getId() == g.m:getId()) or g.m:getPosition():getDistance(sp) <= 1 then
+					prio = math.max(prio, g.prio)
+				end
+			end
+			if prio > 0 and (not canHit or canHit(spec)) then
+				local hp = spec:getHealth() * 100 / math.max(1, spec:getMaxHealth())
+				if current and spec:getId() == current:getId() then
+					currentPrio = prio
+				end
+				if not bestPrio or prio > bestPrio or (prio == bestPrio and hp < bestHp) then
+					best, bestPrio, bestHp = spec, prio, hp
+				end
+			end
+		end
+	end
+	if currentPrio and currentPrio >= bestPrio then
+		return current
+	end
+	return best
+end
+
+function M.heal(healer, target, lo, hi, effect)
+	if target:isPlayer() then
+		return doTargetCombatHealth(healer, target, COMBAT_HEALING, lo, hi, effect)
+	end
+	local amount = math.random(lo, math.max(lo, hi))
+	target:addHealth(amount)
+	target:getPosition():sendMagicEffect(effect)
+	return true
+end
+
 function M.respawnDead(owner, entry, now)
 	local wait = (cfg().respawnSeconds or 0) * 1000
 	if wait <= 0 then
@@ -295,14 +368,27 @@ function M.tick(owner, state)
 		end
 	end
 
-	local target = owner:getTarget()
-	if target and target:getHealth() > 0 and target:isMonster() and now >= (entry.nextHit or 0) then
+	-- 16/12 ("os mercenarios não estão atacando"): antes só batiam no alvo do dono e o tanque só se
+	-- estivesse colado nele; sem alvo do dono (ou longe) ficavam parados. Agora: alvo do dono se der,
+	-- senão o monstro mais perto (o tanque, um colado nele; o arqueiro, até 6 sqm)
+	local ownerTarget = owner:getTarget()
+	if ownerTarget and not (ownerTarget:getHealth() > 0 and ownerTarget:isMonster() and not ownerTarget:getMaster()) then
+		ownerTarget = nil
+	end
+	if now >= (entry.nextHit or 0) then
 		entry.nextHit = now + c.hitMs
 		for _, role in ipairs({ "tank", "damage" }) do
 			local m = alive(entry.ids[role])
-			if m and m:getPosition():getDistance(target:getPosition()) <= (role == "tank" and 1 or 6) then
-				local lo, hi = scaled(role, "dmgMin", level), scaled(role, "dmgMax", level)
-				doTargetCombatHealth(m, target, COMBAT_PHYSICALDAMAGE, -lo, -hi, role == "tank" and CONST_ME_DRAWBLOOD or CONST_ME_HITAREA)
+			if m then
+				local range = role == "tank" and 1 or 6
+				local mpos = m:getPosition()
+				local target = ownerTarget and mpos:getDistance(ownerTarget:getPosition()) <= range and ownerTarget or M.nearestMonster(mpos, range)
+				if target then
+					local lo, hi = scaled(role, "dmgMin", level), scaled(role, "dmgMax", level)
+					doTargetCombatHealth(m, target, COMBAT_PHYSICALDAMAGE, -lo, -hi, role == "tank" and CONST_ME_DRAWBLOOD or CONST_ME_HITAREA)
+				elseif role == "tank" and ownerTarget and m.setFollowCreature then
+					m:setFollowCreature(ownerTarget) -- anda até o alvo do dono
+				end
 			end
 		end
 	end
@@ -350,7 +436,7 @@ function M.tick(owner, state)
 			entry.nextMas = now + (c.masMs or 2000)
 			local lo, hi = scaled("healer", "healMin", level), scaled("healer", "healMax", level)
 			for _, e in ipairs(pool) do
-				doTargetCombatHealth(healer, e.c, COMBAT_HEALING, math.floor(lo / 2), math.floor(hi / 2), CONST_ME_MAGIC_GREEN)
+				M.heal(healer, e.c, math.floor(lo / 2), math.floor(hi / 2), CONST_ME_MAGIC_GREEN)
 			end
 		end
 		-- druida de verdade: tira o paralyze de quem está perto (ação à parte da cura)
@@ -360,9 +446,18 @@ function M.tick(owner, state)
 				p:getPosition():sendMagicEffect(CONST_ME_MAGIC_BLUE)
 			end
 		end
+		if not worst and low == 0 then
+			-- ninguém precisa de cura: strike no alvo do dono ou no monstro mais perto (até 4 sqm)
+			local hpos = healer:getPosition()
+			local t = ownerTarget and hpos:getDistance(ownerTarget:getPosition()) <= 4 and ownerTarget or M.nearestMonster(hpos, 4)
+			if t then
+				entry.nextHeal = now + (c.sioMs or c.healMs)
+				doTargetCombatHealth(healer, t, COMBAT_EARTHDAMAGE or COMBAT_PHYSICALDAMAGE, -scaled("healer", "dmgMin", level), -scaled("healer", "dmgMax", level), CONST_ME_SMALLPLANTS or CONST_ME_HITAREA)
+			end
+		end
 		if worst then
 			entry.nextHeal = now + (c.sioMs or c.healMs)
-			doTargetCombatHealth(healer, worst, COMBAT_HEALING, scaled("healer", "healMin", level), scaled("healer", "healMax", level), CONST_ME_MAGIC_BLUE)
+			M.heal(healer, worst, scaled("healer", "healMin", level), scaled("healer", "healMax", level), CONST_ME_MAGIC_BLUE)
 		end
 	end
 end

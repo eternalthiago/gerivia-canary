@@ -132,18 +132,25 @@ function Game.createMonster(name, pos)
 	nextCid = nextCid + 1
 	local m = { cid = nextCid, name = name, hp = 500, maxHp = 500, pos = { x = pos.x, y = pos.y, z = pos.z } }
 	function m:getId() return self.cid end
+	function m:isPlayer() return false end
 	function m:setMaster(o) self.master = o end
 	function m:getMaster() return self.master end
 	function m:setMaxHealth(v) self.maxHp = v end
 	function m:addHealth(v) self.hp = math.min(self.maxHp, self.hp + v) end
 	function m:getHealth() return self.hp end
 	function m:getMaxHealth() return self.maxHp end
-	function m:getPosition() local q = self.pos; q.getDistance = function(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) end; return q end
+	function m:getPosition() local q = self.pos; q.getDistance = function(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) end; q.sendMagicEffect = function() end; return q end
 	function m:remove() creatures[self.cid] = nil end
 	creatures[m.cid] = m
 	return m
 end
-function doTargetCombatHealth(src, target, kind, lo, hi) combats[#combats + 1] = { src = src, target = target, kind = kind, lo = lo, hi = hi } end
+-- como o Canary (combat.cpp): cura de summon em quem não é jogador é descartada
+function doTargetCombatHealth(src, target, kind, lo, hi)
+	if kind == COMBAT_HEALING and src.getMaster and src:getMaster() and src ~= target and not target:isPlayer() then
+		return
+	end
+	combats[#combats + 1] = { src = src, target = target, kind = kind, lo = lo, hi = hi }
+end
 COMBAT_PHYSICALDAMAGE, COMBAT_HEALING, CONST_ME_DRAWBLOOD, CONST_ME_HITAREA, CONST_ME_MAGIC_BLUE = 1, 2, 3, 4, 5
 local settings = {}
 function Bot.getSettings(p) return { mercs = settings[p:getGuid()] or 0 } end
@@ -531,6 +538,16 @@ creatures[e.ids.tank].pos = { x = 501, y = 501, z = 7 }
 M.tick(sorc, {})
 check(selected == creatures[e.ids.tank], "tanque puxa o monstro que atacava o dono")
 check(#combats >= 1 and combats[1].target == orc and combats[1].kind == COMBAT_PHYSICALDAMAGE, "tanque bate no alvo do dono")
+do -- 16/12: sem alvo do dono, o tanque bate no monstro colado nele
+	sorc.target = nil
+	now = now + 3
+	local b0 = #combats
+	M.tick(sorc, {})
+	local hit = false
+	for i = b0 + 1, #combats do if combats[i].target == orc and combats[i].kind == COMBAT_PHYSICALDAMAGE then hit = true end end
+	check(hit, "tanque ataca o monstro perto mesmo sem alvo do dono")
+	sorc.target = orc
+end
 -- curandeira cura o dono com vida baixa
 sorc.hp = 50
 now = now + 3
@@ -547,21 +564,18 @@ do
 	now = now + 3
 	local b2, hp0 = #combats, tk.hp
 	M.tick(sorc, {})
-	local healedTank = false
-	for i = b2 + 1, #combats do if combats[i].kind == COMBAT_HEALING and combats[i].target == tk then healedTank = true end end
-	check(healedTank, "curandeira cura o tanque ferido")
-	check(tk.hp > hp0, "mercenário regenera a vida: " .. hp0 .. " -> " .. tk.hp)
+	-- a vida tem que subir mais que a regeneração (o Canary descarta doTargetCombatHealth de summon)
+	local regen = math.floor(tk.maxHp * Gerivia.Config.mercs.regenPct / 100)
+	check(tk.hp - hp0 > regen + 100, "curandeira cura o tanque ferido de verdade: " .. hp0 .. " -> " .. tk.hp)
 	tk.hp = tk.maxHp
 end
 do -- 16/12: a curandeira se cura e quem morre volta depois de respawnSeconds
 	local hl = creatures[e.ids.healer]
 	hl.hp = math.floor(hl.maxHp * 0.3)
 	now = now + 3
-	local b3 = #combats
+	local h0 = hl.hp
 	M.tick(sorc, {})
-	local self = false
-	for i = b3 + 1, #combats do if combats[i].kind == COMBAT_HEALING and combats[i].target == hl then self = true end end
-	check(self, "curandeira cura a si mesma")
+	check(hl.hp - h0 > math.floor(hl.maxHp * 0.02) + 100, "curandeira cura a si mesma: " .. h0 .. " -> " .. hl.hp)
 	local oldId = e.ids.healer
 	creatures[oldId] = nil -- morreu
 	M.tick(sorc, {})
@@ -573,20 +587,43 @@ do -- 16/12: a curandeira se cura e quem morre volta depois de respawnSeconds
 	local tk = creatures[e.ids.tank]
 	tk.hp = math.floor(tk.maxHp * 0.85)
 	now = now + 3
-	local b4 = #combats
+	local t0 = tk.hp
 	M.tick(sorc, {})
-	local sio = false
-	for i = b4 + 1, #combats do if combats[i].kind == COMBAT_HEALING and combats[i].target == tk then sio = true end end
-	check(sio, "druida dá sio no tanque abaixo de 90%")
+	check(tk.hp - t0 > math.floor(tk.maxHp * 0.02) + 100, "druida dá sio no tanque abaixo de 90%: " .. t0 .. " -> " .. tk.hp)
 	tk.hp = math.floor(tk.maxHp * 0.4)
 	sorc.hp = 40
 	now = now + 3
-	local b5 = #combats
+	local b5, t1 = #combats, tk.hp
 	M.tick(sorc, {})
-	local n = 0
-	for i = b5 + 1, #combats do if combats[i].kind == COMBAT_HEALING then n = n + 1 end end
-	check(n >= 3, "druida: cura em área com dois abaixo de 60% (" .. n .. " curas)")
+	local healedOwner = false
+	for i = b5 + 1, #combats do if combats[i].kind == COMBAT_HEALING and combats[i].target == sorc then healedOwner = true end end
+	check(healedOwner and tk.hp > t1 + math.floor(tk.maxHp * 0.02), "druida: cura em área no dono e no tanque")
 	tk.hp, sorc.hp = tk.maxHp, 100
+end
+do -- 16/12: druida ataca sem ninguém ferido; a Maly defende primeiro a druida, depois o tanque
+	local hl, tk = creatures[e.ids.healer], creatures[e.ids.tank]
+	hl.hp, tk.hp, sorc.hp = hl.maxHp, tk.maxHp, 100
+	hl.pos = { x = 501, y = 500, z = 7 } -- colado no orc
+	now = now + 3
+	local b6 = #combats
+	M.tick(sorc, {})
+	local struck = false
+	for i = b6 + 1, #combats do if combats[i].src == hl and combats[i].target == orc and combats[i].lo < 0 then struck = true end end
+	check(struck, "druida solta strike quando ninguém precisa de cura")
+	local function mon(id, target, x, hp)
+		return { isMonster = function() return true end, getMaster = function() return nil end, getId = function() return id end,
+			getTarget = function() return target end, getHealth = function() return hp end, getMaxHealth = function() return 100 end,
+			getPosition = function() return { x = x, y = 520, z = 7 } end }
+	end
+	tk.pos, hl.pos = { x = 510, y = 520, z = 7 }, { x = 530, y = 520, z = 7 }
+	local onTank, onDruid = mon(9001, tk, 511, 20), mon(9002, hl, 531, 90)
+	spectators = { onTank, onDruid }
+	sorc.target = nil
+	check(M.protectTarget(sorc) == onDruid, "Maly ataca primeiro quem bate na druida")
+	sorc.target = onDruid
+	check(M.protectTarget(sorc, function(m) return m ~= onDruid end) == onTank, "sem alcance na druida: defende o tanque")
+	spectators = { orc }
+	sorc.target = orc
 end
 -- fim da hunt solo: cobra 20% do ouro ganho e some com eles
 sorc.bank = 15000

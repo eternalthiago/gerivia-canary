@@ -11,7 +11,7 @@ Gerivia.Config = {
 		xpCutPct = 30, -- parte da XP que fica com os mercenários
 		goldCutPct = 20, -- parte do ouro ganho na hunt (some do jogo)
 		tauntMs = 1000,
-		hitMs = 2000,
+		hitMs = 1000, -- 16/12 ("os mercenarios não estão atacando"): um golpe por segundo (antes 2 s)
 		healMs = 2000,
 		healAt = 90, -- sio em quem estiver abaixo de 90% da vida (antes 70%)
 		sioMs = 1000, -- um sio por segundo (antes um a cada 2 s, junto com a regeneração)
@@ -19,12 +19,13 @@ Gerivia.Config = {
 		masMs = 2000,
 		-- 16/12 (Thiago: "melhorar os mercenários como se estivessem com itens Gerivia"): vida +25%,
 		-- dano +20% (arma Gerivia), armadura/defesa do set Gerivia da vocação e regeneração das botas
-		tank = { hp = { 1000, 38 }, dmgMin = { 12, 0.72 }, dmgMax = { 24, 1.44 }, armor = 42, defense = 44 }, -- set de knight
+		tank = { hp = { 1000, 38 }, dmgMin = { 20, 1.2 }, dmgMax = { 40, 2.4 }, armor = 42, defense = 44 }, -- set de knight
 		-- 16/12 (Thiago: "precisa sempre ter um druid dando sio"; "não curava o knight e nem ela
 		-- direito"): a curandeira virou druida. Sio forte a cada sioMs em quem tiver a menor vida
 		-- (jogador ou mercenário) abaixo de sioAt, e cura em área quando 2+ estão abaixo de masAt.
-		healer = { hp = { 600, 18 }, healMin = { 100, 5 }, healMax = { 150, 7.5 }, armor = 26, defense = 20 }, -- manto, chapéu e saia
-		damage = { hp = { 500, 15 }, dmgMin = { 24, 1.44 }, dmgMax = { 48, 2.88 }, armor = 42, defense = 20 }, -- set de paladino
+		-- 16/12 ("analise tambem pq o druid nao ataca"): sem ninguém para curar, solta strike
+		healer = { hp = { 600, 18 }, healMin = { 100, 5 }, healMax = { 150, 7.5 }, dmgMin = { 20, 1.2 }, dmgMax = { 40, 2.4 }, armor = 26, defense = 20 }, -- manto, chapéu e saia
+		damage = { hp = { 500, 15 }, dmgMin = { 40, 2.4 }, dmgMax = { 80, 4.8 }, armor = 42, defense = 20 }, -- set de paladino
 		regenPct = 2, -- botas: recupera 2% da vida máxima a cada healMs (2 s)
 		-- 16/12 (Thiago: "deveria sempre ter um druid também"): mercenário que morre volta depois
 		-- desse tempo, perto do dono (a curandeira morria e a hunt seguia sem cura)
