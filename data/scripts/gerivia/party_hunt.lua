@@ -107,6 +107,19 @@ function P.levelAllowance(leader)
 	return Gerivia.Mercs and Gerivia.Mercs.levelAllowance(leader) or 0
 end
 
+-- 15/12 (Thiago: "e se na hunt em party eu for caçar sozinho? com os mercenários"): sem party (ou
+-- sozinho nela), VIP e com os mercenários ligados, o líder entra sozinho e eles fazem os outros papéis.
+function P.soloWithMercs(leader)
+	if cfg().soloWithMercs == false then
+		return false
+	end
+	local party = leader:getParty()
+	if party and #(P.partyMembers(leader) or {}) > 1 then
+		return false
+	end
+	return Gerivia.Mercs ~= nil and Gerivia.Mercs.wants(leader)
+end
+
 -- Convite --------------------------------------------------------------------------------
 
 function P.canCall(leader, huntId)
@@ -114,7 +127,8 @@ function P.canCall(leader, huntId)
 		return false, "Hunt em party desligada no servidor."
 	end
 	local party = leader:getParty()
-	if not party or party:getLeader():getGuid() ~= leader:getGuid() then
+	local solo = P.soloWithMercs(leader)
+	if not solo and (not party or party:getLeader():getGuid() ~= leader:getGuid()) then
 		return false, "Só o líder da party pode chamar a hunt em party."
 	end
 	if not leader:isVip() then
@@ -127,7 +141,7 @@ function P.canCall(leader, huntId)
 	if not h then
 		return false, "Hunt desconhecida."
 	end
-	local members = P.partyMembers(leader)
+	local members = solo and { leader } or P.partyMembers(leader)
 	-- fase de teste: só contas liberadas (Gerivia.PartyAccess)
 	local Access = Gerivia.PartyAccess
 	if Access then
@@ -144,14 +158,14 @@ function P.canCall(leader, huntId)
 			return false, string.format("Na hunt em party todos precisam ser VIP (a reposição automática mantém a hunt). %s não é VIP.", m:getName())
 		end
 	end
-	if #members < cfg().minMembers then
-		return false, "Chame pelo menos mais um jogador para a party."
+	if #members < cfg().minMembers and not solo then
+		return false, "Chame pelo menos mais um jogador para a party (ou ligue os mercenários para ir sozinho)."
 	end
 	if #members > cfg().maxMembers then
 		return false, string.format("A hunt em party aceita até %d jogadores.", cfg().maxMembers)
 	end
 	-- toda party precisa de druida: a cura rápida da party é dele (14/12, Thiago)
-	if cfg().requireDruid ~= false then
+	if cfg().requireDruid ~= false and not solo then
 		local druid = false
 		for _, m in ipairs(members) do
 			druid = druid or baseVoc(m) == 2
@@ -166,15 +180,15 @@ function P.canCall(leader, huntId)
 			return false, string.format("%s precisa de nível %d para %s.", m:getName(), h.minLevel, h.name)
 		end
 	end
-	return true, nil, h, members
+	return true, nil, h, members, solo
 end
 
 function P.call(leader, huntId)
-	local ok, err, h, members = P.canCall(leader, huntId)
+	local ok, err, h, members, solo = P.canCall(leader, huntId)
 	if not ok then
 		return false, err
 	end
-	local inv = { huntId = h.id, huntName = h.name, answers = { [leader:getGuid()] = true }, members = {}, session = (P.counter or 0) + 1 }
+	local inv = { huntId = h.id, huntName = h.name, answers = { [leader:getGuid()] = true }, members = {}, session = (P.counter or 0) + 1, solo = solo or nil }
 	P.counter = inv.session
 	for _, m in ipairs(members) do
 		inv.members[#inv.members + 1] = m:getGuid()
@@ -189,6 +203,11 @@ function P.call(leader, huntId)
 				Gerivia.Menu.partyInvite(m, leader:getName(), leader:getGuid(), h, P.role(m))
 			end
 		end
+	end
+	if solo then
+		-- sozinho: começa já, os mercenários entram no lugar da party
+		P.launch(leader:getGuid(), inv.session)
+		return true
 	end
 	msg(leader, string.format("Convite enviado: %s. A hunt começa quando todos responderem (até %d s).", h.name, cfg().inviteSeconds))
 	addEvent(P.launch, cfg().inviteSeconds * 1000, leader:getGuid(), inv.session)
@@ -243,11 +262,11 @@ function P.launch(leaderGuid, session)
 			end
 		end
 	end
-	if #going < cfg().minMembers or going[1]:getGuid() ~= leaderGuid then
+	if (#going < cfg().minMembers and not (inv.solo and #going == 1)) or not going[1] or going[1]:getGuid() ~= leaderGuid then
 		msg(leader, "A hunt em party não começou: faltou gente (ou o líder não estava em zona protegida).")
 		return
 	end
-	if cfg().requireDruid ~= false then
+	if cfg().requireDruid ~= false and not inv.solo then
 		local druid = false
 		for _, m in ipairs(going) do
 			druid = druid or baseVoc(m) == 2
