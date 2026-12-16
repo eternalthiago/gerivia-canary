@@ -227,6 +227,16 @@ public:
 	[[nodiscard]] static const TransportProfile &getTransportProfile(TransportProfileId id);
 	[[nodiscard]] static const ProtocolProfile &getCurrentProfile();
 	[[nodiscard]] static const ProtocolProfile* getProfile(ProtocolProfileId id);
+	// Gerivia Captura: o cliente 10.98 (Tibia.dat/.spr da Captura) usa o mesmo contrato do perfil 11.00.
+	[[nodiscard]] static constexpr bool isTibia1100ClientVersion(uint16_t version) {
+		return version >= 1098 && version <= 1100;
+	}
+	[[nodiscard]] static bool matchesClientVersion(const ProtocolProfile &profile, uint16_t version) {
+		if (profile.id == ProtocolProfileId::Tibia1100) {
+			return isTibia1100ClientVersion(version);
+		}
+		return profile.clientVersion == version;
+	}
 	[[nodiscard]] static const ProtocolProfile* resolveByClientVersion(uint16_t version, ClientWireFamily family = ClientWireFamily::CipsoftVanilla);
 	[[nodiscard]] static const ProtocolProfile* resolveByClientVersionAndAssets(uint16_t version, const ClientAssetSignatures &signatures, ClientWireFamily family = ClientWireFamily::CipsoftVanilla);
 	[[nodiscard]] static const AccountLoginLayout* resolveAccountLoginLayout(uint16_t version);
