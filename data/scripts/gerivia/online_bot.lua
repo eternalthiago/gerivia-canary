@@ -1709,7 +1709,8 @@ function Bot.lineThreats(player, s, target)
 	for _, m in ipairs(nearbyMonsters(player, 8)) do
 		local shapes = m:getPosition().z == z and Bot.lineShapes(m, s, target)
 		if shapes then
-			out[#out + 1] = { pos = m:getPosition(), shapes = shapes }
+			-- fake: só o modo "sempre" (o alvo não solta beam de verdade)
+			out[#out + 1] = { pos = m:getPosition(), shapes = shapes, fake = shapes == ALWAYS_LINE or nil }
 		end
 	end
 	return out
@@ -1765,6 +1766,105 @@ function Bot.lineStep(player, target, threats, mode, want)
 				best, bestScore = dir, score
 			end
 		end
+	end
+	return best
+end
+
+-- Só as linhas de verdade (beam/onda do monstro); tira a diagonal do modo "sempre".
+function Bot.realLineThreats(threats)
+	local out = {}
+	for _, t in ipairs(threats) do
+		if not t.fake then
+			out[#out + 1] = t
+		end
+	end
+	return out
+end
+
+-- Beam do mago (16/12, Thiago: "os magos devem usar magias de beam também, se posicionar e
+-- atacar"). O beam é uma reta de 1 sqm: só pega 2+ monstros com eles enfileirados com o alvo.
+-- Primeira magia de beam configurada (área ou lista de ataque) pronta agora (recarga, grupo,
+-- mana e a mana guardada para curar) e permitida na vida do alvo.
+function Bot.readyBeam(player, s, target)
+	local list = { s.areaSpell or "" }
+	for _, w in ipairs(splitCached(s.attackSpells or "")) do
+		list[#list + 1] = w
+	end
+	for _, words in ipairs(list) do
+		if words ~= "" and Bot.isBeamSpell and Bot.isBeamSpell(words) and Bot.canUseSpell(player, words)
+			and Bot.spellReady(player, words) and Bot.attackKeepsHealMana(player, s, words) and Bot.hpAllows(s, words, target) then
+			return words
+		end
+	end
+	return nil
+end
+
+-- Um passo para enfileirar os monstros na reta do beam. Conservador: só no manter distância,
+-- só com o beam pronto, um passo (combat.beamStepMs entre um e outro) e só para um quadrado
+-- livre que continua a want+ sqm de todo monstro hostil, a até want+1 do alvo e com visão,
+-- fora da linha de beam/onda de monstro e sem jogador na reta. Já alinhado: fica (a mira vira).
+-- Devolve a direção do passo ou nil.
+function Bot.beamStep(player, state, s, target, want, threats, others)
+	local c = combatCfg()
+	if c.beamStep == false or nowMs() < (state.nextBeamStep or 0) then
+		return nil
+	end
+	local words = Bot.readyBeam(player, s, target)
+	if not words then
+		return nil
+	end
+	local need, avoid = Bot.spellRule(s, words)
+	need = math.max(2, need)
+	local p = player:getPosition()
+	local here, blocker = Bot.spellHitsFrom(player, words, target, p, others)
+	if here and here >= need and not (avoid and blocker) then
+		return nil -- já pega: só falta lançar
+	end
+	local around = {}
+	for _, m in ipairs(nearbyMonsters(player, want + 3)) do
+		if Bot.kiteThreat(m, target) then
+			around[#around + 1] = m:getPosition()
+		end
+	end
+	-- poucos monstros por perto: nem procura
+	if #around < need then
+		return nil
+	end
+	local real = Bot.realLineThreats(threats or {})
+	local tp = target:getPosition()
+	local best, bestScore
+	for dir = 0, 7 do
+		local o = DIR_OFFSET[dir]
+		local np = Position(p.x + o[1], p.y + o[2], p.z)
+		local d = np:getDistance(tp)
+		-- o beam tem 1 sqm de largura: o alvo precisa ficar na mesma coluna ou linha (corta as contas)
+		local ok = (np.x == tp.x or np.y == tp.y) and d >= 2 and d <= want + 1 and not Bot.inLine(real, np)
+		if ok then
+			for _, mp in ipairs(around) do
+				if np:getDistance(mp) < want then
+					ok = false
+					break
+				end
+			end
+		end
+		local hits, blk
+		if ok then
+			hits, blk = Bot.spellHitsFrom(player, words, target, np, others)
+			ok = hits and hits >= need and not (avoid and blk) and Bot.canStepOn(player, np)
+		end
+		if ok then
+			local score = hits * 10 - (dir >= 4 and 1 or 0) -- passo na diagonal demora mais
+			if not bestScore or score > bestScore then
+				best, bestScore = dir, score
+			end
+		end
+	end
+	if best then
+		state.nextBeamStep = nowMs() + (c.beamStepMs or 2500)
+		-- segura a reta até o beam sair (o modo "sempre" tiraria o mago da linha do alvo)
+		state.beamHoldUntil = nowMs() + (c.beamHoldMs or 2000)
+	else
+		state.nextBeamStep = nowMs() + (c.beamRetryMs or 1000) -- nenhum quadrado bom: não reconta a cada passo
 	end
 	return best
 end
@@ -1987,7 +2087,7 @@ end
 
 -- Movimento com alvo: persegue, fica parado ou mantém distância (recua se chegar perto,
 -- aproxima se ficar longe ou sem visão). Devolve o modo usado.
-function Bot.combatMove(player, state, s, target)
+function Bot.combatMove(player, state, s, target, others)
 	-- Support never cancels/replaces the player's own walking queue.
 	if s.walkEnabled == 0 then
 		if state.followId then player:setFollowCreature(nil);state.followId=nil end
@@ -2019,8 +2119,13 @@ function Bot.combatMove(player, state, s, target)
 	if player.setChaseMode and player.hasChaseMode and player:hasChaseMode() ~= chaseOn then
 		player:setChaseMode(chaseOn)
 	end
-	if #threats > 0 and nowMs() >= (state.nextLineStep or 0) and not (player.getAutoWalkSize and player:getAutoWalkSize() > 0) then
-		local dir = Bot.lineStep(player, target, threats, mode, Bot.keepDistanceNow(player, s))
+	-- alinhado para o beam (Bot.beamStep): até ele sair, só as linhas de verdade tiram da reta
+	local lineThreats = threats
+	if nowMs() < (state.beamHoldUntil or 0) then
+		lineThreats = Bot.realLineThreats(threats)
+	end
+	if #lineThreats > 0 and nowMs() >= (state.nextLineStep or 0) and not (player.getAutoWalkSize and player:getAutoWalkSize() > 0) then
+		local dir = Bot.lineStep(player, target, lineThreats, mode, Bot.keepDistanceNow(player, s))
 		if dir then
 			state.nextLineStep = nowMs() + (combatCfg().lineStepMs or 1200)
 			if mode == "chase" then
@@ -2070,6 +2175,12 @@ function Bot.combatMove(player, state, s, target)
 	end
 	if player.getAutoWalkSize and player:getAutoWalkSize() > 0 then
 		return mode -- ainda dando o passo anterior
+	end
+	local beamDir = Bot.beamStep(player, state, s, target, want, threats, others)
+	if beamDir then
+		stepDirections(player, { beamDir })
+		state.phase = "beamstep"
+		return mode
 	end
 	local p, tp = player:getPosition(), target:getPosition()
 	local d = p:getDistance(tp)
@@ -2278,6 +2389,32 @@ local function trainMana(player, state, s)
 end
 Bot.trainMana = trainMana
 
+-- Beam pegando 2+ monstros na reta (16/12): vem antes da runa quando pega pelo menos tantos
+-- quanto ela (runa e magia dividem a recarga de ataque; sem isso a GFB tomava toda vez a vez do
+-- beam). Com menos, segue a ordem de sempre (runa, depois a lista de ataque).
+local function castBeam(player, state, s, target, others)
+	local words = Bot.readyBeam(player, s, target)
+	if not words or words == (s.areaSpell or "") or not player.castSpellByWords then
+		return false -- a área principal já foi tentada em castArea
+	end
+	local need, avoid = Bot.spellRule(s, words)
+	need = math.max(2, need)
+	local hits, blocker = Bot.spellHitsFrom(player, words, target, player:getPosition(), others)
+	if not hits or hits < need or (avoid and blocker) then
+		return false
+	end
+	local rune = s.attackRune or ""
+	if rune ~= "" then
+		local _, runeHits = Bot.aimAttackRune(player, rune, target, others, 1, avoid)
+		if hits < (runeHits or 1) then
+			return false
+		end
+	end
+	local aimed = Bot.aimAttackSpell(player, words, target, others, need, avoid)
+	return aimed and Bot.cast(player, words) or false
+end
+Bot.castBeam = castBeam
+
 local function castAttack(player, state, s, target, others)
 	if nowMs() < state.nextAttackSpell then
 		return
@@ -2292,6 +2429,9 @@ local function castAttack(player, state, s, target, others)
 	state.safeHold = nil
 	-- com criaturas suficientes juntas a magia de área vem antes de tudo
 	if castArea(player, state, s, others, target) then
+		return
+	end
+	if castBeam(player, state, s, target, others) then
 		return
 	end
 	-- a runa vem primeiro: quem escolheu uma runa quer usá-la; as magias
@@ -3867,7 +4007,7 @@ function Bot.tick(playerId, session)
 		state.exploreGoal = nil
 		state.phase = "fighting"
 		state.lastWalkPos, state.stuckTicks = nil, 0
-		state.combatMode = Bot.combatMove(player, state, s, target)
+		state.combatMode = Bot.combatMove(player, state, s, target, others)
 		if war then
 			state.mode = war.reason == "combo" and "combo" or (target:isPlayer() and "war" or "attack")
 			Bot.War.paralyze(player, state, s, target)

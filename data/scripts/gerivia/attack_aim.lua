@@ -137,6 +137,35 @@ local function scanArea(player, s, offsets, origin, radius, others, target)
 	return hits, blocker
 end
 
+-- Beam (exevo vis lux, exevo gran vis lux, exevo max mort): linha reta de 1 sqm de largura.
+-- 16/12 (Thiago: "os magos devem usar magias de beam também, se posicionar e atacar").
+function Bot.isBeamSpell(words)
+	local profile = profiles[words or ""]
+	return profile ~= nil and profile.area:find("BEAM", 1, true) ~= nil
+end
+
+-- Direção que o jogo usa para mirar a magia direcional no alvo (a vertical ganha no empate).
+local function aimDirection(dx, dy)
+	if math.abs(dx) > math.abs(dy) then return dx > 0 and 1 or 3 end
+	return dy > 0 and 2 or 0
+end
+
+-- Quantos a magia pegaria lançada de origin, virada para o alvo (sem lançar nem virar).
+-- nil = magia sem formato conhecido ou o alvo fica fora da área a partir dali.
+-- Segundo retorno: jogador que trava a área; terceiro: a direção.
+function Bot.spellHitsFrom(player, words, target, origin, others)
+	local mask = profiles[words] and maskFor(words)
+	if not mask or not target or target:getHealth() <= 0 then return nil end
+	local tp = target:getPosition()
+	if origin.z ~= tp.z or not origin:isSightClear(tp) then return nil end
+	local dx, dy = tp.x - origin.x, tp.y - origin.y
+	local dir = mask.directional and aimDirection(dx, dy) or 0
+	local offsets = mask.turns[dir]
+	if not offsets[dx .. "," .. dy] then return nil end
+	local hits, blocker = scanArea(player, Bot.getSettings(player), offsets, origin, mask.radius, others, target)
+	return hits, blocker, dir
+end
+
 -- Returns hit count only when the primary target is in the actual footprint.
 -- No cast or turn happens for a distant/blocked target or an unknown directional shape.
 -- avoidPlayers: com jogador (que não seja inimigo da Guerra) na área, não usa;
@@ -169,11 +198,7 @@ function Bot.aimAttackSpell(player, words, target, others, minimum, avoidPlayers
 	-- Match the native auto-aim direction too, so a player's aim preference cannot
 	-- redirect the spell away from the footprint checked here. Vertical wins ties.
 	local dx, dy = tp.x-pos.x, tp.y-pos.y
-	local best = 0
-	if mask.directional then
-		if math.abs(dx) > math.abs(dy) then best = dx > 0 and 1 or 3
-		else best = dy > 0 and 2 or 0 end
-	end
+	local best = mask.directional and aimDirection(dx, dy) or 0
 	-- Support preserves the player's direction; directional spells wait for alignment.
 	if settings.walkEnabled == 0 and mask.directional and current ~= best then return false,0 end
 	local offsets = mask.turns[best]

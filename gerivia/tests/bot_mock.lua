@@ -2979,6 +2979,136 @@ end
 	check(H.apply(mage, "lineMode", "beam") ~= false and H.apply(mage, "lineMode", "zigzag") == false, "linha: HUD valida a posição")
 end
 lineTests()
+
+-- ---------- beam do mago: enfileirar e lançar (16/12, Thiago) ----------
+-- função (e não do...end): o chunk principal já está perto do limite de 200 locais
+;(function()
+	local B = Gerivia.Bot
+	for _, c in ipairs(creatures) do c.hp = 0 end
+	for _, pl in pairs(players) do pl.near = false end
+	AREA_BEAM8 = { { 1 }, { 1 }, { 1 }, { 1 }, { 1 }, { 1 }, { 1 }, { 3 } }
+	SPELL_GROUPS["exevo gran vis lux"] = 1
+	ITEMS["great fireball rune"] = ITEMS["great fireball rune"] or { id = 3191, w = 70 }
+	local P = function(x, y) return Position(x, y, 7) end
+	local function mon(x, y)
+		local c = newMonster("Dragon", x, y)
+		c.pos = P(x, y)
+		return c
+	end
+	local mage = fighter(150, 1)
+	mage.pos, mage.dir = P(100, 100), 0
+	function mage:getDirection() return self.dir end
+	function mage:setDirection(d) self.dir = d end
+	local spells = mage.getInstantSpells
+	function mage:getInstantSpells()
+		local list = spells(self)
+		list[#list + 1] = { name = "Great Energy Beam", words = "exevo gran vis lux", level = 29 }
+		return list
+	end
+	B.forgetSpells(mage)
+	B.set(mage, "chaseMode", "distance")
+	B.set(mage, "keepDistance", 3)
+	B.set(mage, "attackSpells", "exevo gran vis lux;exori vis")
+	B.set(mage, "areaMinMonsters", 2) -- como o preset (areaMin 2)
+	check(B.isBeamSpell("exevo gran vis lux") and not B.isBeamSpell("exori vis"), "beam: reconhece o beam")
+	-- alvo na diagonal (3,1) e outro dragão atrás dele na mesma linha: o beam daqui não pega
+	local t, m2 = mon(103, 101), mon(106, 101)
+	mage.target = t
+	local s = B.getSettings(mage)
+	check(B.spellHitsFrom(mage, "exevo gran vis lux", t, mage.pos, {}) == nil, "beam: daqui o alvo fica fora da reta")
+	local h2 = B.spellHitsFrom(mage, "exevo gran vis lux", t, P(100, 101), {})
+	check(h2 == 2, "beam: um passo ao sul pega os dois: " .. tostring(h2))
+	local st = { lastAlert = {} }
+	local before = #mage.moves
+	B.combatMove(mage, st, s, t, {})
+	check(#mage.moves == before + 1 and mage.moves[#mage.moves] == 2 and st.phase == "beamstep", "beam: dá um passo para enfileirar (sul): " .. tostring(mage.moves[#mage.moves]))
+	-- um passo por vez
+	before = #mage.moves
+	B.combatMove(mage, st, s, t, {})
+	check(#mage.moves == before, "beam: não anda de novo antes do intervalo")
+	-- alinhado: não anda e o ataque solta o beam virado para o leste
+	mage.pos = P(100, 101)
+	ms = ms + 3000
+	local st2 = { lastAlert = {} }
+	before = #mage.moves
+	B.combatMove(mage, st2, s, t, {})
+	check(#mage.moves == before and st2.phase ~= "beamstep", "beam: já alinhado não anda")
+	local nc = #mage.cast
+	check(B.castBeam(mage, st2, s, t, {}) and mage.cast[nc + 1] == "exevo gran vis lux" and mage.dir == 1, "beam: com 2 na reta lança virado para o alvo")
+	-- runa de área pegando mais: fica a runa (mesma recarga de ataque)
+	local m4 = mon(103, 103)
+	B.set(mage, "attackRune", "great fireball rune")
+	s = B.getSettings(mage)
+	check(not B.castBeam(mage, st2, s, t, {}), "beam: runa pegando 3 contra beam pegando 2 fica a runa")
+	m4.hp = 0
+	check(B.castBeam(mage, st2, s, t, {}), "beam: runa pegando 2 contra beam pegando 2 vai o beam")
+	B.set(mage, "attackRune", "")
+	s = B.getSettings(mage)
+	-- jogador na reta: não lança e não se posiciona para lá
+	local walker = newPlayer({ id = 151 })
+	walker.near, walker.pos = true, P(105, 101)
+	check(not B.castBeam(mage, st2, s, t, {}), "beam: jogador na reta não lança")
+	mage.pos = P(100, 100)
+	local st3 = { lastAlert = {} }
+	before = #mage.moves
+	B.combatMove(mage, st3, s, t, {})
+	check(#mage.moves == before, "beam: não vai para a reta com jogador nela")
+	walker.near = false
+	-- um monstro só: não procura posição
+	m2.hp = 0
+	local st4 = { lastAlert = {} }
+	before = #mage.moves
+	B.combatMove(mage, st4, s, t, {})
+	check(#mage.moves == before, "beam: um monstro só não faz andar")
+	check(not B.castBeam(mage, st4, s, t, {}), "beam: um monstro só não lança o beam")
+	m2.hp = 100
+	-- nunca chega mais perto que a distância de outro monstro: dragão a 2 sqm do quadrado do beam
+	local m5 = mon(101, 103)
+	local st5 = { lastAlert = {} }
+	before = #mage.moves
+	B.combatMove(mage, st5, s, t, {})
+	check(st5.phase ~= "beamstep", "beam: não se posiciona perto de outro monstro")
+	m5.hp = 0
+	-- sem mana para o beam: não se posiciona
+	local oldMana = mage.mana
+	mage.mana = 0
+	function mage:getMana() return self.mana end
+	SPELL_MANA["exevo gran vis lux"] = 110
+	local st6 = { lastAlert = {} }
+	B.combatMove(mage, st6, s, t, {})
+	check(st6.phase ~= "beamstep", "beam: sem mana não se posiciona")
+	mage.mana = oldMana
+	SPELL_MANA["exevo gran vis lux"] = nil
+	-- dragão (onda de verdade) pegando o quadrado do beam: não entra na linha dele
+	B.set(mage, "lineMode", "beam")
+	s = B.getSettings(mage)
+	local wave = mon(97, 101) -- a 3 sqm do quadrado ao sul, na mesma linha
+	local thr = B.lineThreats(mage, s, t)
+	check(B.inLine(thr, P(100, 101)) and B.inLine(thr, P(99, 101)), "beam: a onda do dragão pega os quadrados do beam")
+	check(B.beamStep(mage, { lastAlert = {} }, s, t, 3, {}, {}) == 2, "beam: sem a onda iria para o sul")
+	check(B.beamStep(mage, { lastAlert = {} }, s, t, 3, thr, {}) == nil, "beam: não entra na linha de onda de monstro")
+	wave.hp = 0
+	-- modo "sempre" (na diagonal do alvo): alinhado para o beam segura a reta até ele sair
+	B.set(mage, "lineMode", "always")
+	s = B.getSettings(mage)
+	mage.pos = P(100, 101)
+	local rat1 = newMonster("Rat", 103, 101); rat1.pos = P(103, 101)
+	local rat2 = newMonster("Rat", 106, 101); rat2.pos = P(106, 101)
+	B.set(mage, "targets", "")
+	s = B.getSettings(mage)
+	t.hp, m2.hp = 0, 0
+	mage.target = rat1
+	local th = B.lineThreats(mage, s, rat1)
+	check(#th >= 1 and th[1].fake and #B.realLineThreats(th) == 0, "beam: a linha do modo sempre é marcada como não real")
+	local st8 = { lastAlert = {}, beamHoldUntil = systemTime() + 2000 }
+	B.combatMove(mage, st8, s, rat1, {})
+	check(st8.phase ~= "sidestep", "beam: alinhado para o beam não sai da reta do alvo")
+	local st9 = { lastAlert = {} }
+	B.combatMove(mage, st9, s, rat1, {})
+	check(st9.phase == "sidestep", "beam: sem beam para soltar, o modo sempre sai da reta")
+	rat1.hp, rat2.hp = 0, 0
+	mage.target = nil
+end)()
 -- Independent healing rules: real runtime ordering, fallbacks and atomic validation.
 do
     local B,H=Gerivia.Bot,Gerivia.BotHud

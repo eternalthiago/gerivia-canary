@@ -601,9 +601,29 @@ function Bot.preset(player, huntId)
 			area2 = nil
 		end
 	end
+	-- Beam (16/12, Thiago: "os magos devem usar magias de beam também, se posicionar e atacar"):
+	-- só a área principal (a UE) ficava e o beam nunca entrava. O melhor beam que o mago tem entra
+	-- na frente da lista (o bot só usa com 2+ monstros na reta e dá um passo para enfileirar).
+	-- Se a área principal ou a extra já é um beam, não entra outro. Precisa sobrar uma de alvo único.
+	local isBeam = Bot.isBeamSpell or function() return false end
+	local beam
+	if not (areas[1] and isBeam(areas[1].key)) and not (area2 and isBeam(area2.key)) then
+		for i = 2, #areas do
+			if isBeam(areas[i].key) then
+				beam = areas[i]
+				break
+			end
+		end
+	end
+	if beam and max - (area2 and 1 or 0) - 1 < 1 then
+		beam = nil
+	end
 	local picked = {}
+	if beam then
+		picked[#picked + 1] = beam
+	end
 	if area2 then
-		picked[1] = area2
+		picked[#picked + 1] = area2
 	end
 	for i = 1, #singles do
 		if #picked >= max then
@@ -624,7 +644,12 @@ function Bot.preset(player, huntId)
 		attackLines[#attackLines + 1] = "Magias: " .. table.concat(parts, ", ")
 		local order = 0
 		for i = 1, #attackSpells do
-			if singles[i] == area2 then
+			if singles[i] == beam or (singles[i] == area2 and isBeam(area2.key)) then
+				local b = singles[i]
+				local n = math.max(2, areaMin)
+				attackLines[#attackLines + 1] = string.format("Beam: %s%s com %d+ monstros na linha (dá um passo para enfileirar)", b.key, elementNote(b), n)
+				cards[#cards + 1] = { g = "attack", k = "spell", w = b.key, name = b.key, v = n .. "+", s = "na linha", el = elementTag(b), tip = "beam" }
+			elseif singles[i] == area2 then
 				local n = math.max(2, areaMin)
 				attackLines[#attackLines + 1] = string.format("Área extra: %s com %d+ monstros, junto com a área principal", area2.key, n)
 				cards[#cards + 1] = { g = "attack", k = "spell", w = area2.key, name = area2.key, v = n .. "+", s = "monstros", el = elementTag(area2), tip = "área" }
@@ -638,7 +663,10 @@ function Bot.preset(player, huntId)
 		cards[#cards + 1] = { g = "attack", k = "info", name = "Ataca com a arma", s = "sem magia de ataque ainda" }
 	end
 	local areaSpell = areas[1] and areas[1].key or ""
-	if areaSpell ~= "" then
+	if areaSpell ~= "" and isBeam(areaSpell) then
+		attackLines[#attackLines + 1] = string.format("Beam: %s%s com %d+ monstros na linha (dá um passo para enfileirar)", areaSpell, elementNote(areas[1]), areaMin)
+		cards[#cards + 1] = { g = "attack", k = "spell", w = areaSpell, name = areaSpell, v = areaMin .. "+", s = "na linha", el = elementTag(areas[1]), tip = "beam" }
+	elseif areaSpell ~= "" then
 		attackLines[#attackLines + 1] = string.format("Área: %s%s com %d+ monstros", areaSpell, elementNote(areas[1]), areaMin)
 		cards[#cards + 1] = { g = "attack", k = "spell", w = areaSpell, name = areaSpell, v = areaMin .. "+", s = "monstros", el = elementTag(areas[1]), tip = "área" }
 	end
