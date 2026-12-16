@@ -524,15 +524,18 @@ Gerivia.PrivateHuntConfig = {
 	partyRooms = { width = 37, height = 29, y = 61000, perHunt = 2 },
 	-- Tema de cada sala (14/12): chão, decoração na borda (a cada 2 quadrados, fora da área de
 	-- caça), luz e detalhes nos cantos. Id que não existe no items.xml é ignorado.
+	-- 16/12 (Thiago: "essas pedras de cima parecem pela metade"): 1779 (pedra), 3646 (cacto),
+	-- 1992 (sarcófago) e 6986 (pilar) são pedaços de objetos de 2 quadrados; na borda apareciam
+	-- cortados. Ficam só itens inteiros de 1 quadrado.
 	themes = {
 		padrao = { ground = 416, border = {}, light = 2110, details = {} },
 		grama = { ground = 106, border = { 3614, 3681 }, light = 2110, details = { 9686 } },
-		caverna = { ground = 372, border = { 1779, 1780 }, light = 2110, details = { 6411 } },
-		deserto = { ground = 231, border = { 3638, 3646, 3650 }, light = 2110, details = { 213 } },
+		caverna = { ground = 372, border = { 1772, 1780, 1777 }, light = 2110, details = { 6411 } },
+		deserto = { ground = 231, border = { 3638, 3650 }, light = 2110, details = { 213 } },
 		-- 15/12 (Thiago): árvores com neve e manchas de gelo (água congelada) no chão
 		gelo = { ground = 799, patchGround = 800, border = { 3609, 3609, 7020, 3609, 6999, 3609, 7022 }, light = 2110, details = {} },
 		pantano = { ground = 372, border = { 958, 3624 }, light = 2110, details = { 9686, 6411 } },
-		cripta = { ground = 420, border = { 1992, 6986 }, light = 2110, details = { 3114, 6411 } },
+		cripta = { ground = 420, border = { 7058, 4254, 10841, 4285 }, light = 2110, details = { 3114, 6411 } },
 		inferno = { ground = 416, border = { 2144 }, light = 2110, details = { 3114, 6411 } },
 		natal = { ground = 799, patchGround = 800, border = { 2986, 3609, 7173, 3609, 7020 }, light = 2110, details = { 6505, 6510 } },
 	},
