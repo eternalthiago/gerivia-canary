@@ -553,6 +553,41 @@ do
 	check(tk.hp > hp0, "mercenário regenera a vida: " .. hp0 .. " -> " .. tk.hp)
 	tk.hp = tk.maxHp
 end
+do -- 16/12: a curandeira se cura e quem morre volta depois de respawnSeconds
+	local hl = creatures[e.ids.healer]
+	hl.hp = math.floor(hl.maxHp * 0.3)
+	now = now + 3
+	local b3 = #combats
+	M.tick(sorc, {})
+	local self = false
+	for i = b3 + 1, #combats do if combats[i].kind == COMBAT_HEALING and combats[i].target == hl then self = true end end
+	check(self, "curandeira cura a si mesma")
+	local oldId = e.ids.healer
+	creatures[oldId] = nil -- morreu
+	M.tick(sorc, {})
+	check(e.ids.healer == oldId, "não volta na hora")
+	now = now + 21
+	M.tick(sorc, {})
+	check(e.ids.healer ~= oldId and creatures[e.ids.healer], "curandeira volta depois de 20 s")
+	-- druida dá sio no tanque já abaixo de 90% e cura em área com 2+ abaixo de 60%
+	local tk = creatures[e.ids.tank]
+	tk.hp = math.floor(tk.maxHp * 0.85)
+	now = now + 3
+	local b4 = #combats
+	M.tick(sorc, {})
+	local sio = false
+	for i = b4 + 1, #combats do if combats[i].kind == COMBAT_HEALING and combats[i].target == tk then sio = true end end
+	check(sio, "druida dá sio no tanque abaixo de 90%")
+	tk.hp = math.floor(tk.maxHp * 0.4)
+	sorc.hp = 40
+	now = now + 3
+	local b5 = #combats
+	M.tick(sorc, {})
+	local n = 0
+	for i = b5 + 1, #combats do if combats[i].kind == COMBAT_HEALING then n = n + 1 end end
+	check(n >= 3, "druida: cura em área com dois abaixo de 60% (" .. n .. " curas)")
+	tk.hp, sorc.hp = tk.maxHp, 100
+end
 -- fim da hunt solo: cobra 20% do ouro ganho e some com eles
 sorc.bank = 15000
 local fee = M.dismiss(sorc, true)

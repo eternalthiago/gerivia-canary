@@ -1345,7 +1345,7 @@ function Hud.handle(player, buffer)
 			Bot.sellNow(player, chosen)
 		end
 		return Hud.send(player, { t = "sell_list", items = Bot.wizardSellable(player), canSell = tradeAllowed(player) })
-	elseif a == "lobby" or a == "lobby_invite" or a == "lobby_mercs" then
+	elseif a == "lobby" or a == "lobby_invite" or a == "lobby_mercs" or a == "party_hunts" or a == "party_call" then
 		-- 16/12: sala de espera da hunt em party (party_lobby.lua)
 		local L = Gerivia.PartyLobby
 		if not L then
