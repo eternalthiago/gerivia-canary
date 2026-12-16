@@ -662,7 +662,36 @@ function Bot.inPartyHunt(player)
 	return st and st.party ~= nil or false
 end
 
+-- 16/12 (Thiago: "temos bastante poção das hunts de level mais baixo, vamos usar elas primeiro"):
+-- sobrou poção MENOR do mesmo tipo na mochila? Bebe ela antes da configurada, para não carregar
+-- peso à toa. Vida só fora do aperto (combat.leftoverMinHp): no aperto vai a configurada.
+function Bot.leftoverPotion(player, name, list)
+	local ref = list and list[name] and potionAvg(list[name])
+	if not ref then
+		return nil
+	end
+	local isHealth = (cfg().healthPotions or {})[name] ~= nil or (Gerivia.BotConfig and (Gerivia.BotConfig.healthPotions or {})[name] ~= nil)
+	if isHealth and Bot.healthPercent(player) < (cfg().leftoverMinHp or 60) then
+		return nil
+	end
+	local best, bestAvg
+	for other, amount in pairs(list) do
+		local avg = potionAvg(amount)
+		local ot = other ~= name and avg < ref and ItemType(other)
+		local id = ot and ot:getId() or 0
+		if id > 0 and player:getItemCount(id) > 0 and not Bot.potionProblem(player, other)
+			and (not bestAvg or avg > bestAvg) then
+			best, bestAvg = other, avg
+		end
+	end
+	return best
+end
+
 function Bot.potionOrFallback(player, name, list)
+	local leftover = name ~= "" and Bot.leftoverPotion(player, name, list)
+	if leftover then
+		return leftover
+	end
 	local it = name ~= "" and ItemType(name)
 	if it and it:getId() > 0 and player:getItemCount(it:getId()) > 0 and not Bot.potionProblem(player, name) then
 		return name

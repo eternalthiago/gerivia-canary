@@ -736,7 +736,17 @@ check(Gerivia.Bot.potionProblem(monk, "strong health potion") == nil, "monk nív
 local dru = newPlayer({ id = 63, items = { [268] = 10 }, level = 150, vocationBase = 2, vocationName = "Druid" })
 check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "mana potion", "sem strong mana potion, bebe a mana potion da mochila")
 dru.items[237] = 5
-check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "strong mana potion", "com a configurada na mochila, usa ela")
+-- 16/12: sobrou mana potion (menor) na mochila: gasta ela antes, para não carregar peso à toa
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "mana potion", "sobra menor na mochila: bebe ela antes da configurada")
+dru.items[268] = nil
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "strong mana potion", "sem sobra menor, usa a configurada")
+dru.items[268] = 10
+do
+local kn = newPlayer({ id = 64, items = { [266] = 20, [239] = 20 }, level = 150, vocationBase = 4, vocationName = "Knight" })
+check(Gerivia.Bot.potionOrFallback(kn, "great health potion", Gerivia.BotConfig.healthPotions) == "health potion", "vida: fora do aperto gasta a sobra menor")
+kn.hp = 400
+check(Gerivia.Bot.potionOrFallback(kn, "great health potion", Gerivia.BotConfig.healthPotions) == "great health potion", "vida: no aperto bebe a configurada")
+end
 dru.items[237], dru.items[238] = 0, 5
 check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "mana potion", "acabou: usa a menor, não a maior")
 dru.items[268] = 0
