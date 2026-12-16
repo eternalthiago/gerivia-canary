@@ -6607,17 +6607,17 @@ void Player::onAttackedCreatureDrainHealth(const std::shared_ptr<Creature> &targ
 
 void Player::onTargetCreatureGainHealth(const std::shared_ptr<Creature> &target, int32_t points) {
 	if (target && m_party) {
-		std::shared_ptr<Player> tmpPlayer = nullptr;
-
-		if (isPartner(tmpPlayer) && (tmpPlayer != getPlayer())) {
-			tmpPlayer = target->getPlayer();
-		} else if (const auto &targetMaster = target->getMaster()) {
-			if (const auto &targetMasterPlayer = targetMaster->getPlayer()) {
-				tmpPlayer = targetMasterPlayer;
+		// Gerivia (16/12): curar outro membro da party conta como ativo para a exp compartilhada.
+		// Antes o teste usava tmpPlayer ainda nulo, então só curar invocações contava e um druida
+		// que só cura deixava a party sem dividir a exp.
+		std::shared_ptr<Player> tmpPlayer = target->getPlayer();
+		if (!tmpPlayer) {
+			if (const auto &targetMaster = target->getMaster()) {
+				tmpPlayer = targetMaster->getPlayer();
 			}
 		}
 
-		if (isPartner(tmpPlayer)) {
+		if (tmpPlayer && tmpPlayer != getPlayer() && isPartner(tmpPlayer)) {
 			m_party->updatePlayerTicks(static_self_cast<Player>(), points);
 		}
 	}
