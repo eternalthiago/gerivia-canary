@@ -16,6 +16,11 @@ local function rc()
 	return Gerivia.BotConfig.rotation or {}
 end
 
+-- o revezamento só roda em conta VIP (vipOnly): a stamina fora do jogo volta no ritmo do VIP
+local function rotVip()
+	return rc().vipOnly ~= false
+end
+
 local function now()
 	return os.time()
 end
@@ -143,7 +148,7 @@ function Rot.staminaOf(guid)
 		return p:getStamina()
 	end
 	local row = charRow(guid)
-	return row and R.staminaAfterOffline(row.stamina, row.lastLogout, now()) or nil
+	return row and R.staminaAfterOffline(row.stamina, row.lastLogout, now(), rotVip()) or nil
 end
 
 -- O bot do personagem tem cura configurada? (o mesmo que o Bot.start exige)
@@ -279,7 +284,7 @@ function Rot.beginTurn(acc, slot, opts)
 	local p = Player(slot.id)
 	if not p then
 		-- confere a stamina (com a recuperação offline) antes de colocar no mundo
-		local est = R.staminaAfterOffline(row.stamina, row.lastLogout, now())
+		local est = R.staminaAfterOffline(row.stamina, row.lastLogout, now(), rotVip())
 		local short = opts.resume and acc.turnTarget and acc.turnTarget > 0 and est <= acc.turnTarget
 		if short or (not opts.resume and not R.canTurn(slot, est, rc().minAboveTarget)) then
 			slot.state, slot.reason = "resting", "sem stamina"
@@ -492,7 +497,7 @@ function Rot.stateMsg(accountId, viewer)
 	local outChars = {}
 	for _, c in ipairs(chars) do
 		local p = Player(c.id)
-		local stamina = p and p:getStamina() or R.staminaAfterOffline(c.stamina, c.lastLogout, now())
+		local stamina = p and p:getStamina() or R.staminaAfterOffline(c.stamina, c.lastLogout, now(), rotVip())
 		local item = { id = c.id, name = c.name, level = p and p:getLevel() or c.level, voc = vocShort(c.vocation), stamina = stamina, ready = Rot.isReady(c.id), online = p ~= nil }
 		byId[c.id] = item
 		outChars[#outChars + 1] = item
@@ -531,7 +536,7 @@ function Rot.stateMsg(accountId, viewer)
 		slots = slots,
 		chars = outChars,
 		hunts = hunts,
-		estimate = R.estimate(acc.slots, staminaNow, acc.loop, rc().minAboveTarget),
+		estimate = R.estimate(acc.slots, staminaNow, acc.loop, rc().minAboveTarget, rotVip()),
 		switching = acc.switching or nil,
 	}
 	if acc.status == "running" and acc.current then

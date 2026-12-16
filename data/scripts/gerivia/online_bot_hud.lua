@@ -530,6 +530,9 @@ function Hud.status(player)
 		minutesLeft = math.floor(Bot.minutesLeftToday(player)),
 		unlimited = Bot.isUnlimited(),
 		vip = player:isVip(),
+		-- 16/12: hunt em party e mercenários no menu do cliente só para quem está liberado
+		-- (fase de teste: Gerivia.Config.party.access; "todos" libera para todo mundo)
+		party = (Gerivia.PartyHunt ~= nil and (not Gerivia.PartyAccess or Gerivia.PartyAccess.allowed(player))) or nil,
 		hp = round(Bot.healthPercent(player)),
 		mana = round(player:getMana() * 100 / math.max(1, player:getMaxMana())),
 		cap = math.floor(player:getFreeCapacity() / 100),
@@ -1108,6 +1111,10 @@ function Hud.handle(player, buffer)
 		if a == "hello" and Gerivia.Summary then
 			Gerivia.Summary.flush(player, msg.caps)
 		end
+		-- resumo de parada guardado: o celular volta ao personagem online sem novo login
+		if a == "hello" and Bot.showSavedSummary then
+			Bot.showSavedSummary(player)
+		end
 		return r
 	elseif a == "bye" then
 		Hud.clients[player:getId()] = nil
@@ -1185,6 +1192,16 @@ function Hud.handle(player, buffer)
 		return -- Bot.stop já manda o estado
 	elseif a == "support" then
 		Bot.support(player)
+	elseif a == "party_menu" or a == "mercs_menu" then
+		-- menu do cliente (Caçar > Hunt em party, Bot > Mercenários): as janelas checam a liberação
+		local M = Gerivia.Menu
+		if not M or not M.partyHunt or not M.botMercs then
+			ok, err = false, "Indisponível."
+		elseif a == "party_menu" then
+			M.partyHunt(player)
+		else
+			M.botMercs(player)
+		end
 	elseif a == "pause" then
 		-- barra do bot: pausa só o andar e o ataque (cura e mana seguem); v ausente = alterna
 		local state = Bot.active[player:getId()]
@@ -1312,6 +1329,33 @@ function Hud.handle(player, buffer)
 			ok = true
 			P.answer(player, leader, a == "party_ready")
 		end
+	elseif a == "sell_list" or a == "sell_now" then
+		-- 16/12: etapa "Vender" do assistente de entrar na hunt
+		if a == "sell_now" then
+			if not tradeAllowed(player) then
+				return sendError(player, "Vender pelo bot é VIP.", a)
+			end
+			-- só uma lista (array) de nomes do que vender; qualquer outra coisa não vende nada
+			local chosen = {}
+			for i, name in ipairs(type(msg.sell) == "table" and msg.sell or {}) do
+				if i <= 100 and type(name) == "string" and #name <= 60 then
+					chosen[name:lower()] = true
+				end
+			end
+			Bot.sellNow(player, chosen)
+		end
+		return Hud.send(player, { t = "sell_list", items = Bot.wizardSellable(player), canSell = tradeAllowed(player) })
+	elseif a == "lobby" or a == "lobby_invite" or a == "lobby_mercs" or a == "party_hunts" or a == "party_call" then
+		-- 16/12: sala de espera da hunt em party (party_lobby.lua)
+		local L = Gerivia.PartyLobby
+		if not L then
+			return sendError(player, "Indisponível.", a)
+		end
+		local okL, errL = L.handle(player, msg)
+		if not okL then
+			sendError(player, errL, a)
+		end
+		return
 	elseif a == "private_difficulty" then
 		if type(msg.id) ~= "string" or #msg.id > 10 or not Gerivia.PrivateHunt or not Gerivia.PrivateHunt.setDifficulty then
 			ok, err = false, "Dificuldade desconhecida."
@@ -1340,6 +1384,9 @@ function login.onLogin(player)
 	player:registerEvent("GeriviaBotHud")
 	-- avisa o cliente que o servidor tem o bot; o HUD responde com "hello"
 	Hud.send(player, { t = "hello", v = PROTOCOL_VERSION })
+	if Bot.showSavedSummary then
+		Bot.showSavedSummary(player)
+	end
 	return true
 end
 login:register()

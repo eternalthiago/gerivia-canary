@@ -1254,6 +1254,47 @@ ItemType = prevItemType
 	WEAPON_SHIELD, WEAPON_WAND, WEAPON_SWORD, SKILL_CLUB, SKILL_SWORD, SKILL_AXE = nil, nil, nil, nil, nil, nil
 end)()
 
+-- 6z. beam do mago (16/12, Thiago: "os magos devem usar magias de beam também, se posicionar e atacar")
+do
+	local function cardBy(list, name) for _, c in ipairs(list or {}) do if c.g == "attack" and c.name == name then return c end end end
+	local function lineWith(lines, txt) for _, l in ipairs(lines or {}) do if l:find(txt, 1, true) then return l end end end
+	local function hasW(list, w) for _, x in ipairs(list or {}) do if x == w then return true end end return false end
+	local s110 = newChar(1, 110, 70, true)
+	local pb = Bot.preset(s110, "dragoes")
+	check(pb.attack.areaSpell == "exevo gran mas vis", "beam: sorcerer 110 segue com a UE como área principal: " .. tostring(pb.attack.areaSpell))
+	check(pb.attack.attackSpells[1] == "exevo gran vis lux", "beam: exevo gran vis lux entra na frente da lista: " .. table.concat(pb.attack.attackSpells, ","))
+	local single = 0
+	for _, w in ipairs(pb.attack.attackSpells) do
+		if not Bot.hasAreaShape(w) then single = single + 1 end
+	end
+	check(single >= 1, "beam: sobra pelo menos uma magia de alvo único")
+	local cb = cardBy(pb.cards, "exevo gran vis lux")
+	check(cb and cb.tip == "beam" and cb.s == "na linha" and cb.v == math.max(2, pb.attack.areaMinMonsters) .. "+", "beam: cartão do beam com 2+ na linha")
+	local lb = lineWith(pb.attackLines, "Beam: exevo gran vis lux")
+	check(lb and lb:find("monstros na linha", 1, true), "beam: texto do preset: " .. tostring(lb))
+	check(not (pb.attackLines[1] or ""):find("Área extra: exevo gran vis lux", 1, true), "beam: não aparece como área extra")
+	-- nível 40: o beam é a área principal (ainda sem UE); o cartão diz beam e não entra outro
+	local s40 = newChar(1, 40, 30, true)
+	local p40 = Bot.preset(s40, "minotauros")
+	check(p40 and p40.attack.areaSpell == "exevo gran vis lux", "beam: sorcerer 40 com o beam como área: " .. tostring(p40 and p40.attack.areaSpell))
+	if p40 and p40.attack.areaSpell == "exevo gran vis lux" then
+		local c40 = cardBy(p40.cards, "exevo gran vis lux")
+		check(c40 and c40.tip == "beam" and c40.s == "na linha", "beam: área principal que é beam vira cartão de beam")
+		check(not hasW(p40.attack.attackSpells, "exevo vis lux"), "beam: com o beam como área não entra um segundo beam")
+	end
+	-- druid não tem beam no servidor (exevo vis lux / gran vis lux / max mort são de sorcerer)
+	local d110 = newChar(2, 110, 70, true)
+	local pd = Bot.preset(d110, "dragoes")
+	local anyBeam = Bot.isBeamSpell(pd.attack.areaSpell)
+	for _, w in ipairs(pd.attack.attackSpells) do anyBeam = anyBeam or Bot.isBeamSpell(w) end
+	for _, c in ipairs(pd.cards) do anyBeam = anyBeam or c.tip == "beam" end
+	check(not anyBeam, "beam: druid sem beam")
+	check(Bot.isBeamSpell("exevo vis lux") and Bot.isBeamSpell("exevo max mort") and not Bot.isBeamSpell("exevo gran mas vis") and not Bot.isBeamSpell("exevo vis hur"), "beam: quem é beam")
+	-- aplicar grava o beam na lista de ataque
+	local ok, err = Bot.applyPreset(s110, "dragoes", "attack")
+	check(ok and Bot.getSettings(s110).attackSpells:find("exevo gran vis lux", 1, true) == 1, "beam: aplicado na lista de ataque: " .. tostring(err or Bot.getSettings(s110).attackSpells))
+end
+
 -- 7. todas as hunts x vocações montam um preset sem erro
 local hunts = Bot.presetHunts()
 check(#hunts >= 50, "lista de hunts com as hunts novas: " .. #hunts)

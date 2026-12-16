@@ -309,7 +309,7 @@ function Player(id)
 end
 
 -- ---------- carregar scripts como o Canary ----------
-for _, f in ipairs({ "gerivia_config", "gerivia_idle_calc", "gerivia_idle_areas", "gerivia_json", "gerivia_player" }) do
+for _, f in ipairs({ "gerivia_config", "gerivia_idle_calc", "gerivia_idle_areas", "gerivia_json", "gerivia_player", "gerivia_stamina" }) do
 	dofile(root .. "/lib/" .. f .. ".lua")
 end
 dofile(root .. "/gerivia/idle_hunt.lua")

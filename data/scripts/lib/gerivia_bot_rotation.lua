@@ -11,11 +11,15 @@ R.GREEN = 2340 -- 39h
 
 -- Stamina de um personagem que está offline desde lastLogout, igual a
 -- data/scripts/creaturescripts/player/regenerate_stamina.lua (aplicada no próximo login).
-function R.staminaAfterOffline(stamina, lastLogout, now)
+-- isVip: VIP recupera mais rápido (gerivia_stamina.lua, 16/12/2026).
+function R.staminaAfterOffline(stamina, lastLogout, now, isVip)
 	stamina = tonumber(stamina) or 0
 	lastLogout = tonumber(lastLogout) or 0
 	if lastLogout == 0 then
 		return stamina
+	end
+	if Gerivia.Stamina and Gerivia.Stamina.regained then
+		return math.floor(Gerivia.Stamina.regained(stamina, math.min(now - lastLogout, 86400 * 21), isVip))
 	end
 	local offline = math.min(now - lastLogout, 86400 * 21) - 600
 	if offline < 180 then
@@ -142,7 +146,7 @@ end
 
 -- Quanto a fila dura, em segundos (estimativa para o painel). Simula as vezes com a
 -- recuperação offline dos outros; para em 48 h (a fila com 4+ personagens não acaba).
-function R.estimate(slots, staminaNow, loop, minAbove)
+function R.estimate(slots, staminaNow, loop, minAbove, isVip)
 	local st, last = {}, {}
 	local active = {}
 	for _, s in ipairs(slots) do
@@ -159,7 +163,7 @@ function R.estimate(slots, staminaNow, loop, minAbove)
 	local i, idle = 1, 0
 	while t < limit and idle < #active do
 		local s = active[i]
-		local stamina = R.staminaAfterOffline(st[s.position], last[s.position] > 0 and last[s.position] or nil, t)
+		local stamina = R.staminaAfterOffline(st[s.position], last[s.position] > 0 and last[s.position] or nil, t, isVip)
 		if R.canTurn(s, stamina, minAbove) then
 			local target = R.turnTarget(s, stamina)
 			t = t + (stamina - target) * 60

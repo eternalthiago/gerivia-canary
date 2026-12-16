@@ -732,11 +732,67 @@ check(Gerivia.Bot.potionProblem(sorc, "great mana potion") == nil, "sorcerer ní
 local monk = newPlayer({ id = 62, level = 50, vocationBase = 9, vocationName = "Monk" })
 check(Gerivia.Bot.potionProblem(monk, "strong health potion") == nil, "monk nível 50 bebe strong health potion")
 
+do -- 16/12: sem poção e sem gold para repor, o bot para (Maly morreu caçando sem poção)
+	local B = Gerivia.Bot
+	local pal = newPlayer({ id = 65, items = {}, bank = 0, vip = true, level = 140, vocationBase = 3, vocationName = "Royal Paladin" })
+	B.set(pal, "healRules", "health=health potion:60:1;mana=great mana potion:50:1")
+	B.set(pal, "refillList", "health potion=100;great mana potion=100")
+	local why = B.outOfSupplies(pal, B.getSettings(pal))
+	check(why and why:find("banco"), "sem poção e sem gold: para e diz que o banco não paga")
+	pal.bank = 100000
+	check(B.outOfSupplies(pal, B.getSettings(pal)) == nil, "sem poção mas com gold para repor: segue")
+	pal.bank = 0
+	pal.items[266], pal.items[238] = 3, 3
+	check(B.outOfSupplies(pal, B.getSettings(pal)) == nil, "com poção na mochila: segue")
+	local dr = newPlayer({ id = 66, items = { [238] = 5 }, bank = 0, vip = true, level = 140, vocationBase = 2, vocationName = "Elder Druid" })
+	B.set(dr, "healRules", "health=health potion:40:1;spell=exura vita:55:1;mana=great mana potion:54:1")
+	B.set(dr, "refillList", "health potion=70;great mana potion=50")
+	check(B.outOfSupplies(dr, B.getSettings(dr)) == nil, "druida cura com magia: sem poção de vida mas com mana segue")
+	dr.items[238] = 0
+	check((B.outOfSupplies(dr, B.getSettings(dr)) or ""):find("mana"), "druida sem mana e sem gold: para")
+	dr.bank = 1000000
+	check(B.outOfSupplies(dr, B.getSettings(dr)) == nil, "druida com gold: segue e repõe")
+	local oldCap = dr.getFreeCapacity
+	dr.getFreeCapacity = function() return 0 end
+	check((B.outOfSupplies(dr, B.getSettings(dr)) or ""):find("capacidade"), "com gold mas sem capacidade para repor: para e diz por quê")
+	dr.getFreeCapacity = oldCap
+	B.set(dr, "refillList", "health potion=70")
+	check((B.outOfSupplies(dr, B.getSettings(dr)) or ""):find("não estão na reposição"), "mana fora da reposição: motivo certo")
+	check(not B.wantsStopSummary({}, "revezamento") and not B.wantsStopSummary({ party = {} }, "morte") and B.wantsStopSummary({}, "morte"), "resumo só nas paradas automáticas fora da party")
+	-- resumo: morreu (ou sem o jogo aberto) fica guardado e sai no próximo login
+	local savedSummary = Gerivia.Summary
+	local shown
+	Gerivia.Summary = { show = function(_, data) shown = data end }
+	B.stopSummary(pal, { startedAt = os.time() - 600, kills = 12, lootDropped = 3000 }, "morte", 5000)
+	check(not shown and (pal.kvs:scoped("gerivia-bot"):get("stopSummary") or "") ~= "", "resumo: morte guarda para o login")
+	local oldAdd = addEvent
+	addEvent = function(fn) fn() end
+	check(B.showSavedSummary(pal) and shown and shown.deaths == 1 and shown.creatures == 12, "resumo: sai no login")
+	check(not B.showSavedSummary(pal), "resumo: sai uma vez só")
+	addEvent, Gerivia.Summary = oldAdd, savedSummary
+end
 -- poção configurada acabou: usa outra do mesmo tipo que está na mochila (14/12)
 local dru = newPlayer({ id = 63, items = { [268] = 10 }, level = 150, vocationBase = 2, vocationName = "Druid" })
 check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "mana potion", "sem strong mana potion, bebe a mana potion da mochila")
 dru.items[237] = 5
-check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "strong mana potion", "com a configurada na mochila, usa ela")
+-- 16/12: sobrou mana potion (menor) na mochila: gasta ela antes, para não carregar peso à toa
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "mana potion", "sobra menor na mochila: bebe ela antes da configurada")
+dru.mana = 100 -- 20%: mana muito baixa
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "strong mana potion", "mana muito baixa: bebe a configurada")
+dru.mana = 500
+dru.items[268] = nil
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "strong mana potion", "sem sobra menor, usa a configurada")
+dru.items[268] = 10
+do -- 16/12: munição que o personagem não usa (fora da reposição) não fica guardada
+	local keeps = Gerivia.Bot.sellKeeps(Gerivia.Bot.getSettings(dru))
+	check(keeps["health potion"] and not keeps["arrow"] and not keeps["royal spear"], "loot: munição sem uso vai para a venda")
+end
+do
+local kn = newPlayer({ id = 64, items = { [266] = 20, [239] = 20 }, level = 150, vocationBase = 4, vocationName = "Knight" })
+check(Gerivia.Bot.potionOrFallback(kn, "great health potion", Gerivia.BotConfig.healthPotions) == "health potion", "vida: fora do aperto gasta a sobra menor")
+kn.hp = 400
+check(Gerivia.Bot.potionOrFallback(kn, "great health potion", Gerivia.BotConfig.healthPotions) == "great health potion", "vida: no aperto bebe a configurada")
+end
 dru.items[237], dru.items[238] = 0, 5
 check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "mana potion", "acabou: usa a menor, não a maior")
 dru.items[268] = 0
@@ -1033,6 +1089,22 @@ check(lastHud("hello") and h.sent[1].op == 201, "login avisa o HUD (opcode 201)"
 say({ a = "hello" })
 local stt = lastHud("state")
 check(stt and stt.on == false and stt.settings and stt.options, "hello devolve estado completo")
+-- 16/12: menu do cliente mostra hunt em party/mercenários só para quem está liberado
+do
+	local savedPH, savedPA, savedM = Gerivia.PartyHunt, Gerivia.PartyAccess, Gerivia.Menu
+	Gerivia.PartyHunt = Gerivia.PartyHunt or {}
+	Gerivia.PartyAccess = { allowed = function() return false end }
+	check(Gerivia.BotHud.status(h).party == nil, "party: conta não liberada não vê o menu")
+	Gerivia.PartyAccess = { allowed = function() return true end }
+	check(Gerivia.BotHud.status(h).party == true, "party: conta liberada vê o menu")
+	local opened
+	Gerivia.Menu = setmetatable({ partyHunt = function() opened = "party" end, botMercs = function() opened = "mercs" end }, { __index = savedM })
+	say({ a = "party_menu" })
+	check(opened == "party", "party: o menu do cliente abre a janela da hunt em party")
+	say({ a = "mercs_menu" })
+	check(opened == "mercs", "party: o menu do cliente abre a janela dos mercenários")
+	Gerivia.PartyHunt, Gerivia.PartyAccess, Gerivia.Menu = savedPH, savedPA, savedM
+end
 check(stt.options.healthPotions[1] and #stt.options.attackSpells >= 1, "opções: poções e magias que o jogador usa")
 local onlyUsable = true
 for _, sp in ipairs(stt.options.attackSpells) do
@@ -1343,6 +1415,19 @@ hp.getPathTo = function() return false end
 state.waypoint = 1
 for _ = 1, 15 do B.tick(30, session) end
 check(state.routeBlocked and state.phase == "blocked" and state.waypoint == 1, "caminho bloqueado nao pula pontos infinitamente")
+do -- 16/12: na sala privada o bloqueio não deixa o bot parado para sempre
+	local route = { Position(101, 100, 7), Position(104, 100, 7) }
+	state.privateRoom = { name = "Sala", route = route }
+	B.walkRoute(hp, state, route)
+	check(state.routeBlocked, "sala privada: bloqueio segura um tempo")
+	ms = ms + 9000
+	hp.getPathTo = originalPath
+	B.walkRoute(hp, state, route)
+	check(not state.routeBlocked and state.waypoint, "sala privada: depois de uns segundos tenta a rota de novo")
+	state.privateRoom = nil
+	hp.getPathTo = function() return false end
+	state.routeBlocked, state.waypoint = true, 1
+end
 hp.getPathTo = originalPath
 command("pause|0")
 check(not state.routeBlocked and not state.waypoint, "retomar limpa bloqueio e busca ponto proximo")
@@ -2050,6 +2135,20 @@ for _, e in ipairs(inBag) do
 	end
 end
 check(swordRow and swordRow.count == 2, "conta só a espada que o NPC compra (pelo id)")
+do -- 16/12: etapa "Vender" do assistente: sem os supplies, vende tudo menos o desmarcado
+	local wz = newPlayer({ id = 96, vip = true, bank = 0, level = 80, items = {}, bp = {
+		{ name = "wolf paw", count = 3 },
+		{ name = "dragon shield", id = 3416, count = 1 },
+		{ name = "great health potion", count = 4 },
+	} })
+	BS.set(wz, "healPotion", "great health potion")
+	local list = BS.wizardSellable(wz)
+	local names = {}
+	for _, e in ipairs(list) do names[e.item] = e end
+	check(names["dragon shield"] and names["wolf paw"] and not names["great health potion"] and names["dragon shield"].id == 3416, "assistente: lista o loot sem as poções do bot")
+	local got = BS.sellNow(wz, { ["wolf paw"] = true, ["great health potion"] = true })
+	check(got > 0 and wz.bp[1].gone and not wz.bp[2].gone and not wz.bp[3].gone and wz.bank == got, "assistente: vende o marcado, guarda o desmarcado e os supplies")
+end
 
 bot.onSay(seller, "!bot", "vender tudo")
 bot.onSay(seller, "!bot", "vender exceto dragon shield")
@@ -2642,6 +2741,17 @@ local function lowHpTests()
 		pl.hp, st = 900, {}
 		pl.getPathTo = function() return { 1 } end
 		check(not B.fieldChaseStep(pl, st, { safeHp = 50 }, tgt) and not walked, "fogo: com caminho normal deixa o seguir nativo")
+		-- 16/12: rota/explorar sem monstro, chão em chamas: não trava em "Rota bloqueada"
+		local oldGet = B.getSettings
+		B.getSettings = function() return { safeHp = 50 } end
+		pl.getPathTo, walked = function() return nil end, nil
+		pl.getAutoWalkSize = function() return 0 end
+		check(B.canReach(pl, Position(108, 100, 7), 40), "fogo: rota com campo no caminho continua alcançável")
+		check(B.walkTowards(pl, {}, Position(108, 100, 7)) and walked and #walked >= 1, "fogo: a rota anda pelo fogo sem monstro por perto")
+		pl.hp, walked = 400, nil
+		check(not B.canReach(pl, Position(108, 100, 7), 40) and not B.walkTowards(pl, {}, Position(108, 100, 7)) and not walked,
+			"fogo: com a vida baixa a rota não pisa no fogo")
+		B.getSettings = oldGet
 		Tile = oldTile
 	end
 
@@ -2869,6 +2979,136 @@ end
 	check(H.apply(mage, "lineMode", "beam") ~= false and H.apply(mage, "lineMode", "zigzag") == false, "linha: HUD valida a posição")
 end
 lineTests()
+
+-- ---------- beam do mago: enfileirar e lançar (16/12, Thiago) ----------
+-- função (e não do...end): o chunk principal já está perto do limite de 200 locais
+;(function()
+	local B = Gerivia.Bot
+	for _, c in ipairs(creatures) do c.hp = 0 end
+	for _, pl in pairs(players) do pl.near = false end
+	AREA_BEAM8 = { { 1 }, { 1 }, { 1 }, { 1 }, { 1 }, { 1 }, { 1 }, { 3 } }
+	SPELL_GROUPS["exevo gran vis lux"] = 1
+	ITEMS["great fireball rune"] = ITEMS["great fireball rune"] or { id = 3191, w = 70 }
+	local P = function(x, y) return Position(x, y, 7) end
+	local function mon(x, y)
+		local c = newMonster("Dragon", x, y)
+		c.pos = P(x, y)
+		return c
+	end
+	local mage = fighter(150, 1)
+	mage.pos, mage.dir = P(100, 100), 0
+	function mage:getDirection() return self.dir end
+	function mage:setDirection(d) self.dir = d end
+	local spells = mage.getInstantSpells
+	function mage:getInstantSpells()
+		local list = spells(self)
+		list[#list + 1] = { name = "Great Energy Beam", words = "exevo gran vis lux", level = 29 }
+		return list
+	end
+	B.forgetSpells(mage)
+	B.set(mage, "chaseMode", "distance")
+	B.set(mage, "keepDistance", 3)
+	B.set(mage, "attackSpells", "exevo gran vis lux;exori vis")
+	B.set(mage, "areaMinMonsters", 2) -- como o preset (areaMin 2)
+	check(B.isBeamSpell("exevo gran vis lux") and not B.isBeamSpell("exori vis"), "beam: reconhece o beam")
+	-- alvo na diagonal (3,1) e outro dragão atrás dele na mesma linha: o beam daqui não pega
+	local t, m2 = mon(103, 101), mon(106, 101)
+	mage.target = t
+	local s = B.getSettings(mage)
+	check(B.spellHitsFrom(mage, "exevo gran vis lux", t, mage.pos, {}) == nil, "beam: daqui o alvo fica fora da reta")
+	local h2 = B.spellHitsFrom(mage, "exevo gran vis lux", t, P(100, 101), {})
+	check(h2 == 2, "beam: um passo ao sul pega os dois: " .. tostring(h2))
+	local st = { lastAlert = {} }
+	local before = #mage.moves
+	B.combatMove(mage, st, s, t, {})
+	check(#mage.moves == before + 1 and mage.moves[#mage.moves] == 2 and st.phase == "beamstep", "beam: dá um passo para enfileirar (sul): " .. tostring(mage.moves[#mage.moves]))
+	-- um passo por vez
+	before = #mage.moves
+	B.combatMove(mage, st, s, t, {})
+	check(#mage.moves == before, "beam: não anda de novo antes do intervalo")
+	-- alinhado: não anda e o ataque solta o beam virado para o leste
+	mage.pos = P(100, 101)
+	ms = ms + 3000
+	local st2 = { lastAlert = {} }
+	before = #mage.moves
+	B.combatMove(mage, st2, s, t, {})
+	check(#mage.moves == before and st2.phase ~= "beamstep", "beam: já alinhado não anda")
+	local nc = #mage.cast
+	check(B.castBeam(mage, st2, s, t, {}) and mage.cast[nc + 1] == "exevo gran vis lux" and mage.dir == 1, "beam: com 2 na reta lança virado para o alvo")
+	-- runa de área pegando mais: fica a runa (mesma recarga de ataque)
+	local m4 = mon(103, 103)
+	B.set(mage, "attackRune", "great fireball rune")
+	s = B.getSettings(mage)
+	check(not B.castBeam(mage, st2, s, t, {}), "beam: runa pegando 3 contra beam pegando 2 fica a runa")
+	m4.hp = 0
+	check(B.castBeam(mage, st2, s, t, {}), "beam: runa pegando 2 contra beam pegando 2 vai o beam")
+	B.set(mage, "attackRune", "")
+	s = B.getSettings(mage)
+	-- jogador na reta: não lança e não se posiciona para lá
+	local walker = newPlayer({ id = 151 })
+	walker.near, walker.pos = true, P(105, 101)
+	check(not B.castBeam(mage, st2, s, t, {}), "beam: jogador na reta não lança")
+	mage.pos = P(100, 100)
+	local st3 = { lastAlert = {} }
+	before = #mage.moves
+	B.combatMove(mage, st3, s, t, {})
+	check(#mage.moves == before, "beam: não vai para a reta com jogador nela")
+	walker.near = false
+	-- um monstro só: não procura posição
+	m2.hp = 0
+	local st4 = { lastAlert = {} }
+	before = #mage.moves
+	B.combatMove(mage, st4, s, t, {})
+	check(#mage.moves == before, "beam: um monstro só não faz andar")
+	check(not B.castBeam(mage, st4, s, t, {}), "beam: um monstro só não lança o beam")
+	m2.hp = 100
+	-- nunca chega mais perto que a distância de outro monstro: dragão a 2 sqm do quadrado do beam
+	local m5 = mon(101, 103)
+	local st5 = { lastAlert = {} }
+	before = #mage.moves
+	B.combatMove(mage, st5, s, t, {})
+	check(st5.phase ~= "beamstep", "beam: não se posiciona perto de outro monstro")
+	m5.hp = 0
+	-- sem mana para o beam: não se posiciona
+	local oldMana = mage.mana
+	mage.mana = 0
+	function mage:getMana() return self.mana end
+	SPELL_MANA["exevo gran vis lux"] = 110
+	local st6 = { lastAlert = {} }
+	B.combatMove(mage, st6, s, t, {})
+	check(st6.phase ~= "beamstep", "beam: sem mana não se posiciona")
+	mage.mana = oldMana
+	SPELL_MANA["exevo gran vis lux"] = nil
+	-- dragão (onda de verdade) pegando o quadrado do beam: não entra na linha dele
+	B.set(mage, "lineMode", "beam")
+	s = B.getSettings(mage)
+	local wave = mon(97, 101) -- a 3 sqm do quadrado ao sul, na mesma linha
+	local thr = B.lineThreats(mage, s, t)
+	check(B.inLine(thr, P(100, 101)) and B.inLine(thr, P(99, 101)), "beam: a onda do dragão pega os quadrados do beam")
+	check(B.beamStep(mage, { lastAlert = {} }, s, t, 3, {}, {}) == 2, "beam: sem a onda iria para o sul")
+	check(B.beamStep(mage, { lastAlert = {} }, s, t, 3, thr, {}) == nil, "beam: não entra na linha de onda de monstro")
+	wave.hp = 0
+	-- modo "sempre" (na diagonal do alvo): alinhado para o beam segura a reta até ele sair
+	B.set(mage, "lineMode", "always")
+	s = B.getSettings(mage)
+	mage.pos = P(100, 101)
+	local rat1 = newMonster("Rat", 103, 101); rat1.pos = P(103, 101)
+	local rat2 = newMonster("Rat", 106, 101); rat2.pos = P(106, 101)
+	B.set(mage, "targets", "")
+	s = B.getSettings(mage)
+	t.hp, m2.hp = 0, 0
+	mage.target = rat1
+	local th = B.lineThreats(mage, s, rat1)
+	check(#th >= 1 and th[1].fake and #B.realLineThreats(th) == 0, "beam: a linha do modo sempre é marcada como não real")
+	local st8 = { lastAlert = {}, beamHoldUntil = systemTime() + 2000 }
+	B.combatMove(mage, st8, s, rat1, {})
+	check(st8.phase ~= "sidestep", "beam: alinhado para o beam não sai da reta do alvo")
+	local st9 = { lastAlert = {} }
+	B.combatMove(mage, st9, s, rat1, {})
+	check(st9.phase == "sidestep", "beam: sem beam para soltar, o modo sempre sai da reta")
+	rat1.hp, rat2.hp = 0, 0
+	mage.target = nil
+end)()
 -- Independent healing rules: real runtime ordering, fallbacks and atomic validation.
 do
     local B,H=Gerivia.Bot,Gerivia.BotHud
@@ -3420,6 +3660,16 @@ end
 	st = startOn(k)
 	check(mtCalls == calls, "drop: loot da hunt lido uma vez só (cache)")
 
+	-- 16/12: equipamento Gerivia comprado (Elmo do Guardião VIP, arm 8) não sai por um drop melhor
+	do
+		local prevCatalog = Gerivia.EquipmentCatalog
+		Gerivia.EquipmentCatalog = { products = { { registeredItemId = 60024 } } }
+		local vipK = knight(5110, { [CONST_SLOT_HEAD] = "leather helmet", [CONST_SLOT_LEFT] = "sword", [CONST_SLOT_RIGHT] = "dwarven shield" })
+		vipK.slots[CONST_SLOT_HEAD] = mk("elmo do guardiao vip")
+		check(B.gearDropTarget(vipK, "head", { "Dropper" }) == nil, "drop: parte com elmo VIP não recebe drop")
+		check(B.isPaidGear(60024) and not B.isPaidGear(id("steel helmet")), "drop: elmo VIP é item pago, steel helmet não")
+		Gerivia.EquipmentCatalog = prevCatalog
+	end
 	-- drop pior / de outra vocação: nada muda
 	check(not B.equipDropUpgrade(k, mk("chain armor")), "drop: armadura pior não troca")
 	check(not B.equipDropUpgrade(k, mk("wand of vortex")), "drop: wand de sorcerer não troca")
@@ -3502,6 +3752,134 @@ end
 	hunts[#hunts] = nil
 	ItemType, MonsterType = prevItemType, prevMonsterType
 	for _, g in ipairs(GLOBALS) do _G[g] = saved[g] end
+end)()
+-- ---------- 16/12: sozinho com os mercenários = modo hunt em party (party_hunt.lua) ----------
+;(function()
+	local B, PHm = Gerivia.Bot, Gerivia.PrivateHunt
+	local savedCfg, savedPH, savedPA, savedMercs = Gerivia.Config, Gerivia.PartyHunt, Gerivia.PartyAccess, Gerivia.Mercs
+	local savedCreate, savedRot, savedDrop = Game.createMonster, Gerivia.BotConfig.rotation, B.dropEquipStart
+	Gerivia.BotConfig.rotation, B.dropEquipStart = nil, nil
+	local appCfg = Gerivia.Config
+	dofile(root .. "/lib/gerivia_config.lua")
+	local full = Gerivia.Config
+	Gerivia.Config = setmetatable({ party = full.party, mercs = full.mercs }, { __index = appCfg })
+	Gerivia.PartyAccess, Gerivia.PartyHunt, Gerivia.Mercs = nil, nil, nil
+	Game.createMonster = function(name, pos)
+		local m = savedCreate(name, pos)
+		function m:setMaster(o) self.master = o end
+		function m:getMaster() return self.master end
+		function m:setMaxHealth(v) self.maxhp = v end
+		function m:addHealth(v) self.hp = math.min(self.maxhp or 100, self.hp + v) end
+		return m
+	end
+	dofile(root .. "/gerivia/mercenaries.lua")
+	dofile(root .. "/gerivia/party_hunt.lua")
+	local P, M = Gerivia.PartyHunt, Gerivia.Mercs
+	for _, pl in pairs(players) do
+		if B.active[pl:getId()] then B.stop(pl, "teste") end
+	end
+	PHm.rooms["minotauros#1"] = nil
+
+	local function solo(id, mercs)
+		local pl = newPlayer({ id = id, vip = true, level = 80, bank = 100000, items = { [239] = 50 } })
+		pl.pz = true
+		function pl:getVocation() return { getName = function() return "Knight" end, getBaseId = function() return 4 end, getId = function() return 4 end } end
+		B.set(pl, "healPotion", "great health potion")
+		B.set(pl, "healAt", 50)
+		B.set(pl, "mercs", mercs and 1 or 0)
+		assert(PHm.chooseWith(pl, "minotauros", "baixa") ~= false)
+		return pl
+	end
+	local function mercCount()
+		local n = 0
+		for _, c in ipairs(creatures) do
+			if c.master and c.hp > 0 and not c.removed then n = n + 1 end
+		end
+		return n
+	end
+
+	-- Bot.start com mercenários e sala privada: grupo de party só com ele
+	local a = solo(7001, true)
+	check(B.start(a), "party solo: o bot liga")
+	local st, g = B.active[7001], P.groups[7001]
+	check(st and st.party and st.party.leaderGuid == 7001 and st.privateRoom and st.privateRoom.huntId == "minotauros", "party solo: bot no modo hunt em party, na sala escolhida")
+	check(g and g.order[1] == 7001 and #g.order == 1 and g.members[7001].role == "tank" and g.mercs, "party solo: grupo de party só com o jogador e os mercenários")
+	check(M.byOwner[7001] and #M.byOwner[7001].roles == 2 and mercCount() == 2, "party solo: mercenários nos papéis que faltam (druida e arqueiro)")
+	check(not P.invites[7001], "party solo: sem convite pendente")
+	check(PHm.rooms["minotauros#1"] and PHm.rooms["minotauros#1"].party == 7001, "party solo: sala aberta como sala de party")
+
+	-- cobrança uma vez só: 20% do ouro da hunt no fim
+	st.lootValue = 10000
+	local bank0 = a.bank
+	B.stop(a, "teste")
+	check(not P.groups[7001] and not M.byOwner[7001] and mercCount() == 0, "party solo: ao desligar o grupo e os mercenários somem")
+	check(bank0 - a.bank == 2000, "party solo: mercenários cobram 20% uma vez só (" .. tostring(bank0 - a.bank) .. ")")
+	check(not PHm.rooms["minotauros#1"] and a.pos.x == 50, "party solo: sala liberada e volta ao templo")
+
+	-- reinício do servidor: volta no modo party solo
+	GAME_STATE_SHUTDOWN = 4
+	local gameState = 0
+	local savedGS = Game.getGameState
+	Game.getGameState = function() return gameState end
+	a.pz = true
+	assert(B.start(a))
+	gameState = GAME_STATE_SHUTDOWN
+	handlers.ev.GeriviaBotLogout.onLogout(a)
+	gameState = 0
+	check(not B.active[7001] and not P.groups[7001] and not M.byOwner[7001], "party solo: reinício encerra o grupo")
+	handlers.ev.GeriviaBotLogin.onLogin(a)
+	tick()
+	st = B.active[7001]
+	check(st and st.party and P.groups[7001] and M.byOwner[7001], "party solo: depois do reinício volta no modo hunt em party")
+	check(last(a):find("voltou a ligar sozinho", 1, true) ~= nil, "party solo: avisa que religou")
+	B.stop(a, "teste")
+	Game.getGameState = savedGS
+
+	-- sem mercenários: hunt solo de sempre
+	local b = solo(7002, false)
+	check(B.start(b) and B.active[7002].privateRoom and not B.active[7002].party and not P.groups[7002], "sem mercenários: hunt solo de sempre")
+	B.stop(b, "teste")
+
+	-- party com outro jogador: não muda (o fluxo de convite é pela Hunt em party)
+	local c = solo(7003, true)
+	local other = newPlayer({ id = 7004, vip = true, level = 80 })
+	local party = { getLeader = function() return c end, getMembers = function() return { other } end }
+	function c:getParty() return party end
+	check(B.start(c) and B.active[7003].privateRoom and not B.active[7003].party and not P.groups[7003], "party com jogadores: hunt solo com mercenários, sem modo party")
+	check(M.byOwner[7003] ~= nil, "party com jogadores: mercenários como antes")
+	local bankC = c.bank
+	B.active[7003].lootValue = 5000
+	B.stop(c, "teste")
+	check(bankC - c.bank == 1000 and not M.byOwner[7003], "party com jogadores: cobrança da hunt solo (uma vez)")
+	function c:getParty() return nil end
+
+	-- fora de zona protegida: não entra no modo party (a hunt solo dá o aviso de sempre)
+	c.pz = false
+	B.start(c)
+	check(not P.groups[7003] and not (B.active[7003] and B.active[7003].party), "fora da zona protegida: sem modo party")
+	if B.active[7003] then B.stop(c, "teste") end
+	c.pz = true
+
+	-- revezamento não usa o modo party
+	check(B.start(c, { rotation = true }) and not B.active[7003].party, "revezamento: hunt solo")
+	B.stop(c, "teste")
+
+	-- lançamento falhou (sala ocupada): cai para a hunt solo e não deixa nada pendurado
+	PHm.rooms["minotauros#1"] = { playerId = 99 }
+	local okF = B.start(c)
+	check(okF and B.active[7003] and not B.active[7003].party and not P.groups[7003] and not P.invites[7003], "falhou: o bot liga mesmo assim, sem grupo pendurado")
+	B.stop(c, "teste")
+	PHm.rooms["minotauros#1"] = nil
+
+	-- desligado na config
+	full.party.autoSoloWithMercs = false
+	check(B.start(c) and not B.active[7003].party, "autoSoloWithMercs = false: hunt solo")
+	B.stop(c, "teste")
+	full.party.autoSoloWithMercs = true
+
+	for _, id in ipairs({ 7001, 7002, 7003, 7004 }) do players[id] = nil end
+	Gerivia.Config, Gerivia.PartyHunt, Gerivia.PartyAccess, Gerivia.Mercs = savedCfg, savedPH, savedPA, savedMercs
+	Game.createMonster, Gerivia.BotConfig.rotation, B.dropEquipStart = savedCreate, savedRot, savedDrop
 end)()
 print(string.format("%d/%d verificações do bot passaram", checks - fails, checks))
 os.exit(fails == 0 and 0 or 1)

@@ -132,18 +132,25 @@ function Game.createMonster(name, pos)
 	nextCid = nextCid + 1
 	local m = { cid = nextCid, name = name, hp = 500, maxHp = 500, pos = { x = pos.x, y = pos.y, z = pos.z } }
 	function m:getId() return self.cid end
+	function m:isPlayer() return false end
 	function m:setMaster(o) self.master = o end
 	function m:getMaster() return self.master end
 	function m:setMaxHealth(v) self.maxHp = v end
 	function m:addHealth(v) self.hp = math.min(self.maxHp, self.hp + v) end
 	function m:getHealth() return self.hp end
 	function m:getMaxHealth() return self.maxHp end
-	function m:getPosition() local q = self.pos; q.getDistance = function(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) end; return q end
+	function m:getPosition() local q = self.pos; q.getDistance = function(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) end; q.sendMagicEffect = function() end; return q end
 	function m:remove() creatures[self.cid] = nil end
 	creatures[m.cid] = m
 	return m
 end
-function doTargetCombatHealth(src, target, kind, lo, hi) combats[#combats + 1] = { src = src, target = target, kind = kind, lo = lo, hi = hi } end
+-- como o Canary (combat.cpp): cura de summon em quem não é jogador é descartada
+function doTargetCombatHealth(src, target, kind, lo, hi)
+	if kind == COMBAT_HEALING and src.getMaster and src:getMaster() and src ~= target and not target:isPlayer() then
+		return
+	end
+	combats[#combats + 1] = { src = src, target = target, kind = kind, lo = lo, hi = hi }
+end
 COMBAT_PHYSICALDAMAGE, COMBAT_HEALING, CONST_ME_DRAWBLOOD, CONST_ME_HITAREA, CONST_ME_MAGIC_BLUE = 1, 2, 3, 4, 5
 local settings = {}
 function Bot.getSettings(p) return { mercs = settings[p:getGuid()] or 0 } end
@@ -531,6 +538,16 @@ creatures[e.ids.tank].pos = { x = 501, y = 501, z = 7 }
 M.tick(sorc, {})
 check(selected == creatures[e.ids.tank], "tanque puxa o monstro que atacava o dono")
 check(#combats >= 1 and combats[1].target == orc and combats[1].kind == COMBAT_PHYSICALDAMAGE, "tanque bate no alvo do dono")
+do -- 16/12: sem alvo do dono, o tanque bate no monstro colado nele
+	sorc.target = nil
+	now = now + 3
+	local b0 = #combats
+	M.tick(sorc, {})
+	local hit = false
+	for i = b0 + 1, #combats do if combats[i].target == orc and combats[i].kind == COMBAT_PHYSICALDAMAGE then hit = true end end
+	check(hit, "tanque ataca o monstro perto mesmo sem alvo do dono")
+	sorc.target = orc
+end
 -- curandeira cura o dono com vida baixa
 sorc.hp = 50
 now = now + 3
@@ -547,11 +564,75 @@ do
 	now = now + 3
 	local b2, hp0 = #combats, tk.hp
 	M.tick(sorc, {})
-	local healedTank = false
-	for i = b2 + 1, #combats do if combats[i].kind == COMBAT_HEALING and combats[i].target == tk then healedTank = true end end
-	check(healedTank, "curandeira cura o tanque ferido")
-	check(tk.hp > hp0, "mercenário regenera a vida: " .. hp0 .. " -> " .. tk.hp)
+	-- a vida tem que subir mais que a regeneração (o Canary descarta doTargetCombatHealth de summon)
+	local regen = math.floor(tk.maxHp * Gerivia.Config.mercs.regenPct / 100)
+	check(tk.hp - hp0 > regen + 100, "curandeira cura o tanque ferido de verdade: " .. hp0 .. " -> " .. tk.hp)
 	tk.hp = tk.maxHp
+end
+do -- 16/12: a curandeira se cura e quem morre volta depois de respawnSeconds
+	local hl = creatures[e.ids.healer]
+	hl.hp = math.floor(hl.maxHp * 0.3)
+	now = now + 3
+	local h0 = hl.hp
+	M.tick(sorc, {})
+	check(hl.hp - h0 > math.floor(hl.maxHp * 0.02) + 100, "curandeira cura a si mesma: " .. h0 .. " -> " .. hl.hp)
+	local oldId = e.ids.healer
+	creatures[oldId] = nil -- morreu
+	M.tick(sorc, {})
+	check(e.ids.healer == oldId, "não volta na hora")
+	now = now + 21
+	M.tick(sorc, {})
+	check(e.ids.healer ~= oldId and creatures[e.ids.healer], "curandeira volta depois de 20 s")
+	-- druida dá sio no tanque já abaixo de 90% e cura em área com 2+ abaixo de 60%
+	local tk = creatures[e.ids.tank]
+	tk.hp = math.floor(tk.maxHp * 0.85)
+	now = now + 3
+	local t0 = tk.hp
+	M.tick(sorc, {})
+	check(tk.hp - t0 > math.floor(tk.maxHp * 0.02) + 100, "druida dá sio no tanque abaixo de 90%: " .. t0 .. " -> " .. tk.hp)
+	tk.hp = math.floor(tk.maxHp * 0.4)
+	sorc.hp = 40
+	now = now + 3
+	local b5, t1 = #combats, tk.hp
+	M.tick(sorc, {})
+	local healedOwner = false
+	for i = b5 + 1, #combats do if combats[i].kind == COMBAT_HEALING and combats[i].target == sorc then healedOwner = true end end
+	check(healedOwner and tk.hp > t1 + math.floor(tk.maxHp * 0.02), "druida: cura em área no dono e no tanque")
+	tk.hp, sorc.hp = tk.maxHp, 100
+end
+do -- 16/12: druida ataca sem ninguém ferido; a Maly defende primeiro a druida, depois o tanque
+	local hl, tk = creatures[e.ids.healer], creatures[e.ids.tank]
+	hl.hp, tk.hp, sorc.hp = hl.maxHp, tk.maxHp, 100
+	hl.pos = { x = 501, y = 500, z = 7 } -- colado no orc
+	now = now + 3
+	local b6 = #combats
+	M.tick(sorc, {})
+	local struck = false
+	for i = b6 + 1, #combats do if combats[i].src == hl and combats[i].target == orc and combats[i].lo < 0 then struck = true end end
+	check(struck, "druida solta strike quando ninguém precisa de cura")
+	-- 16/12: ataca também com o tanque ferido (recarga própria, não disputa com a cura)
+	tk.hp = math.floor(tk.maxHp * 0.5)
+	now = now + 3
+	local b7, t7 = #combats, tk.hp
+	M.tick(sorc, {})
+	local struck2 = false
+	for i = b7 + 1, #combats do if combats[i].src == hl and combats[i].target == orc and combats[i].lo < 0 then struck2 = true end end
+	check(struck2 and tk.hp > t7 + math.floor(tk.maxHp * 0.02), "druida cura o tanque e ataca no mesmo segundo")
+	tk.hp = tk.maxHp
+	local function mon(id, target, x, hp)
+		return { isMonster = function() return true end, getMaster = function() return nil end, getId = function() return id end,
+			getTarget = function() return target end, getHealth = function() return hp end, getMaxHealth = function() return 100 end,
+			getPosition = function() return { x = x, y = 520, z = 7 } end }
+	end
+	tk.pos, hl.pos = { x = 510, y = 520, z = 7 }, { x = 530, y = 520, z = 7 }
+	local onTank, onDruid = mon(9001, tk, 511, 20), mon(9002, hl, 531, 90)
+	spectators = { onTank, onDruid }
+	sorc.target = nil
+	check(M.protectTarget(sorc) == onDruid, "Maly ataca primeiro quem bate na druida")
+	sorc.target = onDruid
+	check(M.protectTarget(sorc, function(m) return m ~= onDruid end) == onTank, "sem alcance na druida: defende o tanque")
+	spectators = { orc }
+	sorc.target = orc
 end
 -- fim da hunt solo: cobra 20% do ouro ganho e some com eles
 sorc.bank = 15000
@@ -1059,6 +1140,102 @@ do
 	P.answer(dr, 9601, true)
 	check(P.invites[9601] == nil or P.invites[9601].answers[9602] == false, "sem VIP: o aceite vira recusa")
 	P.invites[9601] = nil
+end
+
+-- sala de espera estilo LoL (16/12): amigos da VIP, membros prontos, convite
+do
+	local savedDb, savedResult, savedHud, savedMW, savedParty = db, Result, Gerivia.BotHud, ModalWindow, Party
+	local ld = newPlayer(9701, "Lider L", 4, { level = 150 })
+	local fr = newPlayer(9702, "Amiga L", 2, { level = 120 })
+	local st = newPlayer(9703, "Estranho L", 1, { level = 90 })
+	for _, p in ipairs({ ld, fr, st }) do
+		p.getAccountId = function() return p.guid end
+		p.getOutfit = function() return { lookType = 128, lookHead = 1 } end
+	end
+	local rows
+	db = { storeQuery = function(q)
+		local acc, pid = q:match("`account_id` = (%d+) AND `player_id` = (%d+)")
+		if acc then return (tonumber(acc) == 9701 and tonumber(pid) == 9702) and 1 or false end
+		rows = { 9702 }; return 1
+	end }
+	local idx = 1
+	Result = { free = function() idx = 1 end, getNumber = function() return rows[idx] end, next = function() idx = idx + 1; return rows[idx] ~= nil end }
+	local sent = {}
+	Gerivia.BotHud = { send = function(p, m) sent[#sent + 1] = { p = p, m = m }; return true end }
+	local modal
+	ModalWindow = function(o)
+		local w = { o = o, buttons = {} }
+		function w:addButton(t, fn) self.buttons[#self.buttons + 1] = fn end
+		function w:setDefaultEnterButton() end
+		function w:setDefaultEscapeButton() end
+		function w:sendToPlayer(p) modal = { w = self, p = p } end
+		return w
+	end
+	Party = function(leader)
+		local pt = newParty(leader)
+		function pt:addInvite() end
+		function pt:addMember(m) self.members[#self.members + 1] = m; m.party = self end
+		leader.party = pt
+		return pt
+	end
+	dofile(root .. "/gerivia/party_lobby.lua")
+	local L = Gerivia.PartyLobby
+	local msg = L.message(ld)
+	check(msg.isLeader and #msg.members == 1 and #msg.friends == 1 and msg.friends[1].name == "Amiga L" and msg.friends[1].look.t == 128, "sala: líder sozinho vê a amiga da VIP com o visual")
+	local okI, errI = L.invite(ld, 9703)
+	check(not okI and errI, "sala: não convida quem não está na VIP")
+	check(L.invite(ld, 9702) and modal and modal.p == fr and ld.party, "sala: convite cria a party e abre a janela na amiga")
+	sent = {}
+	modal.w.buttons[1](fr)
+	check(fr.party == ld.party and #sent >= 2, "sala: amiga entra e todos recebem a sala nova")
+	local m2 = L.message(ld)
+	check(#m2.members == 2 and #m2.friends == 0, "sala: amiga sai dos amigos e vira membro")
+	P.invites[9701] = { answers = { [9702] = true }, session = 1 }
+	local m3 = L.message(fr)
+	check(not m3.isLeader and m3.calling and m3.members[2].ready and m3.members[1].ready, "sala: mostra quem já deu pronto (o líder chamou: pronto)")
+	P.invites[9701] = nil
+	db, Result, Gerivia.BotHud, ModalWindow, Party = savedDb, savedResult, savedHud, savedMW, savedParty
+end
+
+-- 16/12: Bot.start sozinho com mercenários escolhe o modo party só na hunt dedicada certa
+do
+	local PHs = Gerivia.PrivateHunt
+	local savedChosen, savedPA = PHs.chosen, Gerivia.PartyAccess
+	Gerivia.PartyAccess = nil
+	local lone = newPlayer(9801, "Sozinho", 4, { level = 80 })
+	settings[9801] = 1
+	local chosen = hunt
+	PHs.chosen = function() return chosen end
+	check(P.soloHuntFor(lone) == hunt, "modo party solo: hunt dedicada da lista, VIP, mercenários e zona protegida")
+	chosen = { id = "ninho_party", name = "Ninho dos Dragões (party)", minLevel = 40, partyOnly = true, rooms = { {} } }
+	check(P.soloHuntFor(lone) == nil, "modo party solo: hunt partyOnly continua como está")
+	chosen = { id = "outra", name = "Fora da lista", minLevel = 10, rooms = { {} } }
+	check(P.soloHuntFor(lone) == nil, "modo party solo: só hunts de P.huntsFor")
+	chosen = hunt
+	settings[9801] = 0
+	check(P.soloHuntFor(lone) == nil, "modo party solo: sem mercenários, nada muda")
+	settings[9801] = 1
+	lone.pz = false
+	check(P.soloHuntFor(lone) == nil, "modo party solo: fora da zona protegida, nada muda")
+	lone.pz = true
+	local mate = newPlayer(9802, "Amigo", 2, { level = 80 })
+	lone.party = newParty(lone)
+	lone.party.members = { mate }
+	check(P.soloHuntFor(lone) == nil, "modo party solo: em party com outro jogador, nada muda")
+	lone.party = nil
+	PHs.blockedSeconds = function() return 60 end
+	check(P.soloHuntFor(lone) == nil, "modo party solo: hunt bloqueada (morte/fuga), nada muda")
+	PHs.blockedSeconds = nil
+	Gerivia.Config.party.autoSoloWithMercs = false
+	check(P.soloHuntFor(lone) == nil, "modo party solo: desligado na config")
+	Gerivia.Config.party.autoSoloWithMercs = true
+	-- lançamento que falha (sala não abre): nada fica pendurado
+	local savedEnter = PHs.enter
+	PHs.enter = function() return nil, "Todas as salas estão ocupadas." end
+	check(not P.startSoloWithMercs(lone) and not P.invites[9801] and not P.groups[9801] and not P.byMember[9801], "modo party solo: falhou, sem convite nem grupo")
+	PHs.enter = savedEnter
+	PHs.chosen, Gerivia.PartyAccess = savedChosen, savedPA
+	settings[9801] = 0
 end
 
 print(checks .. " verificações da hunt em party passaram")

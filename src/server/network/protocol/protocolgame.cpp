@@ -4743,7 +4743,7 @@ void ProtocolGame::sendCreatureShield(const std::shared_ptr<Creature> &creature)
 	NetworkMessage msg;
 	msg.addByte(0x91);
 	msg.add<uint32_t>(creature->getID());
-	msg.addByte(player->getPartyShield(creature->getPlayer()));
+	msg.addByte(player->getCreatureShield(creature));
 	writeToOutputBuffer(msg);
 }
 
@@ -8445,7 +8445,7 @@ void ProtocolGame::sendPartyCreatureShield(const std::shared_ptr<Creature> &targ
 	NetworkMessage msg;
 	msg.addByte(0x91);
 	msg.add<uint32_t>(cid);
-	msg.addByte(player->getPartyShield(target->getPlayer()));
+	msg.addByte(player->getCreatureShield(target));
 	writeToOutputBuffer(msg);
 }
 
@@ -9810,7 +9810,7 @@ void ProtocolGame::AddCreature(NetworkMessage &msg, const std::shared_ptr<Creatu
 	}
 
 	msg.addByte(player->getSkullClient(creature));
-	msg.addByte(player->getPartyShield(otherPlayer));
+	msg.addByte(player->getCreatureShield(creature));
 
 	if (!known) {
 		msg.addByte(player->getGuildEmblem(otherPlayer));

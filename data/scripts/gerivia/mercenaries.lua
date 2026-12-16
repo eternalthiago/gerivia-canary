@@ -23,13 +23,13 @@ local function nowMs()
 end
 
 M.ROLES = { "tank", "healer", "damage" }
-M.NAMES = { tank = "Mercenario Tanque", healer = "Mercenaria Curandeira", damage = "Mercenario Arqueiro" }
-M.LABELS = { tank = "tanque", healer = "curandeira", damage = "arqueiro" }
+M.NAMES = { tank = "Mercenario Tanque", healer = "Mercenaria Druida", damage = "Mercenario Arqueiro" }
+M.LABELS = { tank = "tanque", healer = "druida", damage = "arqueiro" }
 
 -- Tipos de monstro dos mercenários (sem ataques próprios: o script faz tudo).
 local OUTFITS = {
 	tank = { lookType = 131, lookHead = 95, lookBody = 113, lookLegs = 113, lookFeet = 115, lookAddons = 3 },
-	healer = { lookType = 138, lookHead = 95, lookBody = 86, lookLegs = 86, lookFeet = 115, lookAddons = 3 },
+	healer = { lookType = 148, lookHead = 95, lookBody = 86, lookLegs = 86, lookFeet = 115, lookAddons = 3 }, -- druida
 	damage = { lookType = 129, lookHead = 95, lookBody = 116, lookLegs = 120, lookFeet = 115, lookAddons = 3 },
 }
 
@@ -126,6 +126,15 @@ local function scaled(role, key, level)
 end
 
 -- Chama os mercenários dos papéis que faltam. members: lista de guids da party (ou só o dono).
+-- 16/12 (Thiago: "ela e os mercenários não ficaram em party"): o C++ mostra o escudo de party
+-- nos mercenários e no dono sozinho com eles (Player::getCreatureShield); aqui só pede ao cliente do
+-- dono para redesenhar o próprio escudo quando eles chegam ou vão embora.
+function M.refreshShield(owner)
+	if owner and owner.sendCreatureShield then
+		owner:sendCreatureShield(owner)
+	end
+end
+
 function M.summon(owner, roles, members)
 	if M.byOwner[owner:getId()] then
 		return M.byOwner[owner:getId()]
@@ -155,6 +164,7 @@ function M.summon(owner, roles, members)
 		return nil
 	end
 	M.byOwner[owner:getId()] = entry
+	M.refreshShield(owner)
 	owner:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Mercenários com você: %s. Eles ficam com %d%% da XP e %d%% do ouro da hunt.", table.concat(names, ", "), cfg().xpCutPct, cfg().goldCutPct))
 	return entry
 end
@@ -203,6 +213,7 @@ function M.dismiss(owner, chargeGold, state)
 			c:remove()
 		end
 	end
+	M.refreshShield(owner)
 	local fee = 0
 	if chargeGold then
 		local gain = state and (M.huntGold(state) - (entry.gold0 or 0)) or (owner:getBankBalance() - entry.startBank)
@@ -227,6 +238,106 @@ local function hpPct(c)
 	return c:getHealth() * 100 / math.max(1, c:getMaxHealth())
 end
 
+-- 16/12 ("ele parece não recuperar a vida do knight"): o Canary descarta a cura de um summon
+-- em quem não é jogador (combat.cpp, COMBAT_HEALING com caster summon). Em mercenário a vida
+-- entra direto; em jogador segue pelo combate (aparece "You were healed").
+function M.nearestMonster(pos, range)
+	local target, best
+	for _, spec in ipairs(Game.getSpectators(pos, false, false, range, range, range, range)) do
+		if spec:isMonster() and not spec:getMaster() and spec:getHealth() > 0 and spec:getPosition().z == pos.z then
+			local d = pos:getDistance(spec:getPosition())
+			if d <= range and (not best or d < best) then
+				target, best = spec, d
+			end
+		end
+	end
+	return target
+end
+
+-- 16/12 (Thiago: "a maly deveria priorizar o ataque dos monstros proximos do druid", "e ela ataca
+-- os monstros proximo do knight", "por ser paladin ela deveria defender os magos"): alvo do dono
+-- com mercenários. 1º quem ataca (ou está colado na) druida ou o arqueiro; 2º quem ataca o tanque
+-- ou está colado nele. Entre iguais, o de menos vida; o alvo atual fica se tiver a mesma prioridade.
+function M.protectTarget(owner, canHit)
+	local entry = M.byOwner[owner:getId()]
+	if not entry then
+		return nil
+	end
+	local guards = {}
+	for role, id in pairs(entry.ids) do
+		local m = alive(id)
+		if m then
+			guards[#guards + 1] = { m = m, prio = role == "tank" and 1 or 2 }
+		end
+	end
+	if #guards == 0 then
+		return nil
+	end
+	local current = owner:getTarget()
+	local best, bestPrio, bestHp, currentPrio
+	for _, spec in ipairs(Game.getSpectators(owner:getPosition(), false, false, 8, 8, 6, 6)) do
+		if spec:isMonster() and not spec:getMaster() and spec:getHealth() > 0 then
+			local t, sp = spec:getTarget(), spec:getPosition()
+			local prio = (t and t:getId() == owner:getId()) and 1 or 0 -- quem bate no dono vale como o do tanque
+			for _, g in ipairs(guards) do
+				if (t and t:getId() == g.m:getId()) or g.m:getPosition():getDistance(sp) <= 1 then
+					prio = math.max(prio, g.prio)
+				end
+			end
+			if prio > 0 and (not canHit or canHit(spec)) then
+				local hp = spec:getHealth() * 100 / math.max(1, spec:getMaxHealth())
+				if current and spec:getId() == current:getId() then
+					currentPrio = prio
+				end
+				if not bestPrio or prio > bestPrio or (prio == bestPrio and hp < bestHp) then
+					best, bestPrio, bestHp = spec, prio, hp
+				end
+			end
+		end
+	end
+	if currentPrio and currentPrio >= bestPrio then
+		return current
+	end
+	return best
+end
+
+function M.heal(healer, target, lo, hi, effect)
+	if target:isPlayer() then
+		return doTargetCombatHealth(healer, target, COMBAT_HEALING, lo, hi, effect)
+	end
+	local amount = math.random(lo, math.max(lo, hi))
+	target:addHealth(amount)
+	target:getPosition():sendMagicEffect(effect)
+	return true
+end
+
+function M.respawnDead(owner, entry, now)
+	local wait = (cfg().respawnSeconds or 0) * 1000
+	if wait <= 0 then
+		return
+	end
+	entry.deadAt = entry.deadAt or {}
+	for role, id in pairs(entry.ids) do
+		if not alive(id) then
+			local since = entry.deadAt[role]
+			if not since then
+				entry.deadAt[role] = now
+			elseif now - since >= wait then
+				local m = Game.createMonster(M.NAMES[role], owner:getPosition(), true, true)
+				if m then
+					m:setMaster(owner)
+					local hp = scaled(role, "hp", owner:getLevel())
+					m:setMaxHealth(hp)
+					m:addHealth(hp)
+					entry.ids[role] = m:getId()
+					entry.deadAt[role] = nil
+					owner:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Mercenário de volta: " .. M.LABELS[role] .. ".")
+				end
+			end
+		end
+	end
+end
+
 function M.tick(owner, state)
 	local entry = M.byOwner[owner:getId()]
 	if not entry then
@@ -246,6 +357,13 @@ function M.tick(owner, state)
 	for _, p in ipairs(allies) do
 		allySet[p:getId()] = true
 	end
+	-- o tanque também puxa quem bate na curandeira e no arqueiro (16/12: a curandeira morria no meio
+	-- dos monstros e a hunt ficava sem cura)
+	for role, id in pairs(entry.ids) do
+		if role ~= "tank" and alive(id) then
+			allySet[id] = true
+		end
+	end
 
 	local tank = alive(entry.ids.tank)
 	if tank and now >= (entry.nextTaunt or 0) then
@@ -261,14 +379,27 @@ function M.tick(owner, state)
 		end
 	end
 
-	local target = owner:getTarget()
-	if target and target:getHealth() > 0 and target:isMonster() and now >= (entry.nextHit or 0) then
+	-- 16/12 ("os mercenarios não estão atacando"): antes só batiam no alvo do dono e o tanque só se
+	-- estivesse colado nele; sem alvo do dono (ou longe) ficavam parados. Agora: alvo do dono se der,
+	-- senão o monstro mais perto (o tanque, um colado nele; o arqueiro, até 6 sqm)
+	local ownerTarget = owner:getTarget()
+	if ownerTarget and not (ownerTarget:getHealth() > 0 and ownerTarget:isMonster() and not ownerTarget:getMaster()) then
+		ownerTarget = nil
+	end
+	if now >= (entry.nextHit or 0) then
 		entry.nextHit = now + c.hitMs
 		for _, role in ipairs({ "tank", "damage" }) do
 			local m = alive(entry.ids[role])
-			if m and m:getPosition():getDistance(target:getPosition()) <= (role == "tank" and 1 or 6) then
-				local lo, hi = scaled(role, "dmgMin", level), scaled(role, "dmgMax", level)
-				doTargetCombatHealth(m, target, COMBAT_PHYSICALDAMAGE, -lo, -hi, role == "tank" and CONST_ME_DRAWBLOOD or CONST_ME_HITAREA)
+			if m then
+				local range = role == "tank" and 1 or 6
+				local mpos = m:getPosition()
+				local target = ownerTarget and mpos:getDistance(ownerTarget:getPosition()) <= range and ownerTarget or M.nearestMonster(mpos, range)
+				if target then
+					local lo, hi = scaled(role, "dmgMin", level), scaled(role, "dmgMax", level)
+					doTargetCombatHealth(m, target, COMBAT_PHYSICALDAMAGE, -lo, -hi, role == "tank" and CONST_ME_DRAWBLOOD or CONST_ME_HITAREA)
+				elseif role == "tank" and ownerTarget and m.setFollowCreature then
+					m:setFollowCreature(ownerTarget) -- anda até o alvo do dono
+				end
 			end
 		end
 	end
@@ -284,25 +415,62 @@ function M.tick(owner, state)
 		end
 	end
 
+	-- quem morreu volta depois de respawnSeconds, perto do dono (só dentro da hunt com o bot ligado)
+	M.respawnDead(owner, entry, now)
+
 	local healer = alive(entry.ids.healer)
+	-- 16/12 ("não vi o druid atacando"): o strike tem recarga própria, como no Tibia (cura e ataque
+	-- são grupos separados). Antes só atacava com todos acima de 90% — com o tanque apanhando, nunca.
+	if healer and now >= (entry.nextStrike or 0) then
+		local hpos = healer:getPosition()
+		local reach = c.strikeRange or 6
+		local t = ownerTarget and hpos:getDistance(ownerTarget:getPosition()) <= reach and ownerTarget or M.nearestMonster(hpos, reach)
+		if t and (not hpos.isSightClear or hpos:isSightClear(t:getPosition())) then
+			entry.nextStrike = now + (c.strikeMs or 2000)
+			doTargetCombatHealth(healer, t, COMBAT_EARTHDAMAGE or COMBAT_PHYSICALDAMAGE, -scaled("healer", "dmgMin", level), -scaled("healer", "dmgMax", level), CONST_ME_SMALLPLANTS or CONST_ME_HITAREA)
+		end
+	end
 	if healer and now >= (entry.nextHeal or 0) then
+		-- todos que ela cura: jogadores perto e os mercenários (ela mesma também). Sio em quem tiver
+		-- a menor vida; jogador ganha 10 pontos de vantagem (empate vai para o jogador)
 		local worst, worstHp
+		local pool = {}
 		for _, p in ipairs(allies) do
-			local hp = hpPct(p)
-			if hp < c.healAt and (not worstHp or hp < worstHp) then
-				worst, worstHp = p, hp
+			pool[#pool + 1] = { c = p, pct = hpPct(p) - 10 }
+		end
+		for _, role in ipairs({ "tank", "damage", "healer" }) do
+			local mm = alive(entry.ids[role])
+			if mm then
+				pool[#pool + 1] = { c = mm, pct = hpPct(mm) }
 			end
 		end
-		-- os outros mercenários também (antes só o tanque): o arqueiro morria sem cura
-		for _, role in ipairs({ "tank", "damage" }) do
-			local mm = alive(entry.ids[role])
-			if mm and hpPct(mm) < c.healAt and (not worstHp or hpPct(mm) < worstHp - 20) then
-				worst, worstHp = mm, hpPct(mm)
+		local low = 0
+		for _, e in ipairs(pool) do
+			if hpPct(e.c) < (c.masAt or 60) then
+				low = low + 1
+			end
+			if hpPct(e.c) < c.healAt and (not worstHp or e.pct < worstHp) then
+				worst, worstHp = e.c, e.pct
+			end
+		end
+		-- cura em área (exura gran mas res): 2+ com pouca vida, metade do sio em todos
+		if low >= 2 and now >= (entry.nextMas or 0) then
+			entry.nextMas = now + (c.masMs or 2000)
+			local lo, hi = scaled("healer", "healMin", level), scaled("healer", "healMax", level)
+			for _, e in ipairs(pool) do
+				M.heal(healer, e.c, math.floor(lo / 2), math.floor(hi / 2), CONST_ME_MAGIC_GREEN)
+			end
+		end
+		-- druida de verdade: tira o paralyze de quem está perto (ação à parte da cura)
+		for _, p in ipairs(allies) do
+			if p.getCondition and p:getCondition(CONDITION_PARALYZE) then
+				p:removeCondition(CONDITION_PARALYZE)
+				p:getPosition():sendMagicEffect(CONST_ME_MAGIC_BLUE)
 			end
 		end
 		if worst then
-			entry.nextHeal = now + c.healMs
-			doTargetCombatHealth(healer, worst, COMBAT_HEALING, scaled("healer", "healMin", level), scaled("healer", "healMax", level), CONST_ME_MAGIC_BLUE)
+			entry.nextHeal = now + (c.sioMs or c.healMs)
+			M.heal(healer, worst, scaled("healer", "healMin", level), scaled("healer", "healMax", level), CONST_ME_MAGIC_BLUE)
 		end
 	end
 end

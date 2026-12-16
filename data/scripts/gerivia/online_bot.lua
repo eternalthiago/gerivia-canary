@@ -662,7 +662,40 @@ function Bot.inPartyHunt(player)
 	return st and st.party ~= nil or false
 end
 
+-- 16/12 (Thiago: "temos bastante poção das hunts de level mais baixo, vamos usar elas primeiro"):
+-- sobrou poção MENOR do mesmo tipo na mochila? Bebe ela antes da configurada, para não carregar
+-- peso à toa. Vida só fora do aperto (combat.leftoverMinHp): no aperto vai a configurada.
+function Bot.leftoverPotion(player, name, list)
+	local ref = list and list[name] and potionAvg(list[name])
+	if not ref then
+		return nil
+	end
+	local isHealth = (cfg().healthPotions or {})[name] ~= nil or (Gerivia.BotConfig and (Gerivia.BotConfig.healthPotions or {})[name] ~= nil)
+	if isHealth and Bot.healthPercent(player) < (cfg().leftoverMinHp or 60) then
+		return nil
+	end
+	-- mana: a menor só com a mana fora do aperto (Thiago: "só se a mana não estiver muito baixa")
+	if not isHealth and player:getMana() * 100 / math.max(1, player:getMaxMana()) < (cfg().leftoverMinMana or 40) then
+		return nil
+	end
+	local best, bestAvg
+	for other, amount in pairs(list) do
+		local avg = potionAvg(amount)
+		local ot = other ~= name and avg < ref and ItemType(other)
+		local id = ot and ot:getId() or 0
+		if id > 0 and player:getItemCount(id) > 0 and not Bot.potionProblem(player, other)
+			and (not bestAvg or avg > bestAvg) then
+			best, bestAvg = other, avg
+		end
+	end
+	return best
+end
+
 function Bot.potionOrFallback(player, name, list)
+	local leftover = name ~= "" and Bot.leftoverPotion(player, name, list)
+	if leftover then
+		return leftover
+	end
 	local it = name ~= "" and ItemType(name)
 	if it and it:getId() > 0 and player:getItemCount(it:getId()) > 0 and not Bot.potionProblem(player, name) then
 		return name
@@ -1190,6 +1223,29 @@ function Bot.selectCombatTarget(player, state, settings, others)
 			return best -- nada colado: fica sem alvo, parado no lugar
 		end
 	end
+	-- hunt com mercenários: defende a druida e o arqueiro, depois o tanque (16/12, Thiago)
+	if not state.party and Gerivia.Mercs and Gerivia.Mercs.protectTarget
+		and not (current and current:isMonster() and current:getHealth() > 0 and Bot.isFleeing(current, settings)) then
+		local reach = cfg().combat and cfg().combat.rangedReach or 7
+		local guard = Gerivia.Mercs.protectTarget(player, function(m)
+			local mp = m:getPosition()
+			if mp.z ~= pos.z then
+				return false
+			end
+			if pos:getDistance(mp) <= 1 then
+				return true
+			end
+			local voc = player:getVocation()
+			local base = voc and voc.getBaseId and voc:getBaseId() or 0
+			if base == 1 or base == 2 or base == 3 then -- sorcerer, druid, paladin: à distância
+				return pos:getDistance(mp) <= reach and pos:isSightClear(mp)
+			end
+			return player:getPathTo(mp, 0, 1, true, true, 12)
+		end)
+		if guard then
+			return guard
+		end
+	end
 	local fleeing = current and Bot.isFleeing(current, settings)
 	if current then
 		local cp = current:getPosition()
@@ -1676,7 +1732,8 @@ function Bot.lineThreats(player, s, target)
 	for _, m in ipairs(nearbyMonsters(player, 8)) do
 		local shapes = m:getPosition().z == z and Bot.lineShapes(m, s, target)
 		if shapes then
-			out[#out + 1] = { pos = m:getPosition(), shapes = shapes }
+			-- fake: só o modo "sempre" (o alvo não solta beam de verdade)
+			out[#out + 1] = { pos = m:getPosition(), shapes = shapes, fake = shapes == ALWAYS_LINE or nil }
 		end
 	end
 	return out
@@ -1732,6 +1789,105 @@ function Bot.lineStep(player, target, threats, mode, want)
 				best, bestScore = dir, score
 			end
 		end
+	end
+	return best
+end
+
+-- Só as linhas de verdade (beam/onda do monstro); tira a diagonal do modo "sempre".
+function Bot.realLineThreats(threats)
+	local out = {}
+	for _, t in ipairs(threats) do
+		if not t.fake then
+			out[#out + 1] = t
+		end
+	end
+	return out
+end
+
+-- Beam do mago (16/12, Thiago: "os magos devem usar magias de beam também, se posicionar e
+-- atacar"). O beam é uma reta de 1 sqm: só pega 2+ monstros com eles enfileirados com o alvo.
+-- Primeira magia de beam configurada (área ou lista de ataque) pronta agora (recarga, grupo,
+-- mana e a mana guardada para curar) e permitida na vida do alvo.
+function Bot.readyBeam(player, s, target)
+	local list = { s.areaSpell or "" }
+	for _, w in ipairs(splitCached(s.attackSpells or "")) do
+		list[#list + 1] = w
+	end
+	for _, words in ipairs(list) do
+		if words ~= "" and Bot.isBeamSpell and Bot.isBeamSpell(words) and Bot.canUseSpell(player, words)
+			and Bot.spellReady(player, words) and Bot.attackKeepsHealMana(player, s, words) and Bot.hpAllows(s, words, target) then
+			return words
+		end
+	end
+	return nil
+end
+
+-- Um passo para enfileirar os monstros na reta do beam. Conservador: só no manter distância,
+-- só com o beam pronto, um passo (combat.beamStepMs entre um e outro) e só para um quadrado
+-- livre que continua a want+ sqm de todo monstro hostil, a até want+1 do alvo e com visão,
+-- fora da linha de beam/onda de monstro e sem jogador na reta. Já alinhado: fica (a mira vira).
+-- Devolve a direção do passo ou nil.
+function Bot.beamStep(player, state, s, target, want, threats, others)
+	local c = combatCfg()
+	if c.beamStep == false or nowMs() < (state.nextBeamStep or 0) then
+		return nil
+	end
+	local words = Bot.readyBeam(player, s, target)
+	if not words then
+		return nil
+	end
+	local need, avoid = Bot.spellRule(s, words)
+	need = math.max(2, need)
+	local p = player:getPosition()
+	local here, blocker = Bot.spellHitsFrom(player, words, target, p, others)
+	if here and here >= need and not (avoid and blocker) then
+		return nil -- já pega: só falta lançar
+	end
+	local around = {}
+	for _, m in ipairs(nearbyMonsters(player, want + 3)) do
+		if Bot.kiteThreat(m, target) then
+			around[#around + 1] = m:getPosition()
+		end
+	end
+	-- poucos monstros por perto: nem procura
+	if #around < need then
+		return nil
+	end
+	local real = Bot.realLineThreats(threats or {})
+	local tp = target:getPosition()
+	local best, bestScore
+	for dir = 0, 7 do
+		local o = DIR_OFFSET[dir]
+		local np = Position(p.x + o[1], p.y + o[2], p.z)
+		local d = np:getDistance(tp)
+		-- o beam tem 1 sqm de largura: o alvo precisa ficar na mesma coluna ou linha (corta as contas)
+		local ok = (np.x == tp.x or np.y == tp.y) and d >= 2 and d <= want + 1 and not Bot.inLine(real, np)
+		if ok then
+			for _, mp in ipairs(around) do
+				if np:getDistance(mp) < want then
+					ok = false
+					break
+				end
+			end
+		end
+		local hits, blk
+		if ok then
+			hits, blk = Bot.spellHitsFrom(player, words, target, np, others)
+			ok = hits and hits >= need and not (avoid and blk) and Bot.canStepOn(player, np)
+		end
+		if ok then
+			local score = hits * 10 - (dir >= 4 and 1 or 0) -- passo na diagonal demora mais
+			if not bestScore or score > bestScore then
+				best, bestScore = dir, score
+			end
+		end
+	end
+	if best then
+		state.nextBeamStep = nowMs() + (c.beamStepMs or 2500)
+		-- segura a reta até o beam sair (o modo "sempre" tiraria o mago da linha do alvo)
+		state.beamHoldUntil = nowMs() + (c.beamHoldMs or 2000)
+	else
+		state.nextBeamStep = nowMs() + (c.beamRetryMs or 1000) -- nenhum quadrado bom: não reconta a cada passo
 	end
 	return best
 end
@@ -1954,7 +2110,7 @@ end
 
 -- Movimento com alvo: persegue, fica parado ou mantém distância (recua se chegar perto,
 -- aproxima se ficar longe ou sem visão). Devolve o modo usado.
-function Bot.combatMove(player, state, s, target)
+function Bot.combatMove(player, state, s, target, others)
 	-- Support never cancels/replaces the player's own walking queue.
 	if s.walkEnabled == 0 then
 		if state.followId then player:setFollowCreature(nil);state.followId=nil end
@@ -1986,8 +2142,13 @@ function Bot.combatMove(player, state, s, target)
 	if player.setChaseMode and player.hasChaseMode and player:hasChaseMode() ~= chaseOn then
 		player:setChaseMode(chaseOn)
 	end
-	if #threats > 0 and nowMs() >= (state.nextLineStep or 0) and not (player.getAutoWalkSize and player:getAutoWalkSize() > 0) then
-		local dir = Bot.lineStep(player, target, threats, mode, Bot.keepDistanceNow(player, s))
+	-- alinhado para o beam (Bot.beamStep): até ele sair, só as linhas de verdade tiram da reta
+	local lineThreats = threats
+	if nowMs() < (state.beamHoldUntil or 0) then
+		lineThreats = Bot.realLineThreats(threats)
+	end
+	if #lineThreats > 0 and nowMs() >= (state.nextLineStep or 0) and not (player.getAutoWalkSize and player:getAutoWalkSize() > 0) then
+		local dir = Bot.lineStep(player, target, lineThreats, mode, Bot.keepDistanceNow(player, s))
 		if dir then
 			state.nextLineStep = nowMs() + (combatCfg().lineStepMs or 1200)
 			if mode == "chase" then
@@ -2037,6 +2198,12 @@ function Bot.combatMove(player, state, s, target)
 	end
 	if player.getAutoWalkSize and player:getAutoWalkSize() > 0 then
 		return mode -- ainda dando o passo anterior
+	end
+	local beamDir = Bot.beamStep(player, state, s, target, want, threats, others)
+	if beamDir then
+		stepDirections(player, { beamDir })
+		state.phase = "beamstep"
+		return mode
 	end
 	local p, tp = player:getPosition(), target:getPosition()
 	local d = p:getDistance(tp)
@@ -2245,6 +2412,32 @@ local function trainMana(player, state, s)
 end
 Bot.trainMana = trainMana
 
+-- Beam pegando 2+ monstros na reta (16/12): vem antes da runa quando pega pelo menos tantos
+-- quanto ela (runa e magia dividem a recarga de ataque; sem isso a GFB tomava toda vez a vez do
+-- beam). Com menos, segue a ordem de sempre (runa, depois a lista de ataque).
+local function castBeam(player, state, s, target, others)
+	local words = Bot.readyBeam(player, s, target)
+	if not words or words == (s.areaSpell or "") or not player.castSpellByWords then
+		return false -- a área principal já foi tentada em castArea
+	end
+	local need, avoid = Bot.spellRule(s, words)
+	need = math.max(2, need)
+	local hits, blocker = Bot.spellHitsFrom(player, words, target, player:getPosition(), others)
+	if not hits or hits < need or (avoid and blocker) then
+		return false
+	end
+	local rune = s.attackRune or ""
+	if rune ~= "" then
+		local _, runeHits = Bot.aimAttackRune(player, rune, target, others, 1, avoid)
+		if hits < (runeHits or 1) then
+			return false
+		end
+	end
+	local aimed = Bot.aimAttackSpell(player, words, target, others, need, avoid)
+	return aimed and Bot.cast(player, words) or false
+end
+Bot.castBeam = castBeam
+
 local function castAttack(player, state, s, target, others)
 	if nowMs() < state.nextAttackSpell then
 		return
@@ -2259,6 +2452,9 @@ local function castAttack(player, state, s, target, others)
 	state.safeHold = nil
 	-- com criaturas suficientes juntas a magia de área vem antes de tudo
 	if castArea(player, state, s, others, target) then
+		return
+	end
+	if castBeam(player, state, s, target, others) then
 		return
 	end
 	-- a runa vem primeiro: quem escolheu uma runa quer usá-la; as magias
@@ -2338,6 +2534,26 @@ function Bot.safeSteps(from, path, max)
 	return out
 end
 
+-- 16/12: chão em chamas sem monstro por perto travava a rota ("Rota bloqueada"): o getPathTo
+-- trata campo como bloqueio. Com a vida acima do modo seguro, anda pelo caminho que aceita campo.
+function Bot.fieldRoutePath(player, from, to)
+	local s = Bot.getSettings(player)
+	local minHp = math.max(tonumber(s.safeHp) or 0, combatCfg().fieldWalkMinHp or 50)
+	if Bot.healthPercent(player) <= minHp then
+		return nil
+	end
+	return Bot.fieldPath(player, from, to, combatCfg().fieldRouteDist or 20)
+end
+
+-- Dá para chegar perto de pos (caminho normal ou, se não, pisando em campo)?
+function Bot.canReach(player, pos, maxDist)
+	if player:getPathTo(pos, 0, 1, true, false, maxDist) then
+		return true
+	end
+	local path = Bot.fieldRoutePath(player, player:getPosition(), pos)
+	return path ~= nil and path[1] ~= nil
+end
+
 local function walkTowards(player, state, pos)
 	if player.getAutoWalkSize and player:getAutoWalkSize() > 0 then
 		return true -- ainda andando o trecho anterior
@@ -2346,10 +2562,15 @@ local function walkTowards(player, state, pos)
 		return false -- o bot não troca de andar
 	end
 	local path = player:getPathTo(pos, 0, 1, true, false, cfg().walk.maxSearchDist)
-	if not path or not path[1] then
-		return false
+	if path and path[1] then
+		path = Bot.forwardPath(path)
+	else
+		path = Bot.fieldRoutePath(player, player:getPosition(), pos)
+		if not path or not path[1] then
+			return false
+		end
 	end
-	path = Bot.safeSteps(player:getPosition(), Bot.forwardPath(path), cfg().walk.stepsPerOrder)
+	path = Bot.safeSteps(player:getPosition(), path, cfg().walk.stepsPerOrder)
 	if not path[1] then
 		return false -- o caminho começa num buraco/escada: escolhe outro destino
 	end
@@ -2389,16 +2610,25 @@ local function walkRoute(player, state, route)
 		return
 	end
 	if state.routeBlocked then
-		state.phase = "blocked"
-		return
+		-- 16/12 (Maly parado sem monstro na sala privada): na sala do Gerivia a rota é nossa e não há
+		-- o que o jogador desobstruir; um bloqueio de passagem (fogo, monstro na porta) deixava o bot
+		-- parado para sempre. Na sala privada tenta de novo sozinho depois de walk.blockedRetryMs.
+		local now = nowMs()
+		state.blockedAt = state.blockedAt or now
+		if not (state.privateRoom and now - state.blockedAt >= (cfg().walk.blockedRetryMs or 8000)) then
+			state.phase = "blocked"
+			return
+		end
+		state.routeBlocked, state.blockedAt, state.stuckTicks, state.waypoint = nil, nil, 0, nil
 	end
+	state.blockedAt = nil
 	local pos = player:getPosition()
 	if not state.waypoint then
 		local best, distance
 		for i, point in ipairs(route) do
 			local d = pos:getDistance(point)
 			if point.z == pos.z and d <= 40 and (not distance or d < distance)
-				and player:getPathTo(point, 0, 1, true, false, 40) then
+				and Bot.canReach(player, point, 40) then
 				best, distance = i, d
 			end
 		end
@@ -2426,14 +2656,14 @@ local function walkRoute(player, state, route)
 		state.stuckTicks = 0
 	end
 	state.lastWalkPos = { x = pos.x, y = pos.y, z = pos.z }
-	local path = player:getPathTo(point, 0, 1, true, false, 40)
-	if not path or not path[1] then
+	local path = Bot.canReach(player, point, 40)
+	if not path then
 		state.stuckTicks = (state.stuckTicks or 0) + 1
 	end
 	if state.stuckTicks >= 12 then
 		state.routeBlocked, state.phase = true, "blocked"
 		Bot.alert(player, "route-blocked", "Rota bloqueada. Desobstrua o caminho e retome pelo HUD.", state)
-	elseif path and path[1] then
+	elseif path then
 		state.phase = "walking"
 		walkTowards(player, state, point)
 	end
@@ -2652,8 +2882,18 @@ end
 -- Supplies do personagem: o modo "tudo" nunca vende isso.
 local function suppliesOf(s)
 	local keep = {}
+	-- 16/12 (Thiago: flechas sendo guardadas numa hunt que não usa): munição do catálogo só fica
+	-- guardada se está na reposição do personagem; a que ele não usa vai para a venda
+	local ammo = {}
+	for _, e in ipairs(cfg().vip.supplyCatalog or {}) do
+		if e.category == "ammo" then
+			ammo[e.item] = true
+		end
+	end
 	for name in pairs(cfg().vip.supplyPrices) do
-		keep[name] = true
+		if not ammo[name] then
+			keep[name] = true
+		end
 	end
 	for name in pairs(Bot.refillTargets(s)) do
 		keep[name] = true
@@ -2718,7 +2958,7 @@ function Bot.sellableInBackpack(player, max)
 			local name = item:getName():lower()
 			local e = byName[name]
 			if not e then
-				e = { item = name, price = price, count = 0 }
+				e = { item = name, price = price, count = 0, id = item:getId() }
 				byName[name] = e
 				order[#order + 1] = e
 			end
@@ -2736,6 +2976,58 @@ function Bot.sellableInBackpack(player, max)
 		order[#order] = nil
 	end
 	return order
+end
+
+-- 16/12 (Thiago): etapa "Vender" do assistente de entrar na hunt. O que dá para vender na mochila,
+-- menos os supplies do personagem: { {item, id, count, price} }, mais valiosos primeiro.
+function Bot.wizardSellable(player)
+	local s = Bot.getSettings(player)
+	local keep = suppliesOf(s)
+	for _, name in ipairs(split(s.sellExcept or "")) do
+		keep[name:lower()] = true
+	end
+	local out = {}
+	for _, e in ipairs(Bot.sellableInBackpack(player)) do
+		if not keep[e.item] and #out < 60 then
+			out[#out + 1] = e
+		end
+	end
+	return out
+end
+
+-- Vende só o que o jogador deixou marcado (chosen = { [nome] = true }) e que está na lista do
+-- assistente (sem supplies, sem os "nunca vender" da configuração, até 60 itens).
+function Bot.sellNow(player, chosen)
+	local s = Bot.getSettings(player)
+	local keep = suppliesOf(s)
+	for _, name in ipairs(split(s.sellExcept or "")) do
+		keep[name:lower()] = true
+	end
+	local shown = {}
+	for _, e in ipairs(Bot.wizardSellable(player)) do
+		shown[e.item] = true
+	end
+	local backpack = player:getSlotItem(CONST_SLOT_BACKPACK)
+	if not backpack or not backpack:isContainer() then
+		return 0, 0
+	end
+	local earned, sold = 0, 0
+	for _, item in ipairs(backpack:getItems(true)) do
+		local name = item:getName():lower()
+		local price = chosen[name] and shown[name] and not keep[name] and not keepItem(item) and Bot.sellPriceOf(item)
+		if price then
+			local count = item:getCount()
+			if item:remove() then
+				earned = earned + price * count
+				sold = sold + count
+			end
+		end
+	end
+	if earned > 0 then
+		player:setBankBalance(player:getBankBalance() + earned)
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("Vendeu %d itens por %d gp (banco).", sold, earned))
+	end
+	return earned, sold
 end
 
 function Bot.sellLoot(player, s)
@@ -3164,6 +3456,76 @@ end
 
 -- Ciclo principal ------------------------------------------------------------
 
+-- 16/12 (Thiago: "mostrar esse resumo qnd o player logar"): resumo de quando o bot parou sozinho.
+-- Com o jogo aberto sai na hora; morte ou sem cliente (app fechado), fica guardado e sai no login.
+-- Só paradas automáticas que o jogador precisa entender. Party, idle, conexão caída e revezamento
+-- já têm o resumo deles (ou não interessam ao jogador).
+Bot.STOP_SUMMARY = { "poç", "^morte$", "limite diário", "VIP encerrado", "mudou de andar", "jogador por perto", "vida caiu rápido", "sem pocoes", "suspenso pelo servidor" }
+function Bot.wantsStopSummary(state, reason)
+	if state.party or state.defense then
+		return false
+	end
+	for _, pat in ipairs(Bot.STOP_SUMMARY) do
+		if tostring(reason):find(pat) then
+			return true
+		end
+	end
+	return false
+end
+
+function Bot.stopSummary(player, state, reason, xp)
+	if not Bot.wantsStopSummary(state, reason) or not (Gerivia.Summary and Gerivia.Summary.show) then
+		return
+	end
+	local secs = math.max(0, now() - (state.startedAt or now()))
+	local data = {
+		kind = "bot",
+		title = "Resumo do bot",
+		area = state.privateRoom and state.privateRoom.name or nil,
+		seconds = secs,
+		minutes = math.floor(secs / 60),
+		xp = math.max(0, xp or 0),
+		gold = state.lootDropped or 0,
+		creatures = state.kills or 0,
+		deaths = reason == "morte" and 1 or nil,
+		reason = "Bot desligado: " .. reason .. ".",
+	}
+	local text = string.format("Resumo do bot\nBot desligado: %s.\nSessão: %s, +%d XP, %d criaturas.", reason,
+		Gerivia.formatDuration(secs), data.xp, data.creatures)
+	local Hud = Bot.Hud or Gerivia.BotHud
+	local online = Hud and Hud.clients and Hud.clients[player:getId()]
+	if online and player.getConnectionState then
+		local _, hasClient = player:getConnectionState()
+		online = hasClient and true or false -- app em 2º plano/queda sem "bye": guarda para a volta
+	end
+	if reason ~= "morte" and online then
+		Gerivia.Summary.show(player, data, text)
+	else
+		kv(player):set("stopSummary", Gerivia.toJson({ data = data, text = text, at = os.time() }))
+	end
+end
+
+-- No login: resumo guardado (até 2 dias) sai depois que o HUD conecta.
+function Bot.showSavedSummary(player)
+	local raw = kv(player):get("stopSummary")
+	if not raw or raw == "" then
+		return false
+	end
+	kv(player):set("stopSummary", "")
+	local ok, saved = pcall(Gerivia.fromJson, raw)
+	if not ok or type(saved) ~= "table" or type(saved.data) ~= "table" or os.time() - (tonumber(saved.at) or 0) > 2 * 86400 then
+		return false
+	end
+	local pid = player:getId()
+	addEvent(function()
+		local p = Player(pid)
+		if p then
+			Gerivia.Summary.show(p, saved.data, tostring(saved.text or ""))
+		end
+	end, 2000)
+	return true
+end
+
 function Bot.stop(player, reason)
 	local state = Bot.active[player:getId()]
 	if not state then
@@ -3210,6 +3572,7 @@ function Bot.stop(player, reason)
 	end
 	local xp = player:getExperience() - state.startXp
 	Bot.alert(player, "stop", string.format("Bot desligado: %s. Sessão: %s, +%d XP, %d poções usadas.", reason, Gerivia.formatDuration(now() - state.startedAt), xp, state.potionsUsed), false)
+	Bot.stopSummary(player, state, reason, xp)
 	if Bot.onChange then
 		Bot.onChange(player)
 	end
@@ -3307,6 +3670,78 @@ Bot.supplyCount = supplyCount
 
 -- 10/12: sala privada forte demais. Logo depois de entrar, se a vida despencar, o bot tira o
 -- personagem da sala (templo) e desliga, em vez de deixá-lo morrer em segundos.
+-- Poções que o bot usa por papel: { health = true, mana = true } (cura simples ou regras).
+-- Poções que o bot usa por papel: { health = true, mana = true } (cura simples ou regras) e se
+-- há magia de cura ligada nas regras.
+function Bot.potionRoles(s)
+	local roles, spellHeal = {}, false
+	if (s.healRules or "") == "" then
+		if (s.healPotion or "") ~= "" and s.healEnabled ~= 0 then roles.health = true end
+		if (s.manaPotion or "") ~= "" and s.manaEnabled ~= 0 then roles.mana = true end
+		return roles, false
+	end
+	for _, rule in ipairs(Bot.parseHealRules(s.healRules)) do
+		if rule.enabled and rule.kind == "spell" and s.healEnabled ~= 0 then
+			spellHeal = true
+		elseif rule.enabled and (rule.kind == "health" or rule.kind == "mana") then
+			if (rule.kind == "health" and s.healEnabled ~= 0) or (rule.kind == "mana" and s.manaEnabled ~= 0) then
+				roles[rule.kind] = true
+			end
+		end
+	end
+	return roles, spellHeal
+end
+
+-- Motivo para parar por falta de poção, ou nil. Conta todas as poções do papel que o personagem pode
+-- beber (a menor também serve, Bot.potionOrFallback). Zerou: só segue se a reposição VIP pode
+-- comprar ao menos uma (alvo na reposição e gold no banco). Quem cura com magia (druida, sorc) só
+-- para pela vida quando também acaba a mana. Knight segue sem mana.
+function Bot.outOfSupplies(player, s)
+	local c = cfg()
+	local targets = Bot.refillTargets(s)
+	local prices = (c.vip and c.vip.supplyPrices) or {}
+	local canRefill = player:isVip() and c.vip and c.vip.autoRefill
+	local voc = player:getVocation()
+	local knight = voc and voc.getBaseId and voc:getBaseId() == 4
+	local roles, spellHeal = Bot.potionRoles(s)
+	local empty = {}
+	for role in pairs(roles) do
+		local list = role == "health" and c.healthPotions or c.manaPotions
+		local have, buyable, inRefill, noCap = 0, false, false, false
+		for name in pairs(list or {}) do
+			if not Bot.potionProblem(player, name) then
+				have = have + (supplyCount(player, name) or 0)
+				local price = prices[name]
+				if canRefill and (targets[name] or 0) > 0 and price and not Bot.supplyProblem(player, name) then
+					inRefill = true
+					local it = ItemType(name)
+					local weight = it and it:getWeight() / 100 or 0
+					local fits = weight <= 0 or player:getFreeCapacity() / 100 - (c.stop.minCapacity or 0) >= weight
+					if not fits then
+						noCap = true
+					elseif player:getBankBalance() >= price then
+						buyable = true
+					end
+				end
+			end
+		end
+		if have == 0 and not buyable then
+			local tail = ""
+			if canRefill then
+				tail = not inRefill and " e não estão na reposição" or (noCap and " e não há capacidade para repor" or " e o banco não paga a reposição")
+			end
+			empty[role] = tail
+		end
+	end
+	if empty.mana and not knight then
+		return "acabaram as poções de mana" .. empty.mana
+	end
+	if empty.health and not (spellHeal and roles.mana and not knight) then
+		return "acabaram as poções de vida" .. empty.health
+	end
+	return nil
+end
+
 function Bot.escapeRoom(player, state, hp, c)
 	local stop = c.stop or {}
 	local room = state.privateRoom
@@ -3405,8 +3840,14 @@ function Bot.tick(playerId, session)
 	local potions = (s.healRules or "") == "" and supplyCount(player, s.healPotion) or nil
 	if potions and potions < c.alerts.lowSupplyCount then
 		Bot.alert(player, "low-supply", string.format("Restam %d %s.", potions, s.healPotion), state)
-		if not state.defense and potions == 0 and hp < c.stop.noSupplyAndHealthPercent and not (player:isVip() and (Bot.refillTargets(s)[s.healPotion] or 0) > 0) then
-			Bot.stop(player, "acabaram as poções de vida")
+	end
+	-- 16/12 (Maly morreu: o dinheiro acabou, a reposição parou e o bot seguiu caçando sem poção).
+	-- Antes só parava na cura simples e nunca com VIP. Agora para com qualquer cura quando acabam as
+	-- poções do papel (vida ou mana) e a reposição não consegue comprar (sem VIP ou sem gold).
+	if not state.defense and not state.party then
+		local why = Bot.outOfSupplies(player, s)
+		if why then
+			Bot.stop(player, why)
 			return
 		end
 	end
@@ -3589,7 +4030,7 @@ function Bot.tick(playerId, session)
 		state.exploreGoal = nil
 		state.phase = "fighting"
 		state.lastWalkPos, state.stuckTicks = nil, 0
-		state.combatMode = Bot.combatMove(player, state, s, target)
+		state.combatMode = Bot.combatMove(player, state, s, target, others)
 		if war then
 			state.mode = war.reason == "combo" and "combo" or (target:isPlayer() and "war" or "attack")
 			Bot.War.paralyze(player, state, s, target)
@@ -3703,6 +4144,13 @@ function Bot.start(player, options)
 	if options and options.strictPrivate and s.walkEnabled ~= 0
 		and s.walkMode == "route" and #parseRoute(s.route) < 2 and not (Gerivia.PrivateHunt and Gerivia.PrivateHunt.chosen(player)) then
 		return false, "Grave ao menos dois pontos de rota ou escolha uma hunt VIP."
+	end
+	-- 16/12 (Thiago): sozinho com os mercenários numa hunt dedicada = modo hunt em party de verdade
+	-- (party_hunt.lua chama o Bot.start de novo com options.party). Não deu: segue a hunt solo.
+	local PartyHunt = Gerivia.PartyHunt
+	if not (options and (options.party or options.rotation)) and PartyHunt and PartyHunt.startSoloWithMercs
+		and PartyHunt.startSoloWithMercs(player) then
+		return true
 	end
 	Bot.sessionCounter = (Bot.sessionCounter or 0) + 1
 	Bot.active[player:getId()] = {

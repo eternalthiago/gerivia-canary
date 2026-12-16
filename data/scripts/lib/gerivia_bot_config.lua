@@ -110,6 +110,13 @@ Gerivia.BotConfig = {
 		fieldCheckMs = 600,
 		-- Posição no combate (lineMode): intervalo mínimo entre passos para sair da linha.
 		lineStepMs = 1200,
+		-- Beam do mago (16/12): passo para enfileirar os monstros na reta do beam (só com o beam pronto,
+		-- 2+ monstros na reta e o quadrado seguro). beamStep = false desliga; intervalo entre passos e
+		-- quanto tempo o modo "na diagonal do alvo" deixa o mago na reta esperando o beam sair.
+		beamStep = true,
+		beamStepMs = 2500,
+		beamHoldMs = 2000,
+		beamRetryMs = 1000, -- sem quadrado bom: espera isso antes de procurar de novo
 	},
 	-- Guerra (PvP), para todos os jogadores. As regras do jogo continuam valendo
 	-- (modo seguro, zona protegida, tipo de mundo).
