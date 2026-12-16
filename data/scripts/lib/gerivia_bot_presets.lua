@@ -227,7 +227,8 @@ Gerivia.BotPresets = {
 	manaMath = { min = 50, healCasts = 2, max = 95, highLevel = 100, highMin = 70 }, -- na hunt em party o mínimo é 70% (Gerivia.Config.party.partyManaAt)
 
 	-- Mínimo de monstros na área para a magia de área.
-	areaMin = { [1] = 3, [2] = 3, [3] = 3, [4] = 2, [9] = 2 },
+	-- 16/12 (Thiago: "magia e runa em área a partir de 2, pra fazer mais exp"): todas as vocações
+	areaMin = { [1] = 2, [2] = 2, [3] = 2, [4] = 2, [9] = 2 },
 	-- Hunt com poucos pontos de monstro (spawnPoints <= 3): um a menos.
 	-- Magias de ataque no preset (no máximo maxAttackSpells do bot).
 	maxSingle = 3,
