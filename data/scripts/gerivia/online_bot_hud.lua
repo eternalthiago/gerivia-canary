@@ -530,6 +530,9 @@ function Hud.status(player)
 		minutesLeft = math.floor(Bot.minutesLeftToday(player)),
 		unlimited = Bot.isUnlimited(),
 		vip = player:isVip(),
+		-- 16/12: hunt em party e mercenários no menu do cliente só para quem está liberado
+		-- (fase de teste: Gerivia.Config.party.access; "todos" libera para todo mundo)
+		party = (Gerivia.PartyHunt ~= nil and (not Gerivia.PartyAccess or Gerivia.PartyAccess.allowed(player))) or nil,
 		hp = round(Bot.healthPercent(player)),
 		mana = round(player:getMana() * 100 / math.max(1, player:getMaxMana())),
 		cap = math.floor(player:getFreeCapacity() / 100),
@@ -1189,6 +1192,16 @@ function Hud.handle(player, buffer)
 		return -- Bot.stop já manda o estado
 	elseif a == "support" then
 		Bot.support(player)
+	elseif a == "party_menu" or a == "mercs_menu" then
+		-- menu do cliente (Caçar > Hunt em party, Bot > Mercenários): as janelas checam a liberação
+		local M = Gerivia.Menu
+		if not M or not M.partyHunt or not M.botMercs then
+			ok, err = false, "Indisponível."
+		elseif a == "party_menu" then
+			M.partyHunt(player)
+		else
+			M.botMercs(player)
+		end
 	elseif a == "pause" then
 		-- barra do bot: pausa só o andar e o ataque (cura e mana seguem); v ausente = alterna
 		local state = Bot.active[player:getId()]
