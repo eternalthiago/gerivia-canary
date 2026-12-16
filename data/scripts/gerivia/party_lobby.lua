@@ -178,7 +178,12 @@ end
 -- Ações do HUD (online_bot_hud.lua): lobby, lobby_invite, lobby_mercs.
 function Lobby.handle(player, msg)
 	local a = msg.a
-	if a == "lobby_invite" then
+	if a == "party_hunts" then
+		local Hud = Gerivia.BotHud
+		return Hud and Hud.send and Hud.send(player, Lobby.huntsMessage(player)) or false, nil
+	elseif a == "party_call" then
+		return Lobby.openCall(player, tostring(msg.hunt or ""))
+	elseif a == "lobby_invite" then
 		local ok, err = Lobby.invite(player, msg.guid)
 		Lobby.send(player)
 		return ok, err
@@ -196,3 +201,60 @@ function Lobby.handle(player, msg)
 	return true
 end
 
+
+-- Escolha da hunt em cartões (16/12, Thiago: "a hunt em party ainda ficou assim?" — era a janela de
+-- texto do Menu.partyHunt). {"t":"party_hunts"}: hunts de party primeiro, depois as dedicadas.
+function Lobby.huntsMessage(player)
+	local party = player:getParty()
+	local isLeader = not party or party:getLeader():getGuid() == player:getGuid()
+	local B = Gerivia.Bot
+	local out = {}
+	local hunts = P.huntsFor(player)
+	for _, h in ipairs(hunts) do
+		local c = B and B.huntCard and B.huntCard(h.id) or {}
+		out[#out + 1] = { id = h.id, name = h.name, minLevel = h.minLevel, party = h.partyOnly == true, monsters = c.monsters, loot = c.loot }
+	end
+	local note
+	if not isLeader then
+		note = "Só o líder da party chama a hunt. Espere o convite dele."
+	elseif not player:isVip() then
+		note = "A hunt em party usa as hunts dedicadas: precisa ser VIP."
+	elseif #out == 0 then
+		note = "Nenhuma hunt cabe no nível de todos da party."
+	end
+	return { t = "party_hunts", hunts = out, leader = isLeader, members = #(P.partyMembers(player) or { player }),
+		mercs = B and (tonumber(B.getSettings(player).mercs) or 0) ~= 0 or false, note = note }
+end
+
+-- Clique no cartão: abre o assistente da hunt em party (Sala da party no passo 1). O "Chamar" do
+-- fim confere tudo (P.canCall): aqui só o que impede de montar a party.
+function Lobby.openCall(player, huntId)
+	if not allowed(player) then
+		return false, "A hunt em party ainda está em teste e não está liberada para a sua conta."
+	end
+	if not player:isVip() then
+		return false, "A hunt em party usa as hunts dedicadas: precisa ser VIP."
+	end
+	local party = player:getParty()
+	if party and party:getLeader():getGuid() ~= player:getGuid() then
+		return false, "Só o líder da party chama a hunt."
+	end
+	if P.groups[player:getGuid()] or P.invites[player:getGuid()] then
+		return false, "Sua party já está numa hunt em party (ou esperando respostas)."
+	end
+	local hunt
+	for _, h in ipairs(P.huntsFor(player)) do
+		if h.id == huntId then
+			hunt = h
+		end
+	end
+	if not hunt then
+		return false, "Essa hunt não está disponível para a sua party."
+	end
+	local Hud = Gerivia.BotHud
+	if not (Hud and Hud.partyWizard and Hud.partyWizard(player, { mode = "call", hunt = hunt.id, name = hunt.name, minLevel = hunt.minLevel,
+		leader = player:getGuid(), leaderName = player:getName(), role = P.ROLE_NAMES[P.role(player)] })) then
+		return false, "Atualize o jogo para usar a hunt em party."
+	end
+	return true
+end

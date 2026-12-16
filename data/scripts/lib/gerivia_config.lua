@@ -20,6 +20,9 @@ Gerivia.Config = {
 		healer = { hp = { 500, 15 }, healMin = { 50, 3 }, healMax = { 75, 4.8 }, armor = 26, defense = 20 }, -- manto, chapéu e saia
 		damage = { hp = { 500, 15 }, dmgMin = { 24, 1.44 }, dmgMax = { 48, 2.88 }, armor = 42, defense = 20 }, -- set de paladino
 		regenPct = 2, -- botas: recupera 2% da vida máxima a cada healMs (2 s)
+		-- 16/12 (Thiago: "deveria sempre ter um druid também"): mercenário que morre volta depois
+		-- desse tempo, perto do dono (a curandeira morria e a hunt seguia sem cura)
+		respawnSeconds = 20,
 	},
 	-- Hunt em party com o bot online (party_hunt.lua, 14/12)
 	party = {

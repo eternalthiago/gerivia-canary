@@ -227,6 +227,33 @@ local function hpPct(c)
 	return c:getHealth() * 100 / math.max(1, c:getMaxHealth())
 end
 
+function M.respawnDead(owner, entry, now)
+	local wait = (cfg().respawnSeconds or 0) * 1000
+	if wait <= 0 then
+		return
+	end
+	entry.deadAt = entry.deadAt or {}
+	for role, id in pairs(entry.ids) do
+		if not alive(id) then
+			local since = entry.deadAt[role]
+			if not since then
+				entry.deadAt[role] = now
+			elseif now - since >= wait then
+				local m = Game.createMonster(M.NAMES[role], owner:getPosition(), true, true)
+				if m then
+					m:setMaster(owner)
+					local hp = scaled(role, "hp", owner:getLevel())
+					m:setMaxHealth(hp)
+					m:addHealth(hp)
+					entry.ids[role] = m:getId()
+					entry.deadAt[role] = nil
+					owner:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Mercenário de volta: " .. M.LABELS[role] .. ".")
+				end
+			end
+		end
+	end
+end
+
 function M.tick(owner, state)
 	local entry = M.byOwner[owner:getId()]
 	if not entry then
@@ -245,6 +272,13 @@ function M.tick(owner, state)
 	local allySet = {}
 	for _, p in ipairs(allies) do
 		allySet[p:getId()] = true
+	end
+	-- o tanque também puxa quem bate na curandeira e no arqueiro (16/12: a curandeira morria no meio
+	-- dos monstros e a hunt ficava sem cura)
+	for role, id in pairs(entry.ids) do
+		if role ~= "tank" and alive(id) then
+			allySet[id] = true
+		end
 	end
 
 	local tank = alive(entry.ids.tank)
@@ -284,6 +318,9 @@ function M.tick(owner, state)
 		end
 	end
 
+	-- quem morreu volta depois de respawnSeconds, perto do dono (só dentro da hunt com o bot ligado)
+	M.respawnDead(owner, entry, now)
+
 	local healer = alive(entry.ids.healer)
 	if healer and now >= (entry.nextHeal or 0) then
 		local worst, worstHp
@@ -293,11 +330,19 @@ function M.tick(owner, state)
 				worst, worstHp = p, hp
 			end
 		end
-		-- os outros mercenários também (antes só o tanque): o arqueiro morria sem cura
-		for _, role in ipairs({ "tank", "damage" }) do
+		-- os outros mercenários também (antes só o tanque): o arqueiro morria sem cura. A curandeira
+		-- também se cura (16/12: ela morria e a hunt ficava sem cura)
+		for _, role in ipairs({ "tank", "damage", "healer" }) do
 			local mm = alive(entry.ids[role])
 			if mm and hpPct(mm) < c.healAt and (not worstHp or hpPct(mm) < worstHp - 20) then
 				worst, worstHp = mm, hpPct(mm)
+			end
+		end
+		-- druida de verdade: tira o paralyze de quem está perto (ação à parte da cura)
+		for _, p in ipairs(allies) do
+			if p.getCondition and p:getCondition(CONDITION_PARALYZE) then
+				p:removeCondition(CONDITION_PARALYZE)
+				p:getPosition():sendMagicEffect(CONST_ME_MAGIC_BLUE)
 			end
 		end
 		if worst then
