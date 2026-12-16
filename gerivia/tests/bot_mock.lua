@@ -1356,6 +1356,19 @@ hp.getPathTo = function() return false end
 state.waypoint = 1
 for _ = 1, 15 do B.tick(30, session) end
 check(state.routeBlocked and state.phase == "blocked" and state.waypoint == 1, "caminho bloqueado nao pula pontos infinitamente")
+do -- 16/12: na sala privada o bloqueio não deixa o bot parado para sempre
+	local route = { Position(101, 100, 7), Position(104, 100, 7) }
+	state.privateRoom = { name = "Sala", route = route }
+	B.walkRoute(hp, state, route)
+	check(state.routeBlocked, "sala privada: bloqueio segura um tempo")
+	ms = ms + 9000
+	hp.getPathTo = originalPath
+	B.walkRoute(hp, state, route)
+	check(not state.routeBlocked and state.waypoint, "sala privada: depois de uns segundos tenta a rota de novo")
+	state.privateRoom = nil
+	hp.getPathTo = function() return false end
+	state.routeBlocked, state.waypoint = true, 1
+end
 hp.getPathTo = originalPath
 command("pause|0")
 check(not state.routeBlocked and not state.waypoint, "retomar limpa bloqueio e busca ponto proximo")

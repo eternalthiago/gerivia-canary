@@ -2447,9 +2447,18 @@ local function walkRoute(player, state, route)
 		return
 	end
 	if state.routeBlocked then
-		state.phase = "blocked"
-		return
+		-- 16/12 (Maly parado sem monstro na sala privada): na sala do Gerivia a rota é nossa e não há
+		-- o que o jogador desobstruir; um bloqueio de passagem (fogo, monstro na porta) deixava o bot
+		-- parado para sempre. Na sala privada tenta de novo sozinho depois de walk.blockedRetryMs.
+		local now = nowMs()
+		state.blockedAt = state.blockedAt or now
+		if not (state.privateRoom and now - state.blockedAt >= (cfg().walk.blockedRetryMs or 8000)) then
+			state.phase = "blocked"
+			return
+		end
+		state.routeBlocked, state.blockedAt, state.stuckTicks, state.waypoint = nil, nil, 0, nil
 	end
+	state.blockedAt = nil
 	local pos = player:getPosition()
 	if not state.waypoint then
 		local best, distance
