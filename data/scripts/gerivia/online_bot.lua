@@ -2719,8 +2719,18 @@ end
 -- Supplies do personagem: o modo "tudo" nunca vende isso.
 local function suppliesOf(s)
 	local keep = {}
+	-- 16/12 (Thiago: flechas sendo guardadas numa hunt que não usa): munição do catálogo só fica
+	-- guardada se está na reposição do personagem; a que ele não usa vai para a venda
+	local ammo = {}
+	for _, e in ipairs(cfg().vip.supplyCatalog or {}) do
+		if e.category == "ammo" then
+			ammo[e.item] = true
+		end
+	end
 	for name in pairs(cfg().vip.supplyPrices) do
-		keep[name] = true
+		if not ammo[name] then
+			keep[name] = true
+		end
 	end
 	for name in pairs(Bot.refillTargets(s)) do
 		keep[name] = true

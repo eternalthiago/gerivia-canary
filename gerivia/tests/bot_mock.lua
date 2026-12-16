@@ -744,6 +744,10 @@ dru.mana = 500
 dru.items[268] = nil
 check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "strong mana potion", "sem sobra menor, usa a configurada")
 dru.items[268] = 10
+do -- 16/12: munição que o personagem não usa (fora da reposição) não fica guardada
+	local keeps = Gerivia.Bot.sellKeeps(Gerivia.Bot.getSettings(dru))
+	check(keeps["health potion"] and not keeps["arrow"] and not keeps["royal spear"], "loot: munição sem uso vai para a venda")
+end
 do
 local kn = newPlayer({ id = 64, items = { [266] = 20, [239] = 20 }, level = 150, vocationBase = 4, vocationName = "Knight" })
 check(Gerivia.Bot.potionOrFallback(kn, "great health potion", Gerivia.BotConfig.healthPotions) == "health potion", "vida: fora do aperto gasta a sobra menor")
