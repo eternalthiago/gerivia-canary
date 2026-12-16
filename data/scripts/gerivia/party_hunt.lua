@@ -396,6 +396,80 @@ function P.launchCall(leaderGuid, session)
 	return true
 end
 
+-- Bot ligado sozinho com os mercenários (16/12, Thiago) ------------------------------------
+-- VIP com a opção mercs, sem party de jogadores e com uma hunt dedicada escolhida no menu normal:
+-- o Bot.start (e a volta depois de reinício) entra no modo hunt em party de verdade (formação,
+-- papéis, foco/peel), como pela "Hunt em party", sem convite nem assistente.
+
+-- A hunt escolhida se o modo party solo vale para este jogador agora; nil = segue a hunt solo.
+function P.soloHuntFor(player)
+	local PH = Gerivia.PrivateHunt
+	if not cfg().enabled or cfg().autoSoloWithMercs == false or not PH or not PH.chosen or not player:isVip() then
+		return nil
+	end
+	local h = PH.chosen(player)
+	if not h or h.partyOnly or not P.soloWithMercs(player) then
+		return nil
+	end
+	-- fora de zona protegida ou bloqueada (morte/fuga): a hunt solo dá o aviso de sempre
+	if not inPz(player) or (PH.blockedSeconds and PH.blockedSeconds(player, h.id) > 0) then
+		return nil
+	end
+	local listed = false
+	for _, x in ipairs(P.huntsFor(player)) do
+		listed = listed or x.id == h.id
+	end
+	if not listed then
+		return nil
+	end
+	local ok, _, hunt, _, solo = P.canCall(player, h.id)
+	return ok and solo and hunt or nil
+end
+
+-- Monta o grupo só com o jogador e lança. true = o bot ligou no modo party; false = nada mudou
+-- (o Bot.start segue com a hunt solo de sempre).
+function P.startSoloWithMercs(player)
+	local h = P.soloHuntFor(player)
+	if not h then
+		return false
+	end
+	local guid = player:getGuid()
+	P.counter = (P.counter or 0) + 1
+	local inv = { huntId = h.id, huntName = h.name, answers = { [guid] = true }, members = { guid }, session = P.counter, solo = true }
+	P.invites[guid] = inv
+	local ran, err = pcall(P.launch, guid, inv.session)
+	if not ran and logger then
+		logger.error("[Gerivia] party solo com mercenarios: {}", tostring(err))
+	end
+	local Bot = bot()
+	if P.groups[guid] and Bot.active[player:getId()] then
+		return true
+	end
+	P.abortSolo(player)
+	return false
+end
+
+-- O lançamento não terminou: desfaz o que ficou (convite, grupo, sala, mercenários).
+function P.abortSolo(player)
+	local guid = player:getGuid()
+	P.invites[guid] = nil
+	local group = P.groups[guid]
+	if not group then
+		return
+	end
+	P.groups[guid] = nil
+	for g in pairs(group.members) do
+		P.byMember[g] = nil
+	end
+	if Gerivia.Mercs then
+		Gerivia.Mercs.dismiss(player, false)
+	end
+	local PH = Gerivia.PrivateHunt
+	if group.room and PH and PH.leave then
+		PH.leave(player, group.room, true) -- volta ao templo (zona protegida) para a hunt solo
+	end
+end
+
 -- Barreira de field ------------------------------------------------------------------------
 
 -- Runa de bomba que serve para a hunt: nenhum monstro dela atravessa o field. nil = não serve.
