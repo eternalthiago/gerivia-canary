@@ -209,6 +209,9 @@ function P.call(leader, huntId)
 		P.launch(leader:getGuid(), inv.session)
 		return true
 	end
+	if Gerivia.PartyLobby then
+		Gerivia.PartyLobby.push(leader:getGuid())
+	end
 	msg(leader, string.format("Convite enviado: %s. A hunt começa quando todos responderem (até %d s).", h.name, cfg().inviteSeconds))
 	addEvent(P.launch, cfg().inviteSeconds * 1000, leader:getGuid(), inv.session)
 	return true
@@ -227,6 +230,10 @@ function P.answer(player, leaderGuid, yes)
 	local leader = Player(leaderGuid)
 	if leader then
 		msg(leader, string.format("%s %s.", player:getName(), yes and "aceitou" or "recusou"))
+	end
+	-- sala de espera (party_lobby.lua): todos veem quem já está pronto
+	if Gerivia.PartyLobby then
+		Gerivia.PartyLobby.push(leaderGuid)
 	end
 	for _, guid in ipairs(inv.members) do
 		if inv.answers[guid] == nil then
@@ -299,6 +306,9 @@ function P.launch(leaderGuid, session)
 	local group = { leaderGuid = leaderGuid, huntId = inv.huntId, huntName = inv.huntName, room = room, members = {}, order = {}, startedAt = os.time() }
 	group.barrier = P.barrierRune(inv.huntId)
 	P.groups[leaderGuid] = group
+	if Gerivia.PartyLobby then
+		Gerivia.PartyLobby.push(leaderGuid) -- started: o assistente fecha
+	end
 	local party = leader:getParty()
 	if party and party.setSharedExperience then
 		party:setSharedExperience(true)

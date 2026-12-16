@@ -2050,6 +2050,20 @@ for _, e in ipairs(inBag) do
 	end
 end
 check(swordRow and swordRow.count == 2, "conta só a espada que o NPC compra (pelo id)")
+do -- 16/12: etapa "Vender" do assistente: sem os supplies, vende tudo menos o desmarcado
+	local wz = newPlayer({ id = 96, vip = true, bank = 0, level = 80, items = {}, bp = {
+		{ name = "wolf paw", count = 3 },
+		{ name = "dragon shield", id = 3416, count = 1 },
+		{ name = "great health potion", count = 4 },
+	} })
+	BS.set(wz, "healPotion", "great health potion")
+	local list = BS.wizardSellable(wz)
+	local names = {}
+	for _, e in ipairs(list) do names[e.item] = e end
+	check(names["dragon shield"] and names["wolf paw"] and not names["great health potion"] and names["dragon shield"].id == 3416, "assistente: lista o loot sem as poções do bot")
+	local got = BS.sellNow(wz, { ["dragon shield"] = true })
+	check(got > 0 and wz.bp[1].gone and not wz.bp[2].gone and not wz.bp[3].gone and wz.bank == got, "assistente: vende o marcado, guarda o desmarcado e os supplies")
+end
 
 bot.onSay(seller, "!bot", "vender tudo")
 bot.onSay(seller, "!bot", "vender exceto dragon shield")

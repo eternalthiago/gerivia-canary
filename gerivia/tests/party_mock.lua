@@ -1061,4 +1061,59 @@ do
 	P.invites[9601] = nil
 end
 
+-- sala de espera estilo LoL (16/12): amigos da VIP, membros prontos, convite
+do
+	local savedDb, savedResult, savedHud, savedMW, savedParty = db, Result, Gerivia.BotHud, ModalWindow, Party
+	local ld = newPlayer(9701, "Lider L", 4, { level = 150 })
+	local fr = newPlayer(9702, "Amiga L", 2, { level = 120 })
+	local st = newPlayer(9703, "Estranho L", 1, { level = 90 })
+	for _, p in ipairs({ ld, fr, st }) do
+		p.getAccountId = function() return p.guid end
+		p.getOutfit = function() return { lookType = 128, lookHead = 1 } end
+	end
+	local rows
+	db = { storeQuery = function(q)
+		local acc, pid = q:match("`account_id` = (%d+) AND `player_id` = (%d+)")
+		if acc then return (tonumber(acc) == 9701 and tonumber(pid) == 9702) and 1 or false end
+		rows = { 9702 }; return 1
+	end }
+	local idx = 1
+	Result = { free = function() idx = 1 end, getNumber = function() return rows[idx] end, next = function() idx = idx + 1; return rows[idx] ~= nil end }
+	local sent = {}
+	Gerivia.BotHud = { send = function(p, m) sent[#sent + 1] = { p = p, m = m }; return true end }
+	local modal
+	ModalWindow = function(o)
+		local w = { o = o, buttons = {} }
+		function w:addButton(t, fn) self.buttons[#self.buttons + 1] = fn end
+		function w:setDefaultEnterButton() end
+		function w:setDefaultEscapeButton() end
+		function w:sendToPlayer(p) modal = { w = self, p = p } end
+		return w
+	end
+	Party = function(leader)
+		local pt = newParty(leader)
+		function pt:addInvite() end
+		function pt:addMember(m) self.members[#self.members + 1] = m; m.party = self end
+		leader.party = pt
+		return pt
+	end
+	dofile(root .. "/gerivia/party_lobby.lua")
+	local L = Gerivia.PartyLobby
+	local msg = L.message(ld)
+	check(msg.isLeader and #msg.members == 1 and #msg.friends == 1 and msg.friends[1].name == "Amiga L" and msg.friends[1].look.t == 128, "sala: líder sozinho vê a amiga da VIP com o visual")
+	local okI, errI = L.invite(ld, 9703)
+	check(not okI and errI, "sala: não convida quem não está na VIP")
+	check(L.invite(ld, 9702) and modal and modal.p == fr and ld.party, "sala: convite cria a party e abre a janela na amiga")
+	sent = {}
+	modal.w.buttons[1](fr)
+	check(fr.party == ld.party and #sent >= 2, "sala: amiga entra e todos recebem a sala nova")
+	local m2 = L.message(ld)
+	check(#m2.members == 2 and #m2.friends == 0, "sala: amiga sai dos amigos e vira membro")
+	P.invites[9701] = { answers = { [9702] = true }, session = 1 }
+	local m3 = L.message(fr)
+	check(not m3.isLeader and m3.calling and m3.members[2].ready and not m3.members[1].ready, "sala: mostra quem já deu pronto")
+	P.invites[9701] = nil
+	db, Result, Gerivia.BotHud, ModalWindow, Party = savedDb, savedResult, savedHud, savedMW, savedParty
+end
+
 print(checks .. " verificações da hunt em party passaram")
