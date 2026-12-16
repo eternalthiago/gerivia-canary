@@ -295,14 +295,38 @@ function M.tick(owner, state)
 		end
 	end
 
-	local target = owner:getTarget()
-	if target and target:getHealth() > 0 and target:isMonster() and now >= (entry.nextHit or 0) then
+	-- 16/12 ("os mercenarios não estão atacando"): antes só batiam no alvo do dono e o tanque só se
+	-- estivesse colado nele; sem alvo do dono (ou longe) ficavam parados. Agora: alvo do dono se der,
+	-- senão o monstro mais perto (o tanque, um colado nele; o arqueiro, até 6 sqm)
+	local ownerTarget = owner:getTarget()
+	if ownerTarget and not (ownerTarget:getHealth() > 0 and ownerTarget:isMonster() and not ownerTarget:getMaster()) then
+		ownerTarget = nil
+	end
+	if now >= (entry.nextHit or 0) then
 		entry.nextHit = now + c.hitMs
 		for _, role in ipairs({ "tank", "damage" }) do
 			local m = alive(entry.ids[role])
-			if m and m:getPosition():getDistance(target:getPosition()) <= (role == "tank" and 1 or 6) then
-				local lo, hi = scaled(role, "dmgMin", level), scaled(role, "dmgMax", level)
-				doTargetCombatHealth(m, target, COMBAT_PHYSICALDAMAGE, -lo, -hi, role == "tank" and CONST_ME_DRAWBLOOD or CONST_ME_HITAREA)
+			if m then
+				local range = role == "tank" and 1 or 6
+				local mpos = m:getPosition()
+				local target = ownerTarget and mpos:getDistance(ownerTarget:getPosition()) <= range and ownerTarget or nil
+				if not target then
+					local best
+					for _, spec in ipairs(Game.getSpectators(mpos, false, false, range, range, range, range)) do
+						if spec:isMonster() and not spec:getMaster() and spec:getHealth() > 0 and spec:getPosition().z == mpos.z then
+							local d = mpos:getDistance(spec:getPosition())
+							if d <= range and (not best or d < best) then
+								target, best = spec, d
+							end
+						end
+					end
+				end
+				if target then
+					local lo, hi = scaled(role, "dmgMin", level), scaled(role, "dmgMax", level)
+					doTargetCombatHealth(m, target, COMBAT_PHYSICALDAMAGE, -lo, -hi, role == "tank" and CONST_ME_DRAWBLOOD or CONST_ME_HITAREA)
+				elseif role == "tank" and ownerTarget and m.setFollowCreature then
+					m:setFollowCreature(ownerTarget) -- anda até o alvo do dono
+				end
 			end
 		end
 	end

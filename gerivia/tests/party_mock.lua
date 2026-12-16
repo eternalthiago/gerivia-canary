@@ -531,6 +531,16 @@ creatures[e.ids.tank].pos = { x = 501, y = 501, z = 7 }
 M.tick(sorc, {})
 check(selected == creatures[e.ids.tank], "tanque puxa o monstro que atacava o dono")
 check(#combats >= 1 and combats[1].target == orc and combats[1].kind == COMBAT_PHYSICALDAMAGE, "tanque bate no alvo do dono")
+do -- 16/12: sem alvo do dono, o tanque bate no monstro colado nele
+	sorc.target = nil
+	now = now + 3
+	local b0 = #combats
+	M.tick(sorc, {})
+	local hit = false
+	for i = b0 + 1, #combats do if combats[i].target == orc and combats[i].kind == COMBAT_PHYSICALDAMAGE then hit = true end end
+	check(hit, "tanque ataca o monstro perto mesmo sem alvo do dono")
+	sorc.target = orc
+end
 -- curandeira cura o dono com vida baixa
 sorc.hp = 50
 now = now + 3
