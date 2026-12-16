@@ -518,7 +518,7 @@ sorc.bank, sorc.pos = 5000, { x = 500, y = 500, z = 7 }
 posWithDistance(sorc)
 local e = M.summon(sorc, { damage = true })
 check(e and #e.roles == 2 and creatures[e.ids.tank] and creatures[e.ids.healer], "chama tanque e curandeira")
-check(creatures[e.ids.tank].master == sorc and creatures[e.ids.tank].maxHp == 800 + 30 * 60, "tanque é summon do dono, vida pelo nível")
+check(creatures[e.ids.tank].master == sorc and creatures[e.ids.tank].maxHp == 1000 + 38 * 60, "tanque é summon do dono, vida pelo nível (com itens Gerivia)")
 check(M.summon(sorc, { damage = true }) == e, "não chama duas vezes")
 check(math.abs(M.xpFactor(sorc) - 0.7) < 1e-9 and M.xpFactor(druid) == 1, "XP: 70% com mercenários, 100% sem")
 -- tanque puxa o monstro que ataca o dono
@@ -540,6 +540,19 @@ local healed = false
 for i = before + 1, #combats do if combats[i].kind == COMBAT_HEALING and combats[i].target == sorc then healed = true end end
 check(healed, "curandeira cura o dono abaixo de 70%")
 sorc.hp = 100
+-- 16/12: curandeira cura também o mercenário ferido; todos regeneram (botas Gerivia)
+do
+	local tk = creatures[e.ids.tank]
+	tk.hp = math.floor(tk.maxHp * 0.3)
+	now = now + 3
+	local b2, hp0 = #combats, tk.hp
+	M.tick(sorc, {})
+	local healedTank = false
+	for i = b2 + 1, #combats do if combats[i].kind == COMBAT_HEALING and combats[i].target == tk then healedTank = true end end
+	check(healedTank, "curandeira cura o tanque ferido")
+	check(tk.hp > hp0, "mercenário regenera a vida: " .. hp0 .. " -> " .. tk.hp)
+	tk.hp = tk.maxHp
+end
 -- fim da hunt solo: cobra 20% do ouro ganho e some com eles
 sorc.bank = 15000
 local fee = M.dismiss(sorc, true)
