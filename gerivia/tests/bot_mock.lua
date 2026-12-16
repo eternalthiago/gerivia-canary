@@ -744,6 +744,12 @@ do -- 16/12: sem poção e sem gold para repor, o bot para (Maly morreu caçando
 	pal.bank = 0
 	pal.items[266], pal.items[238] = 3, 3
 	check(B.outOfSupplies(pal, B.getSettings(pal)) == nil, "com poção na mochila: segue")
+	local dr = newPlayer({ id = 66, items = { [238] = 5 }, bank = 0, vip = true, level = 140, vocationBase = 2, vocationName = "Elder Druid" })
+	B.set(dr, "healRules", "health=health potion:40:1;spell=exura vita:55:1;mana=great mana potion:54:1")
+	B.set(dr, "refillList", "health potion=70;great mana potion=50")
+	check(B.outOfSupplies(dr, B.getSettings(dr)) == nil, "druida cura com magia: sem poção de vida mas com mana segue")
+	dr.items[238] = 0
+	check((B.outOfSupplies(dr, B.getSettings(dr)) or ""):find("mana"), "druida sem mana e sem gold: para")
 	-- resumo: morreu (ou sem o jogo aberto) fica guardado e sai no próximo login
 	local savedSummary = Gerivia.Summary
 	local shown

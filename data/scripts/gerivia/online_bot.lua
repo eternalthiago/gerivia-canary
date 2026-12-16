@@ -3361,39 +3361,41 @@ Bot.supplyCount = supplyCount
 -- 10/12: sala privada forte demais. Logo depois de entrar, se a vida despencar, o bot tira o
 -- personagem da sala (templo) e desliga, em vez de deixá-lo morrer em segundos.
 -- Poções que o bot usa por papel: { health = true, mana = true } (cura simples ou regras).
+-- Poções que o bot usa por papel: { health = true, mana = true } (cura simples ou regras) e se
+-- há magia de cura ligada nas regras.
 function Bot.potionRoles(s)
-	local roles = {}
+	local roles, spellHeal = {}, false
 	if (s.healRules or "") == "" then
 		if (s.healPotion or "") ~= "" and s.healEnabled ~= 0 then roles.health = true end
 		if (s.manaPotion or "") ~= "" and s.manaEnabled ~= 0 then roles.mana = true end
-		return roles
+		return roles, false
 	end
 	for _, rule in ipairs(Bot.parseHealRules(s.healRules)) do
-		if rule.enabled and (rule.kind == "health" or rule.kind == "mana") then
+		if rule.enabled and rule.kind == "spell" and s.healEnabled ~= 0 then
+			spellHeal = true
+		elseif rule.enabled and (rule.kind == "health" or rule.kind == "mana") then
 			if (rule.kind == "health" and s.healEnabled ~= 0) or (rule.kind == "mana" and s.manaEnabled ~= 0) then
 				roles[rule.kind] = true
 			end
 		end
 	end
-	return roles
+	return roles, spellHeal
 end
 
 -- Motivo para parar por falta de poção, ou nil. Conta todas as poções do papel que o personagem pode
 -- beber (a menor também serve, Bot.potionOrFallback). Zerou: só segue se a reposição VIP pode
--- comprar ao menos uma (alvo na reposição e gold no banco).
+-- comprar ao menos uma (alvo na reposição e gold no banco). Quem cura com magia (druida, sorc) só
+-- para pela vida quando também acaba a mana. Knight segue sem mana.
 function Bot.outOfSupplies(player, s)
 	local c = cfg()
 	local targets = Bot.refillTargets(s)
 	local prices = (c.vip and c.vip.supplyPrices) or {}
 	local canRefill = player:isVip() and c.vip and c.vip.autoRefill
-	local labels = { health = "vida", mana = "mana" }
-	-- knight sem mana segue batendo e curando com poção de vida: a mana só para os outros
 	local voc = player:getVocation()
 	local knight = voc and voc.getBaseId and voc:getBaseId() == 4
-	for role in pairs(Bot.potionRoles(s)) do
-		if role == "mana" and knight then
-			goto continue
-		end
+	local roles, spellHeal = Bot.potionRoles(s)
+	local empty = {}
+	for role in pairs(roles) do
 		local list = role == "health" and c.healthPotions or c.manaPotions
 		local have, buyable = 0, false
 		for name in pairs(list or {}) do
@@ -3405,11 +3407,15 @@ function Bot.outOfSupplies(player, s)
 				end
 			end
 		end
-		if have == 0 and not buyable then
-			local noGold = canRefill and next(targets) ~= nil
-			return string.format("acabaram as poções de %s%s", labels[role], noGold and " e o banco não paga a reposição" or "")
-		end
-		::continue::
+		empty[role] = have == 0 and not buyable
+	end
+	local noGold = canRefill and next(targets) ~= nil
+	local tail = noGold and " e o banco não paga a reposição" or ""
+	if empty.mana and not knight then
+		return "acabaram as poções de mana" .. tail
+	end
+	if empty.health and not (spellHeal and roles.mana and not knight) then
+		return "acabaram as poções de vida" .. tail
 	end
 	return nil
 end
