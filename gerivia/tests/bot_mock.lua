@@ -775,7 +775,24 @@ end
 local dru = newPlayer({ id = 63, items = { [268] = 10 }, level = 150, vocationBase = 2, vocationName = "Druid" })
 check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "mana potion", "sem strong mana potion, bebe a mana potion da mochila")
 dru.items[237] = 5
-check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "strong mana potion", "com a configurada na mochila, usa ela")
+-- 16/12: sobrou mana potion (menor) na mochila: gasta ela antes, para não carregar peso à toa
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "mana potion", "sobra menor na mochila: bebe ela antes da configurada")
+dru.mana = 100 -- 20%: mana muito baixa
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "strong mana potion", "mana muito baixa: bebe a configurada")
+dru.mana = 500
+dru.items[268] = nil
+check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "strong mana potion", "sem sobra menor, usa a configurada")
+dru.items[268] = 10
+do -- 16/12: munição que o personagem não usa (fora da reposição) não fica guardada
+	local keeps = Gerivia.Bot.sellKeeps(Gerivia.Bot.getSettings(dru))
+	check(keeps["health potion"] and not keeps["arrow"] and not keeps["royal spear"], "loot: munição sem uso vai para a venda")
+end
+do
+local kn = newPlayer({ id = 64, items = { [266] = 20, [239] = 20 }, level = 150, vocationBase = 4, vocationName = "Knight" })
+check(Gerivia.Bot.potionOrFallback(kn, "great health potion", Gerivia.BotConfig.healthPotions) == "health potion", "vida: fora do aperto gasta a sobra menor")
+kn.hp = 400
+check(Gerivia.Bot.potionOrFallback(kn, "great health potion", Gerivia.BotConfig.healthPotions) == "great health potion", "vida: no aperto bebe a configurada")
+end
 dru.items[237], dru.items[238] = 0, 5
 check(Gerivia.Bot.potionOrFallback(dru, "strong mana potion", Gerivia.BotConfig.manaPotions) == "mana potion", "acabou: usa a menor, não a maior")
 dru.items[268] = 0
@@ -1398,6 +1415,19 @@ hp.getPathTo = function() return false end
 state.waypoint = 1
 for _ = 1, 15 do B.tick(30, session) end
 check(state.routeBlocked and state.phase == "blocked" and state.waypoint == 1, "caminho bloqueado nao pula pontos infinitamente")
+do -- 16/12: na sala privada o bloqueio não deixa o bot parado para sempre
+	local route = { Position(101, 100, 7), Position(104, 100, 7) }
+	state.privateRoom = { name = "Sala", route = route }
+	B.walkRoute(hp, state, route)
+	check(state.routeBlocked, "sala privada: bloqueio segura um tempo")
+	ms = ms + 9000
+	hp.getPathTo = originalPath
+	B.walkRoute(hp, state, route)
+	check(not state.routeBlocked and state.waypoint, "sala privada: depois de uns segundos tenta a rota de novo")
+	state.privateRoom = nil
+	hp.getPathTo = function() return false end
+	state.routeBlocked, state.waypoint = true, 1
+end
 hp.getPathTo = originalPath
 command("pause|0")
 check(not state.routeBlocked and not state.waypoint, "retomar limpa bloqueio e busca ponto proximo")
@@ -2711,6 +2741,17 @@ local function lowHpTests()
 		pl.hp, st = 900, {}
 		pl.getPathTo = function() return { 1 } end
 		check(not B.fieldChaseStep(pl, st, { safeHp = 50 }, tgt) and not walked, "fogo: com caminho normal deixa o seguir nativo")
+		-- 16/12: rota/explorar sem monstro, chão em chamas: não trava em "Rota bloqueada"
+		local oldGet = B.getSettings
+		B.getSettings = function() return { safeHp = 50 } end
+		pl.getPathTo, walked = function() return nil end, nil
+		pl.getAutoWalkSize = function() return 0 end
+		check(B.canReach(pl, Position(108, 100, 7), 40), "fogo: rota com campo no caminho continua alcançável")
+		check(B.walkTowards(pl, {}, Position(108, 100, 7)) and walked and #walked >= 1, "fogo: a rota anda pelo fogo sem monstro por perto")
+		pl.hp, walked = 400, nil
+		check(not B.canReach(pl, Position(108, 100, 7), 40) and not B.walkTowards(pl, {}, Position(108, 100, 7)) and not walked,
+			"fogo: com a vida baixa a rota não pisa no fogo")
+		B.getSettings = oldGet
 		Tile = oldTile
 	end
 

@@ -662,7 +662,40 @@ function Bot.inPartyHunt(player)
 	return st and st.party ~= nil or false
 end
 
+-- 16/12 (Thiago: "temos bastante poção das hunts de level mais baixo, vamos usar elas primeiro"):
+-- sobrou poção MENOR do mesmo tipo na mochila? Bebe ela antes da configurada, para não carregar
+-- peso à toa. Vida só fora do aperto (combat.leftoverMinHp): no aperto vai a configurada.
+function Bot.leftoverPotion(player, name, list)
+	local ref = list and list[name] and potionAvg(list[name])
+	if not ref then
+		return nil
+	end
+	local isHealth = (cfg().healthPotions or {})[name] ~= nil or (Gerivia.BotConfig and (Gerivia.BotConfig.healthPotions or {})[name] ~= nil)
+	if isHealth and Bot.healthPercent(player) < (cfg().leftoverMinHp or 60) then
+		return nil
+	end
+	-- mana: a menor só com a mana fora do aperto (Thiago: "só se a mana não estiver muito baixa")
+	if not isHealth and player:getMana() * 100 / math.max(1, player:getMaxMana()) < (cfg().leftoverMinMana or 40) then
+		return nil
+	end
+	local best, bestAvg
+	for other, amount in pairs(list) do
+		local avg = potionAvg(amount)
+		local ot = other ~= name and avg < ref and ItemType(other)
+		local id = ot and ot:getId() or 0
+		if id > 0 and player:getItemCount(id) > 0 and not Bot.potionProblem(player, other)
+			and (not bestAvg or avg > bestAvg) then
+			best, bestAvg = other, avg
+		end
+	end
+	return best
+end
+
 function Bot.potionOrFallback(player, name, list)
+	local leftover = name ~= "" and Bot.leftoverPotion(player, name, list)
+	if leftover then
+		return leftover
+	end
 	local it = name ~= "" and ItemType(name)
 	if it and it:getId() > 0 and player:getItemCount(it:getId()) > 0 and not Bot.potionProblem(player, name) then
 		return name
@@ -2338,6 +2371,26 @@ function Bot.safeSteps(from, path, max)
 	return out
 end
 
+-- 16/12: chão em chamas sem monstro por perto travava a rota ("Rota bloqueada"): o getPathTo
+-- trata campo como bloqueio. Com a vida acima do modo seguro, anda pelo caminho que aceita campo.
+function Bot.fieldRoutePath(player, from, to)
+	local s = Bot.getSettings(player)
+	local minHp = math.max(tonumber(s.safeHp) or 0, combatCfg().fieldWalkMinHp or 50)
+	if Bot.healthPercent(player) <= minHp then
+		return nil
+	end
+	return Bot.fieldPath(player, from, to, combatCfg().fieldRouteDist or 20)
+end
+
+-- Dá para chegar perto de pos (caminho normal ou, se não, pisando em campo)?
+function Bot.canReach(player, pos, maxDist)
+	if player:getPathTo(pos, 0, 1, true, false, maxDist) then
+		return true
+	end
+	local path = Bot.fieldRoutePath(player, player:getPosition(), pos)
+	return path ~= nil and path[1] ~= nil
+end
+
 local function walkTowards(player, state, pos)
 	if player.getAutoWalkSize and player:getAutoWalkSize() > 0 then
 		return true -- ainda andando o trecho anterior
@@ -2346,10 +2399,15 @@ local function walkTowards(player, state, pos)
 		return false -- o bot não troca de andar
 	end
 	local path = player:getPathTo(pos, 0, 1, true, false, cfg().walk.maxSearchDist)
-	if not path or not path[1] then
-		return false
+	if path and path[1] then
+		path = Bot.forwardPath(path)
+	else
+		path = Bot.fieldRoutePath(player, player:getPosition(), pos)
+		if not path or not path[1] then
+			return false
+		end
 	end
-	path = Bot.safeSteps(player:getPosition(), Bot.forwardPath(path), cfg().walk.stepsPerOrder)
+	path = Bot.safeSteps(player:getPosition(), path, cfg().walk.stepsPerOrder)
 	if not path[1] then
 		return false -- o caminho começa num buraco/escada: escolhe outro destino
 	end
@@ -2389,16 +2447,25 @@ local function walkRoute(player, state, route)
 		return
 	end
 	if state.routeBlocked then
-		state.phase = "blocked"
-		return
+		-- 16/12 (Maly parado sem monstro na sala privada): na sala do Gerivia a rota é nossa e não há
+		-- o que o jogador desobstruir; um bloqueio de passagem (fogo, monstro na porta) deixava o bot
+		-- parado para sempre. Na sala privada tenta de novo sozinho depois de walk.blockedRetryMs.
+		local now = nowMs()
+		state.blockedAt = state.blockedAt or now
+		if not (state.privateRoom and now - state.blockedAt >= (cfg().walk.blockedRetryMs or 8000)) then
+			state.phase = "blocked"
+			return
+		end
+		state.routeBlocked, state.blockedAt, state.stuckTicks, state.waypoint = nil, nil, 0, nil
 	end
+	state.blockedAt = nil
 	local pos = player:getPosition()
 	if not state.waypoint then
 		local best, distance
 		for i, point in ipairs(route) do
 			local d = pos:getDistance(point)
 			if point.z == pos.z and d <= 40 and (not distance or d < distance)
-				and player:getPathTo(point, 0, 1, true, false, 40) then
+				and Bot.canReach(player, point, 40) then
 				best, distance = i, d
 			end
 		end
@@ -2426,14 +2493,14 @@ local function walkRoute(player, state, route)
 		state.stuckTicks = 0
 	end
 	state.lastWalkPos = { x = pos.x, y = pos.y, z = pos.z }
-	local path = player:getPathTo(point, 0, 1, true, false, 40)
-	if not path or not path[1] then
+	local path = Bot.canReach(player, point, 40)
+	if not path then
 		state.stuckTicks = (state.stuckTicks or 0) + 1
 	end
 	if state.stuckTicks >= 12 then
 		state.routeBlocked, state.phase = true, "blocked"
 		Bot.alert(player, "route-blocked", "Rota bloqueada. Desobstrua o caminho e retome pelo HUD.", state)
-	elseif path and path[1] then
+	elseif path then
 		state.phase = "walking"
 		walkTowards(player, state, point)
 	end
@@ -2652,8 +2719,18 @@ end
 -- Supplies do personagem: o modo "tudo" nunca vende isso.
 local function suppliesOf(s)
 	local keep = {}
+	-- 16/12 (Thiago: flechas sendo guardadas numa hunt que não usa): munição do catálogo só fica
+	-- guardada se está na reposição do personagem; a que ele não usa vai para a venda
+	local ammo = {}
+	for _, e in ipairs(cfg().vip.supplyCatalog or {}) do
+		if e.category == "ammo" then
+			ammo[e.item] = true
+		end
+	end
 	for name in pairs(cfg().vip.supplyPrices) do
-		keep[name] = true
+		if not ammo[name] then
+			keep[name] = true
+		end
 	end
 	for name in pairs(Bot.refillTargets(s)) do
 		keep[name] = true
