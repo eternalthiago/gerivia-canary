@@ -1019,7 +1019,27 @@ Bot.nearScore = nearScore
 
 -- Criatura mais perto que d√° para alcan√ßar. Ordena e s√≥ calcula o caminho
 -- at√© achar a primeira alcan√ß√°vel (antes calculava para quase todas as candidatas).
-local function pickTarget(player, targets, others, mode)
+local pickTarget
+
+-- Manter dist‚ncia: o alvo est· longe (alÈm da dist‚ncia + kiteSwitchExtra) e outro monstro da lista
+-- est· perto (atÈ a dist‚ncia + 1, o que faz o bot recuar): devolve esse outro, sen„o nil.
+function Bot.kiteSwitchTarget(player, settings, pos, current, wanted, others)
+	if (settings.chaseMode or "") ~= "distance" or not Bot.keepDistanceNow then
+		return nil
+	end
+	local want = Bot.keepDistanceNow(player, settings)
+	local far = pos:getDistance(current:getPosition())
+	if far <= want + ((cfg().combat or {}).kiteSwitchExtra or 2) then
+		return nil
+	end
+	local near = pickTarget(player, wanted, others, nil)
+	if near and near ~= current and pos:getDistance(near:getPosition()) <= want + 1 then
+		return near
+	end
+	return nil
+end
+
+pickTarget = function(player, targets, others, mode)
 	local pos = player:getPosition()
 	local candidates = {}
 	others = others or {}
@@ -1194,6 +1214,10 @@ function Bot.selectCombatTarget(player, state, settings, others)
 			current = best -- abriu caminho at√© um monstro da lista: volta para ele
 		elseif current and best and best ~= current and prioOf(best:getName()) > prioOf(current:getName()) then
 			current = best -- apareceu um monstro de prioridade maior
+		elseif current and Bot.kiteSwitchTarget(player, settings, pos, current, wanted, others) then
+			-- 15/12 (Thiago, paladino nos frost dragons): recuando de um monstro perto com o alvo longe,
+			-- ataca o de perto (antes o alvo saÌa da tela e n„o atacava ninguÈm)
+			current = Bot.kiteSwitchTarget(player, settings, pos, current, wanted, others)
 		elseif current and fleeing and not (best and best ~= current and Bot.isFleeing(best, settings)) then
 			-- alvo fugindo: fica nele at√© matar (antes trocava pelo mais perto e o monstro escapava)
 		elseif lowest then
@@ -1502,8 +1526,10 @@ function Bot.retreatScore(player, target, monsters, threats, np, want, ctx)
 	if np.isSightClear and not np:isSightClear(t) then
 		score = score - 6
 	end
-	if threats and #threats > 0 and Bot.inLine(threats, np) then
-		score = score - 14
+	-- 15/12 (Thiago: "corre de mais de um monstro que d· beam e n„o sai da reta"): conta cada monstro
+	-- que pega o quadrado (antes 14 fixos, menos que um quadrado de dist‚ncia: ficava na reta)
+	if threats and #threats > 0 then
+		score = score - (combatCfg().kiteLinePenalty or 30) * Bot.lineCount(threats, np)
 	end
 	return score, minD
 end
@@ -1643,6 +1669,16 @@ function Bot.lineThreats(player, s, target)
 		end
 	end
 	return out
+end
+
+function Bot.lineCount(threats, pos)
+	local n = 0
+	for _, t in ipairs(threats) do
+		if Bot.lineHits(t.pos, t.shapes, pos) then
+			n = n + 1
+		end
+	end
+	return n
 end
 
 function Bot.inLine(threats, pos)
