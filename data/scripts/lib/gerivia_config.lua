@@ -28,6 +28,7 @@ Gerivia.Config = {
 		replaceWithMerc = true,
 		inviteSeconds = 30,
 		minMembers = 2,
+		soloWithMercs = true, -- 15/12: VIP com mercenários ligados entra sozinho (eles fazem os outros papéis)
 		escapeHealthPercent = 20, -- saída de emergência ao entrar na sala (solo: bot.stop.escapeHealthPercent)
 		regroupMaxDistance = 40, -- membro sem o líder na tela anda até ele (até essa distância)
 		maxMembers = 4,

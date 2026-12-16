@@ -175,6 +175,16 @@ check(P.role(newPlayer(9, "Monk", 9)) == "melee", "monk ataca colado")
 
 -- chamar sem party / sem ser líder / sem VIP
 check(not P.call(knight, "dragoes"), "sem party não chama")
+-- 15/12: sem party, com os mercenários ligados (VIP): entra sozinho, sem precisar de druida
+settings[knight:getGuid()] = 1
+do
+	local okS, errS, hS, memS, solo = P.canCall(knight, "dragoes")
+	check(okS and solo and #memS == 1 and memS[1] == knight, "sozinho com mercenários: pode chamar a hunt em party " .. tostring(errS))
+	knight.vip = false
+	check(not P.canCall(knight, "dragoes"), "sozinho sem VIP: não chama")
+	knight.vip = true
+end
+settings[knight:getGuid()] = 0
 local party = newParty(knight)
 party.members = { druid, sorc }
 knight.party, druid.party, sorc.party = party, party, party

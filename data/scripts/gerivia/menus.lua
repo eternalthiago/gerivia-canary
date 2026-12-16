@@ -262,7 +262,8 @@ function Menu.partyHunt(player)
 		return Menu.bot(player)
 	end
 	local party = player:getParty()
-	if not party or party:getLeader():getGuid() ~= player:getGuid() then
+	local solo = P.soloWithMercs and P.soloWithMercs(player)
+	if not solo and (not party or party:getLeader():getGuid() ~= player:getGuid()) then
 		window(player, "Hunt em party", "Só o líder da party chama a hunt em party. Peça ao líder para abrir este menu.", {}, { { "Voltar", Menu.bot } })
 		return
 	end
@@ -279,6 +280,9 @@ function Menu.partyHunt(player)
 		"A XP é compartilhada. No fim, o loot e os gastos são divididos igual entre quem terminou junto.",
 		string.format("O líder precisa ser VIP e a party precisa de um druida. Todos precisam estar no templo ou no depot. Até %d jogadores.", c.maxMembers),
 	}
+	if solo then
+		lines[#lines + 1] = "Sozinho com os mercenários ligados: você entra sem party e eles fazem tanque, cura e ataque."
+	end
 	if #hunts == 0 then
 		lines[#lines + 1] = string.format("Nenhuma hunt cabe no menor nível da party (%d).", minLevel)
 	end
@@ -502,7 +506,7 @@ function Menu.bot(player)
 	if vip and Gerivia.Mercs and partyOk then
 		items[#items + 1] = { "Mercenários na hunt dedicada (VIP): " .. ((tonumber(s.mercs) or 0) ~= 0 and "ligados" or "desligados"), "mercs" }
 	end
-	if Gerivia.PartyHunt and player:getParty() and partyOk then
+	if Gerivia.PartyHunt and partyOk and (player:getParty() or (Gerivia.PartyHunt.soloWithMercs and Gerivia.PartyHunt.soloWithMercs(player))) then
 		items[#items + 1] = { "Hunt em party: chamar a party para uma hunt", "party" }
 	end
 	items[#items + 1] = { "Rota: " .. #B.parseRoute(s.route) .. " pontos", "route" }
