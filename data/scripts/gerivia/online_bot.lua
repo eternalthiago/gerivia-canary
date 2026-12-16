@@ -3166,9 +3166,23 @@ end
 
 -- 16/12 (Thiago: "mostrar esse resumo qnd o player logar"): resumo de quando o bot parou sozinho.
 -- Com o jogo aberto sai na hora; morte ou sem cliente (app fechado), fica guardado e sai no login.
-Bot.STOP_SILENT = { ["desligado pelo jogador"] = true, ["logout"] = true }
+-- Só paradas automáticas que o jogador precisa entender. Party, idle, conexão caída e revezamento
+-- já têm o resumo deles (ou não interessam ao jogador).
+Bot.STOP_SUMMARY = { "poç", "^morte$", "limite diário", "VIP encerrado", "mudou de andar", "jogador por perto", "vida caiu rápido", "sem pocoes", "suspenso pelo servidor" }
+function Bot.wantsStopSummary(state, reason)
+	if state.party or state.defense then
+		return false
+	end
+	for _, pat in ipairs(Bot.STOP_SUMMARY) do
+		if tostring(reason):find(pat) then
+			return true
+		end
+	end
+	return false
+end
+
 function Bot.stopSummary(player, state, reason, xp)
-	if Bot.STOP_SILENT[reason] or not (Gerivia.Summary and Gerivia.Summary.show) then
+	if not Bot.wantsStopSummary(state, reason) or not (Gerivia.Summary and Gerivia.Summary.show) then
 		return
 	end
 	local secs = math.max(0, now() - (state.startedAt or now()))
@@ -3188,6 +3202,10 @@ function Bot.stopSummary(player, state, reason, xp)
 		Gerivia.formatDuration(secs), data.xp, data.creatures)
 	local Hud = Bot.Hud or Gerivia.BotHud
 	local online = Hud and Hud.clients and Hud.clients[player:getId()]
+	if online and player.getConnectionState then
+		local _, hasClient = player:getConnectionState()
+		online = hasClient and true or false -- app em 2º plano/queda sem "bye": guarda para a volta
+	end
 	if reason ~= "morte" and online then
 		Gerivia.Summary.show(player, data, text)
 	else
@@ -3397,25 +3415,37 @@ function Bot.outOfSupplies(player, s)
 	local empty = {}
 	for role in pairs(roles) do
 		local list = role == "health" and c.healthPotions or c.manaPotions
-		local have, buyable = 0, false
+		local have, buyable, inRefill, noCap = 0, false, false, false
 		for name in pairs(list or {}) do
 			if not Bot.potionProblem(player, name) then
 				have = have + (supplyCount(player, name) or 0)
 				local price = prices[name]
-				if canRefill and (targets[name] or 0) > 0 and price and player:getBankBalance() >= price then
-					buyable = true
+				if canRefill and (targets[name] or 0) > 0 and price and not Bot.supplyProblem(player, name) then
+					inRefill = true
+					local it = ItemType(name)
+					local weight = it and it:getWeight() / 100 or 0
+					local fits = weight <= 0 or player:getFreeCapacity() / 100 - (c.stop.minCapacity or 0) >= weight
+					if not fits then
+						noCap = true
+					elseif player:getBankBalance() >= price then
+						buyable = true
+					end
 				end
 			end
 		end
-		empty[role] = have == 0 and not buyable
+		if have == 0 and not buyable then
+			local tail = ""
+			if canRefill then
+				tail = not inRefill and " e não estão na reposição" or (noCap and " e não há capacidade para repor" or " e o banco não paga a reposição")
+			end
+			empty[role] = tail
+		end
 	end
-	local noGold = canRefill and next(targets) ~= nil
-	local tail = noGold and " e o banco não paga a reposição" or ""
 	if empty.mana and not knight then
-		return "acabaram as poções de mana" .. tail
+		return "acabaram as poções de mana" .. empty.mana
 	end
 	if empty.health and not (spellHeal and roles.mana and not knight) then
-		return "acabaram as poções de vida" .. tail
+		return "acabaram as poções de vida" .. empty.health
 	end
 	return nil
 end

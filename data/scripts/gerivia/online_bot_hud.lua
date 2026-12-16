@@ -1108,6 +1108,10 @@ function Hud.handle(player, buffer)
 		if a == "hello" and Gerivia.Summary then
 			Gerivia.Summary.flush(player, msg.caps)
 		end
+		-- resumo de parada guardado: o celular volta ao personagem online sem novo login
+		if a == "hello" and Bot.showSavedSummary then
+			Bot.showSavedSummary(player)
+		end
 		return r
 	elseif a == "bye" then
 		Hud.clients[player:getId()] = nil

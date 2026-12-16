@@ -750,6 +750,15 @@ do -- 16/12: sem poção e sem gold para repor, o bot para (Maly morreu caçando
 	check(B.outOfSupplies(dr, B.getSettings(dr)) == nil, "druida cura com magia: sem poção de vida mas com mana segue")
 	dr.items[238] = 0
 	check((B.outOfSupplies(dr, B.getSettings(dr)) or ""):find("mana"), "druida sem mana e sem gold: para")
+	dr.bank = 1000000
+	check(B.outOfSupplies(dr, B.getSettings(dr)) == nil, "druida com gold: segue e repõe")
+	local oldCap = dr.getFreeCapacity
+	dr.getFreeCapacity = function() return 0 end
+	check((B.outOfSupplies(dr, B.getSettings(dr)) or ""):find("capacidade"), "com gold mas sem capacidade para repor: para e diz por quê")
+	dr.getFreeCapacity = oldCap
+	B.set(dr, "refillList", "health potion=70")
+	check((B.outOfSupplies(dr, B.getSettings(dr)) or ""):find("não estão na reposição"), "mana fora da reposição: motivo certo")
+	check(not B.wantsStopSummary({}, "revezamento") and not B.wantsStopSummary({ party = {} }, "morte") and B.wantsStopSummary({}, "morte"), "resumo só nas paradas automáticas fora da party")
 	-- resumo: morreu (ou sem o jogo aberto) fica guardado e sai no próximo login
 	local savedSummary = Gerivia.Summary
 	local shown
