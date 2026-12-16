@@ -229,6 +229,14 @@ Gerivia.Config = {
 		idleXpBonus = 0.10, -- +10% de XP no idle para VIP (no ativo, use vipBonusExp = 10 no config.lua)
 	},
 
+	-- Stamina recuperada fora do jogo (gerivia_stamina.lua, aprovado pelo Thiago em 16/12/2026):
+	-- segundos fora para 1 min de stamina até 39 h; a faixa verde vai na metade do ritmo.
+	-- Sem VIP igual ao Tibia (180 = 1 para 3); VIP 60 = 1 para 1.
+	stamina = {
+		normalSeconds = 180,
+		vipSeconds = 60,
+	},
+
 	-- Treino offline pelo painel (training.lua / gerivia_training.lua, 09/12/2026): o VIP escolhe a
 	-- skill no painel e sai para treinar, sem ir até as estátuas. Sem VIP, só as estátuas.
 	training = {
