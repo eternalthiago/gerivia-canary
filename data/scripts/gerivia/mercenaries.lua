@@ -408,6 +408,17 @@ function M.tick(owner, state)
 	M.respawnDead(owner, entry, now)
 
 	local healer = alive(entry.ids.healer)
+	-- 16/12 ("não vi o druid atacando"): o strike tem recarga própria, como no Tibia (cura e ataque
+	-- são grupos separados). Antes só atacava com todos acima de 90% — com o tanque apanhando, nunca.
+	if healer and now >= (entry.nextStrike or 0) then
+		local hpos = healer:getPosition()
+		local reach = c.strikeRange or 6
+		local t = ownerTarget and hpos:getDistance(ownerTarget:getPosition()) <= reach and ownerTarget or M.nearestMonster(hpos, reach)
+		if t and (not hpos.isSightClear or hpos:isSightClear(t:getPosition())) then
+			entry.nextStrike = now + (c.strikeMs or 2000)
+			doTargetCombatHealth(healer, t, COMBAT_EARTHDAMAGE or COMBAT_PHYSICALDAMAGE, -scaled("healer", "dmgMin", level), -scaled("healer", "dmgMax", level), CONST_ME_SMALLPLANTS or CONST_ME_HITAREA)
+		end
+	end
 	if healer and now >= (entry.nextHeal or 0) then
 		-- todos que ela cura: jogadores perto e os mercenários (ela mesma também). Sio em quem tiver
 		-- a menor vida; jogador ganha 10 pontos de vantagem (empate vai para o jogador)
@@ -444,15 +455,6 @@ function M.tick(owner, state)
 			if p.getCondition and p:getCondition(CONDITION_PARALYZE) then
 				p:removeCondition(CONDITION_PARALYZE)
 				p:getPosition():sendMagicEffect(CONST_ME_MAGIC_BLUE)
-			end
-		end
-		if not worst and low == 0 then
-			-- ninguém precisa de cura: strike no alvo do dono ou no monstro mais perto (até 4 sqm)
-			local hpos = healer:getPosition()
-			local t = ownerTarget and hpos:getDistance(ownerTarget:getPosition()) <= 4 and ownerTarget or M.nearestMonster(hpos, 4)
-			if t then
-				entry.nextHeal = now + (c.sioMs or c.healMs)
-				doTargetCombatHealth(healer, t, COMBAT_EARTHDAMAGE or COMBAT_PHYSICALDAMAGE, -scaled("healer", "dmgMin", level), -scaled("healer", "dmgMax", level), CONST_ME_SMALLPLANTS or CONST_ME_HITAREA)
 			end
 		end
 		if worst then

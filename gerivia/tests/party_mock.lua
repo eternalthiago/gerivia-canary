@@ -610,6 +610,15 @@ do -- 16/12: druida ataca sem ninguém ferido; a Maly defende primeiro a druida,
 	local struck = false
 	for i = b6 + 1, #combats do if combats[i].src == hl and combats[i].target == orc and combats[i].lo < 0 then struck = true end end
 	check(struck, "druida solta strike quando ninguém precisa de cura")
+	-- 16/12: ataca também com o tanque ferido (recarga própria, não disputa com a cura)
+	tk.hp = math.floor(tk.maxHp * 0.5)
+	now = now + 3
+	local b7, t7 = #combats, tk.hp
+	M.tick(sorc, {})
+	local struck2 = false
+	for i = b7 + 1, #combats do if combats[i].src == hl and combats[i].target == orc and combats[i].lo < 0 then struck2 = true end end
+	check(struck2 and tk.hp > t7 + math.floor(tk.maxHp * 0.02), "druida cura o tanque e ataca no mesmo segundo")
+	tk.hp = tk.maxHp
 	local function mon(id, target, x, hp)
 		return { isMonster = function() return true end, getMaster = function() return nil end, getId = function() return id end,
 			getTarget = function() return target end, getHealth = function() return hp end, getMaxHealth = function() return 100 end,

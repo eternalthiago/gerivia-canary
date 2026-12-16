@@ -1803,6 +1803,23 @@ end
 
 -- Onde entra um item da parte e o que está lá: { cur, slot, entry, score } ou nil quando não dá
 -- para trocar (equipado fora da tabela, escudo com arma de duas mãos, mãos ocupadas).
+-- Equipamentos Gerivia comprados (loja: Elmo do Guardião VIP etc.) nunca saem do corpo para um
+-- drop (16/12, Thiago: "o bot trocou o item vip pelo royal helmet" — armadura 8 contra 9).
+local paidGear, paidFrom
+function Bot.isPaidGear(id)
+	local catalog = Gerivia.EquipmentCatalog
+	if not paidGear or paidFrom ~= catalog then
+		paidGear, paidFrom = {}, catalog
+		for _, prod in ipairs(((catalog or {}).products) or {}) do
+			local rid = tonumber(prod.registeredItemId)
+			if rid then
+				paidGear[rid] = true
+			end
+		end
+	end
+	return paidGear[id] == true
+end
+
 function Bot.gearDropTarget(player, part, monsters)
 	local items = gearItems()
 	local cur, slot
@@ -1821,6 +1838,9 @@ function Bot.gearDropTarget(player, part, monsters)
 		end
 	end
 	if not slot then
+		return nil
+	end
+	if cur and Bot.isPaidGear(cur:getId()) then
 		return nil
 	end
 	local entry = cur and items[cur:getId()]
