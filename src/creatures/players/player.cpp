@@ -7757,6 +7757,44 @@ void Player::setTransferableTibiaCoins(int32_t v) {
 	coinTransferableBalance = v;
 }
 
+static bool isGeriviaMerc(const std::shared_ptr<Creature> &creature) {
+	return creature && creature->getMonster() && creature->getName().rfind("Mercenari", 0) == 0;
+}
+
+bool Player::hasGeriviaMercs() const {
+	for (const auto &summon : getSummons()) {
+		if (isGeriviaMerc(summon)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// Gerivia (16/12, Thiago: "ela e os mercenários não ficaram em party"): mercenários são summons e
+// não entram numa party de verdade. Quem vê o mercenário do próprio grupo (o dono, ou alguém da
+// party do dono) vê o escudo azul; o dono sozinho com mercenários se vê com o escudo de líder.
+PartyShields_t Player::getCreatureShield(const std::shared_ptr<Creature> &creature) {
+	if (!creature) {
+		return SHIELD_NONE;
+	}
+	if (isGeriviaMerc(creature)) {
+		const auto &master = creature->getMaster();
+		const auto &owner = master ? master->getPlayer() : nullptr;
+		if (!owner) {
+			return SHIELD_NONE;
+		}
+		if (owner.get() == this || (m_party && owner->getParty() == m_party)) {
+			return SHIELD_BLUE;
+		}
+		return SHIELD_NONE;
+	}
+	const auto &other = creature->getPlayer();
+	if (other && other.get() == this && !m_party && hasGeriviaMercs()) {
+		return SHIELD_YELLOW;
+	}
+	return getPartyShield(other);
+}
+
 PartyShields_t Player::getPartyShield(const std::shared_ptr<Player> &player) {
 	if (!player) {
 		return SHIELD_NONE;
