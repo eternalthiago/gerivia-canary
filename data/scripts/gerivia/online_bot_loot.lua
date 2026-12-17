@@ -164,6 +164,9 @@ function Bot.lootStatus(s, name)
 	if toSet(Bot.split(s.lootSkip or ""))[name] then
 		return "skip"
 	end
+	if Bot.isToolName and Bot.isToolName(name) then
+		return "keep" -- corda e pá nunca vão para a venda (17/12)
+	end
 	if toSet(Bot.split(s.lootDepot or ""))[name] then
 		return "depot"
 	end
@@ -591,7 +594,7 @@ function Bot.setLootStatus(player, name, status)
 		if not canSell then
 			return false, "Vender loot é benefício VIP."
 		end
-		if not Bot.sellPriceByName(name) then
+		if not Bot.sellPriceByName(name) or (Bot.isToolName and Bot.isToolName(name)) then
 			return false, "O bot não vende " .. name .. "."
 		end
 		if Bot.sellMode(s) == "all" then

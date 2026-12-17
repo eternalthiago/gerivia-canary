@@ -2135,6 +2135,23 @@ for _, e in ipairs(inBag) do
 	end
 end
 check(swordRow and swordRow.count == 2, "conta só a espada que o NPC compra (pelo id)")
+do -- 17/12: corda e pá nunca entram na venda, nem na lista do jogador
+	local tl = newPlayer({ id = 97, vip = true, bank = 0, level = 80, items = {}, bp = {
+		{ name = "rope", id = 3003, count = 1 },
+		{ name = "shovel", id = 3457, count = 1 },
+		{ name = "wolf paw", count = 2 },
+	} })
+	BS.set(tl, "sellMode", "list")
+	BS.set(tl, "sellList", "rope;shovel;wolf paw")
+	local names = {}
+	for _, e in ipairs(BS.sellableInBackpack(tl)) do names[e.item] = true end
+	check(names["wolf paw"] and not names["rope"] and not names["shovel"], "mochila: corda e pá não aparecem para vender")
+	check(BS.sellWants(BS.getSettings(tl))("wolf paw") and not BS.sellWants(BS.getSettings(tl))("rope"), "lista do jogador com rope: não vende")
+	BS.sellLoot(tl, BS.getSettings(tl))
+	check(tl.bp[3].gone and not tl.bp[1].gone and not tl.bp[2].gone, "venda: fica com a corda e a pá")
+	BS.set(tl, "sellMode", "all")
+	check(not BS.sellWants(BS.getSettings(tl))("shovel") and BS.sellKeeps(BS.getSettings(tl))["rope"], "modo vender tudo: corda e pá ficam")
+end
 do -- 16/12: etapa "Vender" do assistente: sem os supplies, vende tudo menos o desmarcado
 	local wz = newPlayer({ id = 96, vip = true, bank = 0, level = 80, items = {}, bp = {
 		{ name = "wolf paw", count = 3 },
