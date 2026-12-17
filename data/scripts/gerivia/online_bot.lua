@@ -3315,9 +3315,71 @@ function Bot.freeSlots(player)
 	return free
 end
 
+-- 17/12 (Thiago: "o inventário está ficando com muito lixo e acaba não pegando mais loot"): com a
+-- mochila quase cheia, o VIP guarda no depot (inbox) o que o bot não usa (poções antigas, itens de
+-- evento, cartas, munição de outra vocação, loot marcado para guardar) antes de comprar backpack.
+-- Fica na mochila: bolsas, itens especiais (keepItem), moedas, comida do bot, runas, o que está na
+-- configuração (cura, mana, reposição, anéis, amuletos) e o que está marcado para vender.
+function Bot.depotUnused(player, s)
+	if not player:isVip() then
+		return 0
+	end
+	local inbox = player.getInbox and player:getInbox()
+	local backpack = player:getSlotItem(CONST_SLOT_BACKPACK)
+	if not inbox or not backpack or not backpack:isContainer() then
+		return 0
+	end
+	local use = {}
+	for name in pairs(Bot.refillTargets(s)) do
+		use[name] = true
+	end
+	for _, k in ipairs({ "healPotion", "manaPotion", "attackRune", "healFriendRune", "paralyzeRune", "wallRune", "ringNormal", "ringLow", "amuletNormal", "amuletLow" }) do
+		if s[k] and s[k] ~= "" then
+			use[s[k]] = true
+		end
+	end
+	for _, rule in ipairs(Bot.parseHealRules(s.healRules)) do
+		if rule.kind ~= "spell" then
+			use[rule.name] = true
+		end
+	end
+	for _, name in ipairs(split(s.sellList or "")) do
+		use[name] = true -- vai ser vendido
+	end
+	-- corda, pá e ferramentas multiuso (cavebot) e runa em branco (runemaker)
+	local food = { [3003] = true, [646] = true, [9594] = true, [9596] = true, [9598] = true, [3457] = true, [5710] = true, [3147] = true }
+	for _, f in ipairs((cfg().eat or {}).foods or {}) do
+		food[f.id] = true
+	end
+	local moved = 0
+	for _, item in ipairs(backpack:getItems(true)) do
+		local name = item:getName():lower()
+		local it = ItemType(item:getId())
+		local keep = keepItem(item) or use[name] or food[item:getId()] -- comida e ferramentas
+			or name == "gold coin" or name == "platinum coin" or name == "crystal coin"
+			or (it and it.isRune and it:isRune()) or (Bot.sellMode(s) == "all" and Bot.lootStatus and Bot.lootStatus(s, name) == "sell")
+		if not keep then
+			local count = item:getCount()
+			if item:moveTo(inbox) then
+				moved = moved + count
+			end
+		end
+	end
+	if moved > 0 then
+		local lang = Gerivia.playerLang and Gerivia.playerLang(player) or "pt"
+		local text = ({
+			pt = "[Bot] A mochila estava quase cheia: guardou no depot (inbox) %d itens que o bot não usa.",
+			en = "[Bot] Your backpack was almost full: stored %d items the bot does not use in the depot (inbox).",
+			es = "[Bot] La mochila estaba casi llena: guardó en el depósito (inbox) %d objetos que el bot no usa.",
+		})[lang]
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format(text or "", moved))
+	end
+	return moved
+end
+
 -- VIP compra uma backpack pelo banco antes de lotar (no máximo bagMaxPerSession por sessão);
 -- sem VIP recebe o aviso (no jogo e no app). Devolve "bought", "warned" ou nil.
-function Bot.bagCheck(player, state)
+function Bot.bagCheck(player, state, s)
 	local c = cfg().bag or {}
 	if c.enabled == false then
 		return nil
@@ -3330,6 +3392,9 @@ function Bot.bagCheck(player, state)
 	local free = Bot.freeSlots(player)
 	if free > (c.minFreeSlots or 3) then
 		return nil
+	end
+	if s and player:isVip() and Bot.depotUnused(player, s) > 0 and Bot.freeSlots(player) > (c.minFreeSlots or 3) then
+		return "depot" -- também libera peso
 	end
 	local itemType = ItemType(c.itemId or 2854)
 	local weight = itemType and itemType:getWeight() / 100 or 18
@@ -3897,7 +3962,7 @@ function Bot.tick(playerId, session)
 		end
 	end
 	if not state.defense and Bot.bagCheck then
-		Bot.bagCheck(player, state)
+		Bot.bagCheck(player, state, s)
 	end
 	-- Full capacity is an inventory warning, never a reason to abandon combat
 	-- or healing. Native loot/capacity checks still reject items that do not fit.
