@@ -582,6 +582,14 @@ public:
 	void setGeriviaHold(bool value) {
 		geriviaHold = value;
 	}
+	// Gerivia (17/12): alvo da runa do bot. O bot sabe onde está o monstro invisível (Warlock) e
+	// manda a runa nele; só durante Player:useRuneOnCreature, para a checagem da runa aceitar o alvo.
+	std::shared_ptr<Creature> getGeriviaRuneTarget() const {
+		return geriviaRuneTarget.lock();
+	}
+	void setGeriviaRuneTarget(const std::shared_ptr<Creature> &creature) {
+		geriviaRuneTarget = creature;
+	}
 	// ms desde a última resposta do cliente ao ping.
 	int64_t getGeriviaLinkLostMs() const;
 	bool hasGeriviaClient() const {
@@ -1903,6 +1911,7 @@ private:
 	// Gerivia: personagem colocado no mundo pelo revezamento do bot (sem cliente no login).
 	bool geriviaRotation = false;
 	bool geriviaHold = false;
+	std::weak_ptr<Creature> geriviaRuneTarget;
 	bool addAttackSkillPoint = false;
 	bool inventoryAbilities[CONST_SLOT_LAST + 1] = {};
 	bool quickLootFallbackToMainContainer = false;

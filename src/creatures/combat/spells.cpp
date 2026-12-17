@@ -701,7 +701,10 @@ bool Spell::playerRuneSpellCheck(const std::shared_ptr<Player> &player, const Po
 		return false;
 	}
 
-	if (needTarget && !topVisibleCreature) {
+	// Gerivia: runa do bot num monstro invisível (o bot passa o alvo; alcance e visão já conferidos acima)
+	const auto &botTarget = player->getGeriviaRuneTarget();
+	const bool botTargetHere = botTarget && botTarget->getPosition() == toPos;
+	if (needTarget && !topVisibleCreature && !botTargetHere) {
 		player->sendCancelMessage(RETURNVALUE_CANONLYUSETHISRUNEONCREATURES);
 		g_game().addMagicEffect(player->getPosition(), CONST_ME_POFF);
 		return false;
