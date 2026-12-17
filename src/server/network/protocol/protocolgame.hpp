@@ -626,6 +626,11 @@ private:
 	uint32_t challengeTimestamp = 0;
 	uint16_t version = 0;
 	int32_t clientVersion = 0;
+
+	// Gerivia Captura: o cliente 10.98 le o efeito magico com 2 bytes (896 efeitos), mas o projetil com 1 byte.
+	[[nodiscard]] bool isCapturaClient() const {
+		return version == 1098;
+	}
 	std::string clientVersionString;
 	const ProtocolProfile* protocolProfile = &ProtocolProfileRegistry::getCurrentProfile();
 	InitialConnectionBehavior initialConnectionBehavior = ProtocolProfileRegistry::defaultModernInitialBehavior();

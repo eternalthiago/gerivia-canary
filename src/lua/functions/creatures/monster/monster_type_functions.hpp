@@ -27,6 +27,8 @@ private:
 	static int luaMonsterTypeIsPreyExclusive(lua_State* L);
 	static int luaMonsterTypeIsIllusionable(lua_State* L);
 	static int luaMonsterTypeIsHostile(lua_State* L);
+	static int luaMonsterTypeIsPassive(lua_State* L);
+	static int luaMonsterTypeSkipPlayersWithSummons(lua_State* L);
 	static int luaMonsterTypeIsPushable(lua_State* L);
 	static int luaMonsterTypeIsHealthHidden(lua_State* L);
 	static int luaMonsterTypeIsBlockable(lua_State* L);

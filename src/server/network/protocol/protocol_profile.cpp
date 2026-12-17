@@ -437,7 +437,7 @@ const ProtocolProfile* ProtocolProfileRegistry::resolveByClientVersion(uint16_t 
 		return &currentProfile;
 	}
 
-	if (version == 1100) {
+	if (isTibia1100ClientVersion(version)) {
 		return &tibia1100Profile;
 	}
 
@@ -469,7 +469,7 @@ const AccountLoginLayout* ProtocolProfileRegistry::resolveAccountLoginLayout(uin
 		return &currentAccountLoginLayout;
 	}
 
-	if (version == 1100) {
+	if (isTibia1100ClientVersion(version)) {
 		return &tibia1100AccountLoginLayout;
 	}
 
@@ -503,7 +503,7 @@ const GameLoginLayout* ProtocolProfileRegistry::resolveGameLoginLayout(uint16_t 
 		return &currentGameLoginLayout;
 	}
 
-	if (version == 1100) {
+	if (isTibia1100ClientVersion(version)) {
 		return &tibia1100GameLoginLayout;
 	}
 

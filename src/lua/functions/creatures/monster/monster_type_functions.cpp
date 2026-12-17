@@ -30,6 +30,8 @@ void MonsterTypeFunctions::init(lua_State* L) {
 	Lua::registerMethod(L, "MonsterType", "isPreyExclusive", MonsterTypeFunctions::luaMonsterTypeIsPreyExclusive);
 	Lua::registerMethod(L, "MonsterType", "isIllusionable", MonsterTypeFunctions::luaMonsterTypeIsIllusionable);
 	Lua::registerMethod(L, "MonsterType", "isHostile", MonsterTypeFunctions::luaMonsterTypeIsHostile);
+	Lua::registerMethod(L, "MonsterType", "isPassive", MonsterTypeFunctions::luaMonsterTypeIsPassive);
+	Lua::registerMethod(L, "MonsterType", "skipPlayersWithSummons", MonsterTypeFunctions::luaMonsterTypeSkipPlayersWithSummons);
 	Lua::registerMethod(L, "MonsterType", "isPushable", MonsterTypeFunctions::luaMonsterTypeIsPushable);
 	Lua::registerMethod(L, "MonsterType", "isHealthHidden", MonsterTypeFunctions::luaMonsterTypeIsHealthHidden);
 	Lua::registerMethod(L, "MonsterType", "isBlockable", MonsterTypeFunctions::luaMonsterTypeIsBlockable);
@@ -319,6 +321,38 @@ int MonsterTypeFunctions::luaMonsterTypeIsIllusionable(lua_State* L) {
 			Lua::pushBoolean(L, monsterType->info.isIllusionable);
 		} else {
 			monsterType->info.isIllusionable = Lua::getBoolean(L, 2);
+			Lua::pushBoolean(L, true);
+		}
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+// Gerivia (Captura): get: monsterType:isPassive() set: monsterType:isPassive(bool)
+int MonsterTypeFunctions::luaMonsterTypeIsPassive(lua_State* L) {
+	const auto &monsterType = Lua::getUserdataShared<MonsterType>(L, 1, "MonsterType");
+	if (monsterType) {
+		if (lua_gettop(L) == 1) {
+			Lua::pushBoolean(L, monsterType->info.isPassive);
+		} else {
+			monsterType->info.isPassive = Lua::getBoolean(L, 2);
+			Lua::pushBoolean(L, true);
+		}
+	} else {
+		lua_pushnil(L);
+	}
+	return 1;
+}
+
+// Gerivia (Captura): get: monsterType:skipPlayersWithSummons() set: monsterType:skipPlayersWithSummons(bool)
+int MonsterTypeFunctions::luaMonsterTypeSkipPlayersWithSummons(lua_State* L) {
+	const auto &monsterType = Lua::getUserdataShared<MonsterType>(L, 1, "MonsterType");
+	if (monsterType) {
+		if (lua_gettop(L) == 1) {
+			Lua::pushBoolean(L, monsterType->info.skipPlayersWithSummons);
+		} else {
+			monsterType->info.skipPlayersWithSummons = Lua::getBoolean(L, 2);
 			Lua::pushBoolean(L, true);
 		}
 	} else {

@@ -667,7 +667,8 @@ function Bot.lootBulk(player, huntId, what)
 	return true
 end
 
-Gerivia.BotHud = Gerivia.BotHud or {}
+-- a ordem de carga dos scripts depende do sistema de arquivos: cria a tabela completa como os outros
+Gerivia.BotHud = Gerivia.BotHud or { clients = {}, rate = {}, rotationOpen = {} }
 Gerivia.BotHud.extra = Gerivia.BotHud.extra or {}
 Gerivia.BotHud.extra.loot = {
 	keys = { lootLowCap = true },

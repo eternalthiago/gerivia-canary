@@ -55,8 +55,9 @@ Servidor local para testar: ver `GERIVIA.md` (seção "Testar num servidor local
 - Teste novo para regra nova (mock em `gerivia/tests/`).
 
 ## Armadilhas conhecidas
-- **Ordem de carga**: os scripts carregam em ordem alfabética. Nunca conte com outro `gerivia/*.lua`
-  já carregado (ex.: `boost_hud.lua` antes de `boosts.lua`); use as libs de `data/scripts/lib`.
+- **Ordem de carga**: a ordem dos scripts vem do sistema de arquivos (o Canary não ordena), muda de máquina
+  para máquina. Nunca conte com outro `gerivia/*.lua`
+  já carregado; tabela compartilhada nasce completa em todo arquivo que a cria (ex.: `boost_hud.lua` antes de `boosts.lua`); use as libs de `data/scripts/lib`.
 - **`ItemType(nome)`** devolve um id só quando há nomes repetidos (`"sword"` → 5857, decorativo).
   Use ids; para "todos os ids com esse nome", percorra os ids.
 - **Mensagem de opcode até ~65 KB** (65.500 bytes): acima disso o Canary descarta ("NetworkMessage size

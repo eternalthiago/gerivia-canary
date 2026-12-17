@@ -149,7 +149,7 @@ std::optional<ProtocolProfileId> ProtocolSessionHintStore::consumeAndResolveProf
 		}
 
 		const auto* profile = ProtocolProfileRegistry::getProfile(it->profileId);
-		if (!profile || profile->clientVersion != clientVersion) {
+		if (!profile || !ProtocolProfileRegistry::matchesClientVersion(*profile, clientVersion)) {
 			continue;
 		}
 
