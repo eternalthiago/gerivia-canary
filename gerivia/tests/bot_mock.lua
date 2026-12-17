@@ -2235,8 +2235,8 @@ AREA_WAVE4 = {
 local plainPosition = Position
 function Position(x, y, z)
 	local p = plainPosition(x, y, z)
-	function p:isSightClear()
-		return true
+	function p:isSightClear(to)
+		return not (to and to.blocked and not to.sightOnly) -- blocked = parede no meio; sightOnly = so sem caminho a pe
 	end
 	return p
 end
@@ -2597,6 +2597,17 @@ local function lowHpTests()
 	check(B.selectCombatTarget(f, st, B.getSettings(f), {}) == nil, "alvo: 3 falhas seguidas larga o alvo")
 	busy.hp = 0
 	f.target = nil
+
+	-- 17/12 (Warlocks): sem caminho a pe (invocacoes no meio), mas a vista e no alcance: o mago ataca
+	do
+		local walled = mon("Dragon", 104, 101, 90)
+		walled.pos.blocked, walled.pos.sightOnly = true, true
+		check(B.selectCombatTarget(f, {}, B.getSettings(f), {}) == walled, "alvo: mago ataca o monstro a vista mesmo sem caminho a pe")
+		local k = fighter(131, 4)
+		k.pos = Position(100, 100, 7)
+		check(B.selectCombatTarget(k, {}, B.getSettings(k), {}) ~= walled, "alvo: cavaleiro sem caminho a pe nao escolhe esse monstro")
+		walled.hp = 0
+	end
 
 	-- 14/12: invocações cercando (war wolf do brutetamer): sem alvo alcançável, ataca a invocação colada
 	do

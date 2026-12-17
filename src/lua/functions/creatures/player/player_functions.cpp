@@ -4331,7 +4331,15 @@ int PlayerFunctions::luaPlayerUseRuneOnCreature(lua_State* L) {
 		return 1;
 	}
 
+	// Gerivia (17/12): monstro invisível (Warlock): o jogador não o vê, mas o bot sabe onde ele está
+	const bool hidden = !player->canSeeCreature(creature);
+	if (hidden) {
+		player->setGeriviaRuneTarget(creature);
+	}
 	const bool used = g_actions().useItemEx(player, item->getPosition(), toPos, parent->getThingIndex(creature), item, false, creature);
+	if (hidden) {
+		player->setGeriviaRuneTarget(nullptr);
+	}
 	Lua::pushBoolean(L, used);
 	return 1;
 }

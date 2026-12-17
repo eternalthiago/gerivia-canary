@@ -1105,8 +1105,15 @@ pickTarget = function(player, targets, others, mode)
 		end
 		return a.i < b.i
 	end)
+	-- 17/12 (Warlocks): mago e paladino atacam de longe; o monstro a vista e no alcance da runa vale
+	-- mesmo sem caminho a pe (as invocacoes fechavam o caminho e o druida ficava parado sem alvo)
+	local voc = player.getVocation and player:getVocation()
+	local base = voc and voc.getBaseId and voc:getBaseId() or 0
+	local ranged = base == 1 or base == 2 or base == 3
+	local reach = cfg().combat and cfg().combat.rangedReach or 7
 	for _, c in ipairs(candidates) do
-		if player:getPathTo(c.spec:getPosition(), 0, 1, true, true, 12) then
+		local cp = c.spec:getPosition()
+		if (ranged and pos.isSightClear and pos:getDistance(cp) <= reach and pos:isSightClear(cp)) or player:getPathTo(cp, 0, 1, true, true, 12) then
 			return c.spec
 		end
 	end
@@ -4019,13 +4026,20 @@ function Bot.tick(playerId, session)
 	elseif not (war and war.target) then
 		local previousTarget = player:getTarget()
 		target = Bot.selectCombatTarget(player, state, s, others)
+		-- 17/12: monstro invisivel (Warlock). O personagem nao o ve e o alvo cairia a cada passo
+		-- ("Target lost."); o bot segue com ele sem marcar o alvo e a runa vai nele (useRuneOnCreature).
+		local hidden = target and player.canSeeCreature and not player:canSeeCreature(target)
+		if hidden and state.hiddenTargetId == target:getId() then
+			previousTarget = target
+		end
+		state.hiddenTargetId = hidden and target:getId() or nil
 		if target ~= previousTarget then
 			-- party: voltando para o lugar na formação, trocar de alvo não corta o passo
 			local slotWalk = state.party and nowMs() - (state.slotWalkAt or 0) < 1500
 			if s.walkEnabled ~= 0 and not slotWalk then Bot.stopWalking(player) end
 			player:setFollowCreature(nil)
 			state.followId = nil
-			player:setTarget(target)
+			player:setTarget(not hidden and target or nil)
 		end
 	end
 
