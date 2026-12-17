@@ -2135,6 +2135,23 @@ for _, e in ipairs(inBag) do
 	end
 end
 check(swordRow and swordRow.count == 2, "conta só a espada que o NPC compra (pelo id)")
+do -- 17/12: corda e pá nunca entram na venda, nem na lista do jogador
+	local tl = newPlayer({ id = 97, vip = true, bank = 0, level = 80, items = {}, bp = {
+		{ name = "rope", id = 3003, count = 1 },
+		{ name = "shovel", id = 3457, count = 1 },
+		{ name = "wolf paw", count = 2 },
+	} })
+	BS.set(tl, "sellMode", "list")
+	BS.set(tl, "sellList", "rope;shovel;wolf paw")
+	local names = {}
+	for _, e in ipairs(BS.sellableInBackpack(tl)) do names[e.item] = true end
+	check(names["wolf paw"] and not names["rope"] and not names["shovel"], "mochila: corda e pá não aparecem para vender")
+	check(BS.sellWants(BS.getSettings(tl))("wolf paw") and not BS.sellWants(BS.getSettings(tl))("rope"), "lista do jogador com rope: não vende")
+	BS.sellLoot(tl, BS.getSettings(tl))
+	check(tl.bp[3].gone and not tl.bp[1].gone and not tl.bp[2].gone, "venda: fica com a corda e a pá")
+	BS.set(tl, "sellMode", "all")
+	check(not BS.sellWants(BS.getSettings(tl))("shovel") and BS.sellKeeps(BS.getSettings(tl))["rope"], "modo vender tudo: corda e pá ficam")
+end
 do -- 16/12: etapa "Vender" do assistente: sem os supplies, vende tudo menos o desmarcado
 	local wz = newPlayer({ id = 96, vip = true, bank = 0, level = 80, items = {}, bp = {
 		{ name = "wolf paw", count = 3 },
@@ -3554,6 +3571,46 @@ do
 	check(B.bagCheck(pl, st) == "warned" and added == 1 and msgs[#msgs]:find("backpack vazia"), "sem VIP: só avisa")
 	ItemType, Game.createItem = savedIT, savedCreate
 end
+-- mochila quase cheia (17/12): VIP guarda no depot o que o bot não usa antes de comprar backpack
+;(function()
+	local B = Gerivia.Bot
+	local savedIT = ItemType
+	ItemType = function(id) return { getId = function() return id end, isRune = function() return id == 3155 end, getWeight = function() return 1800 end } end
+	local inbox, moved = {}, {}
+	local function item(id, name, count, container)
+		return {
+			getId = function() return id end, getName = function() return name end, getCount = function() return count or 1 end,
+			isContainer = function() return container or false end,
+			moveTo = function(self, to) moved[#moved + 1] = name; return to == inbox end,
+		}
+	end
+	local free = 1
+	local list = {
+		item(2854, "backpack", 1, true), item(266, "strong health potion", 100), item(236, "health potion", 23),
+		item(3031, "gold coin", 50), item(3583, "dragon ham", 20), item(3155, "sudden death rune", 50),
+		item(6512, "candy", 30), item(3449, "burst arrow", 14), item(3280, "fire sword", 1),
+	}
+	local bp = { isContainer = function() return true end, getEmptySlots = function() return free end, getItems = function() return list end }
+	local msgs = {}
+	local pl = {
+		vip = true,
+		getSlotItem = function() return bp end, getInbox = function() return inbox end,
+		isVip = function(self) return self.vip end,
+		sendTextMessage = function(_, _, t) msgs[#msgs + 1] = t end,
+	}
+	local s = { healPotion = "strong health potion", manaPotion = "", healRules = "", refillList = "", sellMode = "list", sellList = "fire sword", lootSkip = "", lootDepot = "" }
+	local n = B.depotUnused(pl, s)
+	local set = {}
+	for _, x in ipairs(moved) do set[x] = true end
+	check(n == 23 + 30 + 14 and set["health potion"] and set["candy"] and set["burst arrow"], "mochila cheia: guarda no depot poção antiga, item de evento e munição que não usa")
+	check(not set["strong health potion"] and not set["gold coin"] and not set["dragon ham"] and not set["sudden death rune"] and not set["backpack"] and not set["fire sword"],
+		"fica na mochila: poção da cura, moedas, comida, runas, bolsas e o que vai ser vendido")
+	check(msgs[#msgs] and msgs[#msgs]:find("67 "), "avisa quantos itens guardou")
+	moved = {}
+	pl.vip = false
+	check(B.depotUnused(pl, s) == 0 and #moved == 0, "sem VIP: não mexe na mochila")
+	ItemType = savedIT
+end)()
 -- Equipa o que cai na hunt (14/12, Thiago): lista montada ao ligar, no drop só uma busca ------
 ;(function() -- função própria: o arquivo passa do limite de locais
 	-- constantes só deste bloco (o preset_mock carrega este arquivo e define as dele depois)
