@@ -751,7 +751,7 @@ function P.overlay(player, state, s)
 		local focus = cfg().healerHealAt
 		o.healFriendAtFor = function(f)
 			-- mercenários (tanque e arqueiro na frente): cura forte, como no tanque e no paladino
-			if not f:isPlayer() then
+			if f.isPlayer and not f:isPlayer() then
 				return focus
 			end
 			local m = group and group.members[f:getGuid()]
@@ -1729,6 +1729,15 @@ function P.ueBurst(player, state, group, hitMe)
 		end
 		if m.role == "tank" then
 			tank = pl
+		end
+	end
+	-- 16/12 (Thiago: "a UE ele está dando sem chegar perto, ficando sempre parado"): sem tanque
+	-- jogador, o Mercenário Tanque segura o bolo e o druida/feiticeiro chega perto dele para a UE
+	if not tank and Gerivia.Mercs and Gerivia.Mercs.activeFor then
+		local entry = Gerivia.Mercs.activeFor(player)
+		local mt = entry and entry.ids and entry.ids.tank and Creature(entry.ids.tank)
+		if mt and mt:getHealth() > 0 then
+			tank = mt
 		end
 	end
 	if not tank then

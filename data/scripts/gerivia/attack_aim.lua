@@ -222,3 +222,25 @@ function Bot.aimAttackRune(player, name, target, others, minimum, avoidPlayers)
 	if hits < (minimum or 1) then return false, hits end
 	return true, hits
 end
+
+-- Runa de área sem o mínimo no alvo atual (16/12, Thiago: "tive que trocar a runa em área pra 2+ se
+-- não fica tacando só magias individuais"): o alvo pode estar fora do bolo que o tanque segura.
+-- Procura na tela o monstro que, no centro da runa, pega mais monstros (ao menos minimum) sem pegar
+-- jogador. Devolve o monstro e quantos pega, ou nil.
+function Bot.bestRuneTarget(player, name, current, others, minimum, avoidPlayers)
+	if not runeProfiles[name] then return nil end
+	local pos = player:getPosition()
+	local best, bestHits = nil, (minimum or 1) - 1
+	for _, c in ipairs(Game.getSpectators(pos, false, false, 7, 7, 5, 5)) do
+		if c:isMonster() and not c:getMaster() and c:getHealth() > 0 and (not current or c:getId() ~= current:getId()) then
+			local cp = c:getPosition()
+			if cp.z == pos.z and pos:isSightClear(cp) then
+				local ok, hits = Bot.aimAttackRune(player, name, c, others, minimum, avoidPlayers)
+				if ok and (hits or 0) > bestHits then
+					best, bestHits = c, hits
+				end
+			end
+		end
+	end
+	return best, best and bestHits or nil
+end
