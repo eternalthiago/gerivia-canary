@@ -232,7 +232,7 @@ function War.healFriends(player, state, s, friends)
 	local mercs = War.mercFriends(player)
 	-- druida com mercenários: ele é a cura da party (não vem a Mercenária Druida), então cura os
 	-- mercenários mesmo sem "curar amigos" ligado, com o exura sio da hunt em party
-	local voc = player:getVocation()
+	local voc = #mercs > 0 and player.getVocation and player:getVocation()
 	if at <= 0 and #mercs > 0 and voc and voc.getBaseId and voc:getBaseId() == 2 then
 		local pc = Gerivia.Config.party or {}
 		at = tonumber(pc.healerHealAt) or 80
@@ -283,7 +283,7 @@ function War.healFriends(player, state, s, friends)
 		state.friendHeals = (state.friendHeals or 0) + 1
 		return true
 	end
-	if (s.healFriendSpell or "") ~= "" and not worst:isPlayer() then
+	if (s.healFriendSpell or "") ~= "" and worst.isPlayer and not worst:isPlayer() then
 		if War.healMerc(player, s.healFriendSpell, worst) then
 			state.friendHeals = (state.friendHeals or 0) + 1
 			return true

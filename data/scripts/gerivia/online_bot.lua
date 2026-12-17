@@ -1376,6 +1376,13 @@ local function useAttackRune(player, state, s, target, others)
 	-- runa de área (GFB, avalanche...): mínimo de monstros e nenhum jogador na área do alvo
 	local need, avoid = Bot.spellRule(s, name)
 	local aimed, _, blocker = Bot.aimAttackRune(player, name, target, others, need, avoid)
+	-- 16/12: sem o m�nimo em volta do alvo, mira no monstro do meio do bolo (tanque segurando)
+	if not aimed and need > 1 and Bot.bestRuneTarget then
+		local alt = Bot.bestRuneTarget(player, name, target, others, need, avoid)
+		if alt then
+			target, aimed, blocker = alt, true, nil
+		end
+	end
 	if blocker then
 		blockedByPlayer(player, state, name, blocker)
 		return false
