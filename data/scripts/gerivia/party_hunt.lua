@@ -750,6 +750,10 @@ function P.overlay(player, state, s)
 		end
 		local focus = cfg().healerHealAt
 		o.healFriendAtFor = function(f)
+			-- mercenários (tanque e arqueiro na frente): cura forte, como no tanque e no paladino
+			if not f:isPlayer() then
+				return focus
+			end
 			local m = group and group.members[f:getGuid()]
 			if not m then
 				return emergency
