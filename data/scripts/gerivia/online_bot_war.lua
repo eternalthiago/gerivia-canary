@@ -181,10 +181,82 @@ function War.selfHealAt(s)
 	return at
 end
 
+-- Mercenários da party (do dono ou do líder) perto e no mesmo andar: também são curados
+-- (16/12, Thiago: "meu druid não curou o paladin", o Mercenário Arqueiro). O War.scan só vê jogadores.
+function War.mercFriends(player)
+	local M = Gerivia.Mercs
+	local entry = M and M.activeFor and M.activeFor(player)
+	local out = {}
+	if not entry or type(entry.ids) ~= "table" then
+		return out
+	end
+	local pos = player:getPosition()
+	local rx, ry = cfg().targetRangeX or 7, cfg().targetRangeY or 5
+	for _, id in pairs(entry.ids) do
+		local c = Creature(id)
+		if c and c:getHealth() > 0 then
+			local cp = c:getPosition()
+			if cp.z == pos.z and math.abs(cp.x - pos.x) <= rx and math.abs(cp.y - pos.y) <= ry then
+				out[#out + 1] = c
+			end
+		end
+	end
+	return out
+end
+
+-- Cura com a magia de amigo num mercenário: exura sio só mira jogador, então o servidor aplica
+-- a mesma cura (fórmula do exura sio) e cobra a mana da magia.
+function War.healMerc(player, words, target)
+	local mana = 140 -- custo do exura sio
+	-- guarda 20% da mana para a própria cura
+	if player:getMana() < mana + math.floor(player:getMaxMana() * 0.2) then
+		return false
+	end
+	local level, ml = player:getLevel(), player:getMagicLevel()
+	local lo = math.floor(level / 5 + ml * 10)
+	local hi = math.floor(level / 5 + ml * 14)
+	local M = Gerivia.Mercs
+	if not (M and M.heal) then
+		return false
+	end
+	player:addMana(-mana)
+	M.heal(player, target, lo, hi, CONST_ME_MAGIC_BLUE)
+	return true
+end
+
 function War.healFriends(player, state, s, friends)
 	local at = tonumber(s.healFriendAt) or 0
-	if at <= 0 or nowMs() < (state.nextFriendHeal or 0) then
+	if nowMs() < (state.nextFriendHeal or 0) then
 		return false
+	end
+	local mercs = War.mercFriends(player)
+	-- druida com mercenários: ele é a cura da party (não vem a Mercenária Druida), então cura os
+	-- mercenários mesmo sem "curar amigos" ligado, com o exura sio da hunt em party
+	local voc = player:getVocation()
+	if at <= 0 and #mercs > 0 and voc and voc.getBaseId and voc:getBaseId() == 2 then
+		local pc = Gerivia.Config.party or {}
+		at = tonumber(pc.healerHealAt) or 80
+		if (s.healFriendSpell or "") == "" and (s.healFriendRune or "") == "" then
+			local copy = {}
+			for k, v in pairs(s) do
+				copy[k] = v
+			end
+			copy.healFriendSpell = pc.healerSpell or "exura sio"
+			s = copy
+		end
+	end
+	if at <= 0 then
+		return false
+	end
+	if #mercs > 0 then
+		local all = {}
+		for _, f in ipairs(friends) do
+			all[#all + 1] = f
+		end
+		for _, m in ipairs(mercs) do
+			all[#all + 1] = m
+		end
+		friends = all
 	end
 	-- limite por amigo (hunt em party: o druida foca tanque e paladino, os outros sÃ³ em emergÃªncia)
 	local atFor = type(s.healFriendAtFor) == "function" and s.healFriendAtFor or nil
@@ -210,6 +282,13 @@ function War.healFriends(player, state, s, friends)
 	if useRune(player, s.healFriendRune, worst) then
 		state.friendHeals = (state.friendHeals or 0) + 1
 		return true
+	end
+	if (s.healFriendSpell or "") ~= "" and not worst:isPlayer() then
+		if War.healMerc(player, s.healFriendSpell, worst) then
+			state.friendHeals = (state.friendHeals or 0) + 1
+			return true
+		end
+		return false
 	end
 	if (s.healFriendSpell or "") ~= "" and player.castSpellByWords then
 		if Bot.cast(player, string.format('%s "%s"', s.healFriendSpell, worst:getName())) then
@@ -272,6 +351,8 @@ end
 function War.tick(player, state, s)
 	if not War.enabled(s) then
 		state.war = nil
+		-- sem o modo guerra a cura de amigos ainda cuida dos mercenários (hunt com mercenários sem party)
+		War.healFriends(player, state, s, {})
 		return nil
 	end
 	local friends, enemies = War.scan(player, s)
