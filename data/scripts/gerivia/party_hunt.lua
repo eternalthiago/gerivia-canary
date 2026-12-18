@@ -25,6 +25,22 @@ local function cfg()
 	return Gerivia.Config.party
 end
 
+-- Papel de quem recebe cura na party: jogador pelo grupo; mercenário (monstro, sem getGuid) pelo
+-- nome (17/12: paladina só com mercenários travava o bot inteiro com erro em getGuid).
+local function roleOf(group, f)
+	if f.isPlayer and not f:isPlayer() then
+		local name = f.getName and f:getName() or ""
+		for role, n in pairs(Gerivia.Mercs and Gerivia.Mercs.NAMES or {}) do
+			if n == name then
+				return role
+			end
+		end
+		return nil
+	end
+	local m = group and group.members[f:getGuid()]
+	return m and m.role or nil
+end
+
 local function bot()
 	return Gerivia.Bot
 end
@@ -786,7 +802,7 @@ function P.overlay(player, state, s)
 			local healerAt = cfg().monkHelpHealerAt or 50
 			o.healFriendAt = math.max(o.healFriendAt, healerAt)
 			o.healFriendAtFor = function(f)
-				local m = group.members[f:getGuid()]
+				local m = { role = roleOf(group, f) } -- mercenário não tem getGuid
 				return (m and m.role == "healer") and healerAt or emergency
 			end
 		end
@@ -798,7 +814,7 @@ function P.overlay(player, state, s)
 				local healerAt = cfg().monkHelpHealerAt or 50
 				o.healFriendAt = math.max(o.healFriendAt, healerAt)
 				o.healFriendAtFor = function(f)
-					local m = group.members[f:getGuid()]
+					local m = { role = roleOf(group, f) } -- mercenário não tem getGuid
 					return (m and m.role == "healer") and healerAt or emergency
 				end
 			end
@@ -812,7 +828,7 @@ function P.overlay(player, state, s)
 			local tankAt = baseVoc(player) == 9 and (cfg().noHealerTankAt or 70) or (cfg().noHealerHelpAt or 50)
 			o.healFriendAt = math.max(o.healFriendAt, tankAt)
 			o.healFriendAtFor = function(f)
-				local m = group.members[f:getGuid()]
+				local m = { role = roleOf(group, f) } -- mercenário não tem getGuid
 				if m and m.role == "tank" then
 					return tankAt
 				end
