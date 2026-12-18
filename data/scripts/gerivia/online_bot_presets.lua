@@ -502,6 +502,7 @@ function Bot.preset(player, huntId)
 	elseif mage then
 		-- mago: poção só sem mana para a magia (o bot já pula); fica no limite da emergência
 		potionAt = emergency and emergency.pct or math.max(1, main.pct - 15)
+		potionAt = math.max((P().healMath or {}).potionMin or 25, potionAt)
 	else
 		local pot = (botCfg().healthPotions or {})[healthPotion or ""]
 		local potAvg = pot and ((pot[1] + pot[2]) / 2) or 0
