@@ -666,6 +666,47 @@ do -- 16/12: druida ataca sem ninguém ferido; a Maly defende primeiro a druida,
 	spectators = { orc }
 	sorc.target = orc
 end
+do -- 18/12: strike de gelo em dragão (resiste 80% a terra) e runa de área com 2+ monstros juntos
+	local hl, tk = creatures[e.ids.healer], creatures[e.ids.tank]
+	hl.hp, tk.hp, sorc.hp = hl.maxHp, tk.maxHp, 100
+	hl.pos = { x = 501, y = 500, z = 7 }
+	local savedEarth, savedIce = COMBAT_EARTHDAMAGE, COMBAT_ICEDAMAGE
+	COMBAT_EARTHDAMAGE, COMBAT_ICEDAMAGE = 901, 902
+	local dragonType = { getElementList = function() return { [901] = 80, [902] = -10 } end }
+	orc.getType = function() return dragonType end
+	check(M.bestElement(orc) == 902, "dragão: druida usa gelo")
+	check(M.bestElement({ getType = function() return { getElementList = function() return { [901] = -10, [902] = 100 } end } end }) == 901, "frost dragon: druida usa terra")
+	check(M.bestElement({}) == 901, "monstro sem tipo: terra")
+	now = now + 5
+	local b8 = #combats
+	M.tick(sorc, {})
+	local ice = 0
+	for i = b8 + 1, #combats do if combats[i].src == hl and combats[i].kind == 902 and combats[i].lo < 0 then ice = ice + 1 end end
+	check(ice == 1, "um monstro só: strike de gelo e sem runa (" .. ice .. ")")
+	local other = { isMonster = function() return true end, getMaster = function() return nil end, getId = function() return 9010 end,
+		getTarget = function() return nil end, getHealth = function() return 100 end, getMaxHealth = function() return 100 end,
+		getType = function() return dragonType end, getPosition = function() return { x = 502, y = 500, z = 7 } end }
+	spectators = { orc, other }
+	now = now + 5
+	local b9 = #combats
+	M.tick(sorc, {})
+	local hitOther, hits = false, 0
+	for i = b9 + 1, #combats do
+		if combats[i].src == hl and combats[i].kind == 902 and combats[i].lo < 0 then
+			hits = hits + 1
+			hitOther = hitOther or combats[i].target == other
+		end
+	end
+	check(hitOther and hits >= 3, "dois monstros juntos: strike e runa nos dois (" .. hits .. ")")
+	now = now + 1
+	local b10 = #combats
+	M.tick(sorc, {})
+	local again = false
+	for i = b10 + 1, #combats do if combats[i].src == hl and combats[i].target == other then again = true end end
+	check(not again, "runa tem recarga própria")
+	orc.getType, spectators = nil, { orc }
+	COMBAT_EARTHDAMAGE, COMBAT_ICEDAMAGE = savedEarth, savedIce
+end
 -- fim da hunt solo: cobra 20% do ouro ganho e some com eles
 sorc.bank = 15000
 local fee = M.dismiss(sorc, true)
@@ -1136,6 +1177,7 @@ do
 	local function acc(id, group)
 		return { getAccountId = function() return id end, getGroup = function() return { getId = function() return group or 1 end } end }
 	end
+	Gerivia.Config.party.access = "convidados" -- fase de teste (a config real libera para todos desde 18/12)
 	check(A.allowed(acc(77)), "conta convidada entra")
 	check(A.allowed(acc(55)), "conta de teste entra")
 	check(A.allowed(acc(99, 3)), "equipe entra")

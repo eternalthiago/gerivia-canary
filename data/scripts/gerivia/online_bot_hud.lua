@@ -520,6 +520,15 @@ function Hud.ammoStatus(player, s)
 	return { name = "", id = 0, count = 0, weapon = weapon }
 end
 
+-- Mercenários (VIP, mercenaries.lua) para quem a hunt em party está liberada.
+function Hud.mercsAvailable(player)
+	local mc = Gerivia.Config and Gerivia.Config.mercs
+	if not mc or not mc.enabled or not player:isVip() then
+		return false
+	end
+	return not Gerivia.PartyAccess or Gerivia.PartyAccess.allowed(player)
+end
+
 function Hud.status(player)
 	local state = Bot.active[player:getId()]
 	local s = Bot.getSettings(player)
@@ -533,6 +542,9 @@ function Hud.status(player)
 		-- 16/12: hunt em party e mercenários no menu do cliente só para quem está liberado
 		-- (fase de teste: Gerivia.Config.party.access; "todos" libera para todo mundo)
 		party = (Gerivia.PartyHunt ~= nil and (not Gerivia.PartyAccess or Gerivia.PartyAccess.allowed(player))) or nil,
+		-- 18/12: mercenários ligados/desligados para o assistente da hunt (só VIP liberado; nil = sem a opção)
+		mercs = Hud.mercsAvailable(player) and (tonumber(s.mercs) or 0) ~= 0 or nil,
+		mercsOk = Hud.mercsAvailable(player) or nil,
 		hp = round(Bot.healthPercent(player)),
 		mana = round(player:getMana() * 100 / math.max(1, player:getMaxMana())),
 		cap = math.floor(player:getFreeCapacity() / 100),
@@ -756,6 +768,15 @@ function Hud.apply(player, key, value)
 			return false, "Você não consegue usar essa magia."
 		end
 		Bot.set(player, key, value)
+	elseif key == "mercs" then
+		-- 18/12: ligar/desligar no assistente da hunt (antes só pelo menu Bot > Mercenários)
+		if not Hud.mercsAvailable(player) then
+			return false, "Mercenários são VIP."
+		end
+		if value ~= true and value ~= false and value ~= 0 and value ~= 1 then
+			return false, "Valor inválido."
+		end
+		Bot.set(player, key, (value == true or value == 1) and 1 or 0)
 	elseif key == "eatEnabled" then
 		if value ~= true and value ~= false and value ~= 0 and value ~= 1 then
 			return false, "Valor inválido."

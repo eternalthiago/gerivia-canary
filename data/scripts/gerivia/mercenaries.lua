@@ -241,6 +241,31 @@ end
 -- 16/12 ("ele parece não recuperar a vida do knight"): o Canary descarta a cura de um summon
 -- em quem não é jogador (combat.cpp, COMBAT_HEALING com caster summon). Em mercenário a vida
 -- entra direto; em jogador segue pelo combate (aparece "You were healed").
+-- Elemento do ataque da druida: gelo ou terra, o que o monstro resiste menos (dragões resistem
+-- 80% a terra e levam mais de gelo; frost dragons o contrário). Devolve o tipo e o efeito.
+function M.bestElement(monster)
+	local earth, ice = COMBAT_EARTHDAMAGE, COMBAT_ICEDAMAGE
+	local mt = monster and monster.getType and monster:getType()
+	local list = mt and mt.getElementList and mt:getElementList() or {}
+	local pe = earth and tonumber(list[earth]) or 0
+	local pi = ice and tonumber(list[ice]) or 0
+	if ice and pi < pe then
+		return ice, CONST_ME_ICEATTACK or CONST_ME_HITAREA
+	end
+	return earth or COMBAT_PHYSICALDAMAGE, CONST_ME_SMALLPLANTS or CONST_ME_HITAREA
+end
+
+-- Monstros (sem dono, vivos, no mesmo andar) até radius sqm de pos.
+function M.monstersAround(pos, radius)
+	local out = {}
+	for _, spec in ipairs(Game.getSpectators(pos, false, false, radius, radius, radius, radius)) do
+		if spec:isMonster() and not spec:getMaster() and spec:getHealth() > 0 and spec:getPosition().z == pos.z then
+			out[#out + 1] = spec
+		end
+	end
+	return out
+end
+
 function M.nearestMonster(pos, range)
 	local target, best
 	for _, spec in ipairs(Game.getSpectators(pos, false, false, range, range, range, range)) do
@@ -427,7 +452,29 @@ function M.tick(owner, state)
 		local t = ownerTarget and hpos:getDistance(ownerTarget:getPosition()) <= reach and ownerTarget or M.nearestMonster(hpos, reach)
 		if t and (not hpos.isSightClear or hpos:isSightClear(t:getPosition())) then
 			entry.nextStrike = now + (c.strikeMs or 2000)
-			doTargetCombatHealth(healer, t, COMBAT_EARTHDAMAGE or COMBAT_PHYSICALDAMAGE, -scaled("healer", "dmgMin", level), -scaled("healer", "dmgMax", level), CONST_ME_SMALLPLANTS or CONST_ME_HITAREA)
+			-- 18/12 (Thiago: "o druid ainda parece que mal ajuda na party"): era sempre terra, e dragões
+			-- e dragon lords resistem 80%; agora gelo ou terra, o que o monstro aguenta menos
+			local el, fx = M.bestElement(t)
+			doTargetCombatHealth(healer, t, el, -scaled("healer", "dmgMin", level), -scaled("healer", "dmgMax", level), fx)
+		end
+	end
+	-- 18/12 ("ele tem runas, ataca também?"): runa de área (avalanche ou stone shower) quando há
+	-- runeMinMonsters ou mais monstros em volta do alvo; recarga própria, como as runas no Tibia
+	if healer and (c.runeMs or 0) > 0 and now >= (entry.nextRune or 0) then
+		local hpos = healer:getPosition()
+		local reach = c.strikeRange or 6
+		local t = ownerTarget and hpos:getDistance(ownerTarget:getPosition()) <= reach and ownerTarget or M.nearestMonster(hpos, reach)
+		if t and (not hpos.isSightClear or hpos:isSightClear(t:getPosition())) then
+			local around = M.monstersAround(t:getPosition(), c.runeRadius or 2)
+			if #around >= (c.runeMinMonsters or 2) then
+				entry.nextRune = now + c.runeMs
+				local el = M.bestElement(t)
+				local fx = el == COMBAT_ICEDAMAGE and (CONST_ME_ICEAREA or CONST_ME_ICEATTACK) or (CONST_ME_STONES or CONST_ME_SMALLPLANTS)
+				local lo, hi = scaled("healer", "runeMin", level), scaled("healer", "runeMax", level)
+				for _, mon in ipairs(around) do
+					doTargetCombatHealth(healer, mon, el, -lo, -hi, fx)
+				end
+			end
 		end
 	end
 	if healer and now >= (entry.nextHeal or 0) then
