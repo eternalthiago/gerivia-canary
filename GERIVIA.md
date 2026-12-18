@@ -67,6 +67,7 @@ luajit gerivia/tests/run_tests.lua data/scripts/lib        # calculadora + relat
 luajit gerivia/tests/idle_areas_gen_test.lua data/scripts data-otservbr-global/monster  # áreas idle das hunts do bot + relatório
 luajit gerivia/tests/integration_mock.lua data/scripts      # fluxo completo com API do Canary imitada
 luajit gerivia/tests/bot_mock.lua data/scripts              # bot online, alertas e venda/reposição VIP
+luajit gerivia/tests/dragon_contract_test.lua data/scripts  # funções do bot que o Gerivia Dragon embrulha (nome e parâmetros)
 luajit gerivia/tests/bless_mock.lua data/scripts            # comprar bless pelo HUD: combate, dinheiro e aviso sempre
 luajit gerivia/tests/achievements_db.lua data/scripts       # conquistas (regras); com GERIVIA_TEST_DB=<database> roda os SQLs num MariaDB
 luajit gerivia/tests/boosts_db.lua data/scripts             # boosts (regras, idle turbinada); com GERIVIA_TEST_DB roda os SQLs
