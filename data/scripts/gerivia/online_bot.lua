@@ -3343,7 +3343,9 @@ end
 -- evento, cartas, munição de outra vocação, loot marcado para guardar) antes de comprar backpack.
 -- Fica na mochila: bolsas, itens especiais (keepItem), moedas, comida do bot, runas, o que está na
 -- configuração (cura, mana, reposição, anéis, amuletos) e o que está marcado para vender.
-function Bot.depotUnused(player, s)
+-- 18/12 (Thiago: "o bot não vendeu as coisas que não usa", personagem entrou cheio de presentes): roda
+-- também a cada serviço de venda/reposição (why = "service"), não só com a mochila quase cheia.
+function Bot.depotUnused(player, s, why)
 	if not player:isVip() then
 		return 0
 	end
@@ -3382,6 +3384,7 @@ function Bot.depotUnused(player, s)
 		local name = item:getName():lower()
 		local it = ItemType(item:getId())
 		local keep = keepItem(item) or use[name] or food[item:getId()] -- comida e ferramentas
+			or (Bot.isPaidGear and Bot.isPaidGear(item:getId())) -- equipamento VIP/Gerivia comprado
 			or name == "gold coin" or name == "platinum coin" or name == "crystal coin"
 			or (it and it.isRune and it:isRune()) or (Bot.sellMode(s) == "all" and Bot.lootStatus and Bot.lootStatus(s, name) == "sell")
 		if not keep then
@@ -3393,7 +3396,11 @@ function Bot.depotUnused(player, s)
 	end
 	if moved > 0 then
 		local lang = Gerivia.playerLang and Gerivia.playerLang(player) or "pt"
-		local text = ({
+		local text = (why == "service" and {
+			pt = "[Bot] Guardou no depot (inbox) %d itens que o bot não usa nem vende.",
+			en = "[Bot] Stored %d items the bot neither uses nor sells in the depot (inbox).",
+			es = "[Bot] Guardó en el depósito (inbox) %d objetos que el bot no usa ni vende.",
+		} or {
 			pt = "[Bot] A mochila estava quase cheia: guardou no depot (inbox) %d itens que o bot não usa.",
 			en = "[Bot] Your backpack was almost full: stored %d items the bot does not use in the depot (inbox).",
 			es = "[Bot] La mochila estaba casi llena: guardó en el depósito (inbox) %d objetos que el bot no usa.",
@@ -3983,6 +3990,8 @@ function Bot.tick(playerId, session)
 		if Bot.depotLoot then
 			Bot.depotLoot(player, s)
 		end
+		-- depois de vender: o resto que o bot não usa vai para o depot (presentes, poções antigas...)
+		Bot.depotUnused(player, s, "service")
 		if c.vip.autoRefill then
 			state.suppliesSpent = (state.suppliesSpent or 0) + Bot.refill(player, s, state)
 		end

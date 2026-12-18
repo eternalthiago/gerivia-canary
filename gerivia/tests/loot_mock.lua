@@ -123,6 +123,16 @@ check(has(p.skip, 9999), "lista de pular do loot automático")
 check(Bot.setLootStatus(p, "wolf paw", "skip") and not has(Bot.split(Bot.getSettings(p).sellList), "wolf paw"), "não lootear tira da venda")
 check(Bot.setLootStatus(p, "wolf paw", "keep") and not has(p.skip, 5897), "guardar volta a lootear")
 check(select(2, Bot.setLootStatus(p, "wolf paw", "x")) ~= nil, "status inválido")
+-- 18/12: presentes de Natal nunca são pegos pelo bot (enchiam a mochila)
+do
+	Gerivia.Config = Gerivia.Config or {}
+	local saved = Gerivia.Config.natal
+	Gerivia.Config.natal = { bundles = { 6506, 6507, 6508 } }
+	Bot.applyLootSkip(p)
+	check(has(p.skip, 6506) and has(p.skip, 6507) and has(p.skip, 6508) and has(p.skip, 9999), "presentes de Natal fora do loot, junto com a lista do jogador")
+	Gerivia.Config.natal = saved
+	Bot.applyLootSkip(p)
+end
 -- modo vender tudo: guardar = exceção
 Bot.set(p, "sellMode", "all")
 check(Bot.lootStatus(Bot.getSettings(p), "mace") == "sell", "modo tudo: o que tem preço vende")
