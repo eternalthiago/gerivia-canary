@@ -19,6 +19,11 @@ Gerivia.Config = {
 		masMs = 2000,
 		strikeMs = 2000, -- strike da druida, recarga própria (não disputa com a cura)
 		strikeRange = 6,
+		-- 18/12 ("ele tem runas, ataca também?"): runa de área da druida (avalanche/stone shower)
+		-- em todos os monstros até runeRadius sqm do alvo, com runeMinMonsters ou mais juntos
+		runeMs = 4000,
+		runeRadius = 2,
+		runeMinMonsters = 2,
 		-- 16/12 (Thiago: "melhorar os mercenários como se estivessem com itens Gerivia"): vida +25%,
 		-- dano +20% (arma Gerivia), armadura/defesa do set Gerivia da vocação e regeneração das botas
 		tank = { hp = { 1000, 38 }, dmgMin = { 20, 1.2 }, dmgMax = { 40, 2.4 }, armor = 42, defense = 44 }, -- set de knight
@@ -26,7 +31,7 @@ Gerivia.Config = {
 		-- direito"): a curandeira virou druida. Sio forte a cada sioMs em quem tiver a menor vida
 		-- (jogador ou mercenário) abaixo de sioAt, e cura em área quando 2+ estão abaixo de masAt.
 		-- 16/12 ("analise tambem pq o druid nao ataca"): sem ninguém para curar, solta strike
-		healer = { hp = { 600, 18 }, healMin = { 100, 5 }, healMax = { 150, 7.5 }, dmgMin = { 20, 1.2 }, dmgMax = { 40, 2.4 }, armor = 26, defense = 20 }, -- manto, chapéu e saia
+		healer = { hp = { 600, 18 }, healMin = { 100, 5 }, healMax = { 150, 7.5 }, dmgMin = { 20, 1.2 }, dmgMax = { 40, 2.4 }, runeMin = { 15, 0.9 }, runeMax = { 30, 1.8 }, armor = 26, defense = 20 }, -- manto, chapéu e saia
 		damage = { hp = { 500, 15 }, dmgMin = { 40, 2.4 }, dmgMax = { 80, 4.8 }, armor = 42, defense = 20 }, -- set de paladino
 		regenPct = 2, -- botas: recupera 2% da vida máxima a cada healMs (2 s)
 		-- 16/12 (Thiago: "deveria sempre ter um druid também"): mercenário que morre volta depois
@@ -38,7 +43,7 @@ Gerivia.Config = {
 		enabled = true,
 		-- quem usa (hunt em party e mercenários): "convidados" = equipe, contas de teste e
 		-- gerivia_party_convidados (fase de teste, 15/12); "todos" libera para todo mundo
-		access = "convidados",
+		access = "todos",
 		-- quem cai (conexão) ou morre vira um mercenário do mesmo papel e a party continua (15/12)
 		replaceWithMerc = true,
 		inviteSeconds = 30,

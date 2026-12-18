@@ -1103,6 +1103,25 @@ do
 	check(opened == "party", "party: o menu do cliente abre a janela da hunt em party")
 	say({ a = "mercs_menu" })
 	check(opened == "mercs", "party: o menu do cliente abre a janela dos mercenários")
+	-- 18/12: mercenários no assistente da hunt (status.mercsOk/mercs e set "mercs", só VIP liberado)
+	local savedConfig = Gerivia.Config
+	Gerivia.Config = setmetatable({ mercs = { enabled = true } }, { __index = savedConfig })
+	check(Gerivia.BotHud.status(h).mercsOk == nil, "mercs: sem VIP não aparece no assistente")
+	say({ a = "set", k = "mercs", v = true })
+	check(lastHud("error") and (tonumber(Gerivia.Bot.getSettings(h).mercs) or 0) == 0, "mercs: sem VIP não liga")
+	h.vip = true
+	check(Gerivia.BotHud.status(h).mercsOk == true and Gerivia.BotHud.status(h).mercs == nil, "mercs: VIP liberado vê a opção desligada")
+	say({ a = "set", k = "mercs", v = true })
+	check(Gerivia.Bot.getSettings(h).mercs == 1 and Gerivia.BotHud.status(h).mercs == true, "mercs: liga pelo assistente")
+	say({ a = "set", k = "mercs", v = "sim" })
+	check(lastHud("error") and Gerivia.Bot.getSettings(h).mercs == 1, "mercs: só aceita booleano")
+	say({ a = "set", k = "mercs", v = false })
+	check(Gerivia.Bot.getSettings(h).mercs == 0, "mercs: desliga pelo assistente")
+	Gerivia.PartyAccess = { allowed = function() return false end }
+	check(Gerivia.BotHud.status(h).mercsOk == nil, "mercs: conta não liberada não vê")
+	h.vip = false
+	Gerivia.Config = savedConfig
+	say({ a = "set", k = "mercs", v = false }) -- volta as mensagens (salas) para o jogador sem VIP
 	Gerivia.PartyHunt, Gerivia.PartyAccess, Gerivia.Menu = savedPH, savedPA, savedM
 end
 check(stt.options.healthPotions[1] and #stt.options.attackSpells >= 1, "opções: poções e magias que o jogador usa")
