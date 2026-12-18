@@ -290,6 +290,51 @@ function PH.check(key, session)
 	addEvent(PH.check, cfg().checkEveryMs, key, session)
 end
 
+-- Muda quantos monstros a sala mantém: sobe = nascem os que faltam; desce = somem os que passaram.
+function PH.resize(entry, count)
+	local old = entryCount(entry)
+	entry.count = count
+	for index = entry.count + 1, old do
+		local m = entry.monsters[index]
+		local creature = m and m.id ~= 0 and Creature(m.id)
+		if creature then creature:remove() end
+		entry.monsters[index] = nil
+	end
+	for index = old + 1, entryCount(entry) do
+		if not (entry.queued and entry.queued[index]) then
+			spawnAt(entry, index)
+		end
+	end
+end
+
+-- Monstros para o tamanho do grupo (jogadores + mercenários), como na hunt em party: base da
+-- dificuldade x (1 + extraPerMember x (tamanho - 1)), até o limite da party e o total da sala.
+function PH.groupCount(entry, base)
+	local size = entry.groupSize or 1
+	if size <= 1 then
+		return base
+	end
+	local c = Gerivia.Config.party or {}
+	local huntId = entry.hunt and entry.hunt.id
+	if entry.party then
+		base = partyCap(base, huntId) -- sala de party: o teto vale em qualquer dificuldade
+	end
+	local n = math.ceil(base * (1 + (c.extraPerMember or 0) * (size - 1)))
+	-- o teto da party (o tanque segura até isso) nunca deixa a sala com menos que a base
+	return math.min(spawnTotal(entry), math.max(base, partyCap(n, huntId)))
+end
+
+-- 18/12 (Thiago: "a hunt tem que valer a pena pela quantidade de monstros mortos"): com os
+-- mercenários dividindo a XP como jogadores, a sala ganha os monstros de uma party do mesmo tamanho.
+function PH.setGroupSize(entry, size)
+	if not entry then
+		return
+	end
+	entry.groupSize = size
+	local base = Gerivia.privateHuntMonsterCount(entry.hunt, entry.difficulty, #entry.room.spawns)
+	PH.resize(entry, PH.groupCount(entry, base))
+end
+
 -- Troca a dificuldade. Se o VIP já está na sala, ajusta os monstros na hora:
 -- sobe = nascem os que faltam; desce = somem os que passaram do novo número.
 function PH.setDifficulty(player, id, quiet)
@@ -301,23 +346,14 @@ function PH.setDifficulty(player, id, quiet)
 	local state = Bot and Bot.active[player:getId()]
 	local entry = state and state.privateRoom and PH.rooms[state.privateRoom.key]
 	if entry and entry.playerGuid == player:getGuid() then
-		local old = entryCount(entry)
-		entry.count = Gerivia.privateHuntMonsterCount(entry.hunt, d.id, #entry.room.spawns)
-		if entry.party then
-			entry.count = partyCap(entry.count, entry.hunt and entry.hunt.id)
+		local count = Gerivia.privateHuntMonsterCount(entry.hunt, d.id, #entry.room.spawns)
+		if entry.groupSize then
+			count = PH.groupCount(entry, count) -- 18/12: party e mercenários mantêm os monstros a mais
+		elseif entry.party then
+			count = partyCap(count, entry.hunt and entry.hunt.id)
 		end
 		entry.difficulty = d.id
-		for index = entry.count + 1, old do
-			local m = entry.monsters[index]
-			local creature = m and m.id ~= 0 and Creature(m.id)
-			if creature then creature:remove() end
-			entry.monsters[index] = nil
-		end
-		for index = old + 1, entry.count do
-			if not (entry.queued and entry.queued[index]) then
-				spawnAt(entry, index)
-			end
-		end
+		PH.resize(entry, count)
 	end
 	local h = PH.chosen(player)
 	local count = h and Gerivia.privateHuntMonsterCount(h, d.id, roomPoints(h.rooms[1]))

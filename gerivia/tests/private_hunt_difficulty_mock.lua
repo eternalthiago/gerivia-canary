@@ -92,6 +92,35 @@ check(PH.setDifficulty(player, 'media') and alive() == 12, 'média: sobram 12')
 check(PH.chosenLabel(player) == 'Caverna dos Rotworms (Média, 12 monstros)', 'rótulo do HUD')
 check(not PH.setDifficulty(player, 'impossivel'), 'dificuldade inválida recusada')
 check(alive() == 12 and store.privateDifficulty == 'media', 'inválida não muda nada')
+-- 18/12: mercenários contam como membros: a sala ganha os monstros de uma party do mesmo tamanho,
+-- e trocar a dificuldade mantém (base x (1 + extraPerMember x (tamanho - 1)), até o limite)
+do
+	local entry = PH.rooms[room.key]
+	local savedConfig = Gerivia.Config
+	Gerivia.Config = { party = { extraPerMember = 0.6, maxMonsters = 8 } } -- como em gerivia_config.lua
+	local cp = Gerivia.Config.party
+	local function want(base, size)
+		local n = math.ceil(base * (1 + (cp.extraPerMember or 0) * (size - 1)))
+		local max = (cp.maxMonstersHunt or {})['rotworms'] or cp.maxMonsters or n
+		return math.min(PH.spawnTotal(entry), math.max(base, math.min(n, max)))
+	end
+	PH.setGroupSize(entry, 4)
+	check(entry.groupSize == 4 and alive() == want(12, 4) and alive() == 12, 'sala solo: o teto da party não tira monstros da média: ' .. alive())
+	PH.setDifficulty(player, 'baixa')
+	PH.setGroupSize(entry, 2)
+	check(alive() == 8, 'baixa (6) com 2 no grupo: 10 limitado a 8: ' .. alive())
+	entry.party = 1
+	PH.setDifficulty(player, 'alta')
+	check(alive() == 8, 'sala de party: alta fica no teto de 8: ' .. alive())
+	entry.party = nil
+	PH.setGroupSize(entry, 4)
+	check(PH.setDifficulty(player, 'baixa') and alive() == want(6, 4), 'trocar a dificuldade mantém o tamanho do grupo: ' .. alive())
+	PH.setGroupSize(entry, 1)
+	check(alive() == 6, 'sem mercenários: volta aos 6 da baixa: ' .. alive())
+	PH.setDifficulty(player, 'media')
+	check(alive() == 12, 'média de novo: 12')
+	Gerivia.Config = savedConfig
+end
 PH.leave(player, room, true)
 check(alive() == 0, 'sair limpa a sala')
 local list = PH.availableFor(player)

@@ -3904,7 +3904,7 @@ end)()
 	local st, g = B.active[7001], P.groups[7001]
 	check(st and st.party and st.party.leaderGuid == 7001 and st.privateRoom and st.privateRoom.huntId == "minotauros", "party solo: bot no modo hunt em party, na sala escolhida")
 	check(g and g.order[1] == 7001 and #g.order == 1 and g.members[7001].role == "tank" and g.mercs, "party solo: grupo de party só com o jogador e os mercenários")
-	check(M.byOwner[7001] and #M.byOwner[7001].roles == 2 and mercCount() == 2, "party solo: mercenários nos papéis que faltam (druida e arqueiro)")
+	check(M.byOwner[7001] and #M.byOwner[7001].roles == 3 and mercCount() == 3, "party solo: mercenários nos papéis que faltam (druida, arqueiro e feiticeiro; 18/12)")
 	check(not P.invites[7001], "party solo: sem convite pendente")
 	check(PHm.rooms["minotauros#1"] and PHm.rooms["minotauros#1"].party == 7001, "party solo: sala aberta como sala de party")
 

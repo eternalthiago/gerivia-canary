@@ -608,7 +608,7 @@ function Player:onGainExperience(target, exp, rawExp)
 		exp = exp * (1 + (geriviaEvent:get("xp-percent") or 0) / 100)
 	end
 
-	-- Gerivia: a party de mercenários fica com parte da XP (data/scripts/gerivia/mercenaries.lua)
+	-- Gerivia: com mercenários a XP é dividida como numa party, cada um conta como jogador (data/scripts/gerivia/mercenaries.lua)
 	if Gerivia and Gerivia.Mercs and Gerivia.Mercs.xpFactor then
 		exp = exp * Gerivia.Mercs.xpFactor(self)
 	end
