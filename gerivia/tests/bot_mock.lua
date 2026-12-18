@@ -3609,6 +3609,19 @@ end
 	moved = {}
 	pl.vip = false
 	check(B.depotUnused(pl, s) == 0 and #moved == 0, "sem VIP: não mexe na mochila")
+	-- 18/12: também a cada serviço (mensagem própria) e o equipamento comprado fica na mochila
+	pl.vip = true
+	moved = {}
+	list[#list + 1] = item(60018, "arco vip", 1)
+	list[#list + 1] = item(6506, "red christmas bundle", 3)
+	local savedPaid = B.isPaidGear
+	B.isPaidGear = function(id) return id == 60018 end
+	local n2 = B.depotUnused(pl, s, "service")
+	local set2 = {}
+	for _, x in ipairs(moved) do set2[x] = true end
+	check(n2 > 0 and set2["red christmas bundle"] and not set2["arco vip"], "serviço: guarda presentes, mantém o equipamento comprado")
+	check(msgs[#msgs]:find("nem vende"), "serviço: aviso sem falar de mochila cheia")
+	B.isPaidGear = savedPaid
 	ItemType = savedIT
 end)()
 -- Equipa o que cai na hunt (14/12, Thiago): lista montada ao ligar, no drop só uma busca ------

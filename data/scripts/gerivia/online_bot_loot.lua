@@ -243,6 +243,14 @@ local function skipIds(player, s, lowCap, foodFull)
 	for _, name in ipairs(Bot.split(s.lootSkip or "")) do
 		add(name)
 	end
+	-- 18/12 (Thiago: "esses presentes nem deveria pegar, lota a bp"): o bot não pega os presentes de
+	-- Natal (natal.lua). O boost de XP do presente vai para a conta do mesmo jeito.
+	for _, id in ipairs((Gerivia.Config and Gerivia.Config.natal or {}).bundles or {}) do
+		if not seen[id] then
+			seen[id] = true
+			ids[#ids + 1] = id
+		end
+	end
 	if foodFull then
 		for _, f in ipairs((Gerivia.BotConfig.eat or {}).foods or {}) do
 			if not seen[f.id] then

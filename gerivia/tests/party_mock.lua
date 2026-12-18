@@ -340,6 +340,38 @@ do
 	Bot.canUseSpell = savedCan
 	g.members[9901] = nil
 end
+-- 17/12: mercenário na lista de cura (monstro, sem getGuid) não derruba o bot (Maly Wizak parada na hunt)
+do
+	local g = P.groups[stDruid.party.leaderGuid]
+	local tankMerc = Game.createMonster(M.NAMES.tank, knight.pos)
+	local healerMerc = Game.createMonster(M.NAMES.healer, knight.pos)
+	function tankMerc:getName() return M.NAMES.tank end
+	function healerMerc:getName() return M.NAMES.healer end
+	local mk = newPlayer(9901, "Monge T", 9, { level = 200 })
+	mk.pos = knight.pos
+	g.members[9901] = { name = "Monge T", role = "melee" }
+	local savedCan = Bot.canUseSpell
+	Bot.canUseSpell = function() return true end
+	local om = P.overlay(mk, { party = { role = "melee", leaderGuid = stDruid.party.leaderGuid, leaderName = "Kina" } }, s)
+	check(om.healFriendAtFor(healerMerc) == 50 and om.healFriendAtFor(tankMerc) == 35, "monge: mercenária druida como o druida, sem erro")
+	-- party sem druida: o paladino ajuda o mercenário tanque antes da emergência
+	local saved = {}
+	for guid, m in pairs(g.members) do
+		saved[guid] = m.role
+		if m.role == "healer" then m.role = "damage" end
+	end
+	local pa = newPlayer(9902, "Pala T", 3, { level = 190 })
+	pa.pos = knight.pos
+	g.members[9902] = { name = "Pala T", role = "damage" }
+	local op = P.overlay(pa, { party = { role = "damage", leaderGuid = stDruid.party.leaderGuid, leaderName = "Kina" } }, s)
+	local okT, atT = pcall(op.healFriendAtFor, tankMerc)
+	check(okT and atT == 50, "sem druida: paladino cura o mercenário tanque abaixo de 50% " .. tostring(atT))
+	check(op.healFriendAtFor(knight) == 50 and op.healFriendAtFor(healerMerc) == 35, "sem druida: tanque jogador 50%, os outros em emergência")
+	for guid, r in pairs(saved) do g.members[guid].role = r end
+	g.members[9901], g.members[9902] = nil, nil
+	Bot.canUseSpell = savedCan
+	tankMerc:remove(); healerMerc:remove()
+end
 do
 	local g = P.groups[stDruid.party.leaderGuid]
 	local m = g.members[druid:getGuid()]
