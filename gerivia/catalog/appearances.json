@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "sourceCatalogSha256": "aa3a49820890523aea94f1a97532eafc20b028a79b240e5bcc8c84d3d0c3c5b6",
-  "appearanceSha256": "ee3de806d5b1aa440eb68a767fd516fcf905d9ba919d5b3a72fb6e9751f6791c",
+  "sourceCatalogSha256": "744a83cbe73d71042109eb15244ae47bf804278a3408aeabfcd3f508239fdaad",
+  "appearanceSha256": "f452d61a2b5c704e286fd6c36c5e6ca493d3e8e87ac3efeb5a827bf416655945",
   "variants": [
     {
       "id": 60000,
@@ -206,6 +206,18 @@
       "sourceId": 3253,
       "name": "Backpack Gerivia",
       "data": "CIHVAxIeCAIQAhoYCAEQARgBIAEo7f0LQABKCAgCEAMYHCAbGh4oATgBkAEBkgICCAOiAgoIBBCB1QMYgdUD4gMCCAEiEEJhY2twYWNrIEdlcml2aWEqKkdlcml2aWEgZXF1aXBtZW50LiBQZXJtYW5lbnQgYW5kIHRyYWRhYmxlLg=="
+    },
+    {
+      "id": 60034,
+      "sourceId": 3057,
+      "name": "AoL VIP",
+      "data": "CILVAxIeCAIQAhoYCAEQARgBIAEo4fsLQABKCAgFEAMYEyAYGheQAQGSAgIIAqICDAgCEILVAxiC1QMwCCIHQW9MIFZJUCoqR2VyaXZpYSBlcXVpcG1lbnQuIFBlcm1hbmVudCBhbmQgdHJhZGFibGUu"
+    },
+    {
+      "id": 60035,
+      "sourceId": 3013,
+      "name": "AoL Gerivia",
+      "data": "CIPVAxIeCAIQAhoYCAEQARgBIAEo7foLQABKCAgAEAUYHCAVGheQAQGSAgIIAqICDAgCEIPVAxiD1QMwZCILQW9MIEdlcml2aWEqKkdlcml2aWEgZXF1aXBtZW50LiBQZXJtYW5lbnQgYW5kIHRyYWRhYmxlLg=="
     }
   ]
 }

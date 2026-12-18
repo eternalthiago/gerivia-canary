@@ -20,6 +20,10 @@
     {
       "id": "containers",
       "name": "Mochilas"
+    },
+    {
+      "id": "amulets",
+      "name": "Amuletos"
     }
   ],
   "products": [
@@ -1018,6 +1022,64 @@
       ],
       "clientProfessions": [],
       "vocationRegistration": ""
+    },
+    {
+      "category": "amulets",
+      "family": "aol",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "active",
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        1,
+        2,
+        3,
+        4,
+        9
+      ],
+      "clientProfessions": [],
+      "vocationRegistration": "",
+      "appearanceReferenceItemId": 3057,
+      "id": "aol_vip",
+      "tier": "vip",
+      "name": "AoL VIP",
+      "priceCents": 1490,
+      "registeredItemId": 60034,
+      "appearanceItemId": 3057,
+      "minLevelProposal": 8,
+      "statsProposal": {
+        "absorbPercentElements": 2
+      }
+    },
+    {
+      "category": "amulets",
+      "family": "aol",
+      "ownership": "permanent",
+      "expires": false,
+      "status": "active",
+      "requiresActiveVipProposal": false,
+      "tradable": true,
+      "vocations": [
+        1,
+        2,
+        3,
+        4,
+        9
+      ],
+      "clientProfessions": [],
+      "vocationRegistration": "",
+      "appearanceReferenceItemId": 3057,
+      "id": "aol_gerivia",
+      "tier": "gerivia",
+      "name": "AoL Gerivia",
+      "priceCents": 2490,
+      "registeredItemId": 60035,
+      "appearanceItemId": 3013,
+      "minLevelProposal": 100,
+      "statsProposal": {
+        "absorbPercentElements": 5
+      }
     }
   ],
   "notes": [

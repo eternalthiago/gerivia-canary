@@ -15,7 +15,7 @@ START = '\t<!-- GERIVIA EQUIPMENT GENERATED START -->'
 END = '\t<!-- GERIVIA EQUIPMENT GENERATED END -->'
 XML_KEYS = {'healthGain':'healthgain','manaGain':'managain','magicLevelPoints':'magiclevelpoints',
             'hitChance':'hitchance','skillFist':'skillfist','attack':'attack','defense':'defense','armor':'armor',
-            'containerSize':'containersize'}
+            'containerSize':'containersize','absorbPercentElements':'absorbpercentelements'}
 
 def attribute(node, key, value):
     existing = next((x for x in node if x.get('key') == key), None)
@@ -43,7 +43,7 @@ def item_definition(base, product):
     else:
         for x in list(script):
             if x.get('key')=='vocation': script.remove(x)
-    slot = {'backpack':'backpack','boots':'feet','shield':'shield','helmet':'head','hat':'head','legs':'legs','kilt':'legs'}.get(product['family'])
+    slot = {'backpack':'backpack','boots':'feet','shield':'shield','helmet':'head','hat':'head','legs':'legs','kilt':'legs','aol':'necklace'}.get(product['family'])
     if not slot: slot = 'hand' if product['category']=='weapons' else 'armor'
     attribute(script,'slot',slot)
     for key,value in product['statsProposal'].items():

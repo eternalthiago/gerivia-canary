@@ -6034,7 +6034,9 @@ void ProtocolGame::sendBlessingWindow() {
 	const auto playerSkull = player->getSkull();
 	const auto &playerAmulet = player->getThing(CONST_SLOT_NECKLACE);
 	bool hasSkull = (playerSkull == Skulls_t::SKULL_RED || playerSkull == Skulls_t::SKULL_BLACK);
-	bool usingAol = (playerAmulet && playerAmulet->getItem()->getID() == ITEM_AMULETOFLOSS);
+	// Gerivia (17/12): AoL VIP (60034) e AoL Gerivia (60035) protegem como o AoL, sem gastar
+	const auto amuletId = playerAmulet && playerAmulet->getItem() ? playerAmulet->getItem()->getID() : 0;
+	bool usingAol = (amuletId == ITEM_AMULETOFLOSS || amuletId == 60034 || amuletId == 60035);
 	if (hasSkull) {
 		msg.addByte(100);
 		msg.addByte(100);

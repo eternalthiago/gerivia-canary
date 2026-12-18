@@ -80,7 +80,11 @@ Blessings.DebugPrint = function(content, pre, pos)
 end
 
 Blessings.PlayerDeath = function(player, corpse, killer)
-	local hasAol = (player:getSlotItem(CONST_SLOT_NECKLACE) and player:getSlotItem(CONST_SLOT_NECKLACE):getId() == ITEM_AMULETOFLOSS)
+	-- Gerivia (17/12): AoL VIP (60034) e AoL Gerivia (60035) protegem tudo como o AoL e não gastam
+	-- (o C++ só consome o 3057). Com red/black skull perde tudo, inclusive o próprio AoL.
+	local amulet = player:getSlotItem(CONST_SLOT_NECKLACE)
+	local amuletId = amulet and amulet:getId() or 0
+	local hasAol = amuletId == ITEM_AMULETOFLOSS or amuletId == 60034 or amuletId == 60035
 	local hasSkull = table.contains({ SKULL_RED, SKULL_BLACK }, player:getSkull())
 	local currBlessCount = player:getBlessings()
 

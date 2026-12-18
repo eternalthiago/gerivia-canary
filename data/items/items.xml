@@ -85970,5 +85970,27 @@ Granted by TibiaGoals.com"/>
 		<attribute key="description" value="Permanent Gerivia equipment. Can be traded and sold." />
 		<attribute key="showAttributes" value="1" />
 	</item>
+	<item id="60034" article="an" name="AoL VIP">
+		<attribute key="weight" value="420" />
+		<attribute key="script" value="moveevent">
+			<attribute key="slot" value="necklace" />
+			<attribute key="level" value="8" />
+			<attribute key="unproperly" value="false" />
+		</attribute>
+		<attribute key="description" value="Permanent Gerivia equipment. Can be traded and sold." />
+		<attribute key="showAttributes" value="1" />
+		<attribute key="absorbpercentelements" value="2" />
+	</item>
+	<item id="60035" article="an" name="AoL Gerivia">
+		<attribute key="weight" value="420" />
+		<attribute key="script" value="moveevent">
+			<attribute key="slot" value="necklace" />
+			<attribute key="level" value="100" />
+			<attribute key="unproperly" value="false" />
+		</attribute>
+		<attribute key="description" value="Permanent Gerivia equipment. Can be traded and sold." />
+		<attribute key="showAttributes" value="1" />
+		<attribute key="absorbpercentelements" value="5" />
+	</item>
 	<!-- GERIVIA EQUIPMENT GENERATED END -->
 </items>
