@@ -289,6 +289,17 @@ Gerivia.Config = {
 		opcode = 207,
 		maxMessagesPerSecond = 4,
 	},
+	-- 18/12: ingresso do cliente web renovado enquanto ele está no jogo (gerivia/web_ticket_renew.lua).
+	-- O ingresso do site vale no máximo 24 h desde que foi criado; o cliente aberto há mais tempo não
+	-- reconectava depois de reiniciar o servidor ("senha expirada").
+	webTicketRenew = {
+		enabled = true,
+		opcode = 208,
+		everySeconds = 4 * 3600, -- ingresso novo a cada 4 h com o personagem no jogo
+		validSeconds = 24 * 3600, -- cada ingresso novo vale 24 h (mesmo teto do ingresso do site)
+		minGapSeconds = 600, -- no máximo um ingresso a cada 10 min por personagem (pedido repetido)
+		tickSeconds = 60,
+	},
 	voteNotice = {
 		enabled = true,
 		opcode = 206,
