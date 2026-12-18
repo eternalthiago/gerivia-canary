@@ -64,7 +64,7 @@ class NativeEquipmentTest(unittest.TestCase):
         original={first(v,1):r for n,w,v,r in fields(self.original) if n==1 and w==2}
         current={first(v,1):r for n,w,v,r in fields(self.current) if n==1 and w==2}
         self.assertEqual({key:current[key] for key in original},original)
-        self.assertEqual(len(current)-len(original),34)
+        self.assertEqual(len(current)-len(original),36)
 
     def test_same_real_sprites_but_independent_trade_identity(self):
         for p in self.catalog['products']:

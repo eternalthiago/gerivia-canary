@@ -27,7 +27,7 @@ def validate(catalog, items):
         assert product['category'] in categories
         assert product['status'] == catalog['status']
         assert type(product['priceCents']) is int and 0 < product['priceCents'] <= 100000000
-        assert type(product['registeredItemId']) is int and 60000 <= product['registeredItemId'] < 60034
+        assert type(product['registeredItemId']) is int and 60000 <= product['registeredItemId'] < 60036
         assert product['tradable'] is True
         assert isinstance(product['clientProfessions'], list)
         assert product['ownership'] == 'permanent' and product['expires'] is False

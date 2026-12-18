@@ -351,14 +351,15 @@ Gerivia.Config = {
 			{ level = 100, winners = 5, ref = "premio-lvl100", products = { "boots_gerivia" } }, -- Botas da Vitalidade Gerivia
 			{ level = 200, winners = 1, ref = "premio-lvl200", set = "gerivia" }, -- set Gerivia completo da vocação
 		},
+		-- 17/12: a Backpack Gerivia entra no set (a Eternal Lyst ganhou o 200 sem ela).
 		-- Peças de cada set por vocação base (igual aos kits Gerivia do site, src/shop/kits.js).
 		-- Lista dentro da lista = escolhe pela maior skill (knight: espada, machado ou martelo).
 		sets = {
-			[4] = { { "sword", "axe", "club" }, "helmet", "armor", "legs", "shield", "boots" }, -- Knight
-			[3] = { "bow", "helmet", "armor", "legs", "boots" }, -- Paladin
-			[1] = { "wand", "hat", "robe", "kilt", "shield", "boots" }, -- Sorcerer
-			[2] = { "rod", "hat", "robe", "kilt", "shield", "boots" }, -- Druid
-			[9] = { "fist", "helmet", "oyoroi", "legs", "boots" }, -- Monk
+			[4] = { { "sword", "axe", "club" }, "helmet", "armor", "legs", "shield", "boots", "backpack" }, -- Knight
+			[3] = { "bow", "helmet", "armor", "legs", "boots", "backpack" }, -- Paladin
+			[1] = { "wand", "hat", "robe", "kilt", "shield", "boots", "backpack" }, -- Sorcerer
+			[2] = { "rod", "hat", "robe", "kilt", "shield", "boots", "backpack" }, -- Druid
+			[9] = { "fist", "helmet", "oyoroi", "legs", "boots", "backpack" }, -- Monk
 		},
 	},
 	-- Prêmio do voto no TopIdle: o site sorteia e enfileira "supply"; o jogo escolhe os itens
