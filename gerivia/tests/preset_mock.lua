@@ -332,14 +332,14 @@ do
 	Bot.supplyProblem = savedSP
 end
 -- caso real: paladin "Gerivia" com health potion em 85% e exura san em 90% (o "não desperdiçar"
--- da poção era piso: math.max). Agora a poção fica perto de 35% e abaixo da magia.
+-- da poção era piso: math.max). Agora a poção fica em 45% (acima da saída da sala, 18/12) e abaixo da magia.
 local pg = realChar(3, 50, 18)
 local pgp = Bot.preset(pg, "orcs")
 local pgPot = ruleKind(pgp.heal.healRules, "health")
-check(pgPot and pgPot.pct <= 40, "paladin: poção de vida perto de 35% (era 85%): " .. tostring(pgPot and pgPot.pct))
-check(pgp.heal.healSpellAt <= 80 and pgPot.pct < pgp.heal.healSpellAt, "paladin: magia principal até 80% (era 90%) e acima da poção: " .. pgp.heal.healSpellAt)
+check(pgPot and pgPot.pct >= 45 and pgPot.pct <= 50, "paladin: poção de vida em 45-50% (era 85%): " .. tostring(pgPot and pgPot.pct))
+check(pgp.heal.healSpellAt <= 90 and pgPot.pct < pgp.heal.healSpellAt, "paladin: magia principal até 90% e acima da poção: " .. pgp.heal.healSpellAt)
 for _, r in ipairs(pgp.heal.healRules) do
-	check(r.kind ~= "spell" or r.pct <= 85, "paladin: " .. r.name .. " até 85%: " .. r.pct)
+	check(r.kind ~= "spell" or r.pct <= 95, "paladin: " .. r.name .. " até 95%: " .. r.pct)
 end
 -- caso real (13/12): knight 114 (Lac) só com exori gran de área: exori entra na lista para 2+
 do
@@ -375,12 +375,28 @@ for _, ch in ipairs({ { 4, 50, 8 }, { 3, 100, 25 }, { 9, 50, 15 }, { 4, 20, 4 } 
 	local pp = Bot.preset(c, Bot.presetDefaultHunt(c) or "orcs")
 	for _, r in ipairs(pp.heal.healRules) do
 		if r.kind == "spell" then
-			check(r.pct <= 85, string.format("voc %d nv %d: %s até 85%% (não passa muito de 100%% da vida): %d", ch[1], ch[2], r.name, r.pct))
+			check(r.pct <= 95, string.format("voc %d nv %d: %s até 95%% (não passa muito de 100%% da vida): %d", ch[1], ch[2], r.name, r.pct))
 		elseif r.kind == "health" then
-			check(r.pct >= 25 and r.pct <= 40, string.format("voc %d nv %d: poção de vida entre 25 e 40%%: %d", ch[1], ch[2], r.pct))
+			check(r.pct >= 45 and r.pct <= 50, string.format("voc %d nv %d: poção de vida entre 45 e 50%% (acima da saída da sala, 40%%): %d", ch[1], ch[2], r.pct))
 		end
 	end
-	check(pp.heal.healSpellAt <= 80, string.format("voc %d nv %d: magia principal até 80%%: %d", ch[1], ch[2], pp.heal.healSpellAt))
+	check(pp.heal.healSpellAt <= 90, string.format("voc %d nv %d: magia principal até 90%%: %d", ch[1], ch[2], pp.heal.healSpellAt))
+end
+-- 18/12 (Thiago, Lac EK 170: "tem que sempre tentar manter 90%, exura ico, etc, em último caso poção").
+-- Antes: exura ico 80%, poção 35%, e o bot saía da sala (vida < 40% no primeiro minuto) antes de beber.
+do
+	local lac = realChar(4, 170, 9)
+	local lp = Bot.preset(lac, "frost_dragons")
+	local ico, pot = ruleOf(lp.heal.healRules, "exura ico"), ruleKind(lp.heal.healRules, "health")
+	local escape = ((Gerivia.BotConfig or {}).stop or {}).escapeHealthPercent or 40
+	check(ico and ico.pct == 90, "knight 170: exura ico em 90%: " .. tostring(ico and ico.pct))
+	local gran = ruleOf(lp.heal.healRules, "exura gran ico")
+	check(gran and gran.pct == 50, "knight 170: exura gran ico em 50%: " .. tostring(gran and gran.pct))
+	check(pot and pot.pct > escape and pot.pct < (gran and gran.pct or 0), "knight 170: gradual, poção por último (acima da saída da sala): " .. tostring(pot and pot.pct))
+	for _, r in ipairs(lp.heal.healRules) do
+		check(r.kind == "mana" or r.pct > escape, "knight 170: " .. r.name .. " acima da saída da sala: " .. r.pct)
+		io.write("  lac: ", r.kind, " ", r.name, " ", r.pct, "%\n")
+	end
 end
 -- exceção do Thiago: mago com exura mantém a vida cheia; a cura forte segue a regra nova
 local dm = realChar(2, 100, 70)
@@ -459,7 +475,7 @@ local low = newChar(4, 40, 5, true)
 local hard = Bot.preset(low, "ciclopes")
 check(hard.hard and hard.attack.fightMode == "balanced", "hunt puxada = balanceado")
 check(pk.attack.fightMode == "offensive", "knight: modo ofensivo")
-check(hard.heal.healSpellAt > pk.heal.healSpellAt or hard.heal.healSpellAt == 80, "hunt puxada cura mais cedo (teto 80): " .. hard.heal.healSpellAt .. " x " .. pk.heal.healSpellAt)
+check(hard.heal.healSpellAt > pk.heal.healSpellAt or hard.heal.healSpellAt == 90, "hunt puxada cura mais cedo (teto 90): " .. hard.heal.healSpellAt .. " x " .. pk.heal.healSpellAt)
 
 -- 4. sem magia: só poção e ataque com arma
 local newbie = newChar(4, 8, 0, false)

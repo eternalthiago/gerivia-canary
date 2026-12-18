@@ -194,9 +194,15 @@ Gerivia.BotPresets = {
 		mageLightNoWaste = 0.5, mageLightMax = 90,
 		emergencyRatio = 1.25, -- a magia forte só entra se curar 25% mais que a principal
 		lightMinPct = 10, -- a magia leve precisa curar pelo menos 10% da vida
-		mainMin = 55, mainMax = 80, lightMax = 85,
-		emergencyMin = 25, emergencyMax = 50, gap = 10, -- emergência pelo menos 10 pontos abaixo da principal
-		potionMin = 25, -- poção de vida nunca abaixo disso (poção grande para pouca vida)
+		-- 18/12 (Thiago: "tem que sempre tentar manter 90%, exura ico, etc, em último caso poção"):
+		-- a magia que cura pouco (exura ico, exura) entra até 90% e a leve até 95%; o "não desperdiçar"
+		-- continua segurando as magias fortes mais embaixo. Antes: 80 e 85.
+		mainMin = 55, mainMax = 90, lightMax = 95,
+		-- emergência e poção acima da saída da sala (bot.stop.escapeHealthPercent = 40): antes a poção
+		-- ficava em 35% e o bot saía da sala antes de beber (Lac, 18/12). Gradual: leve, principal
+		-- (até 90%), emergência em 50% (ex.: exura gran ico) e por último a poção (45%).
+		emergencyMin = 50, emergencyMax = 50, gap = 10, -- emergência pelo menos 10 pontos abaixo da principal
+		potionMin = 45, -- poção de vida (e runa de cura do mago) nunca abaixo disso
 		dangerNotePct = 60, -- avisa quando um turno ruim tira mais que isso da vida
 	},
 	-- Assistente da hunt (06/12): quanto repor quando a poção/runa usada não está na reposição,
