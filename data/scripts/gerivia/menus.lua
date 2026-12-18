@@ -329,10 +329,13 @@ function Menu.botMercs(player)
 	local on = (tonumber(B.getSettings(player).mercs) or 0) ~= 0
 	local lines = {
 		"Na hunt dedicada, o bot leva mercenários que completam o que falta no seu grupo:",
-		"- tanque: puxa para ele os monstros que atacam você ou a party",
-		"- druida: dá sio em quem estiver com menos vida, cura em área e tira o paralyze",
+		"- tanque: puxa para ele os monstros que atacam você ou a party e usa exori e exori gran",
+		"- druida: dá sio em quem estiver com menos vida, cura em área, tira o paralyze e ataca com strike e runa",
 		"- arqueiro: ataca o seu alvo",
-		string.format("Com eles você entra em hunts até %d níveis abaixo do mínimo. Eles ficam com %d%% da XP e %d%% do ouro da hunt.", c.levelBelow, c.xpCutPct, c.goldCutPct),
+		"- feiticeiro: strike e runa de área",
+		"Eles completam as 4 vocações (knight, druid, paladin e sorcerer) e todos atacam.",
+		string.format("A XP é dividida como numa party: cada mercenário conta como um jogador, e a sala tem mais monstros como numa party desse tamanho. Eles ficam com %d%% do ouro da hunt.", c.goldCutPct),
+		string.format("Com eles você entra em hunts até %d níveis abaixo do mínimo.", c.levelBelow),
 		string.format("A força deles acompanha o seu nível. Se um cair, volta em %d segundos.", c.respawnSeconds or 20),
 		"Agora: " .. (on and "ligados." or "desligados."),
 	}

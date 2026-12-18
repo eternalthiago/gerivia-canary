@@ -512,7 +512,7 @@ Bot.stop(druid, "morte")
 check(P.groups[1] and Bot.active[knight:getId()] and Bot.active[sorc:getId()], "morreu com substituto: a party continua")
 local me = M.byOwner[knight:getId()]
 check(me and me.free and me.ids.healer and Creature(me.ids.healer), "curandeira entrou no lugar do druida")
-check(M.xpFactor(knight) == 1, "substituto não fica com parte da XP")
+check(math.abs(M.xpFactor(knight) - M.shareMult(3, 3) / 3) < 1e-9, "18/12: substituto conta como jogador na divisão da XP (" .. M.xpFactor(knight) .. ")")
 check(lastMsg(sorc):find("Um mercenário"), "a party é avisada do substituto")
 local resumo = P.takeSummary(druid:getGuid())
 check(resumo and resumo:find("morreu") and resumo:find("600") and resumo:find("continuou"), "resumo guardado para o próximo login")
@@ -543,9 +543,13 @@ check(sorc.bank == sorcBank, "parado há mais de 5 min não divide")
 -- Mercenários -----------------------------------------------------------------------------
 local function posWithDistance(p) p.pos.getDistance = function(a, b) return math.max(math.abs(a.x - b.x), math.abs(a.y - b.y)) end end
 for _, pl in ipairs({ knight, druid, sorc }) do posWithDistance(pl) end
-local mc = M.missingRoles({ damage = true })
-check(#mc == 2 and mc[1] == "tank" and mc[2] == "healer", "sorcerer sozinho: faltam tanque e curandeira")
-check(#M.missingRoles({ tank = true, healer = true, melee = true }) == 0, "party completa: sem mercenários")
+local mc = M.missingRoles({ mage = true })
+check(#mc == 3 and mc[1] == "tank" and mc[2] == "healer" and mc[3] == "damage", "sorcerer sozinho: faltam tanque, druida e arqueiro (18/12: 4 vocações)")
+check(#M.missingRoles({ tank = true, healer = true, melee = true, mage = true }) == 0, "party completa (monk no lugar do paladin): sem mercenários")
+local mk = M.missingRoles({ tank = true, healer = true, melee = true })
+check(#mk == 1 and mk[1] == "mage", "sem sorcerer: entra o feiticeiro")
+check(M.VOC_ROLE[1] == "mage" and M.VOC_ROLE[2] == "healer" and M.VOC_ROLE[3] == "damage" and M.VOC_ROLE[4] == "tank" and M.VOC_ROLE[9] == "melee", "papel pela vocação")
+check(math.abs(M.shareMult(1, 1) - 1.2) < 1e-9 and math.abs(M.shareMult(2, 2) - 1.3) < 1e-9 and math.abs(M.shareMult(3, 3) - 1.6) < 1e-9 and math.abs(M.shareMult(4, 4) - 2.0) < 1e-9, "bônus das vocações igual ao do Canary")
 check(not M.wants(sorc), "opção desligada: sem mercenários")
 settings[3] = 1
 check(M.wants(sorc) and M.levelAllowance(sorc) == 15, "VIP com a opção ligada: 15 níveis abaixo")
@@ -555,11 +559,11 @@ sorc.vip = true
 -- hunt solo do sorcerer nível 60, banco 5000
 sorc.bank, sorc.pos = 5000, { x = 500, y = 500, z = 7 }
 posWithDistance(sorc)
-local e = M.summon(sorc, { damage = true })
-check(e and #e.roles == 2 and creatures[e.ids.tank] and creatures[e.ids.healer], "chama tanque e curandeira")
+local e = M.summon(sorc, { mage = true })
+check(e and #e.roles == 3 and creatures[e.ids.tank] and creatures[e.ids.healer] and creatures[e.ids.damage], "chama tanque, druida e arqueiro")
 check(creatures[e.ids.tank].master == sorc and creatures[e.ids.tank].maxHp == 1000 + 38 * 60, "tanque é summon do dono, vida pelo nível (com itens Gerivia)")
-check(M.summon(sorc, { damage = true }) == e, "não chama duas vezes")
-check(math.abs(M.xpFactor(sorc) - 0.7) < 1e-9 and M.xpFactor(druid) == 1, "XP: 70% com mercenários, 100% sem")
+check(M.summon(sorc, { mage = true }) == e, "não chama duas vezes")
+check(math.abs(M.xpFactor(sorc) - 0.5) < 1e-9 and M.xpFactor(druid) == 1, "XP como party de 4 vocações: 200% / 4 = 50% com mercenários, 100% sem (18/12)")
 -- tanque puxa o monstro que ataca o dono
 local selected
 local orc = { isMonster = function() return true end, getMaster = function() return nil end, getTarget = function() return sorc end,
@@ -707,6 +711,83 @@ do -- 18/12: strike de gelo em dragão (resiste 80% a terra) e runa de área com
 	orc.getType, spectators = nil, { orc }
 	COMBAT_EARTHDAMAGE, COMBAT_ICEDAMAGE = savedEarth, savedIce
 end
+do -- 18/12: tanque com exori (2+ colados) e exori gran (3+, recarga maior)
+	local tk = creatures[e.ids.tank]
+	tk.pos = { x = 501, y = 501, z = 7 }
+	local function m(id)
+		return { isMonster = function() return true end, getMaster = function() return nil end, getId = function() return id end,
+			getTarget = function() return nil end, getHealth = function() return 100 end, getMaxHealth = function() return 100 end,
+			getPosition = function() return { x = 502, y = 501, z = 7 } end }
+	end
+	local a, b = m(9101), m(9102)
+	local function tankHits(from)
+		local set = {}
+		for i = from + 1, #combats do if combats[i].src == tk and combats[i].target ~= orc then set[combats[i].target] = (set[combats[i].target] or 0) + 1 end end
+		return set
+	end
+	spectators = { orc, a, b }
+	now = now + 10
+	local b0 = #combats
+	M.tick(sorc, {})
+	local h = tankHits(b0)
+	check(h[a] and h[b] and e.nextExoriGran, "3 colados: exori gran em todos")
+	now = now + 1
+	local b1 = #combats
+	M.tick(sorc, {})
+	check(not next(tankHits(b1)), "exori tem recarga")
+	now = now + 4
+	local gran0 = e.nextExoriGran
+	local b2 = #combats
+	M.tick(sorc, {})
+	h = tankHits(b2)
+	check(h[a] and h[b] and e.nextExoriGran == gran0, "exori gran em recarga: exori normal")
+	spectators = { orc }
+	now = now + 10
+	local b3 = #combats
+	M.tick(sorc, {})
+	check(not next(tankHits(b3)), "1 monstro colado: sem exori (só o golpe)")
+end
+do -- 18/12: feiticeiro mercenário escolhe fogo, energia ou morte
+	local saved = { COMBAT_FIREDAMAGE, COMBAT_ENERGYDAMAGE, COMBAT_DEATHDAMAGE }
+	COMBAT_FIREDAMAGE, COMBAT_ENERGYDAMAGE, COMBAT_DEATHDAMAGE = 911, 912, 913
+	local dragon = { getType = function() return { getElementList = function() return { [911] = 100, [912] = -10, [913] = 0 } end } end }
+	check(M.bestElement(dragon, "mage") == 912, "feiticeiro: energia no dragão")
+	local caster = { getPosition = function() return { x = 500, y = 500, z = 7, getDistance = function(p, q) return math.max(math.abs(p.x - q.x), math.abs(p.y - q.y)) end } end }
+	local target = { isMonster = function() return true end, getMaster = function() return nil end, getHealth = function() return 100 end,
+		getType = dragon.getType, getPosition = function() return { x = 502, y = 500, z = 7 } end }
+	spectators = { target }
+	local ent, b0 = {}, #combats
+	M.casterAttack(ent, "mage", caster, now, target, 100)
+	local hit = false
+	for i = b0 + 1, #combats do if combats[i].src == caster and combats[i].kind == 912 and combats[i].lo < 0 then hit = true end end
+	check(hit and ent.cd.mage.strike, "feiticeiro solta strike de energia")
+	spectators = { orc }
+	COMBAT_FIREDAMAGE, COMBAT_ENERGYDAMAGE, COMBAT_DEATHDAMAGE = saved[1], saved[2], saved[3]
+end
+do -- 18/12: na party com XP compartilhada o Canary já dividiu entre os jogadores; o fator só corrige
+	local savedParty = sorc.party
+	local savedMembers = e.members
+	e.members = { sorc:getGuid(), druid:getGuid() }
+	sorc.party = { isSharedExperienceActive = function() return true end, isSharedExperienceEnabled = function() return true end }
+	-- sorcerer + druid + tanque, druida e arqueiro mercenários: 4 vocações, 5 "jogadores"
+	local want = M.shareMult(4, 5) / 5
+	local have = M.shareMult(2, 2) / 2
+	check(math.abs(M.xpFactor(sorc) - want / have) < 1e-9, "XP compartilhada: corrige do que o Canary dividiu (" .. M.xpFactor(sorc) .. ")")
+	sorc.party, e.members = savedParty, savedMembers
+end
+do -- 18/12 ("a hunt tem que valer a pena pela quantidade de monstros mortos"): sala do tamanho do grupo
+	local PH = Gerivia.PrivateHunt
+	if PH.groupCount then
+		local entry = { room = { spawns = {} }, hunt = { id = "x" } }
+		for i = 1, 40 do entry.room.spawns[i] = {} end
+		entry.groupSize = 4
+		local cp = Gerivia.Config.party
+		local want = math.min(40, math.ceil(10 * (1 + cp.extraPerMember * 3)), cp.maxMonsters or 40)
+		check(PH.groupCount(entry, 10) == want, "4 no grupo: monstros como party de 4 (" .. PH.groupCount(entry, 10) .. ")")
+		entry.groupSize = 1
+		check(PH.groupCount(entry, 10) == 10, "sozinho: monstros da dificuldade")
+	end
+end
 -- fim da hunt solo: cobra 20% do ouro ganho e some com eles
 sorc.bank = 15000
 local fee = M.dismiss(sorc, true)
@@ -733,8 +814,12 @@ P.answer(druid, 3, true)
 local g2 = P.groups[3]
 check(g2 and g2.mercs, "party com mercenários do líder")
 local ent = M.byOwner[sorc:getId()]
-check(ent and #ent.roles == 1 and ent.roles[1] == "tank", "só o tanque falta (druid cura)")
-check(math.abs(M.xpFactor(druid) - 0.7) < 1e-9, "membro da party também divide XP com os mercenários")
+check(ent and #ent.roles == 2 and ent.ids.tank and ent.ids.damage and not ent.ids.healer and not ent.ids.mage, "faltam o tanque e o arqueiro (druid cura, sorcerer é o mago; 18/12)")
+do -- 18/12: party de 2 + 2 mercenários = 4 vocações, 4 "jogadores": 200% / 4 = 50% de cada monstro
+	local shared = party2.isSharedExperienceActive and party2:isSharedExperienceActive() and party2.isSharedExperienceEnabled and party2:isSharedExperienceEnabled()
+	local expected = shared and 0.5 / (M.shareMult(2, 2) / 2) or 0.5
+	check(math.abs(M.xpFactor(druid) - expected) < 1e-9, "membro da party divide a XP com os mercenários como jogadores (" .. M.xpFactor(druid) .. ")")
+end
 sorc.target, druid.target = orc, orc
 P.tick(sorc, Bot.active[sorc:getId()], {})
 P.tick(druid, Bot.active[druid:getId()], {})

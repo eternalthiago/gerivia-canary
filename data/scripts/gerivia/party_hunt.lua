@@ -328,6 +328,7 @@ function P.launchCall(leaderGuid, session)
 		local cap = (cfg().maxMonstersHunt or {})[inv.huntId or ""] or cfg().maxMonsters or spawns
 		entry.count = math.min(spawns, cap, math.ceil((entry.count or spawns) * (1 + cfg().extraPerMember * (#going - 1))))
 		entry.party = leaderGuid
+		entry.groupSize = #going -- 18/12: trocar a dificuldade mantém os monstros a mais da party
 	end
 	local group = { leaderGuid = leaderGuid, huntId = inv.huntId, huntName = inv.huntName, room = room, members = {}, order = {}, startedAt = os.time() }
 	group.barrier = P.barrierRune(inv.huntId)
@@ -404,10 +405,17 @@ function P.launchCall(leaderGuid, session)
 	if Mercs and Mercs.wants(leader) and Bot.active[leader:getId()] then
 		local roles, guids = {}, {}
 		for guid, m in pairs(group.members) do
-			roles[m.role] = true
+			local p = Player(guid)
+			roles[p and Mercs.vocRole and Mercs.vocRole(p) or m.role] = true -- 18/12: pela vocação (4 profissões)
 			guids[#guids + 1] = guid
 		end
-		group.mercs = Mercs.summon(leader, roles, guids) ~= nil
+		local e = Mercs.summon(leader, roles, guids)
+		group.mercs = e ~= nil
+		-- 18/12 (Thiago: "a hunt tem que valer a pena pela quantidade de monstros mortos"): cada
+		-- mercenário conta como um membro a mais nos monstros da sala
+		if e and PH.setGroupSize and PH.rooms[room.key] then
+			PH.setGroupSize(PH.rooms[room.key], #going + Mercs.count(e))
+		end
 	end
 	return true
 end

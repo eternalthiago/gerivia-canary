@@ -8,7 +8,7 @@ Gerivia.Config = {
 	mercs = {
 		enabled = true,
 		levelBelow = 15, -- com mercenários a hunt dedicada aceita até 15 níveis abaixo do mínimo
-		xpCutPct = 30, -- parte da XP que fica com os mercenários
+		-- 18/12: a XP é dividida como numa party, cada mercenário conta como um jogador (M.xpFactor)
 		goldCutPct = 20, -- parte do ouro ganho na hunt (some do jogo)
 		tauntMs = 1000,
 		hitMs = 1000, -- 16/12 ("os mercenarios não estão atacando"): um golpe por segundo (antes 2 s)
@@ -24,15 +24,23 @@ Gerivia.Config = {
 		runeMs = 4000,
 		runeRadius = 2,
 		runeMinMonsters = 2,
+		-- 18/12 ("o knight da exori, exori gran também?"): exori com exoriMinMonsters+ colados no tanque;
+		-- exori gran (mais forte) com exoriGranMinMonsters+, recarga própria
+		exoriMs = 4000,
+		exoriMinMonsters = 2,
+		exoriGranMs = 8000,
+		exoriGranMinMonsters = 3,
 		-- 16/12 (Thiago: "melhorar os mercenários como se estivessem com itens Gerivia"): vida +25%,
 		-- dano +20% (arma Gerivia), armadura/defesa do set Gerivia da vocação e regeneração das botas
-		tank = { hp = { 1000, 38 }, dmgMin = { 20, 1.2 }, dmgMax = { 40, 2.4 }, armor = 42, defense = 44 }, -- set de knight
+		tank = { hp = { 1000, 38 }, dmgMin = { 20, 1.2 }, dmgMax = { 40, 2.4 }, exoriMin = { 20, 1.2 }, exoriMax = { 40, 2.4 }, exoriGranMin = { 35, 2.1 }, exoriGranMax = { 70, 4.2 }, armor = 42, defense = 44 }, -- set de knight
 		-- 16/12 (Thiago: "precisa sempre ter um druid dando sio"; "não curava o knight e nem ela
 		-- direito"): a curandeira virou druida. Sio forte a cada sioMs em quem tiver a menor vida
 		-- (jogador ou mercenário) abaixo de sioAt, e cura em área quando 2+ estão abaixo de masAt.
 		-- 16/12 ("analise tambem pq o druid nao ataca"): sem ninguém para curar, solta strike
 		healer = { hp = { 600, 18 }, healMin = { 100, 5 }, healMax = { 150, 7.5 }, dmgMin = { 20, 1.2 }, dmgMax = { 40, 2.4 }, runeMin = { 15, 0.9 }, runeMax = { 30, 1.8 }, armor = 26, defense = 20 }, -- manto, chapéu e saia
 		damage = { hp = { 500, 15 }, dmgMin = { 40, 2.4 }, dmgMax = { 80, 4.8 }, armor = 42, defense = 20 }, -- set de paladino
+		-- 18/12 ("vamos colocar as 4 profissões"): feiticeiro, strike de fogo/energia/morte e runa de área
+		mage = { hp = { 450, 13 }, dmgMin = { 50, 3.0 }, dmgMax = { 100, 6.0 }, runeMin = { 20, 1.2 }, runeMax = { 40, 2.4 }, armor = 26, defense = 20 },
 		regenPct = 2, -- botas: recupera 2% da vida máxima a cada healMs (2 s)
 		-- 16/12 (Thiago: "deveria sempre ter um druid também"): mercenário que morre volta depois
 		-- desse tempo, perto do dono (a curandeira morria e a hunt seguia sem cura)

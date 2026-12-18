@@ -4323,8 +4323,13 @@ function Bot.start(player, options)
 		state.home = player:getPosition() -- explora dentro da sala
 		-- mercenÃ¡rios na hunt solo (na party quem chama Ã© party_hunt.lua, com os papÃ©is de todos)
 		local Mercs = Gerivia.Mercs
-		if not state.party and Mercs and Mercs.wants(player) and Gerivia.PartyHunt then
-			Mercs.summon(player, { [Gerivia.PartyHunt.role(player)] = true })
+		if not state.party and Mercs and Mercs.wants(player) then
+			-- 18/12: completam as 4 vocações; a sala ganha monstros como numa party desse tamanho
+			local e = Mercs.summon(player, { [Mercs.vocRole(player)] = true })
+			local PH = Gerivia.PrivateHunt
+			if e and PH and PH.setGroupSize and state.privateRoom then
+				PH.setGroupSize(PH.rooms[state.privateRoom.key], 1 + Mercs.count(e))
+			end
 		end
 	end
 	if Bot.dropEquipStart then

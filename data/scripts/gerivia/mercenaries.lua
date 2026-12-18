@@ -6,7 +6,9 @@
 --   tanque     puxa para ele os monstros que atacam o dono ou a party
 --   curandeira cura quem da party estiver com menos vida
 --   arqueiro   ataca o alvo do dono
--- Força pelo nível do dono. Pagamento: ficam com 30% da XP (data/events/scripts/player.lua) e 20%
+-- 18/12: são 4 (tanque, druida, arqueiro e feiticeiro), completam as vocações e todos atacam.
+-- Força pelo nível do dono. Pagamento: a XP é dividida como numa party, cada um conta como jogador
+-- (M.xpFactor, chamado em data/events/scripts/player.lua), e ficam com 20%
 -- do resultado em ouro da hunt. Com eles a hunt aceita até 15 níveis abaixo do mínimo.
 -- Números em gerivia_config.lua (Gerivia.Config.mercs).
 
@@ -22,15 +24,22 @@ local function nowMs()
 	return systemTime and systemTime() or os.time() * 1000
 end
 
-M.ROLES = { "tank", "healer", "damage" }
-M.NAMES = { tank = "Mercenario Tanque", healer = "Mercenaria Druida", damage = "Mercenario Arqueiro" }
-M.LABELS = { tank = "tanque", healer = "druida", damage = "arqueiro" }
+-- 18/12 (Thiago: "vamos colocar as 4 profissões", "todos devem atacar e dividir exp"): os
+-- mercenários completam knight (tanque), druid (druida), paladin (arqueiro) e sorcerer (feiticeiro).
+-- Cada um conta como um jogador da party na divisão da XP (M.xpFactor).
+M.ROLES = { "tank", "healer", "damage", "mage" }
+M.NAMES = { tank = "Mercenario Tanque", healer = "Mercenaria Druida", damage = "Mercenario Arqueiro", mage = "Mercenario Feiticeiro" }
+M.LABELS = { tank = "tanque", healer = "druida", damage = "arqueiro", mage = "feiticeiro" }
+-- vocação base de cada papel (para contar as vocações da party) e papel de cada vocação do jogador
+M.ROLE_VOC = { tank = 4, healer = 2, damage = 3, mage = 1 }
+M.VOC_ROLE = { [1] = "mage", [2] = "healer", [3] = "damage", [4] = "tank", [9] = "melee" }
 
 -- Tipos de monstro dos mercenários (sem ataques próprios: o script faz tudo).
 local OUTFITS = {
 	tank = { lookType = 131, lookHead = 95, lookBody = 113, lookLegs = 113, lookFeet = 115, lookAddons = 3 },
 	healer = { lookType = 148, lookHead = 95, lookBody = 86, lookLegs = 86, lookFeet = 115, lookAddons = 3 }, -- druida
 	damage = { lookType = 129, lookHead = 95, lookBody = 116, lookLegs = 120, lookFeet = 115, lookAddons = 3 },
+	mage = { lookType = 130, lookHead = 95, lookBody = 94, lookLegs = 94, lookFeet = 115, lookAddons = 3 }, -- feiticeiro
 }
 
 function M.registerTypes()
@@ -103,13 +112,31 @@ function M.levelAllowance(player)
 	return M.wants(player) and cfg().levelBelow or 0
 end
 
--- Papéis que faltam: roles = { tank = true, ... } dos jogadores presentes.
+-- Vocação base do jogador (0 se não tiver).
+local function baseVoc(player)
+	local voc = player and player.getVocation and player:getVocation()
+	local base = voc and voc.getBaseId and voc:getBaseId() or 0
+	if base == 0 and voc and voc.getId then
+		base = voc:getId()
+	end
+	return base
+end
+M.baseVoc = baseVoc
+
+-- Papel de mercenário que a vocação do jogador já cobre: knight tank, druid healer, paladin damage,
+-- sorcerer mage, monk melee (o monk ocupa o lugar do arqueiro).
+function M.vocRole(player)
+	return M.VOC_ROLE[baseVoc(player)] or "damage"
+end
+
+-- Papéis que faltam: roles = { tank = true, ... } dos jogadores presentes (M.vocRole).
 function M.missingRoles(roles)
 	local out = {}
 	local covered = {
 		tank = roles.tank,
 		healer = roles.healer,
 		damage = roles.damage or roles.melee,
+		mage = roles.mage,
 	}
 	for _, r in ipairs(M.ROLES) do
 		if not covered[r] then
@@ -165,7 +192,8 @@ function M.summon(owner, roles, members)
 	end
 	M.byOwner[owner:getId()] = entry
 	M.refreshShield(owner)
-	owner:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Mercenários com você: %s. Eles ficam com %d%% da XP e %d%% do ouro da hunt.", table.concat(names, ", "), cfg().xpCutPct, cfg().goldCutPct))
+	local share = math.floor(M.xpFactor(owner) * 100 + 0.5)
+	owner:sendTextMessage(MESSAGE_EVENT_ADVANCE, string.format("[Bot] Mercenários com você: %s. A XP é dividida como numa party (cada mercenário conta como um jogador): você fica com %d%% da XP de cada monstro. Eles ficam com %d%% do ouro da hunt.", table.concat(names, ", "), share, cfg().goldCutPct))
 	return entry
 end
 
@@ -181,13 +209,73 @@ function M.activeFor(player)
 	return leader and M.byOwner[leader:getId()] or nil
 end
 
--- Multiplicador da XP (data/events/scripts/player.lua): 0,7 com mercenários, 1 sem.
+-- Bônus da XP compartilhada do Canary (data/events/scripts/party.lua): pelo número de vocações
+-- diferentes (até 4) e o tamanho do grupo. 1 vocação 1,2; 2 1,3; 3 1,6; 4 2,0.
+function M.shareMult(unique, size)
+	local m = 0.1 * unique * unique - 0.2 * unique + 1.3
+	if size >= 4 then
+		m = m - 0.1
+	end
+	return m
+end
+
+-- Mercenários (vivos ou esperando voltar) do grupo.
+function M.count(entry)
+	local n = 0
+	for _ in pairs(entry and entry.ids or {}) do
+		n = n + 1
+	end
+	return n
+end
+
+-- Multiplicador da XP (data/events/scripts/player.lua). 18/12 (Thiago: "a divisão tem que ser igual
+-- uma party real, como cada mercenário fosse um player"): XP x bônus das vocações / tamanho do grupo,
+-- contando os mercenários como jogadores. Na party de jogadores o Canary já dividiu entre eles
+-- (bônus das vocações deles / jogadores); aqui só corrige para o grupo com os mercenários.
 function M.xpFactor(player)
 	local entry = M.activeFor(player)
-	if entry and not entry.free then
-		return 1 - cfg().xpCutPct / 100
+	local mercs = M.count(entry)
+	if mercs == 0 then
+		return 1
 	end
-	return 1
+	local vocs, players = {}, {}
+	for _, guid in ipairs(entry.members or {}) do
+		local p = Player(guid)
+		if p then
+			players[#players + 1] = p
+		end
+	end
+	if #players == 0 then
+		players[1] = player
+	end
+	local realVocs, realCount = {}, 0
+	for _, p in ipairs(players) do
+		local b = baseVoc(p)
+		if not realVocs[b] then
+			realVocs[b] = true
+			realCount = realCount + 1
+		end
+		vocs[b] = true
+	end
+	for role in pairs(entry.ids) do
+		vocs[M.ROLE_VOC[role] or 0] = true
+	end
+	local unique = 0
+	for _ in pairs(vocs) do
+		unique = unique + 1
+	end
+	unique = math.min(unique, 4)
+	local size = #players + mercs
+	local want = M.shareMult(unique, size) / size
+	-- o que o Canary já aplicou: XP compartilhada da party (só os jogadores) ou nada (sozinho)
+	local party = player.getParty and player:getParty()
+	local shared = party and party.isSharedExperienceActive and party:isSharedExperienceActive()
+		and party.isSharedExperienceEnabled and party:isSharedExperienceEnabled()
+	if shared and #players > 1 then
+		local have = M.shareMult(math.min(realCount, 4), #players) / #players
+		return want / have
+	end
+	return want
 end
 
 -- Ouro da hunt pelo estado do bot (loot recolhido, venda e reposição), não pela variação do banco:
@@ -241,18 +329,40 @@ end
 -- 16/12 ("ele parece não recuperar a vida do knight"): o Canary descarta a cura de um summon
 -- em quem não é jogador (combat.cpp, COMBAT_HEALING com caster summon). Em mercenário a vida
 -- entra direto; em jogador segue pelo combate (aparece "You were healed").
--- Elemento do ataque da druida: gelo ou terra, o que o monstro resiste menos (dragões resistem
--- 80% a terra e levam mais de gelo; frost dragons o contrário). Devolve o tipo e o efeito.
-function M.bestElement(monster)
-	local earth, ice = COMBAT_EARTHDAMAGE, COMBAT_ICEDAMAGE
+-- Elementos de cada mago mercenário: druida gelo/terra; feiticeiro fogo/energia/morte. Cada um com o
+-- efeito do strike e o da runa de área (avalanche, stone shower, great fireball, thunderstorm...).
+function M.elements(role)
+	if role == "mage" then
+		return {
+			{ COMBAT_FIREDAMAGE, CONST_ME_FIREATTACK, CONST_ME_FIREAREA },
+			{ COMBAT_ENERGYDAMAGE, CONST_ME_ENERGYHIT, CONST_ME_ENERGYAREA },
+			{ COMBAT_DEATHDAMAGE, CONST_ME_MORTAREA, CONST_ME_MORTAREA },
+		}
+	end
+	return {
+		{ COMBAT_EARTHDAMAGE, CONST_ME_SMALLPLANTS, CONST_ME_STONES },
+		{ COMBAT_ICEDAMAGE, CONST_ME_ICEATTACK, CONST_ME_ICEAREA },
+	}
+end
+
+-- Elemento do ataque: o que o monstro resiste menos entre os da vocação (dragões resistem 80% a terra
+-- e levam mais de gelo; frost dragons o contrário). Devolve o tipo, o efeito do strike e o da runa.
+function M.bestElement(monster, role)
 	local mt = monster and monster.getType and monster:getType()
 	local list = mt and mt.getElementList and mt:getElementList() or {}
-	local pe = earth and tonumber(list[earth]) or 0
-	local pi = ice and tonumber(list[ice]) or 0
-	if ice and pi < pe then
-		return ice, CONST_ME_ICEATTACK or CONST_ME_HITAREA
+	local best, bestPct
+	for _, e in ipairs(M.elements(role)) do
+		if e[1] then
+			local pct = tonumber(list[e[1]]) or 0
+			if not bestPct or pct < bestPct then
+				best, bestPct = e, pct
+			end
+		end
 	end
-	return earth or COMBAT_PHYSICALDAMAGE, CONST_ME_SMALLPLANTS or CONST_ME_HITAREA
+	if not best then
+		return COMBAT_PHYSICALDAMAGE, CONST_ME_HITAREA, CONST_ME_HITAREA
+	end
+	return best[1], best[2] or CONST_ME_HITAREA, best[3] or best[2] or CONST_ME_HITAREA
 end
 
 -- Monstros (sem dono, vivos, no mesmo andar) até radius sqm de pos.
@@ -334,6 +444,39 @@ function M.heal(healer, target, lo, hi, effect)
 	target:addHealth(amount)
 	target:getPosition():sendMagicEffect(effect)
 	return true
+end
+
+-- Strike (a cada strikeMs) e runa de área (a cada runeMs, com runeMinMonsters+ em volta do alvo) de
+-- um mago mercenário. Recargas próprias por papel (entry.cd).
+function M.casterAttack(entry, role, caster, now, ownerTarget, level)
+	if not caster then
+		return
+	end
+	local c = cfg()
+	entry.cd = entry.cd or {}
+	local cd = entry.cd[role] or {}
+	entry.cd[role] = cd
+	local hpos = caster:getPosition()
+	local reach = c.strikeRange or 6
+	local t = ownerTarget and hpos:getDistance(ownerTarget:getPosition()) <= reach and ownerTarget or M.nearestMonster(hpos, reach)
+	if not t or (hpos.isSightClear and not hpos:isSightClear(t:getPosition())) then
+		return
+	end
+	local el, fx, areaFx = M.bestElement(t, role)
+	if now >= (cd.strike or 0) then
+		cd.strike = now + (c.strikeMs or 2000)
+		doTargetCombatHealth(caster, t, el, -scaled(role, "dmgMin", level), -scaled(role, "dmgMax", level), fx)
+	end
+	if (c.runeMs or 0) > 0 and now >= (cd.rune or 0) then
+		local around = M.monstersAround(t:getPosition(), c.runeRadius or 2)
+		if #around >= (c.runeMinMonsters or 2) then
+			cd.rune = now + c.runeMs
+			local lo, hi = scaled(role, "runeMin", level), scaled(role, "runeMax", level)
+			for _, mon in ipairs(around) do
+				doTargetCombatHealth(caster, mon, el, -lo, -hi, areaFx)
+			end
+		end
+	end
 end
 
 function M.respawnDead(owner, entry, now)
@@ -443,38 +586,30 @@ function M.tick(owner, state)
 	-- quem morreu volta depois de respawnSeconds, perto do dono (só dentro da hunt com o bot ligado)
 	M.respawnDead(owner, entry, now)
 
-	local healer = alive(entry.ids.healer)
 	-- 16/12 ("não vi o druid atacando"): o strike tem recarga própria, como no Tibia (cura e ataque
-	-- são grupos separados). Antes só atacava com todos acima de 90% — com o tanque apanhando, nunca.
-	if healer and now >= (entry.nextStrike or 0) then
-		local hpos = healer:getPosition()
-		local reach = c.strikeRange or 6
-		local t = ownerTarget and hpos:getDistance(ownerTarget:getPosition()) <= reach and ownerTarget or M.nearestMonster(hpos, reach)
-		if t and (not hpos.isSightClear or hpos:isSightClear(t:getPosition())) then
-			entry.nextStrike = now + (c.strikeMs or 2000)
-			-- 18/12 (Thiago: "o druid ainda parece que mal ajuda na party"): era sempre terra, e dragões
-			-- e dragon lords resistem 80%; agora gelo ou terra, o que o monstro aguenta menos
-			local el, fx = M.bestElement(t)
-			doTargetCombatHealth(healer, t, el, -scaled("healer", "dmgMin", level), -scaled("healer", "dmgMax", level), fx)
-		end
-	end
-	-- 18/12 ("ele tem runas, ataca também?"): runa de área (avalanche ou stone shower) quando há
-	-- runeMinMonsters ou mais monstros em volta do alvo; recarga própria, como as runas no Tibia
-	if healer and (c.runeMs or 0) > 0 and now >= (entry.nextRune or 0) then
-		local hpos = healer:getPosition()
-		local reach = c.strikeRange or 6
-		local t = ownerTarget and hpos:getDistance(ownerTarget:getPosition()) <= reach and ownerTarget or M.nearestMonster(hpos, reach)
-		if t and (not hpos.isSightClear or hpos:isSightClear(t:getPosition())) then
-			local around = M.monstersAround(t:getPosition(), c.runeRadius or 2)
-			if #around >= (c.runeMinMonsters or 2) then
-				entry.nextRune = now + c.runeMs
-				local el = M.bestElement(t)
-				local fx = el == COMBAT_ICEDAMAGE and (CONST_ME_ICEAREA or CONST_ME_ICEATTACK) or (CONST_ME_STONES or CONST_ME_SMALLPLANTS)
-				local lo, hi = scaled("healer", "runeMin", level), scaled("healer", "runeMax", level)
-				for _, mon in ipairs(around) do
-					doTargetCombatHealth(healer, mon, el, -lo, -hi, fx)
-				end
+	-- são grupos separados). 18/12: druida e feiticeiro atacam igual (strike + runa de área), cada
+	-- um com os elementos da vocação (M.ELEMENTS)
+	local healer = alive(entry.ids.healer)
+	M.casterAttack(entry, "healer", healer, now, ownerTarget, level)
+	M.casterAttack(entry, "mage", alive(entry.ids.mage), now, ownerTarget, level)
+	-- 18/12 (Thiago: "o knight da exori, exori gran também?"): exori em volta do tanque com 2+ monstros
+	-- colados; exori gran (mais forte, recarga maior) com 3+
+	if tank and now >= (entry.nextExori or 0) then
+		local adj = M.monstersAround(tank:getPosition(), 1)
+		local gran = #adj >= (c.exoriGranMinMonsters or 3) and now >= (entry.nextExoriGran or 0)
+		if gran or #adj >= (c.exoriMinMonsters or 2) then
+			entry.nextExori = now + (c.exoriMs or 4000)
+			local lo, hi
+			if gran then
+				entry.nextExoriGran = now + (c.exoriGranMs or 8000)
+				lo, hi = scaled("tank", "exoriGranMin", level), scaled("tank", "exoriGranMax", level)
+			else
+				lo, hi = scaled("tank", "exoriMin", level), scaled("tank", "exoriMax", level)
 			end
+			for _, mon in ipairs(adj) do
+				doTargetCombatHealth(tank, mon, COMBAT_PHYSICALDAMAGE, -lo, -hi, CONST_ME_HITAREA)
+			end
+			entry.exoris = (entry.exoris or 0) + 1
 		end
 	end
 	if healer and now >= (entry.nextHeal or 0) then
@@ -539,7 +674,8 @@ login:register()
 
 -- Substituto (15/12, Thiago: "caso alguém caia ou morra, substituir por um bot nosso"): na hunt em
 -- party, quem cai ou morre vira um mercenário do mesmo papel (monge e paladino viram arqueiro).
--- O substituto não cobra parte da XP nem do ouro: a party só não fica desfalcada.
+-- O substituto não cobra parte do ouro; na XP conta como o jogador que saiu (18/12: cada mercenário
+-- conta como um jogador da party).
 M.ROLE_FOR = { tank = "tank", healer = "healer", damage = "damage", melee = "damage" }
 
 function M.replace(owner, role, members)
