@@ -76,6 +76,7 @@ python3 gerivia/tools/gerar_precos_venda.py --check         # tabela de venda do
 python3 gerivia/tools/gerar_gear_loja.py --check            # equipamento do assistente (lib/gerivia_gear_items.lua) igual ao items.xml e às lojas
 luajit gerivia/tests/panel_mock.lua data/scripts            # painel do cliente (opcode 203): telas, validação e comandos antigos
 luajit gerivia/tests/rotation_test.lua data/scripts         # revezamento: stamina offline, fila, paradas, validação e estimativa
+luajit gerivia/tests/rotation_turn_mock.lua data/scripts    # revezamento: troca com cliente aberto (aviso antes), última hunt
 luajit gerivia/tests/admin_remote_mock.lua                  # pedidos da equipe pelo MCP e desempenho
 luajit gerivia/tests/bot_admin_mock.lua                     # configuração do bot pela equipe no site (/admin/personagens)
 luajit gerivia/tests/vip_notice_mock.lua data/scripts      # aviso de VIP acabando (opcode 205) e renovação na tela

@@ -294,9 +294,32 @@ function Rot.beginTurn(acc, slot, opts)
 	end
 	local other = onlineOf(acc.id)
 	if other and other:getGuid() ~= slot.id then
-		if other:getIp() ~= 0 and Gerivia.BotHud then
-			-- quem está com o jogo aberto entra junto no próximo
+		if other:getIp() ~= 0 and Gerivia.BotHud and not opts.noticed then
+			-- quem está com o jogo aberto entra junto no próximo. 19/12 (Thiago: "cliquei pra continuar
+			-- revezamento e ele desconectou"): tirar o personagem no mesmo instante cortava o aviso
+			-- antes de sair, e o cliente tentava reconectar no antigo (o que pausava o revezamento de
+			-- novo). Agora o aviso sai e a troca vem noticeMs depois, como no fim da vez (endTurn).
 			Gerivia.BotHud.send(other, { t = "rotate", next = row.name, ["in"] = 0 })
+			acc.hops = acc.hops - 1
+			acc.switching = true
+			Rot.push(acc)
+			local accountId, guid, again = acc.id, slot.id, {}
+			for k, v in pairs(opts) do
+				again[k] = v
+			end
+			again.noticed = true
+			Rot.queueSwitch(rc().noticeMs or 1000, function()
+				local a = Rot.accounts[accountId]
+				if not a or not a.switching then
+					return -- parado ou pausado no meio tempo
+				end
+				a.switching = false
+				local s = slotOf(a, guid)
+				if s then
+					Rot.beginTurn(a, s, again)
+				end
+			end)
+			return true
 		end
 		removeQuietly(other)
 	end
@@ -324,7 +347,20 @@ function Rot.beginTurn(acc, slot, opts)
 	end
 	local PH = Gerivia.PrivateHunt
 	if PH then
-		local ok, err = PH.choose(p, slot.hunt == "here" and "public" or slot.hunt)
+		-- "here" = última hunt (19/12, Thiago: "deveria caçar onde caçou pela última vez"); antes
+		-- escolhia o mapa aberto, apagava a hunt do personagem e ele ficava parado no depot
+		local huntId = slot.hunt
+		if huntId == "here" then
+			local last = PH.lastHunt and PH.lastHunt(p)
+			huntId = last and last.id or nil
+		end
+		local ok, err = true, nil
+		if huntId then
+			ok, err = PH.choose(p, huntId)
+			if not ok and slot.hunt == "here" then
+				ok, err = true, nil -- a última hunt não serve mais (nível, VIP): segue sem trocar
+			end
+		end
 		if not ok then
 			slot.state, slot.reason = "skipped", err
 			Rot.saveSlot(acc, slot)
@@ -514,7 +550,7 @@ function Rot.stateMsg(accountId, viewer)
 				-- mostra o que vale agora: com a stamina de volta, deixa de descansar
 				state = R.canTurn(s, c.stamina, rc().minAboveTarget) and "waiting" or "resting"
 			end
-			slots[#slots + 1] = { id = s.id, name = c.name, on = s.enabled, mode = s.mode, min = s.minutes, hunt = s.hunt, huntName = h and h.name or "Onde ele está", state = state, why = s.reason ~= "" and s.reason or nil, ready = c.ready }
+			slots[#slots + 1] = { id = s.id, name = c.name, on = s.enabled, mode = s.mode, min = s.minutes, hunt = s.hunt, huntName = h and h.name or "Última hunt", state = state, why = s.reason ~= "" and s.reason or nil, ready = c.ready }
 		end
 	end
 	local hunts = {}
@@ -563,8 +599,8 @@ end
 -- Resumo para a barra do bot (status a cada 1 s).
 function Rot.statusOf(player)
 	local acc = Rot.accounts[player:getAccountId()]
-	if not acc or acc.status ~= "running" then
-		return nil
+	if not acc or acc.status ~= "running" or not acc.current then
+		return nil -- 19/12: running sem personagem na vez (troca em andamento) dava erro no log
 	end
 	local st = Rot.staminaOf(acc.current)
 	return { current = acc.current, turnLeft = st and math.max(0, (st - (acc.turnTarget or 0)) * 60) or 0, mine = acc.current == player:getGuid() }

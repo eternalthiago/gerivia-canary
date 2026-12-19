@@ -39,6 +39,33 @@ function PH.chosen(player)
 	return id and id ~= "" and huntById(id) or nil
 end
 
+-- Última hunt dedicada do personagem (a escolhida, a lembrada ou a da última sessão do bot).
+-- 19/12 (Thiago: "deveria caçar onde caçou pela última vez"): o revezamento usa isto.
+function PH.lastHunt(player)
+	local h = PH.chosen(player)
+	if h then
+		return h
+	end
+	h = huntById(kv(player):get("lastPrivateHunt") or "")
+	if h then
+		return h
+	end
+	local name
+	local id = db.storeQuery(string.format("SELECT `settings` FROM `gerivia_bot_sessions` WHERE `player_id` = %d AND `private_room` = 1 ORDER BY `id` DESC LIMIT 1", player:getGuid()))
+	if id then
+		name = (Result.getString(id, "settings") or ""):match('"privateHunt":"([^"]+)"')
+		Result.free(id)
+	end
+	if name then
+		for _, x in ipairs(cfg().hunts) do
+			if x.name == name then
+				return x
+			end
+		end
+	end
+	return nil
+end
+
 function PH.chosenName(player)
 	local h = PH.chosen(player)
 	return h and h.name or nil
@@ -115,6 +142,9 @@ function PH.choose(player, huntId)
 		if oldRoom then PH.leave(player, oldRoom, false) end
 	end
 	kv(player):set("privateHunt", h and h.id or "")
+	if h then
+		kv(player):set("lastPrivateHunt", h.id) -- o revezamento volta para cá ("última hunt")
+	end
 	if Bot and Bot.forgetSettings then Bot.forgetSettings(player) end
 	local subscriber = Bot and Bot.Hud and Bot.Hud.sessions[player:getId()]
 	if subscriber then subscriber.chosenName = h and h.name or ""; subscriber.chosenLabel = nil end

@@ -1,0 +1,110 @@
+-- Revezamento: troca de vez com o cliente aberto e hunt "here" (última hunt). 19/12.
+-- luajit gerivia/tests/rotation_turn_mock.lua data/scripts
+local root = arg[1] or "data/scripts"
+local checks, fails = 0, 0
+local function check(c, m) checks = checks + 1; if not c then fails = fails + 1; print("FALHOU: " .. m) end end
+
+local events, clock = {}, 1000
+function addEvent(fn, ms, ...) events[#events + 1] = { fn = fn, args = { ... } }; return #events end
+function systemTime() return clock end
+logger = { error = function() end, info = function() end }
+local queries = {}
+db = { query = function(s) queries[#queries + 1] = s end, storeQuery = function() return false end, escapeString = function(s) return "'" .. s .. "'" end }
+Result = { free = function() end }
+local function ev() return { register = function() end, type = function() end, interval = function() end } end
+CreatureEvent, GlobalEvent = function() return setmetatable({}, { __index = ev() }) end, function() return setmetatable({}, { __index = ev() }) end
+GAME_STATE_NORMAL = 1
+
+local online = {}
+local function newPlayer(guid, name, ip)
+	local p = { guid = guid, name = name, ip = ip, removed = false }
+	function p:getGuid() return self.guid end
+	function p:getId() return self.guid end
+	function p:getName() return self.name end
+	function p:getIp() return self.ip end
+	function p:getAccountId() return 506 end
+	function p:getStamina() return 2520 end
+	function p:setRotationCharacter() end
+	function p:remove() self.removed = true; for i, x in ipairs(online) do if x == self then table.remove(online, i) end end end
+	return p
+end
+Game = { getPlayers = function() return online end, getGameState = function() return 1 end }
+Game.loginBotCharacter = function(guid) local p = newPlayer(guid, "Maly", 0); online[#online + 1] = p; return p end
+function Player(guid) for _, p in ipairs(online) do if p.guid == guid then return p end end end
+
+Gerivia = { BotConfig = { rotation = { enabled = true, noticeMs = 1000 } } }
+local sent = {}
+Gerivia.BotHud = { send = function(p, m) sent[#sent + 1] = { p = p, m = m } end, clients = {} }
+local started = {}
+Gerivia.Bot = { active = {}, start = function(p) started[#started + 1] = p; Gerivia.Bot.active[p:getId()] = {}; return true end, stop = function(p) Gerivia.Bot.active[p:getId()] = nil end }
+local chosen = {}
+local last
+Gerivia.PrivateHunt = { choose = function(p, id) chosen[#chosen + 1] = id; return true end, lastHunt = function() return last end }
+dofile(root .. "/lib/gerivia_bot_rotation.lua")
+dofile(root .. "/gerivia/bot_rotation.lua")
+local Rot = Gerivia.Rotation
+Rot.staminaOf = function() return 2520 end
+local R = Gerivia.RotationRules
+R.canTurn = function() return true end
+R.staminaAfterOffline = function(s) return s end
+R.turnTarget = function() return 2340 end
+
+-- charRow lê o banco: devolve a conta 506
+db.storeQuery = function(sql) if sql:find("FROM `players`") then return 1 end return false end
+local rowDone = false
+Result.next = function() return false end
+Result.getNumber = function(_, f) if f == "account_id" then return 506 end if f == "stamina" then return 2520 end return 0 end
+Result.getString = function(_, f) if f == "name" then return "Maly" end return "" end
+
+local function runEvents()
+	clock = clock + 5000
+	local guard = 0
+	while #events > 0 and guard < 50 do
+		guard = guard + 1
+		local e = table.remove(events, 1)
+		e.fn(unpack(e.args))
+	end
+end
+
+-- 1) com o jogo aberto no Nemtor: aviso primeiro, troca depois (o cliente entra junto)
+local nemtor = newPlayer(2030, "Nemtor", 123)
+online = { nemtor }
+local slot = { id = 2027, position = 1, enabled = true, hunt = "here" }
+local acc = { id = 506, status = "paused", slots = { slot } }
+Rot.accounts[506] = acc
+last = { id = "demonios", name = "Antro dos Demônios" }
+Rot.beginTurn(acc, slot, { resume = false })
+check(#sent == 1 and sent[1].m.t == "rotate" and sent[1].m.next == "Maly", "cliente aberto: recebe rotate antes de sair")
+check(not nemtor.removed and acc.switching, "cliente aberto: não tira na hora (o aviso chega antes)")
+runEvents()
+check(nemtor.removed and Player(2027) ~= nil, "depois do aviso: tira o Nemtor e entra a Maly")
+check(acc.status == "running" and acc.current == 2027 and not acc.switching, "vez começou")
+check(chosen[1] == "demonios", "hunt here = última hunt (Antro dos Demônios)")
+
+-- 2) sem cliente: troca na hora, sem última hunt não mexe na escolha
+online = { newPlayer(2027, "Maly", 0) }
+local slot2 = { id = 2030, position = 2, enabled = true, hunt = "here" }
+local acc2 = { id = 506, status = "running", slots = { slot, slot2 }, current = 2027 }
+Rot.accounts[506] = acc2
+sent, chosen, last = {}, {}, nil
+Game.loginBotCharacter = function(guid) local p = newPlayer(guid, "Nemtor", 0); online[#online + 1] = p; return p end
+Rot.beginTurn(acc2, slot2, {})
+check(#sent == 0 and acc2.current == 2030, "sem cliente: troca na hora")
+check(#chosen == 0, "sem última hunt: não troca a hunt (não apaga a escolha)")
+
+-- 3) parado durante o aviso: a troca não acontece
+local p3 = newPlayer(2027, "Maly", 77)
+online = { p3 }
+local acc3 = { id = 506, status = "running", slots = { slot, slot2 }, current = 2027 }
+Rot.accounts[506] = acc3
+Rot.beginTurn(acc3, slot2, {})
+acc3.switching = false -- Rot.pause/stop limpam
+runEvents()
+check(not p3.removed, "pausado no meio do aviso: ninguém sai")
+
+-- 4) statusOf sem personagem na vez não quebra
+Rot.accounts[506] = { id = 506, status = "running" }
+check(Rot.statusOf(p3) == nil, "statusOf sem current: nil, sem erro")
+
+print(string.format("rotation_turn: %d ok, %d falhas", checks - fails, fails))
+if fails > 0 then os.exit(1) end
