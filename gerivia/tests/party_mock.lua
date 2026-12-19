@@ -775,6 +775,27 @@ do -- 18/12: feiticeiro mercenário escolhe fogo, energia ou morte
 	local hit = false
 	for i = b0 + 1, #combats do if combats[i].src == caster and combats[i].kind == 912 and combats[i].lo < 0 then hit = true end end
 	check(hit and ent.cd.mage.strike, "feiticeiro solta strike de energia")
+	-- 19/12: beam com 2+ na reta, só se o alvo não resiste
+	local t2 = { isMonster = function() return true end, getMaster = function() return nil end, getHealth = function() return 100 end,
+		getType = dragon.getType, getPosition = function() return { x = 504, y = 500, z = 7 } end }
+	spectators = { target, t2 }
+	local ent2, b1 = {}, #combats
+	M.casterAttack(ent2, "mage", caster, now, target, 100)
+	local beamed = {}
+	for i = b1 + 1, #combats do if combats[i].src == caster and combats[i].kind == 912 then beamed[combats[i].target] = (beamed[combats[i].target] or 0) + 1 end end
+	check(ent2.cd.mage.beam and beamed[t2] == 1 and beamed[target] == 2, "feiticeiro: beam nos 2 da reta (energia)")
+	local immune = { getType = function() return { getElementList = function() return { [911] = 100, [912] = 100, [913] = 100 } end } end }
+	local tImm = { isMonster = target.isMonster, getMaster = target.getMaster, getHealth = target.getHealth, getType = immune.getType, getPosition = target.getPosition }
+	local t2Imm = { isMonster = target.isMonster, getMaster = target.getMaster, getHealth = target.getHealth, getType = immune.getType, getPosition = t2.getPosition }
+	spectators = { tImm, t2Imm }
+	local ent3 = {}
+	M.casterAttack(ent3, "mage", caster, now, tImm, 100)
+	check(ent3.cd.mage.beam == nil, "feiticeiro: sem beam em monstro que resiste ao elemento")
+	local t3 = { isMonster = target.isMonster, getMaster = target.getMaster, getHealth = target.getHealth, getType = dragon.getType, getPosition = function() return { x = 503, y = 502, z = 7 } end }
+	spectators = { target, t3 }
+	local ent4 = {}
+	M.casterAttack(ent4, "mage", caster, now, target, 100)
+	check(ent4.cd.mage.beam == nil, "feiticeiro: 1 só na reta, sem beam")
 	spectators = { orc }
 	COMBAT_FIREDAMAGE, COMBAT_ENERGYDAMAGE, COMBAT_DEATHDAMAGE = saved[1], saved[2], saved[3]
 end

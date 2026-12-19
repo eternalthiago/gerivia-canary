@@ -29,6 +29,12 @@ Gerivia.Config = {
 		runeMs = 4000,
 		runeRadius = 2,
 		runeMinMonsters = 2,
+		-- 19/12: beam da druida e do feiticeiro com beamMinMonsters+ na reta (até beamLength sqm), só se o
+		-- alvo resiste menos que beamMaxResist% ao elemento
+		beamMs = 4000,
+		beamLength = 5,
+		beamMinMonsters = 2,
+		beamMaxResist = 50,
 		-- 18/12 ("o knight da exori, exori gran também?"): exori com exoriMinMonsters+ colados no tanque;
 		-- exori gran (mais forte) com exoriGranMinMonsters+, recarga própria
 		exoriMs = 4000,
@@ -42,10 +48,10 @@ Gerivia.Config = {
 		-- direito"): a curandeira virou druida. Sio forte a cada sioMs em quem tiver a menor vida
 		-- (jogador ou mercenário) abaixo de sioAt, e cura em área quando 2+ estão abaixo de masAt.
 		-- 16/12 ("analise tambem pq o druid nao ataca"): sem ninguém para curar, solta strike
-		healer = { hp = { 600, 18 }, healMin = { 100, 5 }, healMax = { 150, 7.5 }, dmgMin = { 20, 1.2 }, dmgMax = { 40, 2.4 }, runeMin = { 15, 0.9 }, runeMax = { 30, 1.8 }, armor = 26, defense = 20 }, -- manto, chapéu e saia
+		healer = { hp = { 600, 18 }, healMin = { 100, 5 }, healMax = { 150, 7.5 }, dmgMin = { 20, 1.2 }, dmgMax = { 40, 2.4 }, runeMin = { 15, 0.9 }, runeMax = { 30, 1.8 }, beamMin = { 25, 1.5 }, beamMax = { 50, 3.0 }, armor = 26, defense = 20 }, -- manto, chapéu e saia
 		damage = { hp = { 500, 15 }, dmgMin = { 40, 2.4 }, dmgMax = { 80, 4.8 }, armor = 42, defense = 20 }, -- set de paladino
 		-- 18/12 ("vamos colocar as 4 profissões"): feiticeiro, strike de fogo/energia/morte e runa de área
-		mage = { hp = { 450, 13 }, dmgMin = { 50, 3.0 }, dmgMax = { 100, 6.0 }, runeMin = { 20, 1.2 }, runeMax = { 40, 2.4 }, armor = 26, defense = 20 },
+		mage = { hp = { 450, 13 }, dmgMin = { 50, 3.0 }, dmgMax = { 100, 6.0 }, runeMin = { 20, 1.2 }, runeMax = { 40, 2.4 }, beamMin = { 35, 2.1 }, beamMax = { 70, 4.2 }, armor = 26, defense = 20 },
 		regenPct = 2, -- botas: recupera 2% da vida máxima a cada healMs (2 s)
 		-- 16/12 (Thiago: "deveria sempre ter um druid também"): mercenário que morre volta depois
 		-- desse tempo, perto do dono (a curandeira morria e a hunt seguia sem cura)
