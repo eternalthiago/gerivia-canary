@@ -2211,21 +2211,22 @@ function P.soloMercGuard(player, state)
 	end
 	local to, leash = P.mercGuardSpot(player, mt)
 	local from = player:getPosition()
-	-- 19/12 (Thiago: "ela ficou parada de novo" / "os mercenários correndo fora da tela dela"): só
-	-- segura o lugar com o tanque por perto e o alvo ao alcance do lugar (tiro limpo); senão luta
-	-- como sozinha (vai até o alvo) e os mercenários vêm atrás
+	-- 19/12 (Thiago: "se o tank andar, ela deve acompanhar ficando entre o mage e o tank"): lutando,
+	-- sempre acompanha o lugar; parada lá só com o alvo ao alcance do lugar (tiro limpo). Antes (#190)
+	-- ficava parada com o alvo longe; no #191 deixava de acompanhar o tanque a mais de 3 sqm
 	local tp = target:getPosition()
 	local c = cfg()
-	if from.z ~= to.z or tp.z ~= to.z or from:getDistance(to) > (c.guardMaxWalk or 3)
-		or to:getDistance(tp) > (c.guardShotRange or 5)
-		or (to.isSightClear and not to:isSightClear(tp)) then
+	if from.z ~= to.z or from:getDistance(to) > (c.regroupMaxDistance or 40) then
 		return nil
 	end
-	if from:getDistance(to) <= leash then
-		return "hold"
+	if from:getDistance(to) > leash then
+		local Bot = bot()
+		return Bot and Bot.walkTowards and Bot.walkTowards(player, state, to) and "walking" or nil
 	end
-	local Bot = bot()
-	return Bot and Bot.walkTowards and Bot.walkTowards(player, state, to) and "walking" or "hold"
+	if tp.z ~= to.z or to:getDistance(tp) > (c.guardShotRange or 5) or (to.isSightClear and not to:isSightClear(tp)) then
+		return nil -- no lugar, mas o alvo está longe: luta como sozinha
+	end
+	return "hold"
 end
 
 -- Anda para o lugar entre o tanque e os magos quando saiu dele. Devolve true se andou.

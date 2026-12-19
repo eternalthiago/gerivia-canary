@@ -1464,7 +1464,8 @@ do -- 19/12: paladino entre o Mercenário Tanque e os magos mercenários
 		getVocation = function() return { getBaseId = function() return 3 end } end }
 	check(P.soloMercGuard(pal, {}) == "walking" and walked.x == 98, "sozinho com mercenários: paladino lutando vai para o lugar")
 	pal.getPosition = function() return Position(110, 100, 7) end
-	check(P.soloMercGuard(pal, {}) == nil, "sozinho com mercenários: tanque longe, luta como sozinho")
+	walked = nil
+	check(P.soloMercGuard(pal, {}) == "walking" and walked.x == 98, "sozinho com mercenários: tanque andou, ela acompanha o lugar")
 	near.getPosition = function() return Position(90, 100, 7) end
 	pal.getPosition = function() return Position(98, 100, 7) end
 	check(P.soloMercGuard(pal, {}) == nil, "sozinho com mercenários: alvo fora do alcance do lugar, vai até ele")
