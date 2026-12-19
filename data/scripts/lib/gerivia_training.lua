@@ -172,6 +172,36 @@ function T.startOffline(player, key, nowTs)
 	return true, string.format("%s foi treinar %s (até %d h). Entre no jogo depois de pelo menos 10 min para receber o treino; entrar antes cancela.", player:getName(), s.label, math.max(1, math.floor(bank / 3600)))
 end
 
+-- Skill indicada para o personagem (vocação e arma na mão).
+function T.recommendFor(player)
+	local voc = player:getVocation()
+	local skills = {}
+	for _, s in ipairs(T.SKILLS) do
+		skills[s.key] = skillLevel(player, s)
+	end
+	return (T.recommend({ base = BASE[voc and voc.getBaseId and voc:getBaseId() or 0] or "none", weapon = weaponKey(player), skills = skills }))
+end
+
+-- 19/12 (Thiago: "sempre quem não está caçando fica treinando off"): o revezamento marca o treino
+-- da skill indicada antes de tirar o personagem do jogo. Na próxima vez dele o login entrega o treino
+-- (pelo menos 10 min fora). A stamina recupera do mesmo jeito. Devolve a skill ou nil.
+function T.markForRotation(player)
+	local c = T.cfg()
+	if c.rotation == false or (player:getOfflineTrainingSkill() or -1) ~= (SKILL_NONE or -1) then
+		return nil
+	end
+	if not T.check(player, { fromApp = true }) then
+		return nil
+	end
+	local s = T.skillByKey(T.recommendFor(player) or "")
+	local id = s and _G[s.const]
+	if id == nil then
+		return nil
+	end
+	player:setOfflineTrainingSkill(id)
+	return s
+end
+
 -- Estado para a tela do painel.
 function T.view(player)
 	local c = T.cfg()

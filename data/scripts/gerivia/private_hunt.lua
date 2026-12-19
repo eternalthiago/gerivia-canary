@@ -306,7 +306,9 @@ end
 -- Hunt em party: com no máximo 8 na sala, o morto volta logo (party.respawnSeconds) para o
 -- tanque não ficar sem monstro nem ter de ir buscar.
 function PH.respawnSeconds(entry)
-	local party = entry.party and Gerivia.Config.party
+	-- 19/12 (Thiago: "sempre fica 1 ou 2 [monstros] porque mata rápido"): com mercenários a sala
+	-- solo volta os monstros no tempo da party, como os monstros a mais (PH.groupCount)
+	local party = (entry.party or (entry.groupSize or 1) > 1) and Gerivia.Config.party
 	return party and party.respawnSeconds or cfg().respawnSeconds
 end
 

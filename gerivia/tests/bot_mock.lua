@@ -3636,6 +3636,7 @@ do
 	check(PH.spawnTotal({ room = { spawns = { 1, 2, 3 } }, spawnMap = { 2 } }) == 1, "conta só os pontos da frente")
 	Gerivia.Config.party.respawnSeconds = 5
 	check(PH.respawnSeconds({ party = 1 }) == 5 and PH.respawnSeconds({}) == Gerivia.PrivateHuntConfig.respawnSeconds, "sala da party renasce em 5 s; solo no tempo normal")
+	check(PH.respawnSeconds({ groupSize = 4 }) == 5 and PH.respawnSeconds({ groupSize = 1 }) == Gerivia.PrivateHuntConfig.respawnSeconds, "sala solo com mercenários renasce no tempo da party")
 	Gerivia.Config.party = saved
 end
 -- mochila sem espaço (15/12): VIP compra backpack pelo banco; sem VIP recebe aviso; peso não conta

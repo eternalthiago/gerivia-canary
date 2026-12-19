@@ -273,6 +273,16 @@ P.handle(pk, Gerivia.toJson({ a = "do", s = "training", op = "start", skill = "d
 check(pk.op[before + 1].t == "result" and pk.op[before + 1].ok == true and #pk.op == before + 1, "painel: inicia sem mandar tela nova")
 check(pk.trainSkill == SKILL_DISTANCE, "painel: distância marcada")
 
+-- 19/12: revezamento marca o treino de quem sai da vez
+local rpal = newPlayer({ id = 30, base = 3 })
+local rs = T.markForRotation(rpal)
+check(rs and rs.key == "distance" and rpal.trainSkill == SKILL_DISTANCE, "revezamento: paladino treina distância")
+check(T.markForRotation(rpal) == nil and rpal.trainSkill == SKILL_DISTANCE, "revezamento: já treinando não troca")
+local rshort = newPlayer({ id = 31, base = 1, bank = 100000 })
+check(T.markForRotation(rshort) == nil and rshort.trainSkill == SKILL_NONE, "revezamento: sem 10 min guardados não marca")
+local rfree = newPlayer({ id = 32, vip = false })
+check(T.markForRotation(rfree) == nil and rfree.trainSkill == SKILL_NONE, "revezamento: sem VIP não marca")
+
 -- 13/12: treino pelo app com o personagem já fora do jogo
 local off = newPlayer({ id = 20, bank = 0, lastLogout = now - 7200 })
 ok, why = T.startOffline(off, "sword", now)
