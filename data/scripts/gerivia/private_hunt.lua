@@ -148,6 +148,15 @@ function PH.choose(player, huntId)
 		state.privateRoom, state.home = room, player:getPosition()
 		state.phase = state.paused and "paused" or "waiting"
 		if oldRoom then PH.leave(player, oldRoom, false) end
+		-- 19/12 (Thiago: "a primeira vez que a maly entrou na hunt com mercenários, eles não
+		-- entraram"): trocar de hunt com o bot ligado não chamava os mercenários (só o Bot.start)
+		local Mercs = Gerivia.Mercs
+		if room and not state.party and Mercs and Mercs.wants(player) and not (Mercs.byOwner and Mercs.byOwner[player:getId()]) then
+			local e = Mercs.summon(player, { [Mercs.vocRole(player)] = true })
+			if e and PH.setGroupSize and PH.rooms[room.key] then
+				PH.setGroupSize(PH.rooms[room.key], 1 + Mercs.count(e))
+			end
+		end
 	end
 	kv(player):set("privateHunt", h and h.id or "")
 	if h then
