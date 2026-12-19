@@ -3915,6 +3915,11 @@ end)()
 	check(not P.groups[7001] and not M.byOwner[7001] and mercCount() == 0, "party solo: ao desligar o grupo e os mercenários somem")
 	check(bank0 - a.bank == 2000, "party solo: mercenários cobram 20% uma vez só (" .. tostring(bank0 - a.bank) .. ")")
 	check(not PHm.rooms["minotauros#1"] and a.pos.x == 50, "party solo: sala liberada e volta ao templo")
+	-- 19/12: personagem da vez do revezamento ligado à mão não vira party (o revezamento o pulava)
+	a.isRotationCharacter = function() return true end
+	check(B.start(a) and not B.active[a:getId()].party and B.active[a:getId()].rotation and not P.groups[7001], "revezamento: ligar à mão não entra no modo party com mercenários")
+	B.stop(a, "teste")
+	a.isRotationCharacter = nil
 
 	-- reinício do servidor: volta no modo party solo
 	GAME_STATE_SHUTDOWN = 4

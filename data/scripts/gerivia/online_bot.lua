@@ -4268,6 +4268,12 @@ function Bot.start(player, options)
 	end
 	-- 16/12 (Thiago): sozinho com os mercen√°rios numa hunt dedicada = modo hunt em party de verdade
 	-- (party_hunt.lua chama o Bot.start de novo com options.party). N√£o deu: segue a hunt solo.
+	-- 19/12: personagem da vez do revezamento ligado ‡ m„o (app, painel) continua no revezamento;
+	-- o modo party com mercen·rios reiniciava o bot e o revezamento pulava o personagem
+	if not (options and options.party) and player.isRotationCharacter and player:isRotationCharacter() then
+		options = options or {}
+		options.rotation = true
+	end
 	local PartyHunt = Gerivia.PartyHunt
 	if not (options and (options.party or options.rotation)) and PartyHunt and PartyHunt.startSoloWithMercs
 		and PartyHunt.startSoloWithMercs(player) then

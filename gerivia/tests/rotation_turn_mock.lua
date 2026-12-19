@@ -36,7 +36,7 @@ Gerivia = { BotConfig = { rotation = { enabled = true, noticeMs = 1000 } } }
 local sent = {}
 Gerivia.BotHud = { send = function(p, m) sent[#sent + 1] = { p = p, m = m } end, clients = {} }
 local started = {}
-Gerivia.Bot = { active = {}, start = function(p) started[#started + 1] = p; Gerivia.Bot.active[p:getId()] = {}; return true end, stop = function(p) Gerivia.Bot.active[p:getId()] = nil end }
+Gerivia.Bot = { parseHealRules = function() return { 1 } end, active = {}, start = function(p) started[#started + 1] = p; Gerivia.Bot.active[p:getId()] = {}; return true end, stop = function(p) Gerivia.Bot.active[p:getId()] = nil end }
 local chosen = {}
 local last
 Gerivia.PrivateHunt = { choose = function(p, id) chosen[#chosen + 1] = id; return true end, lastHunt = function() return last end }
@@ -101,6 +101,27 @@ Rot.beginTurn(acc3, slot2, {})
 acc3.switching = false -- Rot.pause/stop limpam
 runEvents()
 check(not p3.removed, "pausado no meio do aviso: ninguém sai")
+
+-- 5) próximo com a hunt bloqueada (morreu há pouco): pula sem avisar o cliente e vai para o seguinte
+kv = { scoped = function() local t = {}; function t:scoped() return t end; function t:get() return nil end; return t end }
+Gerivia.PrivateHunt.blockedSeconds = function(_, id) return id == "frost" and 600 or 0, "death" end
+Gerivia.PrivateHunt.blockedMessage = function() return "morreu há pouco" end
+local watcher = newPlayer(515, "Lyst", 99)
+online = { watcher }
+local sA = { id = 2030, position = 1, enabled = true, hunt = "here" }
+local sB = { id = 2027, position = 2, enabled = true, hunt = "here" }
+local acc5 = { id = 506, status = "running", slots = { sA, sB }, current = 515, loop = true }
+Rot.accounts[506] = acc5
+sent, events = {}, {}
+Gerivia.PrivateHunt.lastHunt = function(pl) return pl:getGuid() == 2030 and { id = "frost" } or { id = "demonios" } end
+Game.loginBotCharacter = function(guid) local p = newPlayer(guid, "X", 0); online[#online + 1] = p; return p end
+Result.getString = function(_, f) if f == "name" then return "Alguem" end return "" end
+Rot.beginTurn(acc5, sA, {})
+check(sA.state == "skipped" and sA.reason == "morreu há pouco", "hunt bloqueada: pulado antes de tudo")
+check(#sent == 1 and sent[1].m.t == "rotate", "aviso só para o personagem que vai entrar de fato")
+runEvents()
+check(acc5.current == 2027 and watcher.removed, "entra o seguinte depois do aviso")
+Gerivia.PrivateHunt.blockedSeconds = nil
 
 -- 4) statusOf sem personagem na vez não quebra
 Rot.accounts[506] = { id = 506, status = "running" }
