@@ -237,7 +237,7 @@ check(lastMsg(sorc):find("zona protegida"), "avisa quem ficou de fora")
 check(party.shared, "liga a XP compartilhada")
 check(druid.pos == entryPos and knight.pos == entryPos, "membros vão para a sala da party")
 check(Gerivia.PrivateHunt.rooms.r1.count == math.min(8, math.ceil(4 * (1 + Gerivia.Config.party.extraPerMember))), "sala com mais monstros, até 8")
-check(Gerivia.Config.party.maxMonsters == 8, "teto de 8 monstros na sala da party (config)")
+check(Gerivia.Config.party.maxMonsters == 14, "teto de 14 monstros na sala da party (config)")
 local g = P.groups[1]
 check(g and g.members[2].role == "healer", "grupo guarda o papel")
 check(started[2].opts.party.leaderName == "Kina", "bot do membro sabe quem é o líder")
@@ -571,8 +571,22 @@ local orc = { isMonster = function() return true end, getMaster = function() ret
 spectators = { orc }
 sorc.target = orc
 creatures[e.ids.tank].pos = { x = 501, y = 501, z = 7 }
+local mc = Gerivia.Config.mercs
+mc.tauntChance = 100
 M.tick(sorc, {})
 check(selected == creatures[e.ids.tank], "tanque puxa o monstro que atacava o dono")
+do -- 19/12: como exeta res, só perto do tanque e com chance (não 100% no knight)
+	local realSpecs = Game.getSpectators
+	local asked = {}
+	mc.tauntRange = 2
+	Game.getSpectators = function(pos, a, b, r1, ...) asked[r1 or 0] = true; return realSpecs(pos, a, b, r1, ...) end
+	selected, now = nil, now + 3
+	mc.tauntChance = 0
+	M.tick(sorc, {})
+	check(selected == nil and asked[2], "provocação com 0% não puxa; procura só até tauntRange sqm")
+	Game.getSpectators = realSpecs
+	mc.tauntChance = 100
+end
 check(#combats >= 1 and combats[1].target == orc and combats[1].kind == COMBAT_PHYSICALDAMAGE, "tanque bate no alvo do dono")
 do -- 16/12: sem alvo do dono, o tanque bate no monstro colado nele
 	sorc.target = nil
@@ -1404,6 +1418,24 @@ do
 	check(P.formationNeedsTank(solo) and solo.formation == nil and solo.anchor == nil, "sem tanque jogador: sem formação (o líder caça pela rota)")
 	local real = { formation = true, anchor = Position(1, 1, 7), members = { [9902] = { role = "tank" }, [9903] = { role = "damage" } } }
 	check(not P.formationNeedsTank(real) and real.formation and real.anchor, "com tanque jogador: a formação continua")
+end
+
+do -- 19/12: paladino entre o Mercenário Tanque e os magos mercenários
+	local savedM, savedC = Gerivia.Mercs, Creature
+	local cs = {
+		[1] = { getHealth = function() return 100 end, getPosition = function() return Position(100, 100, 7) end },
+		[2] = { getHealth = function() return 100 end, getPosition = function() return Position(94, 100, 7) end },
+		[3] = { getHealth = function() return 100 end, getPosition = function() return Position(94, 100, 7) end },
+	}
+	Creature = function(id) return cs[id] end
+	Gerivia.Mercs = { activeFor = function() return { ids = { tank = 1, healer = 2, mage = 3 } } end }
+	local g = { members = { [1] = { role = "damage" } } }
+	local mt = P.mercTank({}, g)
+	local spot, leash = P.mercGuardSpot({}, mt)
+	check(mt == cs[1] and spot.x == 98 and spot.y == 100 and leash == 1, "lugar do paladino: 2 sqm do tanque na direção dos magos")
+	g.members[2] = { role = "tank" }
+	check(P.mercTank({}, g) == nil, "com tanque jogador: não segue o mercenário")
+	Gerivia.Mercs, Creature = savedM, savedC
 end
 
 print(checks .. " verificações da hunt em party passaram")

@@ -977,6 +977,12 @@ function P.tick(player, state, s)
 		end
 		return
 	end
+	-- 19/12 (Thiago: "ela precisa andar junto"): sem tanque jogador, o Mercenário Tanque puxa os
+	-- monstros e anda pela sala; quem não é tanque fica a mercTankLeash dele (atirando no caminho)
+	local bv = baseVoc(player)
+	if not group.barrier and p.role ~= "tank" and bv ~= 1 and bv ~= 2 and not state.partyChasing and not state.partyRescue and P.followMercTank(player, state, group) then
+		return
+	end
 	-- longe do líder (mesmo lutando): anda até ele; a magia e o ataque continuam no caminho
 	if not group.barrier and player:getGuid() ~= p.leaderGuid and P.farFromLeader(player, p) then
 		P.regroup(player, state)
@@ -2147,6 +2153,61 @@ function P.threatTarget(player, state)
 		end
 	end
 	return best
+end
+
+-- Tanque mercen�rio vivo quando a party n�o tem tanque jogador (nil se tem ou se n�o h�).
+function P.mercTank(player, group)
+	for _, m in pairs(group.members or {}) do
+		if m.role == "tank" then
+			return nil
+		end
+	end
+	local Mercs = Gerivia.Mercs
+	local entry = Mercs and Mercs.activeFor and Mercs.activeFor(player)
+	local mt = entry and entry.ids and entry.ids.tank and Creature(entry.ids.tank)
+	return mt and mt:getHealth() > 0 and mt or nil
+end
+
+-- Lugar entre o Mercenário Tanque e os magos (druida e feiticeiro): mercTankLeash sqm do tanque na
+-- direção deles, para segurar quem passar do tanque (19/12, Thiago: "se posicionar entre o knight e
+-- os magos pra proteger eles"). Sem magos vivos: o próprio tanque.
+function P.mercGuardSpot(player, tank)
+	local Mercs = Gerivia.Mercs
+	local entry = Mercs and Mercs.activeFor and Mercs.activeFor(player)
+	local kp = tank:getPosition()
+	local sx, sy, n = 0, 0, 0
+	for _, role in ipairs({ "healer", "mage" }) do
+		local m = entry and entry.ids and entry.ids[role] and Creature(entry.ids[role])
+		local mp = m and m:getHealth() > 0 and m:getPosition()
+		if mp and mp.z == kp.z then
+			sx, sy, n = sx + mp.x, sy + mp.y, n + 1
+		end
+	end
+	if n == 0 then
+		return kp, cfg().mercTankLeash or 3
+	end
+	local dx, dy = sx / n - kp.x, sy / n - kp.y
+	local len = math.sqrt(dx * dx + dy * dy)
+	local step = math.min(len / 2, 2)
+	if len < 1 then
+		return kp, 1
+	end
+	return Position(kp.x + math.floor(dx / len * step + 0.5), kp.y + math.floor(dy / len * step + 0.5), kp.z), 1
+end
+
+-- Anda para o lugar entre o tanque e os magos quando saiu dele. Devolve true se andou.
+function P.followMercTank(player, state, group)
+	local mt = P.mercTank(player, group)
+	if not mt then
+		return false
+	end
+	local to, leash = P.mercGuardSpot(player, mt)
+	local from = player:getPosition()
+	if from.z ~= to.z or from:getDistance(to) <= leash then
+		return false
+	end
+	local Bot = bot()
+	return Bot and Bot.walkTowards and Bot.walkTowards(player, state, to) or false
 end
 
 function P.regroup(player, state)

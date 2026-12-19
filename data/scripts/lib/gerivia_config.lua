@@ -10,7 +10,12 @@ Gerivia.Config = {
 		levelBelow = 15, -- com mercenários a hunt dedicada aceita até 15 níveis abaixo do mínimo
 		-- 18/12: a XP é dividida como numa party, cada mercenário conta como um jogador (M.xpFactor)
 		goldCutPct = 20, -- parte do ouro ganho na hunt (some do jogo)
-		tauntMs = 1000,
+		-- 19/12 (Thiago: "os monstros não deveriam ir 100% só pro knight, como uma hunt normal"): o
+		-- tanque provoca como um exeta res: a cada tauntMs, só quem está até tauntRange sqm dele e com
+		-- tauntChance%; os outros seguem no alvo que escolheram (paladino, magos)
+		tauntMs = 2000,
+		tauntRange = 2,
+		tauntChance = 70,
 		hitMs = 1000, -- 16/12 ("os mercenarios não estão atacando"): um golpe por segundo (antes 2 s)
 		healMs = 2000,
 		healAt = 90, -- sio em quem estiver abaixo de 90% da vida (antes 70%)
@@ -65,7 +70,9 @@ Gerivia.Config = {
 		maxMembers = 4,
 		-- monstros na sala: base da dificuldade x (1 + extraPerMember x (membros - 1)), até o total de pontos
 		extraPerMember = 0.6,
-		maxMonsters = 8, -- teto na sala da party, em qualquer dificuldade (o tanque segura até isso)
+		mercTankLeash = 3, -- sem tanque jogador: quem não é tanque fica até 3 sqm do Mercenário Tanque
+		-- 19/12 (Thiago: "hunts em party precisam ter mais monstros, está no máximo e tem pouco"): 8 -> 14
+		maxMonsters = 14, -- teto na sala da party, em qualquer dificuldade (o tanque segura até isso)
 		-- 15/12: teto menor por hunt (no Portão do Inferno, com 8, o tanque nível 260 morria em 3 min)
 		maxMonstersHunt = { party_inferno = 5 },
 		respawnSeconds = 5, -- na sala da party o monstro morto volta em 5 s (solo: 30 s)

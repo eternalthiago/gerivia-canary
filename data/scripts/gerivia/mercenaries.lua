@@ -536,10 +536,11 @@ function M.tick(owner, state)
 	local tank = alive(entry.ids.tank)
 	if tank and now >= (entry.nextTaunt or 0) then
 		entry.nextTaunt = now + c.tauntMs
-		for _, spec in ipairs(Game.getSpectators(tank:getPosition(), false, false, 7, 7, 5, 5)) do
+		local r = c.tauntRange or 7
+		for _, spec in ipairs(Game.getSpectators(tank:getPosition(), false, false, r, r, r, r)) do
 			if spec:isMonster() and not spec:getMaster() then
 				local t = spec:getTarget()
-				if t and allySet[t:getId()] and spec.selectTarget then
+				if t and allySet[t:getId()] and spec.selectTarget and math.random(100) <= (c.tauntChance or 100) then
 					spec:selectTarget(tank)
 					entry.taunts = (entry.taunts or 0) + 1
 				end
