@@ -502,6 +502,21 @@ check(s.healRules:find("exura vita", 1, true) and s.healRules:find("exura gran",
 check(s.areaSpell == "exevo gran mas frigo" and s.fightMode ~= "", "área e modo gravados")
 local sdRule = Bot.parseSpellOpts(s.spellOpts)["avalanche rune"]
 check(s.attackRune == "avalanche rune" and sdRule and sdRule.min == pr.attack.areaMinMonsters, "runa de área do assistente já vem com o mínimo de monstros da área: " .. tostring(s.spellOpts))
+-- 19/12: regra antiga da runa (3+) é trocada pelo mínimo sugerido ao usar a sugestão de novo
+Hud.apply(druid, "spellOpt", { k = "avalanche rune", min = 3 })
+check(Bot.parseSpellOpts(Bot.getSettings(druid).spellOpts)["avalanche rune"].min == 3, "regra antiga 3+")
+check(Bot.applyPreset(druid, "dragoes", "attack"), "aplica o ataque de novo")
+check(Bot.parseSpellOpts(Bot.getSettings(druid).spellOpts)["avalanche rune"].min == pr.attack.areaMinMonsters, "usar o sugerido troca o 3+ antigo da runa: " .. tostring(Bot.getSettings(druid).spellOpts))
+-- 19/12: entrar numa hunt aplica a sugestão dela sozinho (uma vez por hunt)
+Hud.apply(druid, "attackRune", "great fireball rune")
+check(Bot.presetAutoApply(druid, "dragoes") == false, "mesma hunt da última sugestão: não mexe")
+check(Bot.getSettings(druid).attackRune == "great fireball rune", "ajuste do jogador fica na mesma hunt")
+local other
+for _, x in ipairs(Bot.presetHunts()) do
+	if x.id ~= "dragoes" and x.minLevel <= 120 and Bot.preset(druid, x.id) then other = x.id break end
+end
+check(other and Bot.presetAutoApply(druid, other) == true, "hunt nova: aplica a sugestão")
+check(Bot.presetAutoApply(druid, "dragoes") == true and Bot.getSettings(druid).attackRune == "avalanche rune", "voltar aos dragons troca a runa de fogo pela sugerida: " .. tostring(Bot.getSettings(druid).attackRune))
 local ok2 = Bot.applyPreset(druid, "dragoes", "nada")
 check(not ok2, "parte inválida recusada")
 check(Bot.preset(druid, "nao-existe") ~= nil, "hunt desconhecida cai na sugerida")

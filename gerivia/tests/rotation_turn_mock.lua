@@ -151,6 +151,32 @@ do
 	Gerivia.Training = nil
 end
 
+-- 8) Continuar com outro personagem caçando com stamina: ele segue na vez (não troca)
+do
+	local hunting = newPlayer(2030, "Nemtor", 0)
+	online = { hunting }
+	local sN = { id = 2030, position = 1, enabled = true, hunt = "here", state = "waiting" }
+	local sM = { id = 2027, position = 2, enabled = true, hunt = "here", state = "waiting" }
+	local acc8 = { id = 506, status = "paused", current = 2027, turnTarget = 2340, slots = { sN, sM } }
+	Rot.accounts[506] = acc8
+	sent, events, refuse = {}, {}, {}
+	Gerivia.PrivateHunt.lastHunts = function() return { { id = "demonios" } } end
+	sM.state = "turn"
+	Gerivia.Bot.active[2030] = {}
+	chosen = {}
+	local s, o = Rot.resumeSlot(acc8)
+	check(s == sN and o.adopt, "continuar: quem está caçando com stamina fica")
+	Rot.beginTurn(acc8, s, o)
+	check(#chosen == 0, "continuar: não troca a hunt de quem já está caçando")
+	check(sM.state == "waiting", "continuar: quem estava na vez volta para a fila")
+	check(not hunting.removed and acc8.current == 2030 and acc8.status == "running", "continuar: segue no Nemtor, sem trocar")
+	-- abaixo do mínimo: volta para o personagem da vez (que entra no lugar)
+	acc8.status, acc8.current = "paused", 2027
+	function hunting:getStamina() return 2300 end
+	local s2, o2 = Rot.resumeSlot(acc8)
+	check(s2 == sM and o2.resume, "continuar: abaixo do mínimo vai para o da vez")
+end
+
 -- 4) statusOf sem personagem na vez não quebra
 Rot.accounts[506] = { id = 506, status = "running" }
 check(Rot.statusOf(p3) == nil, "statusOf sem current: nil, sem erro")

@@ -123,7 +123,10 @@ function PH.choose(player, huntId)
 	local Bot = Gerivia.Bot
 	local state = Bot and Bot.active[player:getId()]
 	if state and state.guid ~= player:getGuid() then return false, "Sessao de bot invalida." end
-	if state and state.privateRoom and state.privateRoom.huntId == huntId then return true end
+	if state and state.privateRoom and state.privateRoom.huntId == huntId then
+		if Bot.presetAutoApply then pcall(Bot.presetAutoApply, player, huntId) end -- 19/12 (erro na sugestão não impede a hunt)
+		return true
+	end
 	if state then
 		if player:isPzLocked() then return false, "Saia de combate PvP antes de trocar de hunt." end
 		local oldRoom, room = state.privateRoom, nil
@@ -163,6 +166,8 @@ function PH.choose(player, huntId)
 		kv(player):set("lastPrivateHunt", h.id) -- o revezamento volta para cá ("última hunt")
 	end
 	if Bot and Bot.forgetSettings then Bot.forgetSettings(player) end
+	-- 19/12: hunt nova = cura, ataque e reposição da sugestão dela (Bot.presetAutoApply)
+	if h and Bot and Bot.presetAutoApply then pcall(Bot.presetAutoApply, player, h.id) end
 	local subscriber = Bot and Bot.Hud and Bot.Hud.sessions[player:getId()]
 	if subscriber then subscriber.chosenName = h and h.name or ""; subscriber.chosenLabel = nil end
 	if state and Bot.dbUpdate then Bot.dbUpdate(player, state) end

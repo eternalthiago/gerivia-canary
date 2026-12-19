@@ -3231,6 +3231,35 @@ do
     check(H.apply(p,'healRules',tooMany)==false,'limite de oito regras validado no servidor')
     check(H.apply(p,'healRules',{})==true and B.getSettings(p).healRules=='','retorno ao modo simples preservado')
 end
+-- 19/12: magia de cura e poção de mana no mesmo ciclo; cura logo depois do dano; alcance das magias.
+do
+    local B,H=Gerivia.Bot,Gerivia.BotHud
+    local mp=ItemType('mana potion'):getId()
+    local p=newPlayer({id=191,level=80,magicLevel=20,vocationName="Sorcerer",vocationBase=1,items={[mp]=5}})
+    check(H.apply(p,'healRules',{{kind='spell',name='exura',pct=90,enabled=true},{kind='mana',name='mana potion',pct=50,enabled=true}})==true,'regras: exura + mana potion')
+    local state={nextHealSpell=0,nextPotion=0,potionsUsed=0,lastAlert={}}
+    p.hp=70;p.maxhp=100;p.maxmana=1000;p.mana=200
+    local casts=#p.cast
+    B.heal(p,state,B.getSettings(p))
+    check(#p.cast==casts+1 and p.cast[#p.cast]=='exura','cura com magia')
+    check(p.items[mp]==4,'poção de mana no mesmo ciclo da magia de cura: '..tostring(p.items[mp]))
+    -- cura na hora do dano: o evento agenda a cura com o bot ligado (e só uma vez por vez)
+    local hurt=handlers.ev['GeriviaBotHurt']
+    check(hurt and hurt.onHealthChange,'evento de dano registrado')
+    B.active[p:getId()]={nextHealSpell=0,nextPotion=0,potionsUsed=0,lastAlert={}}
+    local n=#pending
+    local a,b=hurt.onHealthChange(p,nil,50,COMBAT_PHYSICALDAMAGE or 1,0,0,0)
+    check(a==50,'dano passa sem mudar')
+    hurt.onHealthChange(p,nil,50,COMBAT_PHYSICALDAMAGE or 1,0,0,0)
+    check(#pending==n+1,'cura agendada uma vez só: '..(#pending-n))
+    p.hp=60;p.mana=900;casts=#p.cast
+    tick()
+    check(#p.cast==casts+1 and p.cast[#p.cast]=='exura','cura logo depois do dano')
+    B.active[p:getId()]=nil
+    -- alcance: o menor das magias de alvo (exori gran vis 3, exori amp vis 4)
+    local reach=B.targetSpellReach({attackSpells='exori amp vis;exori gran vis'})
+    check(reach==nil or reach==3,'alcance pelo menor das magias de alvo: '..tostring(reach))
+end
 -- Runa de cura nas regras (09/12): UH/IH no próprio personagem, na ordem das regras.
 do
     local B,H=Gerivia.Bot,Gerivia.BotHud

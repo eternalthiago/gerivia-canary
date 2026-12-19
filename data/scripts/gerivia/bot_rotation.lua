@@ -304,9 +304,27 @@ function Rot.huntBlocked(slot)
 	return ok and msg or nil
 end
 
+-- Continuar (app/site): quem está no jogo caçando, na fila e com stamina acima do mínimo dele segue
+-- na vez; só vai para o próximo se estiver abaixo. 19/12 (Thiago: "clica no continuar revezamento,
+-- ele não deveria já ir pro próximo, só se a stamina estivesse abaixo do mínimo"). Antes voltava
+-- sempre para o personagem de quando pausou, tirando quem estava caçando.
+function Rot.resumeSlot(acc)
+	local p = onlineOf(acc.id)
+	local s = p and slotOf(acc, p:getGuid())
+	if s and s.enabled and not R.blockedStates[s.state] and p:getStamina() - R.turnTarget(s, p:getStamina()) >= 1 then
+		if s.id == acc.current then
+			return s, { resume = true }
+		end
+		return s, { adopt = true }
+	end
+	local cur = slotOf(acc, acc.current)
+	return cur and cur.enabled and cur or nil, { resume = true }
+end
+
 -- Coloca `slot` na vez. Tira antes quem estiver online da conta (avisando o cliente).
 function Rot.beginTurn(acc, slot, opts)
 	opts = opts or {}
+	local prevCurrent = acc.current
 	acc.hops = (acc.hops or 0) + 1
 	if acc.hops > #acc.slots + 1 then
 		acc.hops = 0
@@ -386,12 +404,21 @@ function Rot.beginTurn(acc, slot, opts)
 		acc.turnTarget = R.turnTarget(slot, stamina)
 		acc.turnStartedAt = now()
 	end
-	if stamina - acc.turnTarget < 1 or (not opts.resume and not R.canTurn(slot, stamina, rc().minAboveTarget)) then
+	if stamina - acc.turnTarget < 1 or (not opts.resume and not opts.adopt and not R.canTurn(slot, stamina, rc().minAboveTarget)) then
 		slot.state, slot.reason = "resting", "sem stamina"
 		Rot.saveSlot(acc, slot)
 		return Rot.advance(acc, slot)
 	end
-	local PH = Gerivia.PrivateHunt
+	-- continuar com quem já está caçando: não troca a hunt dele (19/12); quem estava na vez volta à fila
+	local keepHunt = (opts.adopt or opts.resume) and Bot.active[p:getId()]
+	if opts.adopt and prevCurrent and prevCurrent ~= slot.id then
+		local prev = slotOf(acc, prevCurrent)
+		if prev and prev.state == "turn" then
+			prev.state, prev.reason = "waiting", ""
+			Rot.saveSlot(acc, prev)
+		end
+	end
+	local PH = not keepHunt and Gerivia.PrivateHunt
 	if PH then
 		-- "here" = última hunt (19/12, Thiago: "deveria caçar onde caçou pela última vez"); antes
 		-- escolhia o mapa aberto, apagava a hunt do personagem e ele ficava parado no depot
@@ -732,9 +759,9 @@ function Rot.handle(player, msg)
 			return false, "Termine a hunt idle offline antes de revezar."
 		end
 		if a == "rot_resume" and acc.status == "paused" and acc.current then
-			local s = slotOf(acc, acc.current)
-			if s and s.enabled then
-				Rot.beginTurn(acc, s, { resume = true })
+			local s, o = Rot.resumeSlot(acc)
+			if s then
+				Rot.beginTurn(acc, s, o)
 				return true
 			end
 		end
@@ -788,9 +815,9 @@ local function applyRequest(accountId, request)
 		acc.status, acc.pauseReason = "paused", "pausado pelo site"
 		Rot.saveRow(acc)
 	elseif request == "resume" and acc.status == "paused" and acc.current then
-		local s = slotOf(acc, acc.current)
+		local s, o = Rot.resumeSlot(acc)
 		if s then
-			Rot.beginTurn(acc, s, { resume = true })
+			Rot.beginTurn(acc, s, o)
 		end
 	elseif request == "skip" and acc.status == "running" then
 		Rot.endTurn(acc, "waiting", "vez passada pelo site")
