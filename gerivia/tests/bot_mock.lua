@@ -3263,6 +3263,30 @@ do
     p.mana=50
     check(B.attackKeepsHealMana(p,B.getSettings(p),'exori vis'),'reserva: cura que custa mais que a mana máxima não trava o ataque')
     p.getMaxMana=realMax
+    -- 19/12: mana guardada para a UE (só com runa de ataque na mochila); a UE segue com 2+ monstros
+    do
+        local cu, sp, it = B.canUseSpell, B.spell, ItemType
+        B.canUseSpell = function() return true end
+        B.spell = function(w) local c = ({['exevo gran mas flam']=1100,['exori max flam']=100})[w] or 20; return { mana=function() return c end } end
+        ItemType = function() return { getId=function() return 3191 end } end
+        local realCount, realMax2 = p.getItemCount, p.getMaxMana
+        function p:getMaxMana() return 5000 end
+        local runes = 10
+        function p:getItemCount() return runes end
+        local ss = { areaSpell='exevo gran mas flam', attackRune='great fireball rune', healRules='', healSpell='exura gran', healEnabled=1 }
+        local res = B.areaManaReserve(p, {}, ss)
+        check(res >= 1100, 'UE: guarda o custo dela ('..tostring(res)..')')
+        p.mana = 1150
+        check(not B.leavesMana(p, 'exori max flam', res), 'UE: com 1150 de mana a exori max espera (runa no lugar)')
+        p.mana = 3000
+        check(B.leavesMana(p, 'exori max flam', res), 'UE: com mana sobrando a exori max sai')
+        runes = 0
+        check(B.areaManaReserve(p, {}, ss) == 0, 'UE: sem runa na mochila não guarda (as magias batem)')
+        ss.areaSpell = ''
+        runes = 10
+        check(B.areaManaReserve(p, {}, ss) == 0, 'UE: sem magia de área não guarda')
+        B.canUseSpell, B.spell, ItemType, p.getItemCount, p.getMaxMana = cu, sp, it, realCount, realMax2
+    end
     p.mana=200
     function p:hasCondition(t,sub) return t==CONDITION_SPELLGROUPCOOLDOWN and sub==1 end
     check(not B.spellReady(p,'exori vis'),'exhausted: grupo de ataque em recarga não lança')

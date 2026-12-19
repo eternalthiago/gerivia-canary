@@ -2488,9 +2488,14 @@ local function castAttack(player, state, s, target, others)
 	if keep and manaAt > 0 and manaPercent(player) < manaAt + keep then
 		return
 	end
+	-- 19/12 (Thiago: "dar ue se tiver mana e depois runas até recuperar a mana"): com magia de
+	-- área configurada, as de alvo único só gastam a mana que sobra acima da UE; até a mana
+	-- voltar o bot fica na runa (que já veio antes). Sem runa, segue como antes.
+	local saveForArea = Bot.areaManaReserve(player, state, s)
 	for _, words in ipairs(spells) do
 		local need, avoid = Bot.spellRule(s, words)
 		local aimed, hits, blocker = false, nil, nil
+		if saveForArea <= 0 or words == (s.areaSpell or "") or Bot.leavesMana(player, words, saveForArea) then
 		if Bot.hpAllows(s, words, target) then
 			aimed, hits, blocker = Bot.aimAttackSpell(player, words, target, others, need, avoid)
 		end
@@ -2499,7 +2504,42 @@ local function castAttack(player, state, s, target, others)
 		elseif aimed and Bot.canUseSpell(player, words) and Bot.attackKeepsHealMana(player, s, words) and Bot.cast(player, words) then
 			return
 		end
+		end
 	end
+end
+
+-- Mana a guardar para a magia de área (UE) além da cura: o custo dela, quando o personagem a
+-- usa e tem runa de ataque para bater enquanto a mana volta. 0 = não guarda.
+function Bot.areaManaReserve(player, state, s)
+	local words = s.areaSpell or ""
+	local rune = s.attackRune or ""
+	if words == "" or rune == "" or not player.getMana or not Bot.canUseSpell(player, words) then
+		return 0
+	end
+	local id = runeIds[rune]
+	if id == nil then
+		local it = ItemType(rune)
+		id = it and it:getId() or 0
+		runeIds[rune] = id
+	end
+	if id == 0 or player:getItemCount(id) < 1 then
+		return 0
+	end
+	local spell = Bot.spell(words)
+	local ok, cost = pcall(function() return spell and spell.mana and spell:mana() or 0 end)
+	cost = ok and tonumber(cost) or 0
+	if cost <= 0 or cost > (player.getMaxMana and player:getMaxMana() or 0) then
+		return 0
+	end
+	return cost + Bot.healManaReserve(player, s)
+end
+
+-- A magia deixa pelo menos `reserve` de mana?
+function Bot.leavesMana(player, words, reserve)
+	local spell = Bot.spell(words)
+	local ok, cost = pcall(function() return spell and spell.mana and spell:mana() or 0 end)
+	cost = ok and tonumber(cost) or 0
+	return player:getMana() - cost >= reserve
 end
 
 -- Andar (rota e explorar) ---------------------------------------------------
