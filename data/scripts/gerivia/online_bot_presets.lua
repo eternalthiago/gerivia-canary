@@ -366,6 +366,32 @@ function Bot.presetHealPlan(player, hunt, voc, hard)
 		end
 	end
 	local plan = { maxHp = maxHp, attackers = attackers, need = math.floor(need), burst = math.floor(burst), dangerPct = math.floor(burst * 100 / maxHp + 0.5) }
+	-- 19/12 (Thiago: "healing pra magos, exura com 90%, exura gran com 70% e exura vita com 50%,
+	-- os que já tiverem level pra essas magias"): sorcerer e druid usam os % fixos de mageFixedHeal
+	local fixed = (voc == 1 or voc == 2) and m.mageFixedHeal
+	if fixed then
+		local got = {}
+		for _, c in ipairs(cands) do
+			if fixed[c.w] then
+				c.pct = fixed[c.w]
+				got[#got + 1] = c
+			end
+		end
+		if #got > 0 then
+			table.sort(got, function(a, b) return a.pct < b.pct end)
+			if #got == 1 then
+				plan.main = got[1]
+			elseif #got == 2 then
+				plan.main, plan.light = got[1], got[2]
+			else
+				plan.emergency, plan.main, plan.light = got[1], got[2], got[#got]
+			end
+			if plan.emergency then plan.emergency.role = "emergency" end
+			plan.main.role = "main"
+			if plan.light then plan.light.role = "light" end
+			return plan
+		end
+	end
 	local main
 	for _, c in ipairs(cands) do
 		if not c.long and c.avg >= need and (not main or c.ratio > main.ratio or (c.ratio == main.ratio and c.mana < main.mana)) then
