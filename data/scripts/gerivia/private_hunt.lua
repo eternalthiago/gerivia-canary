@@ -39,31 +39,39 @@ function PH.chosen(player)
 	return id and id ~= "" and huntById(id) or nil
 end
 
--- Última hunt dedicada do personagem (a escolhida, a lembrada ou a da última sessão do bot).
--- 19/12 (Thiago: "deveria caçar onde caçou pela última vez"): o revezamento usa isto.
-function PH.lastHunt(player)
-	local h = PH.chosen(player)
-	if h then
-		return h
-	end
-	h = huntById(kv(player):get("lastPrivateHunt") or "")
-	if h then
-		return h
-	end
-	local name
-	local id = db.storeQuery(string.format("SELECT `settings` FROM `gerivia_bot_sessions` WHERE `player_id` = %d AND `private_room` = 1 ORDER BY `id` DESC LIMIT 1", player:getGuid()))
-	if id then
-		name = (Result.getString(id, "settings") or ""):match('"privateHunt":"([^"]+)"')
-		Result.free(id)
-	end
-	if name then
-		for _, x in ipairs(cfg().hunts) do
-			if x.name == name then
-				return x
-			end
+-- Últimas hunts dedicadas do personagem, da mais recente: a escolhida, a lembrada e as das últimas
+-- sessões do bot em sala privada (sem repetir). 19/12 (Thiago: "deveria caçar onde caçou pela
+-- última vez"): o revezamento tenta na ordem até uma que dê para escolher (a última pode ter sido
+-- a hunt em party com mercenários, que não se escolhe sozinha).
+function PH.lastHunts(player)
+	local out, seen = {}, {}
+	local function add(h)
+		if h and not seen[h.id] then
+			seen[h.id] = true
+			out[#out + 1] = h
 		end
 	end
-	return nil
+	add(PH.chosen(player))
+	add(huntById(kv(player):get("lastPrivateHunt") or ""))
+	local byName = {}
+	for _, x in ipairs(cfg().hunts) do
+		byName[x.name] = x
+	end
+	local id = db.storeQuery(string.format("SELECT `settings` FROM `gerivia_bot_sessions` WHERE `player_id` = %d AND `private_room` = 1 ORDER BY `id` DESC LIMIT 20", player:getGuid()))
+	if id then
+		repeat
+			local name = (Result.getString(id, "settings") or ""):match('"privateHunt":"([^"]+)"')
+			if name then
+				add(byName[name] or byName[(name:gsub("%s*%(party%)$", ""))])
+			end
+		until not Result.next(id)
+		Result.free(id)
+	end
+	return out
+end
+
+function PH.lastHunt(player)
+	return PH.lastHunts(player)[1]
 end
 
 function PH.chosenName(player)

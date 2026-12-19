@@ -279,7 +279,12 @@ function Rot.huntBlocked(slot)
 		local fake = { kv = function() return store end, getGuid = function() return guid end }
 		local h
 		if slot.hunt == "here" then
-			h = PH.lastHunt and PH.lastHunt(fake)
+			for _, x in ipairs(PH.lastHunts and PH.lastHunts(fake) or {}) do
+				if not x.partyOnly then
+					h = x
+					break
+				end
+			end
 		else
 			h = huntById(slot.hunt)
 		end
@@ -385,17 +390,16 @@ function Rot.beginTurn(acc, slot, opts)
 	if PH then
 		-- "here" = última hunt (19/12, Thiago: "deveria caçar onde caçou pela última vez"); antes
 		-- escolhia o mapa aberto, apagava a hunt do personagem e ele ficava parado no depot
-		local huntId = slot.hunt
-		if huntId == "here" then
-			local last = PH.lastHunt and PH.lastHunt(p)
-			huntId = last and last.id or nil
-		end
 		local ok, err = true, nil
-		if huntId then
-			ok, err = PH.choose(p, huntId)
-			if not ok and slot.hunt == "here" then
-				ok, err = true, nil -- a última hunt não serve mais (nível, VIP): segue sem trocar
+		if slot.hunt == "here" then
+			-- a mais recente que dê para escolher; nenhuma: segue sem trocar
+			for _, h in ipairs(PH.lastHunts and PH.lastHunts(p) or {}) do
+				if PH.choose(p, h.id) then
+					break
+				end
 			end
+		else
+			ok, err = PH.choose(p, slot.hunt)
 		end
 		if not ok then
 			slot.state, slot.reason = "skipped", err
