@@ -3156,6 +3156,52 @@ lineTests()
 	rat1.hp, rat2.hp = 0, 0
 	mage.target = nil
 end)()
+
+-- ---------- UE: um passo para pegar 2+ (19/12, Thiago) ----------
+;(function()
+	local B = Gerivia.Bot
+	for _, c in ipairs(creatures) do c.hp = 0 end
+	for _, pl in pairs(players) do pl.near = false end
+	AREA_CIRCLE5X5 = {
+		{ 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0 }, { 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0 },
+		{ 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0 }, { 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0 }, { 1, 1, 1, 1, 1, 3, 1, 1, 1, 1, 1 },
+		{ 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0 }, { 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0 }, { 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 0 },
+		{ 0, 0, 0, 0, 1, 1, 1, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0 } }
+	if B.forgetAimMasks then B.forgetAimMasks() end
+	local P = function(x, y) return Position(x, y, 7) end
+	local function mon(x, y) local c = newMonster("Dragon", x, y); c.pos = P(x, y); return c end
+	local mage = fighter(160, 1)
+	mage.pos, mage.dir = P(100, 100), 0
+	function mage:getDirection() return self.dir end
+	local spells = mage.getInstantSpells
+	function mage:getInstantSpells()
+		local list = spells(self)
+		list[#list + 1] = { name = "Hell's Core", words = "exevo gran mas flam", level = 1 }
+		return list
+	end
+	SPELL_GROUPS["exevo gran mas flam"] = 1
+	B.forgetSpells(mage)
+	B.set(mage, "areaSpell", "exevo gran mas flam")
+	B.set(mage, "areaMinMonsters", 2)
+	local s = B.getSettings(mage)
+	local t, m2 = mon(104, 100), mon(101, 105)
+	mage.target = t
+	local here = B.spellHitsFrom(mage, "exevo gran mas flam", t, mage.pos, {})
+	check(here == 1, "UE: daqui pega só o alvo: " .. tostring(here))
+	local st = { lastAlert = {} }
+	local dir = B.areaStep(mage, st, s, t, {})
+	check(dir == 1 or dir == 2, "UE: um passo (leste ou sul) pega os dois: " .. tostring(dir))
+	check(B.areaStep(mage, st, s, t, {}) == nil, "UE: um passo por vez")
+	m2.hp = 0
+	check(B.areaStep(mage, { lastAlert = {} }, s, t, {}) == nil, "UE: um monstro só não anda (e a UE não sai)")
+	m2.hp = 100
+	local hp0 = mage.hp
+	mage.hp = math.floor(mage.maxhp * 0.4)
+	check(B.areaStep(mage, { lastAlert = {} }, s, t, {}) == nil, "UE: com a vida baixa não chega perto")
+	mage.hp = hp0
+	t.hp, m2.hp = 0, 0
+	mage.target = nil
+end)()
 -- Independent healing rules: real runtime ordering, fallbacks and atomic validation.
 do
     local B,H=Gerivia.Bot,Gerivia.BotHud
@@ -3286,6 +3332,19 @@ do
         runes = 10
         check(B.areaManaReserve(p, {}, ss) == 0, 'UE: sem magia de área não guarda')
         B.canUseSpell, B.spell, ItemType, p.getItemCount, p.getMaxMana = cu, sp, it, realCount, realMax2
+    end
+    -- 19/12: perto da vida da runa de cura não joga runa de ataque (dividem a recarga)
+    do
+        local hp0, max0 = p.hp, p.maxhp
+        local rs = { healEnabled=1, healRules='rune=ultimate healing rune:45:1;spell=exura vita:70:1' }
+        p.hp, p.maxhp = 500, 1000
+        check(B.holdRuneForHeal(p, rs), 'runa de cura: com 50% (45+10) a runa de ataque espera')
+        p.hp = 700
+        check(not B.holdRuneForHeal(p, rs), 'runa de cura: com 70% a runa de ataque sai')
+        rs.healRules = 'spell=exura vita:70:1'
+        p.hp = 300
+        check(not B.holdRuneForHeal(p, rs), 'runa de cura: sem regra de runa não segura')
+        p.hp, p.maxhp = hp0, max0
     end
     p.mana=200
     function p:hasCondition(t,sub) return t==CONDITION_SPELLGROUPCOOLDOWN and sub==1 end
