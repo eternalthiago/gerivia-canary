@@ -91,7 +91,7 @@ precisa ter **pelo menos 30 min de stamina acima do alvo**; se não tiver, é pu
 | Chegou na stamina escolhida | Normal. O personagem sai e o próximo entra. |
 | Acabaram as poções de vida e não há reposição | Sai e o próximo entra. O personagem fica marcado "sem supply" até o jogador ver. |
 | Mudou de andar / rota bloqueada / não conseguiu entrar na sala | Igual: pula, com o motivo no cartão. |
-| Morreu | Padrão: o próximo entra e esse fica "morreu" (fora da fila até o jogador religar). Opção no painel: "Se alguém morrer: parar tudo". |
+| Morreu | Padrão: o próximo entra e esse fica "morreu" só nessa vez: quando outro começa a vez, ele volta para a fila (19/12; antes ficava fora até o jogador religar). Opção no painel: "Se alguém morrer: parar tudo". |
 | Personagem vendido no mercado / anunciado | Sai da fila sozinho. |
 
 **Pausa** (ninguém entra até o jogador apertar Continuar): o jogador desligou o bot à mão, saiu do

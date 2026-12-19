@@ -51,6 +51,23 @@ local none, why = R.nextSlot(s, 5, true, staminaOf, 30)
 check(none == nil and why:find("stamina"), "ninguém com stamina: termina com motivo")
 check(R.nextSlot({}, nil, true, staminaOf, 30) == nil, "fila vazia")
 
+-- 19/12: o motivo diz quem morreu (antes: "sem stamina" com os mortos cheios)
+local names = { [11] = "Maly", [12] = "Lyst", [13] = "Off", [14] = "Nemtor", [15] = "Masa" }
+local function nameOf(x) return names[x.id] end
+local none2, why2 = R.nextSlot(s, 5, true, staminaOf, 30, nameOf)
+check(none2 == nil and why2:find("Nemtor morreu", 1, true) and why2:find("Lyst sem cura", 1, true) and why2:find("Maly e Masa sem stamina", 1, true) and not why2:find("Off", 1, true), "motivo com nomes: " .. tostring(why2))
+local q = {
+	{ position = 1, id = 21, enabled = true, mode = "floor", minutes = 2400, state = "dead" },
+	{ position = 2, id = 22, enabled = true, mode = "floor", minutes = 2400, state = "dead" },
+	{ position = 3, id = 23, enabled = true, mode = "floor", minutes = 2400 },
+}
+local qs = { [21] = 2520, [22] = 2520, [23] = 2400 }
+local _, w = R.nextSlot(q, 3, true, function(x) return qs[x.id] end, 30, function(x) return "P" .. x.id end)
+check(w:find("P21 e P22 morreram", 1, true) and w:find("P23 sem stamina", 1, true), "dois mortos: " .. tostring(w))
+local ch = R.reviveDead(q, 22)
+check(#ch == 1 and q[1].state == "waiting" and q[2].state == "dead", "outro entrou na vez: morto antes volta, quem entrou não muda")
+check(R.nextSlot(q, 3, true, function(x) return qs[x.id] end, 30).id == 21, "morto que voltou pode jogar")
+
 -- paradas do bot
 check(R.classifyStop("vez terminou") == "ignore", "troca própria: ignora")
 check(R.classifyStop("revezamento") == "ignore", "parada do revezamento: ignora")

@@ -252,7 +252,10 @@ local function pickNext(acc, fromSlot)
 	end
 	return R.nextSlot(acc.slots, fromSlot and fromSlot.position or nil, acc.loop or fromSlot == nil, function(s)
 		return Rot.staminaOf(s.id)
-	end, rc().minAboveTarget)
+	end, rc().minAboveTarget, function(s)
+		local row = charRow(s.id)
+		return row and row.name or "?"
+	end)
 end
 
 function Rot.finish(acc, text)
@@ -399,6 +402,10 @@ function Rot.beginTurn(acc, slot, opts)
 	end
 	p:setRotationCharacter(true)
 	acc.current = slot.id
+	-- quem morreu antes volta para a fila agora que outro entrou na vez
+	for _, s in ipairs(R.reviveDead(acc.slots, slot.id)) do
+		Rot.saveSlot(acc, s)
+	end
 	local stamina = p:getStamina()
 	if not (opts.resume and acc.turnTarget and acc.turnTarget > 0) then
 		acc.turnTarget = R.turnTarget(slot, stamina)
@@ -769,7 +776,7 @@ function Rot.handle(player, msg)
 			return false, "O revezamento já está rodando."
 		end
 		for _, s in ipairs(acc.slots) do
-			if s.state ~= "dead" and s.state ~= "sold" then
+			if s.state ~= "sold" then -- 19/12: ligar de novo traz os mortos de volta
 				s.state, s.reason = "waiting", ""
 			end
 		end

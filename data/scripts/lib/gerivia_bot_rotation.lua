@@ -53,7 +53,7 @@ R.blockedStates = { dead = true, sold = true }
 -- Próxima posição da fila depois de `fromPos` (nil = começar do primeiro).
 -- staminaOf(slot) devolve a stamina atual (online ou estimada offline).
 -- Devolve slot, nil ou nil, motivo.
-function R.nextSlot(slots, fromPos, loop, staminaOf, minAbove)
+function R.nextSlot(slots, fromPos, loop, staminaOf, minAbove, nameOf)
 	local n = #slots
 	if n == 0 then
 		return nil, "fila vazia"
@@ -84,7 +84,61 @@ function R.nextSlot(slots, fromPos, loop, staminaOf, minAbove)
 			end
 		end
 	end
-	return nil, "ninguém da fila tem stamina para mais uma vez"
+	return nil, R.noneReason(slots, staminaOf, minAbove, nameOf)
+end
+
+local function joinNames(list)
+	if #list <= 1 then
+		return list[1] or ""
+	end
+	return table.concat(list, ", ", 1, #list - 1) .. " e " .. list[#list]
+end
+
+-- Por que ninguém da fila pode jogar (19/12: antes dizia sempre "sem stamina", mesmo quando os
+-- outros estavam fora porque morreram). nameOf(slot) devolve o nome; sem ele, só o motivo geral.
+function R.noneReason(slots, staminaOf, minAbove, nameOf)
+	local dead, tired, notReady = {}, {}, {}
+	for _, s in ipairs(slots) do
+		if s.enabled and s.state ~= "sold" then
+			local name = nameOf and nameOf(s) or nil
+			local st = staminaOf(s)
+			if s.state == "dead" then
+				dead[#dead + 1] = name or "?"
+			elseif s.ready == false then
+				notReady[#notReady + 1] = name or "?"
+			elseif not (st and R.canTurn(s, st, minAbove)) then
+				tired[#tired + 1] = name or "?"
+			end
+		end
+	end
+	if not nameOf or (#dead == 0 and #notReady == 0) then
+		return "ninguém da fila tem stamina para mais uma vez"
+	end
+	local parts = {}
+	if #dead > 0 then
+		parts[#parts + 1] = joinNames(dead) .. (#dead == 1 and " morreu e volta na próxima vez" or " morreram e voltam na próxima vez")
+	end
+	if #notReady > 0 then
+		parts[#parts + 1] = joinNames(notReady) .. " sem cura configurada"
+	end
+	if #tired > 0 then
+		parts[#parts + 1] = joinNames(tired) .. " sem stamina"
+	end
+	return "ninguém da fila pode jogar agora: " .. table.concat(parts, "; ")
+end
+
+-- Quem morreu fica fora só de uma vez (19/12): quando outro personagem começa a vez, os mortos
+-- voltam para a fila. Antes ficavam fora até o jogador religar o cartão, e a fila acabava
+-- "sem stamina" com eles cheios. Devolve os cartões mudados.
+function R.reviveDead(slots, exceptId)
+	local changed = {}
+	for _, s in ipairs(slots) do
+		if s.state == "dead" and s.id ~= exceptId then
+			s.state, s.reason = "waiting", ""
+			changed[#changed + 1] = s
+		end
+	end
+	return changed
 end
 
 -- Motivo de parada do bot -> o que o revezamento faz.
