@@ -1465,7 +1465,13 @@ do -- 19/12: paladino entre o Mercenário Tanque e os magos mercenários
 	pal.getPosition = function() return Position(104, 100, 7) end
 	check(P.soloMercGuard(pal, {}) == "walking" and walked.x == 98, "sozinho com mercenários: longe do lugar (tanque andou), vai até ele")
 	pal.getPosition = function() return Position(100, 101, 7) end
-	check(P.soloMercGuard(pal, {}) == nil, "sozinho com mercenários: perto do lugar, luta andando como sempre")
+	walked = nil
+	check(P.soloMercGuard(pal, {}) == "walking" and walked.x == 98, "sozinho com mercenários: fora do lugar no grupo, vai para ele")
+	pal.getPosition = function() return Position(98, 101, 7) end
+	check(P.soloMercGuard(pal, {}) == "hold", "sozinho com mercenários: no lugar, atira de lá")
+	near.getPosition = function() return Position(90, 100, 7) end
+	check(P.soloMercGuard(pal, {}) == nil, "sozinho com mercenários: alvo fora do alcance do lugar, vai até ele")
+	near.getPosition = function() return Position(101, 100, 7) end
 	pal.getTarget = function() return nil end
 	check(P.soloMercGuard(pal, {}) == nil, "sozinho com mercenários: sem alvo segue a rota")
 	Gerivia.Bot = savedBot
