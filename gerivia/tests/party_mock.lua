@@ -237,7 +237,7 @@ check(lastMsg(sorc):find("zona protegida"), "avisa quem ficou de fora")
 check(party.shared, "liga a XP compartilhada")
 check(druid.pos == entryPos and knight.pos == entryPos, "membros vão para a sala da party")
 check(Gerivia.PrivateHunt.rooms.r1.count == math.min(8, math.ceil(4 * (1 + Gerivia.Config.party.extraPerMember))), "sala com mais monstros, até 8")
-check(Gerivia.Config.party.maxMonsters == 14, "teto de 14 monstros na sala da party (config)")
+check(Gerivia.Config.party.maxMonsters == 8, "teto de 8 monstros na sala da party (config)")
 local g = P.groups[1]
 check(g and g.members[2].role == "healer", "grupo guarda o papel")
 check(started[2].opts.party.leaderName == "Kina", "bot do membro sabe quem é o líder")

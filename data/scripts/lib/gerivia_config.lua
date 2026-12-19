@@ -79,8 +79,9 @@ Gerivia.Config = {
 		guardMaxWalk = 3, -- sozinho com mercenários: só vai para o lugar ao lado do tanque se está a até 3 sqm
 		guardShotRange = 5, -- e se o alvo fica a até 5 sqm do lugar (tiro limpo)
 		mercTankLeash = 3, -- sem tanque jogador: quem não é tanque fica até 3 sqm do Mercenário Tanque
-		-- 19/12 (Thiago: "hunts em party precisam ter mais monstros, está no máximo e tem pouco"): 8 -> 14
-		maxMonsters = 14, -- teto na sala da party, em qualquer dificuldade (o tanque segura até isso)
+		-- 19/12: 14 lotou a sala ("o respawn que diz 4 bichos está lotado, os bots não dão conta"): volta
+		-- a 8; com o renascimento em 5 s a sala fica com 5 a 8 o tempo todo (o pedido do Thiago)
+		maxMonsters = 8, -- teto na sala da party, em qualquer dificuldade (o tanque segura até isso)
 		-- 15/12: teto menor por hunt (no Portão do Inferno, com 8, o tanque nível 260 morria em 3 min)
 		maxMonstersHunt = { party_inferno = 5 },
 		respawnSeconds = 5, -- na sala da party o monstro morto volta em 5 s (solo: 30 s)
