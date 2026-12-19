@@ -884,7 +884,38 @@ function Bot.applyPreset(player, huntId, part)
 			Hud.apply(player, "hasteSpell", preset.attack.hasteSpell)
 		end
 	end
+	Bot.presetMark(player, huntId)
 	return true, preset
+end
+
+-- Sugestão aplicada sozinha ao entrar numa hunt (19/12, Thiago: Masakrowiec entrou nos dragons pelo
+-- revezamento e "ficou repondo runa de fogo, tive que trocar manual"). Aplica cura, ataque e
+-- reposição da sugestão quando a hunt é outra que a da última sugestão usada; na mesma hunt os
+-- ajustes do jogador ficam.
+local function presetStore(player)
+	return player.kv and player:kv():scoped("gerivia-bot") or nil
+end
+
+function Bot.presetMark(player, huntId)
+	local store = presetStore(player)
+	if store and huntId and huntId ~= "" then
+		store:set("presetHunt", huntId)
+	end
+end
+
+function Bot.presetAutoApply(player, huntId)
+	local store = presetStore(player)
+	if not store or not huntId or huntId == "" or huntId == "public" or store:get("presetHunt") == huntId then
+		return false
+	end
+	local ok = Bot.applyPreset(player, huntId, "all")
+	if ok and Bot.applyPresetRefill then
+		Bot.applyPresetRefill(player, huntId) -- só VIP; sem reposição liberada não faz nada
+	end
+	if ok then
+		player:sendTextMessage(MESSAGE_EVENT_ADVANCE, "[Bot] Cura, ataque e reposição ajustados para esta hunt (sugestão do bot).")
+	end
+	return ok
 end
 
 -- ConferÃªncias do assistente da hunt (06/12, pedido do Thiago) -------------------------------
