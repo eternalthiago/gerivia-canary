@@ -192,6 +192,8 @@ Gerivia.BotPresets = {
 		-- porque tem pouca vida: noWaste 0,5 e teto mageLightMax.
 		mageLight = { ["exura"] = true, ["exura infir"] = true },
 		mageLightNoWaste = 0.5, mageLightMax = 90,
+		-- 19/12 (Thiago): sorcerer e druid com % fixos nas magias que já têm (as outras ficam de fora)
+		mageFixedHeal = { ["exura"] = 90, ["exura gran"] = 70, ["exura vita"] = 50 },
 		emergencyRatio = 1.25, -- a magia forte só entra se curar 25% mais que a principal
 		lightMinPct = 10, -- a magia leve precisa curar pelo menos 10% da vida
 		-- 18/12 (Thiago: "tem que sempre tentar manter 90%, exura ico, etc, em último caso poção"):

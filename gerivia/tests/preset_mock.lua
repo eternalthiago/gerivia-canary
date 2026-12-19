@@ -639,6 +639,8 @@ check(sv and sg and sv.pct < sg.pct, "sorcerer 67: exura vita só na emergência
 check(se and sg and se.pct > sg.pct, "sorcerer 67: exura para dano pequeno, acima da gran")
 local hp = ruleOf(ps.heal.healRules, "health potion")
 check(not hp or (sv and hp.pct <= sv.pct), "sorcerer 67: poção de vida no limite da emergência")
+-- 19/12 (Thiago): magos com % fixos: exura 90, exura gran 70, exura vita 50
+check(sv and sg and se and sv.pct == 50 and sg.pct == 70 and se.pct == 90, "mago: exura 90, gran 70, vita 50: " .. tostring(se and se.pct) .. "/" .. tostring(sg and sg.pct) .. "/" .. tostring(sv and sv.pct))
 local danger = false
 for _, n in ipairs(ps.notes or {}) do danger = danger or n:find("perigosa", 1, true) ~= nil end
 check(danger, "sorcerer 67 nos dragões: aviso de hunt perigosa")

@@ -117,6 +117,12 @@ Gerivia.BotConfig = {
 		beamStepMs = 2500,
 		beamHoldMs = 2000,
 		beamRetryMs = 1000, -- sem quadrado bom: espera isso antes de procurar de novo
+		-- 19/12: passo para a UE pegar mais monstros (Bot.areaStep). areaStep = false desliga.
+		areaStep = true,
+		areaStepMs = 2500,
+		areaHoldMs = 1500, -- não recua antes da UE sair
+		areaRetryMs = 1000,
+		areaStepMinHp = 60, -- só com a vida acima disso (e do modo seguro)
 	},
 	-- Guerra (PvP), para todos os jogadores. As regras do jogo continuam valendo
 	-- (modo seguro, zona protegida, tipo de mundo).

@@ -1906,6 +1906,61 @@ function Bot.beamStep(player, state, s, target, want, threats, others)
 	return best
 end
 
+-- UE do mago (19/12, Thiago: "se tiver mais de dois deve se posicionar pra pegar em mais"): com
+-- a magia de área (não beam) pronta e 2+ monstros por perto, um passo para o quadrado vizinho
+-- onde ela pega mais monstros (pelo menos o mínimo da área). Só com a vida acima do modo seguro
+-- (e de combat.areaStepMinHp); segura o recuo até a magia sair. Devolve a direção ou nil.
+function Bot.areaStep(player, state, s, target, others)
+	local c = combatCfg()
+	local words = s.areaSpell or ""
+	if c.areaStep == false or words == "" or nowMs() < (state.nextAreaStep or 0) or not target then
+		return nil
+	end
+	if Bot.isBeamSpell and Bot.isBeamSpell(words) then
+		return nil -- beam tem o passo dele (Bot.beamStep)
+	end
+	if not (Bot.canUseSpell(player, words) and Bot.spellReady(player, words) and Bot.attackKeepsHealMana(player, s, words)
+		and Bot.hpAllows(s, words, target)) then
+		return nil
+	end
+	if Bot.healthPercent(player) < math.max(tonumber(s.safeHp) or 0, c.areaStepMinHp or 60) then
+		return nil
+	end
+	local need, avoid = Bot.spellRule(s, words)
+	need = math.max(2, need)
+	local p = player:getPosition()
+	local here, blocker = Bot.spellHitsFrom(player, words, target, p, others)
+	here = (here and not (avoid and blocker)) and here or 0
+	local nearby = 0
+	for _, m in ipairs(nearbyMonsters(player, 5)) do
+		if Bot.kiteThreat(m, target) then
+			nearby = nearby + 1
+		end
+	end
+	if nearby < need or nearby <= here then
+		return nil -- poucos monstros, ou a área já pega todos que estão perto
+	end
+	local best, bestScore
+	for dir = 0, 7 do
+		local o = DIR_OFFSET[dir]
+		local np = Position(p.x + o[1], p.y + o[2], p.z)
+		local hits, blk = Bot.spellHitsFrom(player, words, target, np, others)
+		if hits and hits >= need and hits > here and not (avoid and blk) and Bot.canStepOn(player, np) then
+			local score = hits * 10 - (dir >= 4 and 1 or 0) -- passo na diagonal demora mais
+			if not bestScore or score > bestScore then
+				best, bestScore = dir, score
+			end
+		end
+	end
+	if best then
+		state.nextAreaStep = nowMs() + (c.areaStepMs or 2500)
+		state.areaHoldUntil = nowMs() + (c.areaHoldMs or 1500) -- não recua antes da UE sair
+	else
+		state.nextAreaStep = nowMs() + (c.areaRetryMs or 1000)
+	end
+	return best
+end
+
 -- Monstro do qual vale recuar: o alvo e os hostis (rabbit, deer e outros bichos passivos nÃ£o
 -- atacam; contar com eles travava o recuo num campo cheio deles).
 function Bot.kiteThreat(m, target)
@@ -2207,11 +2262,17 @@ function Bot.combatMove(player, state, s, target, others)
 		return mode
 	end
 	local want = Bot.keepDistanceNow(player, s)
-	if Bot.kiteStep(player, state, s, target, want, threats) then
+	if nowMs() >= (state.areaHoldUntil or 0) and Bot.kiteStep(player, state, s, target, want, threats) then
 		return mode
 	end
 	if player.getAutoWalkSize and player:getAutoWalkSize() > 0 then
 		return mode -- ainda dando o passo anterior
+	end
+	local areaDir = Bot.areaStep(player, state, s, target, others)
+	if areaDir then
+		stepDirections(player, { areaDir })
+		state.phase = "areastep"
+		return mode
 	end
 	local beamDir = Bot.beamStep(player, state, s, target, want, threats, others)
 	if beamDir then
@@ -2473,7 +2534,9 @@ local function castAttack(player, state, s, target, others)
 	end
 	-- a runa vem primeiro: quem escolheu uma runa quer usÃ¡-la; as magias
 	-- entram quando ela nÃ£o pode ser usada (cooldown, acabou, fora de alcance)
-	if useAttackRune(player, state, s, target, others) or not player.castSpellByWords then
+	-- 19/12 (Thiago: "ele com a vida baixa e continua atacando"): runa de ataque e runa de cura
+	-- dividem a recarga; perto da vida da runa de cura a de ataque espera (a GFB atrasava a UH)
+	if not Bot.holdRuneForHeal(player, s) and useAttackRune(player, state, s, target, others) or not player.castSpellByWords then
 		return
 	end
 	local spells = splitCached(s.attackSpells)
@@ -2488,9 +2551,14 @@ local function castAttack(player, state, s, target, others)
 	if keep and manaAt > 0 and manaPercent(player) < manaAt + keep then
 		return
 	end
+	-- 19/12 (Thiago: "dar ue se tiver mana e depois runas até recuperar a mana"): com magia de
+	-- área configurada, as de alvo único só gastam a mana que sobra acima da UE; até a mana
+	-- voltar o bot fica na runa (que já veio antes). Sem runa, segue como antes.
+	local saveForArea = Bot.areaManaReserve(player, state, s)
 	for _, words in ipairs(spells) do
 		local need, avoid = Bot.spellRule(s, words)
 		local aimed, hits, blocker = false, nil, nil
+		if saveForArea <= 0 or words == (s.areaSpell or "") or Bot.leavesMana(player, words, saveForArea) then
 		if Bot.hpAllows(s, words, target) then
 			aimed, hits, blocker = Bot.aimAttackSpell(player, words, target, others, need, avoid)
 		end
@@ -2499,7 +2567,58 @@ local function castAttack(player, state, s, target, others)
 		elseif aimed and Bot.canUseSpell(player, words) and Bot.attackKeepsHealMana(player, s, words) and Bot.cast(player, words) then
 			return
 		end
+		end
 	end
+end
+
+-- Vida perto (combat.runeHealMargin, padrão 10) da regra de runa de cura ligada: não joga runa
+-- de ataque, para a runa de cura não esperar a recarga das runas.
+function Bot.holdRuneForHeal(player, s)
+	if (tonumber(s.healEnabled) or 1) == 0 then
+		return false
+	end
+	local margin = combatCfg().runeHealMargin or 10
+	local hp = Bot.healthPercent(player)
+	for _, r in ipairs(Bot.parseHealRules(s.healRules)) do
+		if r.enabled and r.kind == "rune" and hp <= (r.pct or 0) + margin then
+			return true
+		end
+	end
+	return false
+end
+
+-- Mana a guardar para a magia de área (UE) além da cura: o custo dela, quando o personagem a
+-- usa e tem runa de ataque para bater enquanto a mana volta. 0 = não guarda.
+function Bot.areaManaReserve(player, state, s)
+	local words = s.areaSpell or ""
+	local rune = s.attackRune or ""
+	if words == "" or rune == "" or not player.getMana or not Bot.canUseSpell(player, words) then
+		return 0
+	end
+	local id = runeIds[rune]
+	if id == nil then
+		local it = ItemType(rune)
+		id = it and it:getId() or 0
+		runeIds[rune] = id
+	end
+	if id == 0 or player:getItemCount(id) < 1 then
+		return 0
+	end
+	local spell = Bot.spell(words)
+	local ok, cost = pcall(function() return spell and spell.mana and spell:mana() or 0 end)
+	cost = ok and tonumber(cost) or 0
+	if cost <= 0 or cost > (player.getMaxMana and player:getMaxMana() or 0) then
+		return 0
+	end
+	return cost + Bot.healManaReserve(player, s)
+end
+
+-- A magia deixa pelo menos `reserve` de mana?
+function Bot.leavesMana(player, words, reserve)
+	local spell = Bot.spell(words)
+	local ok, cost = pcall(function() return spell and spell.mana and spell:mana() or 0 end)
+	cost = ok and tonumber(cost) or 0
+	return player:getMana() - cost >= reserve
 end
 
 -- Andar (rota e explorar) ---------------------------------------------------
