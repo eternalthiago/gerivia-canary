@@ -76,6 +76,8 @@ Gerivia.Config = {
 		maxMembers = 4,
 		-- monstros na sala: base da dificuldade x (1 + extraPerMember x (membros - 1)), até o total de pontos
 		extraPerMember = 0.6,
+		guardMaxWalk = 3, -- sozinho com mercenários: só vai para o lugar ao lado do tanque se está a até 3 sqm
+		guardShotRange = 5, -- e se o alvo fica a até 5 sqm do lugar (tiro limpo)
 		mercTankLeash = 3, -- sem tanque jogador: quem não é tanque fica até 3 sqm do Mercenário Tanque
 		-- 19/12 (Thiago: "hunts em party precisam ter mais monstros, está no máximo e tem pouco"): 8 -> 14
 		maxMonsters = 14, -- teto na sala da party, em qualquer dificuldade (o tanque segura até isso)

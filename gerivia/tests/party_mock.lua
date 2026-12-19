@@ -1459,9 +1459,16 @@ do -- 19/12: paladino entre o Mercenário Tanque e os magos mercenários
 	local savedBot = Gerivia.Bot
 	Gerivia.Bot = setmetatable({ walkTowards = function(_, _, to) walked = to; return true end }, { __index = savedBot })
 	Gerivia.Mercs.byOwner = { [77] = { ids = { tank = 1, healer = 2, mage = 3 } } }
-	local pal = { getId = function() return 77 end, getTarget = function() return {} end, getPosition = function() return Position(104, 100, 7) end,
+	local near = { getPosition = function() return Position(101, 100, 7) end }
+	local pal = { getId = function() return 77 end, getTarget = function() return near end, getPosition = function() return Position(101, 100, 7) end,
 		getVocation = function() return { getBaseId = function() return 3 end } end }
 	check(P.soloMercGuard(pal, {}) == "walking" and walked.x == 98, "sozinho com mercenários: paladino lutando vai para o lugar")
+	pal.getPosition = function() return Position(110, 100, 7) end
+	check(P.soloMercGuard(pal, {}) == nil, "sozinho com mercenários: tanque longe, luta como sozinho")
+	near.getPosition = function() return Position(90, 100, 7) end
+	pal.getPosition = function() return Position(98, 100, 7) end
+	check(P.soloMercGuard(pal, {}) == nil, "sozinho com mercenários: alvo fora do alcance do lugar, vai até ele")
+	near.getPosition = function() return Position(101, 100, 7) end
 	pal.getPosition = function() return Position(98, 101, 7) end
 	check(P.soloMercGuard(pal, {}) == "hold", "sozinho com mercenários: no lugar fica parado")
 	pal.getTarget = function() return nil end
