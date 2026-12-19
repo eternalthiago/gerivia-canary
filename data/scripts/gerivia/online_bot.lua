@@ -4205,6 +4205,13 @@ function Bot.tick(playerId, session)
 	end
 	if Gerivia.Mercs and Gerivia.Mercs.byOwner[player:getId()] then
 		Gerivia.Mercs.tick(player, state)
+		-- 19/12 (Thiago: "a Maly ficou correndo como se estivesse caçando sozinha"): sozinho com
+		-- mercenários (revezamento), lutando, fica entre o Mercenário Tanque e os magos, parado; sem
+		-- alvo segue a rota e os mercenários vão atrás
+		local PHunt = Gerivia.PartyHunt
+		if not partyHunt and s.walkEnabled ~= 0 and PHunt and PHunt.soloMercGuard and PHunt.soloMercGuard(player, state) then
+			s = setmetatable({ chaseMode = "stand" }, { __index = s })
+		end
 	end
 	if war and war.flee and s.walkEnabled ~= 0 then
 		if state.followId then

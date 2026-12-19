@@ -1454,6 +1454,19 @@ do -- 19/12: paladino entre o Mercenário Tanque e os magos mercenários
 	local mt = P.mercTank({}, g)
 	local spot, leash = P.mercGuardSpot({}, mt)
 	check(mt == cs[1] and spot.x == 98 and spot.y == 100 and leash == 1, "lugar do paladino: 2 sqm do tanque na direção dos magos")
+	-- sozinho com mercenários: lutando vai para o lugar; sem alvo segue a rota (nil)
+	local walked
+	local savedBot = Gerivia.Bot
+	Gerivia.Bot = setmetatable({ walkTowards = function(_, _, to) walked = to; return true end }, { __index = savedBot })
+	Gerivia.Mercs.byOwner = { [77] = { ids = { tank = 1, healer = 2, mage = 3 } } }
+	local pal = { getId = function() return 77 end, getTarget = function() return {} end, getPosition = function() return Position(104, 100, 7) end,
+		getVocation = function() return { getBaseId = function() return 3 end } end }
+	check(P.soloMercGuard(pal, {}) == "walking" and walked.x == 98, "sozinho com mercenários: paladino lutando vai para o lugar")
+	pal.getPosition = function() return Position(98, 101, 7) end
+	check(P.soloMercGuard(pal, {}) == "hold", "sozinho com mercenários: no lugar fica parado")
+	pal.getTarget = function() return nil end
+	check(P.soloMercGuard(pal, {}) == nil, "sozinho com mercenários: sem alvo segue a rota")
+	Gerivia.Bot = savedBot
 	g.members[2] = { role = "tank" }
 	check(P.mercTank({}, g) == nil, "com tanque jogador: não segue o mercenário")
 	Gerivia.Mercs, Creature = savedM, savedC
