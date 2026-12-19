@@ -267,6 +267,33 @@ function Rot.finish(acc, text)
 	Rot.push(acc)
 end
 
+-- Mensagem se a hunt do slot está bloqueada agora (personagem fora do jogo), ou nil.
+function Rot.huntBlocked(slot)
+	local PH = Gerivia.PrivateHunt
+	if not (PH and PH.blockedSeconds and kv and kv.scoped) then
+		return nil
+	end
+	local guid = slot.id
+	local ok, msg = pcall(function()
+		local store = kv.scoped("player"):scoped(tostring(guid))
+		local fake = { kv = function() return store end, getGuid = function() return guid end }
+		local h
+		if slot.hunt == "here" then
+			h = PH.lastHunt and PH.lastHunt(fake)
+		else
+			h = huntById(slot.hunt)
+		end
+		if not h then
+			return nil
+		end
+		local secs, kind = PH.blockedSeconds(fake, h.id)
+		if secs and secs > 0 then
+			return PH.blockedMessage and PH.blockedMessage(h, secs, kind) or "hunt bloqueada"
+		end
+	end)
+	return ok and msg or nil
+end
+
 -- Coloca `slot` na vez. Tira antes quem estiver online da conta (avisando o cliente).
 function Rot.beginTurn(acc, slot, opts)
 	opts = opts or {}
@@ -289,6 +316,15 @@ function Rot.beginTurn(acc, slot, opts)
 		if short or (not opts.resume and not R.canTurn(slot, est, rc().minAboveTarget)) then
 			slot.state, slot.reason = "resting", "sem stamina"
 			Rot.saveSlot(acc, slot)
+			return Rot.advance(acc, slot)
+		end
+		-- 19/12: hunt bloqueada (morte/fuga há pouco) conferida antes de avisar o cliente; antes o
+		-- aviso saía com esse nome, o bot recusava, e o cliente entrava num personagem fora da vez
+		local blockedMsg = Rot.huntBlocked(slot)
+		if blockedMsg then
+			slot.state, slot.reason = "skipped", blockedMsg
+			Rot.saveSlot(acc, slot)
+			Rot.alert(acc, slot.id, row.name .. " foi pulado: " .. blockedMsg)
 			return Rot.advance(acc, slot)
 		end
 	end
