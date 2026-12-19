@@ -237,7 +237,7 @@ check(lastMsg(sorc):find("zona protegida"), "avisa quem ficou de fora")
 check(party.shared, "liga a XP compartilhada")
 check(druid.pos == entryPos and knight.pos == entryPos, "membros vão para a sala da party")
 check(Gerivia.PrivateHunt.rooms.r1.count == math.min(8, math.ceil(4 * (1 + Gerivia.Config.party.extraPerMember))), "sala com mais monstros, até 8")
-check(Gerivia.Config.party.maxMonsters == 14, "teto de 14 monstros na sala da party (config)")
+check(Gerivia.Config.party.maxMonsters == 8, "teto de 8 monstros na sala da party (config)")
 local g = P.groups[1]
 check(g and g.members[2].role == "healer", "grupo guarda o papel")
 check(started[2].opts.party.leaderName == "Kina", "bot do membro sabe quem é o líder")
@@ -1459,9 +1459,16 @@ do -- 19/12: paladino entre o Mercenário Tanque e os magos mercenários
 	local savedBot = Gerivia.Bot
 	Gerivia.Bot = setmetatable({ walkTowards = function(_, _, to) walked = to; return true end }, { __index = savedBot })
 	Gerivia.Mercs.byOwner = { [77] = { ids = { tank = 1, healer = 2, mage = 3 } } }
-	local pal = { getId = function() return 77 end, getTarget = function() return {} end, getPosition = function() return Position(104, 100, 7) end,
+	local near = { getPosition = function() return Position(101, 100, 7) end }
+	local pal = { getId = function() return 77 end, getTarget = function() return near end, getPosition = function() return Position(101, 100, 7) end,
 		getVocation = function() return { getBaseId = function() return 3 end } end }
 	check(P.soloMercGuard(pal, {}) == "walking" and walked.x == 98, "sozinho com mercenários: paladino lutando vai para o lugar")
+	pal.getPosition = function() return Position(110, 100, 7) end
+	check(P.soloMercGuard(pal, {}) == nil, "sozinho com mercenários: tanque longe, luta como sozinho")
+	near.getPosition = function() return Position(90, 100, 7) end
+	pal.getPosition = function() return Position(98, 100, 7) end
+	check(P.soloMercGuard(pal, {}) == nil, "sozinho com mercenários: alvo fora do alcance do lugar, vai até ele")
+	near.getPosition = function() return Position(101, 100, 7) end
 	pal.getPosition = function() return Position(98, 101, 7) end
 	check(P.soloMercGuard(pal, {}) == "hold", "sozinho com mercenários: no lugar fica parado")
 	pal.getTarget = function() return nil end

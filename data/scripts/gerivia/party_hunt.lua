@@ -2199,7 +2199,8 @@ end
 -- magos. Devolve "walking", "hold" ou nil (sem alvo/sem tanque: o bot segue a rota como sempre).
 function P.soloMercGuard(player, state)
 	local bv = baseVoc(player)
-	if bv == 1 or bv == 2 or not player:getTarget() then
+	local target = player:getTarget()
+	if bv == 1 or bv == 2 or not target then
 		return nil
 	end
 	local Mercs = Gerivia.Mercs
@@ -2210,7 +2211,14 @@ function P.soloMercGuard(player, state)
 	end
 	local to, leash = P.mercGuardSpot(player, mt)
 	local from = player:getPosition()
-	if from.z ~= to.z or from:getDistance(to) > (cfg().regroupMaxDistance or 40) then
+	-- 19/12 (Thiago: "ela ficou parada de novo" / "os mercenários correndo fora da tela dela"): só
+	-- segura o lugar com o tanque por perto e o alvo ao alcance do lugar (tiro limpo); senão luta
+	-- como sozinha (vai até o alvo) e os mercenários vêm atrás
+	local tp = target:getPosition()
+	local c = cfg()
+	if from.z ~= to.z or tp.z ~= to.z or from:getDistance(to) > (c.guardMaxWalk or 3)
+		or to:getDistance(tp) > (c.guardShotRange or 5)
+		or (to.isSightClear and not to:isSightClear(tp)) then
 		return nil
 	end
 	if from:getDistance(to) <= leash then
