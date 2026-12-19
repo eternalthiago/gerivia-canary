@@ -234,6 +234,11 @@ local function removeQuietly(p)
 	if Bot.active[p:getId()] then
 		Bot.stop(p, "revezamento")
 	end
+	local T = Gerivia.Training
+	local trained = T and T.markForRotation and T.markForRotation(p)
+	if trained then
+		Rot.alert(nil, guid, string.format("%s saiu para treinar %s offline até a próxima vez.", p:getName(), trained.label))
+	end
 	p:remove()
 	Rot.expectLogout[guid] = nil
 end

@@ -10,7 +10,12 @@ Gerivia.Config = {
 		levelBelow = 15, -- com mercenários a hunt dedicada aceita até 15 níveis abaixo do mínimo
 		-- 18/12: a XP é dividida como numa party, cada mercenário conta como um jogador (M.xpFactor)
 		goldCutPct = 20, -- parte do ouro ganho na hunt (some do jogo)
-		tauntMs = 1000,
+		-- 19/12 (Thiago: "os monstros não deveriam ir 100% só pro knight, como uma hunt normal"): o
+		-- tanque provoca como um exeta res: a cada tauntMs, só quem está até tauntRange sqm dele e com
+		-- tauntChance%; os outros seguem no alvo que escolheram (paladino, magos)
+		tauntMs = 2000,
+		tauntRange = 2,
+		tauntChance = 70,
 		hitMs = 1000, -- 16/12 ("os mercenarios não estão atacando"): um golpe por segundo (antes 2 s)
 		healMs = 2000,
 		healAt = 90, -- sio em quem estiver abaixo de 90% da vida (antes 70%)
@@ -24,6 +29,12 @@ Gerivia.Config = {
 		runeMs = 4000,
 		runeRadius = 2,
 		runeMinMonsters = 2,
+		-- 19/12: beam da druida e do feiticeiro com beamMinMonsters+ na reta (até beamLength sqm), só se o
+		-- alvo resiste menos que beamMaxResist% ao elemento
+		beamMs = 4000,
+		beamLength = 5,
+		beamMinMonsters = 2,
+		beamMaxResist = 50,
 		-- 18/12 ("o knight da exori, exori gran também?"): exori com exoriMinMonsters+ colados no tanque;
 		-- exori gran (mais forte) com exoriGranMinMonsters+, recarga própria
 		exoriMs = 4000,
@@ -37,10 +48,10 @@ Gerivia.Config = {
 		-- direito"): a curandeira virou druida. Sio forte a cada sioMs em quem tiver a menor vida
 		-- (jogador ou mercenário) abaixo de sioAt, e cura em área quando 2+ estão abaixo de masAt.
 		-- 16/12 ("analise tambem pq o druid nao ataca"): sem ninguém para curar, solta strike
-		healer = { hp = { 600, 18 }, healMin = { 100, 5 }, healMax = { 150, 7.5 }, dmgMin = { 20, 1.2 }, dmgMax = { 40, 2.4 }, runeMin = { 15, 0.9 }, runeMax = { 30, 1.8 }, armor = 26, defense = 20 }, -- manto, chapéu e saia
+		healer = { hp = { 600, 18 }, healMin = { 100, 5 }, healMax = { 150, 7.5 }, dmgMin = { 20, 1.2 }, dmgMax = { 40, 2.4 }, runeMin = { 15, 0.9 }, runeMax = { 30, 1.8 }, beamMin = { 25, 1.5 }, beamMax = { 50, 3.0 }, armor = 26, defense = 20 }, -- manto, chapéu e saia
 		damage = { hp = { 500, 15 }, dmgMin = { 40, 2.4 }, dmgMax = { 80, 4.8 }, armor = 42, defense = 20 }, -- set de paladino
 		-- 18/12 ("vamos colocar as 4 profissões"): feiticeiro, strike de fogo/energia/morte e runa de área
-		mage = { hp = { 450, 13 }, dmgMin = { 50, 3.0 }, dmgMax = { 100, 6.0 }, runeMin = { 20, 1.2 }, runeMax = { 40, 2.4 }, armor = 26, defense = 20 },
+		mage = { hp = { 450, 13 }, dmgMin = { 50, 3.0 }, dmgMax = { 100, 6.0 }, runeMin = { 20, 1.2 }, runeMax = { 40, 2.4 }, beamMin = { 35, 2.1 }, beamMax = { 70, 4.2 }, armor = 26, defense = 20 },
 		regenPct = 2, -- botas: recupera 2% da vida máxima a cada healMs (2 s)
 		-- 16/12 (Thiago: "deveria sempre ter um druid também"): mercenário que morre volta depois
 		-- desse tempo, perto do dono (a curandeira morria e a hunt seguia sem cura)
@@ -65,7 +76,9 @@ Gerivia.Config = {
 		maxMembers = 4,
 		-- monstros na sala: base da dificuldade x (1 + extraPerMember x (membros - 1)), até o total de pontos
 		extraPerMember = 0.6,
-		maxMonsters = 8, -- teto na sala da party, em qualquer dificuldade (o tanque segura até isso)
+		mercTankLeash = 3, -- sem tanque jogador: quem não é tanque fica até 3 sqm do Mercenário Tanque
+		-- 19/12 (Thiago: "hunts em party precisam ter mais monstros, está no máximo e tem pouco"): 8 -> 14
+		maxMonsters = 14, -- teto na sala da party, em qualquer dificuldade (o tanque segura até isso)
 		-- 15/12: teto menor por hunt (no Portão do Inferno, com 8, o tanque nível 260 morria em 3 min)
 		maxMonstersHunt = { party_inferno = 5 },
 		respawnSeconds = 5, -- na sala da party o monstro morto volta em 5 s (solo: 30 s)

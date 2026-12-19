@@ -362,7 +362,31 @@ function M.bestElement(monster, role)
 	if not best then
 		return COMBAT_PHYSICALDAMAGE, CONST_ME_HITAREA, CONST_ME_HITAREA
 	end
-	return best[1], best[2] or CONST_ME_HITAREA, best[3] or best[2] or CONST_ME_HITAREA
+	return best[1], best[2] or CONST_ME_HITAREA, best[3] or best[2] or CONST_ME_HITAREA, bestPct
+end
+
+-- Monstros na reta do mercenário (4 direções, até length sqm, largura 1). Devolve a direção com mais
+-- monstros e a lista deles.
+function M.beamLine(pos, length)
+	local dirs = { { 0, -1, DIRECTION_NORTH }, { 1, 0, DIRECTION_EAST }, { 0, 1, DIRECTION_SOUTH }, { -1, 0, DIRECTION_WEST } }
+	local bestDir, bestList = nil, {}
+	local found = M.monstersAround(pos, length)
+	for _, d in ipairs(dirs) do
+		local list = {}
+		for _, mon in ipairs(found) do
+			local mp = mon:getPosition()
+			local dx, dy = mp.x - pos.x, mp.y - pos.y
+			local along = dx * d[1] + dy * d[2]
+			local side = d[1] ~= 0 and dy or dx
+			if side == 0 and along >= 1 and along <= length then
+				list[#list + 1] = mon
+			end
+		end
+		if #list > #bestList then
+			bestDir, bestList = d, list
+		end
+	end
+	return bestDir, bestList
 end
 
 -- Monstros (sem dono, vivos, no mesmo andar) até radius sqm de pos.
@@ -467,6 +491,29 @@ function M.casterAttack(entry, role, caster, now, ownerTarget, level)
 		cd.strike = now + (c.strikeMs or 2000)
 		doTargetCombatHealth(caster, t, el, -scaled(role, "dmgMin", level), -scaled(role, "dmgMax", level), fx)
 	end
+	-- 19/12 (Thiago: "os magos deveriam soltar beams quando tiver 2+ monstros na reta, somente caso tenha
+	-- efeito no monstro caçado"): beam no elemento que mais pega, se o alvo resiste menos que beamMaxResist%
+	if (c.beamMs or 0) > 0 and now >= (cd.beam or 0) and cfg()[role].beamMin then
+		local dir, line = M.beamLine(hpos, c.beamLength or 5)
+		local _, _, _, resist = M.bestElement(t, role)
+		if dir and #line >= (c.beamMinMonsters or 2) and (resist or 0) < (c.beamMaxResist or 50) then
+			cd.beam = now + c.beamMs
+			if caster.setDirection then
+				caster:setDirection(dir[3])
+			end
+			local lo, hi = scaled(role, "beamMin", level), scaled(role, "beamMax", level)
+			for i = 1, c.beamLength or 5 do
+				local fp = Position(hpos.x + dir[1] * i, hpos.y + dir[2] * i, hpos.z)
+				if fp.sendMagicEffect then
+					fp:sendMagicEffect(areaFx)
+				end
+			end
+			for _, mon in ipairs(line) do
+				doTargetCombatHealth(caster, mon, el, -lo, -hi, CONST_ME_NONE)
+			end
+			return
+		end
+	end
 	if (c.runeMs or 0) > 0 and now >= (cd.rune or 0) then
 		local around = M.monstersAround(t:getPosition(), c.runeRadius or 2)
 		if #around >= (c.runeMinMonsters or 2) then
@@ -536,10 +583,11 @@ function M.tick(owner, state)
 	local tank = alive(entry.ids.tank)
 	if tank and now >= (entry.nextTaunt or 0) then
 		entry.nextTaunt = now + c.tauntMs
-		for _, spec in ipairs(Game.getSpectators(tank:getPosition(), false, false, 7, 7, 5, 5)) do
+		local r = c.tauntRange or 7
+		for _, spec in ipairs(Game.getSpectators(tank:getPosition(), false, false, r, r, r, r)) do
 			if spec:isMonster() and not spec:getMaster() then
 				local t = spec:getTarget()
-				if t and allySet[t:getId()] and spec.selectTarget then
+				if t and allySet[t:getId()] and spec.selectTarget and math.random(100) <= (c.tauntChance or 100) then
 					spec:selectTarget(tank)
 					entry.taunts = (entry.taunts or 0) + 1
 				end

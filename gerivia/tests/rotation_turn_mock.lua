@@ -135,6 +135,22 @@ Game.loginBotCharacter = function(guid) local p = newPlayer(guid, "Maly", 0); on
 Rot.beginTurn(acc6, sB, {})
 check(chosen[1] == "roshamuul" and chosen[2] == "demonios" and acc6.current == 2027 and acc6.status == "running", "última hunt que não serve: vai para a anterior (Antro dos Demônios)")
 
+-- 7) quem sai da vez vai treinar offline
+do
+	local marked = {}
+	Gerivia.Training = { markForRotation = function(pl) marked[#marked + 1] = pl:getName(); return { label = "Distance" } end }
+	local out = newPlayer(2030, "Nemtor", 0)
+	online = { out }
+	local acc7 = { id = 506, status = "running", current = 2030, slots = { sB } }
+	Rot.accounts[506] = acc7
+	sB.state = "waiting"
+	refuse = {}
+	Gerivia.PrivateHunt.lastHunts = function() return { { id = "demonios" } } end
+	Rot.beginTurn(acc7, sB, {})
+	check(out.removed and marked[1] == "Nemtor", "quem sai da vez fica marcado para treinar offline")
+	Gerivia.Training = nil
+end
+
 -- 4) statusOf sem personagem na vez não quebra
 Rot.accounts[506] = { id = 506, status = "running" }
 check(Rot.statusOf(p3) == nil, "statusOf sem current: nil, sem erro")
