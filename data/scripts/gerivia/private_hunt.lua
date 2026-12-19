@@ -336,7 +336,48 @@ function PH.check(key, session)
 			end
 		end
 	end
+	PH.sweepOrphans(entry)
 	addEvent(PH.check, cfg().checkEveryMs, key, session)
+end
+
+-- 19/12 (Thiago, print da Prisão de Roshamuul com dezenas de monstros e os mercenários no red): a sala
+-- é só do dono; monstro sem dono na área da sala que a sala não conhece (órfão) sai a cada
+-- orphanSweepMs. Loga quantos saíram para achar a origem.
+function PH.sweepOrphans(entry)
+	local every = tonumber(cfg().orphanSweepMs) or 10000
+	if every <= 0 or nowMs() < (entry.nextSweep or 0) then
+		return 0
+	end
+	entry.nextSweep = nowMs() + every
+	-- só a área da sala (private_hunt_rooms.lua: salas separadas por gap >= 8, nunca pega a do vizinho)
+	local area = entry.room and entry.room.area
+	if not (area and area.from and area.to) then
+		return 0
+	end
+	local minX, maxX = math.min(area.from.x, area.to.x), math.max(area.from.x, area.to.x)
+	local minY, maxY = math.min(area.from.y, area.to.y), math.max(area.from.y, area.to.y)
+	local z = area.from.z
+	local known = {}
+	for _, m in pairs(entry.monsters) do
+		if m.id ~= 0 then
+			known[m.id] = true
+		end
+	end
+	local cx, cy = math.floor((minX + maxX) / 2), math.floor((minY + maxY) / 2)
+	local rx, ry = math.ceil((maxX - minX) / 2), math.ceil((maxY - minY) / 2)
+	local removed = 0
+	for _, c in ipairs(Game.getSpectators(Position(cx, cy, z), false, false, rx, rx, ry, ry)) do
+		local cp = c:getPosition()
+		if c:isMonster() and not c:getMaster() and not known[c:getId()]
+			and cp.x >= minX and cp.x <= maxX and cp.y >= minY and cp.y <= maxY then
+			c:remove()
+			removed = removed + 1
+		end
+	end
+	if removed > 0 then
+		logger.info("[Gerivia] sala {}: {} monstro(s) órfão(s) removido(s) (sala com {})", entry.key or "?", removed, entryCount(entry))
+	end
+	return removed
 end
 
 -- Muda quantos monstros a sala mantém: sobe = nascem os que faltam; desce = somem os que passaram.

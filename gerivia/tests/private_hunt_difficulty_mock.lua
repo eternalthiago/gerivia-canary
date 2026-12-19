@@ -14,8 +14,18 @@ function Game.createMonster(name, pos)
 	local m = { id = nextId, name = name, pos = pos }
 	function m:getId() return self.id end
 	function m:remove() monsters[self.id] = nil end
+	function m:isMonster() return true end
+	function m:getMaster() return nil end
+	function m:getPosition() return self.pos end
 	monsters[nextId] = m
 	return m
+end
+function Game.getSpectators(c, _, _, rx1, rx2, ry1, ry2)
+	local out = {}
+	for _, m in pairs(monsters) do
+		if m.pos.z == c.z and math.abs(m.pos.x - c.x) <= rx1 and math.abs(m.pos.y - c.y) <= ry1 then out[#out + 1] = m end
+	end
+	return out
 end
 function Creature(id) return monsters[id] end
 local function alive() local n = 0 for _ in pairs(monsters) do n = n + 1 end return n end
@@ -86,6 +96,18 @@ check(alive() == 3, 'depois de 3 s nasce mais um: ' .. alive())
 drain()
 check(alive() == 6, 'baixa: 6 monstros depois da fila: ' .. alive())
 check(msgs[#msgs]:find('Baixa: 6 monstros', 1, true), 'mensagem de entrada diz a dificuldade')
+-- 19/12: monstro que a sala não conhece (órfão) sai na varredura; os da sala ficam
+do
+	local e = PH.rooms[room.key]
+	local a = e.room.area
+	local orphan = Game.createMonster('Rotworm', Position(a.from.x + 1, a.from.y + 1, a.from.z))
+	local outside = Game.createMonster('Rotworm', Position(a.to.x + 3, a.to.y, a.to.z))
+	e.nextSweep = 0
+	local n = PH.sweepOrphans(e)
+	check(n == 1 and not monsters[orphan.id] and monsters[outside.id] and alive() == 7, 'varredura: tira só o órfão de dentro da sala (' .. tostring(n) .. ')')
+	outside:remove()
+	check(PH.sweepOrphans(e) == 0, 'varredura: espera orphanSweepMs')
+end
 Gerivia.Bot.active[7] = { guid = 70, privateRoom = room }
 check(PH.setDifficulty(player, 'alta') and alive() == 18, 'alta com o bot ligado: 18 na hora')
 check(PH.setDifficulty(player, 'media') and alive() == 12, 'média: sobram 12')
