@@ -24,6 +24,7 @@ Gerivia.PrivateHuntConfig = {
 	enabled = true,
 	respawnSeconds = 30, -- tempo para uma criatura morta voltar
 	checkEveryMs = 2000,
+	orphanSweepMs = 10000, -- 19/12: tira da sala monstros que ela não conhece (PH.sweepOrphans)
 	-- 14/12: ao entrar nascem entryFirst monstros (os mais longe) e depois um a cada entryEveryMs
 	-- (o PH.check roda a cada checkEveryMs, então o intervalo real é o múltiplo de 2 s acima)
 	entryFirst = 2,
