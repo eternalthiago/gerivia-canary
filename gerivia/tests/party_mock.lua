@@ -1462,16 +1462,10 @@ do -- 19/12: paladino entre o Mercenário Tanque e os magos mercenários
 	local near = { getPosition = function() return Position(101, 100, 7) end }
 	local pal = { getId = function() return 77 end, getTarget = function() return near end, getPosition = function() return Position(101, 100, 7) end,
 		getVocation = function() return { getBaseId = function() return 3 end } end }
-	check(P.soloMercGuard(pal, {}) == "walking" and walked.x == 98, "sozinho com mercenários: paladino lutando vai para o lugar")
-	pal.getPosition = function() return Position(110, 100, 7) end
-	walked = nil
-	check(P.soloMercGuard(pal, {}) == "walking" and walked.x == 98, "sozinho com mercenários: tanque andou, ela acompanha o lugar")
-	near.getPosition = function() return Position(90, 100, 7) end
-	pal.getPosition = function() return Position(98, 100, 7) end
-	check(P.soloMercGuard(pal, {}) == nil, "sozinho com mercenários: alvo fora do alcance do lugar, vai até ele")
-	near.getPosition = function() return Position(101, 100, 7) end
-	pal.getPosition = function() return Position(98, 101, 7) end
-	check(P.soloMercGuard(pal, {}) == "hold", "sozinho com mercenários: no lugar fica parado")
+	pal.getPosition = function() return Position(104, 100, 7) end
+	check(P.soloMercGuard(pal, {}) == "walking" and walked.x == 98, "sozinho com mercenários: longe do lugar (tanque andou), vai até ele")
+	pal.getPosition = function() return Position(100, 101, 7) end
+	check(P.soloMercGuard(pal, {}) == nil, "sozinho com mercenários: perto do lugar, luta andando como sempre")
 	pal.getTarget = function() return nil end
 	check(P.soloMercGuard(pal, {}) == nil, "sozinho com mercenários: sem alvo segue a rota")
 	Gerivia.Bot = savedBot

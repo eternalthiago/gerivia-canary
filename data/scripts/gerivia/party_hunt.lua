@@ -2212,21 +2212,18 @@ function P.soloMercGuard(player, state)
 	local to, leash = P.mercGuardSpot(player, mt)
 	local from = player:getPosition()
 	-- 19/12 (Thiago: "se o tank andar, ela deve acompanhar ficando entre o mage e o tank"): lutando,
-	-- sempre acompanha o lugar; parada lá só com o alvo ao alcance do lugar (tiro limpo). Antes (#190)
-	-- ficava parada com o alvo longe; no #191 deixava de acompanhar o tanque a mais de 3 sqm
-	local tp = target:getPosition()
+	-- sempre acompanha o lugar (antes do #192 ficava parada ou deixava de acompanhar)
 	local c = cfg()
 	if from.z ~= to.z or from:getDistance(to) > (c.regroupMaxDistance or 40) then
 		return nil
 	end
-	if from:getDistance(to) > leash then
-		local Bot = bot()
-		return Bot and Bot.walkTowards and Bot.walkTowards(player, state, to) and "walking" or nil
+	-- perto do lugar (até mercTankLeash): luta como sempre, andando e mantendo distância
+	-- (19/12, Thiago: "não faz sentido pra quem assiste o seu boneco caçar ele ficar parado")
+	if from:getDistance(to) <= math.max(leash, c.mercTankLeash or 3) then
+		return nil
 	end
-	if tp.z ~= to.z or to:getDistance(tp) > (c.guardShotRange or 5) or (to.isSightClear and not to:isSightClear(tp)) then
-		return nil -- no lugar, mas o alvo está longe: luta como sozinha
-	end
-	return "hold"
+	local Bot = bot()
+	return Bot and Bot.walkTowards and Bot.walkTowards(player, state, to) and "walking" or nil
 end
 
 -- Anda para o lugar entre o tanque e os magos quando saiu dele. Devolve true se andou.
