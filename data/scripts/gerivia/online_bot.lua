@@ -893,11 +893,33 @@ function Bot.hasManaForHealSpell(player, words)
 	return false
 end
 
+-- 19/12 (Thiago: "demora muito a recuperar a vida e a mana, 1 segundo ou mais"): magia de cura e
+-- poção têm recargas separadas no jogo. Depois de curar com magia, a poção de mana (e a de vida, só
+-- na emergência) sai no mesmo ciclo em vez de esperar o próximo.
+local function potionAfterSpell(player, state, s, rules)
+	local hp = healthPercent(player)
+	for _, rule in ipairs(rules) do
+		if rule.enabled and rule.kind == "mana" and s.manaEnabled ~= 0 and manaPercent(player) < manaLimit(player, state, rule.pct) then
+			if usePotion(player, state, Bot.potionOrFallback(player, rule.name, cfg().manaPotions), true) then
+				return true
+			end
+		elseif rule.enabled and rule.kind == "health" and s.healEnabled ~= 0 and hp < rule.pct
+			and hp < (economyCfg().potionEmergencyPct or 35) and not spellHealVocation(player) then
+			local pot = Bot.potionOrFallback(player, rule.name, cfg().healthPotions)
+			if not Bot.potionProblem(player, pot) and usePotion(player, state, pot, false) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 local function heal(player, state, s)
     local hp = healthPercent(player)
     local rules = Bot.parseHealRules(s.healRules)
     if #rules > 0 then
         if healSpellFirst(player, state, rules, hp) then
+            potionAfterSpell(player, state, s, rules)
             return
         end
         local skipHealthPotion = false
@@ -928,6 +950,7 @@ local function heal(player, state, s)
                         and Bot.canUseSpell(player,rule.name) then
                         if Bot.cast(player, rule.name) then
                             state.nextHealSpell=nowMs()+cfg().spellAttemptMs
+                            potionAfterSpell(player, state, s, rules)
                             return
                         end
                     end
@@ -1399,7 +1422,7 @@ local function useAttackRune(player, state, s, target, others)
 	end
 	-- runa usa a recarga do grupo de ataque: com ela ativa o servidor responderia "exhausted"
 	if CONDITION_SPELLGROUPCOOLDOWN and player.hasCondition and player:hasCondition(CONDITION_SPELLGROUPCOOLDOWN, 1) then
-		return false
+		return false, "cooldown"
 	end
 	if player:useRuneOnCreature(id, target) then
 		state.runesUsed = (state.runesUsed or 0) + 1
@@ -1461,7 +1484,9 @@ function Bot.keepDistanceNow(player, s)
 	return math.max(c.minDistance or 2, math.min(c.maxDistance or 5, math.floor(d)))
 end
 
--- Maior alcance das magias de ataque de alvo configuradas (nil = nenhuma).
+-- Menor alcance das magias de ataque de alvo configuradas (nil = nenhuma). 19/12 (Thiago: "fica
+-- muito longe pra soltar a magia, 2 ou 3 ataques só da wand"): com o maior (exori amp vis, 4) o mago
+-- ficava a 4 sqm e o exori gran vis/frigo (3) não saíam.
 function Bot.targetSpellReach(s)
 	local reach
 	for _, words in ipairs(splitCached(s.attackSpells or "")) do
@@ -1470,7 +1495,7 @@ function Bot.targetSpellReach(s)
 			return spell and ((spell.needTarget and spell:needTarget()) or (spell.needCasterTargetOrDirection and spell:needCasterTargetOrDirection())), spell and spell.range and spell:range()
 		end)
 		range = ok and need and tonumber(range) or nil
-		if range and range > 0 and (not reach or range > reach) then
+		if range and range > 0 and (not reach or range < reach) then
 			reach = range
 		end
 	end
@@ -2536,7 +2561,15 @@ local function castAttack(player, state, s, target, others)
 	-- entram quando ela nÃ£o pode ser usada (cooldown, acabou, fora de alcance)
 	-- 19/12 (Thiago: "ele com a vida baixa e continua atacando"): runa de ataque e runa de cura
 	-- dividem a recarga; perto da vida da runa de cura a de ataque espera (a GFB atrasava a UH)
-	if not Bot.holdRuneForHeal(player, s) and useAttackRune(player, state, s, target, others) or not player.castSpellByWords then
+	local runeWaits = Bot.holdRuneForHeal(player, s)
+	if not runeWaits then
+		local used, why = useAttackRune(player, state, s, target, others)
+		if used then
+			return
+		end
+		runeWaits = why == "cooldown"
+	end
+	if not player.castSpellByWords then
 		return
 	end
 	local spells = splitCached(s.attackSpells)
@@ -2554,7 +2587,9 @@ local function castAttack(player, state, s, target, others)
 	-- 19/12 (Thiago: "dar ue se tiver mana e depois runas até recuperar a mana"): com magia de
 	-- área configurada, as de alvo único só gastam a mana que sobra acima da UE; até a mana
 	-- voltar o bot fica na runa (que já veio antes). Sem runa, segue como antes.
-	local saveForArea = Bot.areaManaReserve(player, state, s)
+	-- 19/12: só guarda quando a runa está sendo usada (esperando a recarga). Sem o mínimo de monstros
+	-- para ela (avalanche 3+ com 1 dragon), guardar deixava o mago só na wand.
+	local saveForArea = runeWaits and Bot.areaManaReserve(player, state, s) or 0
 	for _, words in ipairs(spells) do
 		local need, avoid = Bot.spellRule(s, words)
 		local aimed, hits, blocker = false, nil, nil
@@ -2569,6 +2604,8 @@ local function castAttack(player, state, s, target, others)
 		end
 		end
 	end
+	-- 19/12: nada saiu (fora de alcance, recarga): tenta de novo no próximo ciclo, não 1 s depois
+	state.nextAttackSpell = 0
 end
 
 -- Vida perto (combat.runeHealMargin, padrão 10) da regra de runa de cura ligada: não joga runa
@@ -4932,9 +4969,44 @@ function kill.monsterPostDropLoot(monster, corpse)
 end
 kill:register()
 
+-- 19/12: cura na hora do dano. O bot pensa a cada 0,5 s; um golpe logo depois do ciclo esperava
+-- até o próximo (e com a vez gasta em outra coisa passava de 1 s). Ao perder vida com o bot ligado,
+-- a cura roda de novo logo em seguida (no máximo a cada quickHealMs).
+function Bot.quickHeal(playerId)
+	local state = Bot.active[playerId]
+	local player = Player(playerId)
+	if not state or not player then
+		return
+	end
+	state.quickHealQueued = nil
+	local s = Bot.getSettings(player)
+	if state.defense then
+		s = Bot.defenseSettings(player, s)
+	end
+	local partyHunt = state.party and Gerivia.PartyHunt
+	if partyHunt then
+		s = partyHunt.overlay(player, state, s)
+	end
+	heal(player, state, s)
+end
+
+local hurt = CreatureEvent("GeriviaBotHurt")
+function hurt.onHealthChange(creature, attacker, primaryDamage, primaryType, secondaryDamage, secondaryType, origin)
+	local state = creature and Bot.active[creature:getId()]
+	if state and not state.quickHealQueued and nowMs() >= (state.nextQuickHeal or 0)
+		and primaryType ~= COMBAT_HEALING then
+		state.quickHealQueued = true
+		state.nextQuickHeal = nowMs() + (cfg().quickHealMs or 100)
+		addEvent(Bot.quickHeal, 0, creature:getId())
+	end
+	return primaryDamage, primaryType, secondaryDamage, secondaryType
+end
+hurt:register()
+
 local login = CreatureEvent("GeriviaBotLogin")
 function login.onLogin(player)
 	player:registerEvent("GeriviaBotDeath")
+	player:registerEvent("GeriviaBotHurt")
 	Bot.forgetSettings(player)
 	player:registerEvent("GeriviaBotHudLateral")
 	Bot.resumeAfterRestart(player)

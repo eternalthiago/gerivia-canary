@@ -55,6 +55,7 @@ Gerivia.BotConfig = {
 		"stalagmite rune",
 	},
 	potionCooldownMs = 1000,
+	quickHealMs = 100, -- cura na hora do dano (GeriviaBotHurt): no máximo uma vez a cada isto
 	-- Combate por vocação (ids base: 1 sorcerer, 2 druid, 3 paladin, 4 knight, 9 monk).
 	-- chaseMode "auto": quem tem distância aqui mantém distância e recua (kita);
 	-- as outras vocações perseguem o alvo.

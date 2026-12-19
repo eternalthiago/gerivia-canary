@@ -868,7 +868,9 @@ function Bot.applyPreset(player, huntId, part)
 			-- runa de Ã¡rea: o mesmo mÃ­nimo de monstros da magia de Ã¡rea
 			n = tonumber(preset.attack.areaMinMonsters) or n
 		end
-		if rune ~= "" and n > 1 and not Bot.parseSpellOpts(Bot.getSettings(player).spellOpts)[rune] then
+		-- 19/12 (Thiago: "era pra ser 2+ avalanche e UE"): usar o sugerido troca também o mínimo da runa
+		-- (antes só gravava se a runa ainda não tinha regra, e ficava o 3+ de uma sugestão antiga)
+		if rune ~= "" and n > 1 then
 			Hud.apply(player, "spellOpt", { k = rune, min = n })
 		end
 		Bot.set(player, "attackEnabled", 1)
