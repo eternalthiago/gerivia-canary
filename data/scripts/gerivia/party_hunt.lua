@@ -2195,6 +2195,31 @@ function P.mercGuardSpot(player, tank)
 	return Position(kp.x + math.floor(dx / len * step + 0.5), kp.y + math.floor(dy / len * step + 0.5), kp.z), 1
 end
 
+-- Sozinho com mercenários (sem party), lutando e sem ser mago: vai para o lugar entre o tanque e os
+-- magos. Devolve "walking", "hold" ou nil (sem alvo/sem tanque: o bot segue a rota como sempre).
+function P.soloMercGuard(player, state)
+	local bv = baseVoc(player)
+	if bv == 1 or bv == 2 or not player:getTarget() then
+		return nil
+	end
+	local Mercs = Gerivia.Mercs
+	local entry = Mercs and Mercs.byOwner and Mercs.byOwner[player:getId()]
+	local mt = entry and entry.ids and entry.ids.tank and Creature(entry.ids.tank)
+	if not mt or mt:getHealth() <= 0 then
+		return nil
+	end
+	local to, leash = P.mercGuardSpot(player, mt)
+	local from = player:getPosition()
+	if from.z ~= to.z or from:getDistance(to) > (cfg().regroupMaxDistance or 40) then
+		return nil
+	end
+	if from:getDistance(to) <= leash then
+		return "hold"
+	end
+	local Bot = bot()
+	return Bot and Bot.walkTowards and Bot.walkTowards(player, state, to) and "walking" or "hold"
+end
+
 -- Anda para o lugar entre o tanque e os magos quando saiu dele. Devolve true se andou.
 function P.followMercTank(player, state, group)
 	local mt = P.mercTank(player, group)
