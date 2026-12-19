@@ -1397,4 +1397,13 @@ do
 	settings[9801] = 0
 end
 
+-- 19/12 (Thiago: "na hunt em party, os outros 3 andam e o meu fica parado"): sozinho com
+-- mercenários não há tanque jogador; a formação deixava o líder parado sem lugar nenhum
+do
+	local solo = { formation = true, anchor = Position(1, 1, 7), homeAnchor = Position(1, 1, 7), members = { [9901] = { role = "damage" } } }
+	check(P.formationNeedsTank(solo) and solo.formation == nil and solo.anchor == nil, "sem tanque jogador: sem formação (o líder caça pela rota)")
+	local real = { formation = true, anchor = Position(1, 1, 7), members = { [9902] = { role = "tank" }, [9903] = { role = "damage" } } }
+	check(not P.formationNeedsTank(real) and real.formation and real.anchor, "com tanque jogador: a formação continua")
+end
+
 print(checks .. " verificações da hunt em party passaram")

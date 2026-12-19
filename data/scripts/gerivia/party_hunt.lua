@@ -381,6 +381,11 @@ function P.launchCall(leaderGuid, session)
 		group.order[#group.order + 1] = m:getGuid()
 		P.byMember[m:getGuid()] = leaderGuid
 	end
+	-- 19/12 (Thiago: "na hunt em party, os outros 3 andam e o meu fica parado"): a formação gira em
+	-- volta do tanque jogador (lugares, isca, âncora). Sem tanque jogador (sozinho com mercenários,
+	-- ou o tanque é o mercenário) ninguém tinha lugar e o líder não andava: fica a party normal, o
+	-- líder caça pela rota e os outros (e os mercenários) o seguem.
+	P.formationNeedsTank(group)
 	entryPos:sendMagicEffect(CONST_ME_TELEPORT)
 	for _, m in ipairs(going) do
 		local ok, startErr = Bot.start(m, { party = { leaderGuid = leaderGuid, leaderName = leader:getName(), role = group.members[m:getGuid()].role, room = room } })
@@ -1648,6 +1653,20 @@ end
 -- Deslocamento x na entrada: tanque Ã  frente (+), os outros atrÃ¡s dele.
 function P.formationOffset(player, role, i)
 	return (cfg().tankFront or 3) - P.lineBack(player, role)
+end
+
+-- Formação só com tanque jogador entre os membros; sem ele desliga (devolve true se desligou).
+function P.formationNeedsTank(group)
+	if not group or not group.formation then
+		return false
+	end
+	for _, m in pairs(group.members or {}) do
+		if m.role == "tank" then
+			return false
+		end
+	end
+	group.formation, group.anchor, group.maxAnchorX, group.homeAnchor, group.face = nil, nil, nil, nil, nil
+	return true
 end
 
 -- Lugar do membro na formaÃ§Ã£o: atrÃ¡s do tanque, na mesma altura (os magos um acima/abaixo).
