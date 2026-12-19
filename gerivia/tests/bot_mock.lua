@@ -4065,6 +4065,22 @@ end)()
 	B.stop(c, "teste")
 	full.party.autoSoloWithMercs = true
 
+	-- 19/12: bot já ligado no mapa aberto, escolhe a hunt: os mercenários entram junto
+	do
+		local w = newPlayer({ id = 7005, vip = true, level = 80, bank = 100000, items = { [239] = 50 } })
+		w.pz = true
+		function w:getVocation() return { getName = function() return "Knight" end, getBaseId = function() return 4 end, getId = function() return 4 end } end
+		B.set(w, "healPotion", "great health potion")
+		B.set(w, "healAt", 50)
+		B.set(w, "mercs", 1)
+		check(B.start(w) and not B.active[7005].privateRoom and not M.byOwner[7005], "mercenários: no mapa aberto não vêm")
+		local okc = PHm.choose(w, "minotauros")
+		check(okc and B.active[7005].privateRoom and M.byOwner[7005] ~= nil, "mercenários: escolher a hunt com o bot ligado traz os mercenários")
+		B.stop(w, "teste")
+		PHm.rooms["minotauros#1"] = nil
+		players[7005] = nil
+	end
+
 	for _, id in ipairs({ 7001, 7002, 7003, 7004 }) do players[id] = nil end
 	Gerivia.Config, Gerivia.PartyHunt, Gerivia.PartyAccess, Gerivia.Mercs = savedCfg, savedPH, savedPA, savedMercs
 	Game.createMonster, Gerivia.BotConfig.rotation, B.dropEquipStart = savedCreate, savedRot, savedDrop

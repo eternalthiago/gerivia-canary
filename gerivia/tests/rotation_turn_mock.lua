@@ -39,7 +39,8 @@ local started = {}
 Gerivia.Bot = { parseHealRules = function() return { 1 } end, active = {}, start = function(p) started[#started + 1] = p; Gerivia.Bot.active[p:getId()] = {}; return true end, stop = function(p) Gerivia.Bot.active[p:getId()] = nil end }
 local chosen = {}
 local last
-Gerivia.PrivateHunt = { choose = function(p, id) chosen[#chosen + 1] = id; return true end, lastHunt = function() return last end }
+local refuse = {}
+Gerivia.PrivateHunt = { choose = function(p, id) chosen[#chosen + 1] = id; return not refuse[id] end, lastHunts = function() return last and { last } or {} end }
 dofile(root .. "/lib/gerivia_bot_rotation.lua")
 dofile(root .. "/gerivia/bot_rotation.lua")
 local Rot = Gerivia.Rotation
@@ -113,7 +114,7 @@ local sB = { id = 2027, position = 2, enabled = true, hunt = "here" }
 local acc5 = { id = 506, status = "running", slots = { sA, sB }, current = 515, loop = true }
 Rot.accounts[506] = acc5
 sent, events = {}, {}
-Gerivia.PrivateHunt.lastHunt = function(pl) return pl:getGuid() == 2030 and { id = "frost" } or { id = "demonios" } end
+Gerivia.PrivateHunt.lastHunts = function(pl) return pl:getGuid() == 2030 and { { id = "frost" } } or { { id = "demonios" } } end
 Game.loginBotCharacter = function(guid) local p = newPlayer(guid, "X", 0); online[#online + 1] = p; return p end
 Result.getString = function(_, f) if f == "name" then return "Alguem" end return "" end
 Rot.beginTurn(acc5, sA, {})
@@ -122,6 +123,17 @@ check(#sent == 1 and sent[1].m.t == "rotate", "aviso só para o personagem que v
 runEvents()
 check(acc5.current == 2027 and watcher.removed, "entra o seguinte depois do aviso")
 Gerivia.PrivateHunt.blockedSeconds = nil
+
+-- 6) a última hunt não se escolhe (party com mercenários): tenta a anterior
+online = {}
+local acc6 = { id = 506, status = "paused", slots = { sB } }
+Rot.accounts[506] = acc6
+sB.state = "waiting"
+chosen, refuse = {}, { roshamuul = true }
+Gerivia.PrivateHunt.lastHunts = function() return { { id = "roshamuul", partyOnly = true }, { id = "demonios" } } end
+Game.loginBotCharacter = function(guid) local p = newPlayer(guid, "Maly", 0); online[#online + 1] = p; return p end
+Rot.beginTurn(acc6, sB, {})
+check(chosen[1] == "roshamuul" and chosen[2] == "demonios" and acc6.current == 2027 and acc6.status == "running", "última hunt que não serve: vai para a anterior (Antro dos Demônios)")
 
 -- 4) statusOf sem personagem na vez não quebra
 Rot.accounts[506] = { id = 506, status = "running" }
